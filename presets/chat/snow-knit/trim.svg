@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 240 52">
+  <defs>
+    <linearGradient id="snow" x2="0" y2="1">
+      <stop stop-color="white" offset=".4"/><stop stop-color="#f4f3fc" offset="1"/>
+    </linearGradient>
+    <g id="frill">
+      <path fill="#ecdfea" opacity=".42" d="M0 19h60v16Q30 64 0 35Z"/>
+      <path fill="#fffdfd" d="M0 16h60v16Q30 61 0 32Z"/>
+      <path d="M7 33q23 16 46 0" fill="none" stroke="#f8eaf1" stroke-dasharray="1 5" stroke-width="2.3" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <use xlink:href="#frill"/><use xlink:href="#frill" x="60"/><use xlink:href="#frill" x="120"/><use xlink:href="#frill" x="180"/>
+  <path d="M0 12q8-4 15-2 11-9 23-5 10-4 20 5 7-2 14 2 9-5 15 0 7-6 18-3 13-12 26-3 7-1 16 7 8-5 16-2 14-6 22 0 9-3 14-2 17-11 29-1 6 0 12 4v10q-9 3-20-1-8 4-14 0-11 6-19 1-13 5-26 0-6 3-11 0-8 5-20-2-7 4-18 1-10 4-21 0-14 6-25 1-11 2-19-1-11 4-20 0-6 3-15 1-5 2-12 0Z" fill="url(#snow)"/>
+  <path stroke="#ffd8e5" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="10 10" d="M-5 29H240"/>
+</svg>

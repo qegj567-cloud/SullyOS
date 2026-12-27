@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 38" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path id="knot" d="M27 19C18 13 5-3 3 10 0 24 9 21 26 18l-20 17m21-16C37 10 49-2 51 10c3 14-6 11-23 8l21 16" stroke="#fff" stroke-width="6"/>
+  <path d="M27 19C18 13 5-3 3 10 0 24 9 21 26 18l-20 17m21-16C37 10 49-2 51 10c3 14-6 11-23 8l21 16" stroke="#f9cbdc" stroke-width="3.1"/>
+  <circle cx="27" cy="18" r="3.4" fill="#f6bdd4"/><circle cx="26" cy="17" r="1.4" fill="#fff"/>
+</svg>

@@ -44,6 +44,7 @@ pnpm dev
 ### 1. SAR 空间与 NPC 开场
 
 - 首次进入会显示“更新－彼方活动室”，再让用户选择“我很欢迎 / 我不想要 NPC”。
+- 下雪剧情优先。只有打开彼方时已经解锁人造气候、常驻 NPC 已开启且 `updateSeenVersion` 小于 2 时，才播放凯恩的翻新通知。点完末句才写入当前公告版本。切换 NPC 不推进公告，陈列柜和布告板仍各自记录已读。
 - NPC 开关只控制凯恩、艾文及固定对白，不影响设施。
 - 右上角隐藏按钮循环四档：只隐藏名字/称号、全房间文字、全部角色小人（恢复设施标记）、全部恢复；独立于 NPC 偏好，旧隐藏状态兼容映射全文字档。
 - 自家角色须当前房间为 SAR 且有具体 `sarActivity` 才进入 SAR 站位与在场名单；仅接入彼方或只残留 SAR 房间字段不算。下一次活动去其它房间后不再显示；用户自己仍按主动进入的房间显示。
@@ -60,7 +61,7 @@ pnpm dev
 
 ### 2. 异世界人格推演
 
-- 两个独立卡池：`人格异格` 与 `异界坐标`，每池每天免费一次。
+- 两个独立卡池 `异界异格` 与 `异界坐标`，每池每天免费一次。抽取成功即入库，开扭蛋只是揭晓结果。
 - 常驻 NPC 开关同时控制称号显示/编辑、名册、专属纪念和 NPC 专属图鉴条目；关闭时暂停个人线与待投递彩蛋，聊天/活动不注入 NPC 背景或称号元数据，异步活动不能写回称号。普通设施保留，售鱼改为中性回收站，重新开启恢复保存的进度。统一门禁在 `sarNpcPreference.ts`，设置变动通过同页事件和跨页 storage 事件同步。
 - 铸造时选择角色，再组合两枚芯片；LLM 生成角色异格身份、钢印、代价、User 身份面具、异世界坐标和可直接参与的开场。
 - 现实记忆不整包搬入异世界，只读取双方“关系门牌”；具体聊天和近期现实事件不进入推演。
@@ -70,7 +71,7 @@ pnpm dev
 
 ### 3. 模块商店与装载
 
-- 固定模块目录目前 46 件；每日随机上架 5 件，每天可手动刷新 3 次。
+- 固定模块目录目前 56 件，每日随机上架 5 件，每天可手动刷新 3 次。
 - 用户模块按目录价及实际优惠扣鳞币；个人线可给 30 分钟八折和九折券，取最优单项，不叠加。扭蛋两池每日各免费一次，其后每次 90 鳞币。余额与水域、布告板共用，原库存保留；无限抽取与免费购买只属于早期试玩行为。
 - 购买只发生在 SAR 柜台；使用从角色本身发起：在彼方任意房间点击任意小人，都可以“抓住 TA · 使用模块”。
 - 对角色使用持续 10 次成功 LLM 互动；对 User 使用持续 5 次。
@@ -124,6 +125,8 @@ Message.content              metadata.sarModuleSurface.surface
 | `apps/vrWorld/SARFamiliarityRoster.tsx` / `SARCollectionView.tsx` | 图鉴收藏、专属纪念和名册，五颗星与回忆入口 |
 | `utils/vrWorld/sarFamiliarity/` | 两人原稿、每日与星级状态、奖励事务、优惠与数据校验 |
 | `apps/vrWorld/SARGacha.tsx` | 双卡池与扭蛋动效 |
+| `apps/vrWorld/SARChipArt.tsx`、`SARCapsule.tsx` | 卡池封面、芯片卡面和扭蛋插画 |
+| `assets/sar/alter-ego-cover.png` | 异界异格手绘修订稿，800 × 1248 无字封面，标题由界面叠加 |
 | `apps/vrWorld/SARAssemblyCabinet.tsx` | 陈列柜、角色分类史册、身份档案与角色随笔 |
 | `apps/vrWorld/SARSimulationSession.tsx` | 正式 50 轮推演、封存、阅读与导出 |
 | `apps/vrWorld/SARModuleShop.tsx` | 每日货架、刷新、购买、模块袋、目标锁定与装载动效 |
@@ -132,7 +135,7 @@ Message.content              metadata.sarModuleSurface.surface
 | `utils/vrWorld/sarCommerce.ts` | 用户鳞币结算、原子发货、购买去重与库存迁移 |
 | `utils/vrWorld/sarSimulation.ts` | 身份铸造、User 面具、异界坐标、世界意志、50 轮状态、封存与导出 |
 | `utils/vrWorld/sarCharacterCabinet.ts` | 角色自主抽卡事故、随笔生成与柜子索引 |
-| `utils/vrWorld/sarModuleShop.ts` | 46 件模块、每日 5 件/3 次刷新、库存与消费 |
+| `utils/vrWorld/sarModuleShop.ts` | 56 件模块、每日 5 件/3 次刷新、库存与消费 |
 | `utils/vrWorld/sarModuleRuntime.ts` | 10/5 回合寿命、3 回合退场、LLM 信封、气泡对齐与语音外显源 |
 | `utils/context.ts` | Chat / Date 共用的模块上下文唯一出口 |
 | `hooks/useChatAI.ts` | Chat 请求解析、User/Char 外显 metadata 写入与寿命推进 |

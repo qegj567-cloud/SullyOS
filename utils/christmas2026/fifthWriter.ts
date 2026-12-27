@@ -83,7 +83,8 @@ async function marketContext({char,user}:WriterInput,live:()=>boolean) {
 
 type Reply={fields?:Record<string,unknown>; issue?:FifthIssue};
 
-export async function nightRequest({char,user,globalApi}:WriterInput,slot:number,task:string,data:unknown,signal:AbortSignal,schedule=scheduleFor(),context?:Awaited<ReturnType<typeof marketContext>>):Promise<Reply> {
+export async function nightRequest({char,user,globalApi}:WriterInput,slot:number,task:string,data:unknown,signal:AbortSignal,
+    schedule=scheduleFor(),context?:Awaited<ReturnType<typeof marketContext>>,onStreamProgress?:()=>void):Promise<Reply> {
     // 没有新标记的旧票继续沿用开票时的精简范围。
     const actor:CharacterProfile=context?.actor??{id:char.id===BUILTIN_SULLY_ID?char.id:'fifth-actor',name:char.name,avatar:'',description:char.description||'',
         systemPrompt:char.systemPrompt?.trim()||'按你们实际的相处方式和关系说话。',
@@ -114,7 +115,7 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
     let response:Response|undefined;
     try{
         response=await fetchLlm(api.baseUrl.replace(/\/+$/,'')+'/chat/completions',options);
-        const body=await safeResponseJson(response);
+        const body=await safeResponseJson(response,undefined,{onStreamProgress});
         const payload=Array.isArray(body)&&body[0]?.error?body[0]:body;
         const choice=payload?.choices?.[0];
         if(!response.ok||(!choice?.message?.content && (payload?.error||choice?.error))){
@@ -328,9 +329,17 @@ export class NightWriter {
             this.halt('storage');
             return {};
         }finally{clearTimeout(deadline);}
-        // 两三家店合写的长回复与信同样预留五分钟。短请求维持原上限。
-        const longRequest=scheduleFor(t).longSlots.includes(slot)&&task!==casting;
-        const timer=setTimeout(()=>ac.abort(),longRequest?300_000:120_000);
+        // 各路独立计算无输出时长。每次增量只更新时刻，避免每个 token 都重建定时器。
+        const schedule=scheduleFor(t);
+        const idleMs=schedule.longSlots.includes(slot)&&task!==casting?300_000:120_000;
+        let lastOutput=performance.now();
+        const progress=()=>{lastOutput=performance.now();};
+        const checkIdle=()=>{
+            const remaining=idleMs-(performance.now()-lastOutput);
+            if(remaining>0)timer=setTimeout(checkIdle,Math.ceil(remaining));
+            else ac.abort();
+        };
+        let timer=setTimeout(checkIdle,idleMs);
         try{
             const aborted=new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}));
             const send=async():Promise<Reply>=>{
@@ -339,7 +348,7 @@ export class NightWriter {
                 if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())return {issue:{code:'capture'}};
                 const body=typeof data==='function'?await data(ac.signal):data;
                 if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())return {issue:{code:'capture'}};
-                return nightRequest(this.input,slot,task,body,ac.signal,scheduleFor(t),context);
+                return nightRequest(this.input,slot,task,body,ac.signal,schedule,context,progress);
             };
             return await Promise.race([send(),aborted]);
         }catch{

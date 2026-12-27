@@ -98,10 +98,23 @@ export const planFromSARModuleSnapshot = (snapshot: AmsgSarModuleSnapshot | null
     return { character, user, hasActiveEffect, hasAfterglow, requiresEnvelope: hasActiveEffect };
 };
 
+// Parenthesized faces such as (╥﹏╥) are spoken bubbles. Treating one as
+// narration would also shift the next line into the wrong local/cloud slot.
+const isParenthesizedFace = (text: string): boolean => {
+    // Fold full-width letters only. NFKC would also change eyes such as ˘.
+    const body = text.replace(/[Ａ-Ｚａ-ｚ]/g, letter => String.fromCharCode(letter.charCodeAt(0) - 0xfee0));
+    if (/^[QTOqto][Aw_ω.][QTOqto]$/u.test(body)) return true;
+    if (/[a-z]{2}|\p{Script=Han}/iu.test(body.replace(/[乂艸口皿益]/gu, ''))) return false;
+    return (body.match(/[•●◕◉⊙◍°º｡・･╥ಥ눈≧≦><＞＜￣＾^˘˙ᵕ´｀；;¬ಠ꒦꒪TQOo]/gu)?.length ?? 0) >= 2;
+};
+
 const isPlainSARChatActionOnlyChunk = (text: string): boolean => {
     const clean = text.trim();
-    if (!clean) return false;
-    return /^(?:(?:（[^（）]*）|\([^()]*\)|\*[^*\n]+\*)\s*)+[。！？!?…～~—-]*$/s.test(clean);
+    if (!/^(?:(?:（[^（）]*）|\([^()]*\)|\*[^*\n]+\*)\s*)+[。！？!?…～~—-]*$/s.test(clean)) return false;
+    for (const match of clean.matchAll(/[（(]([^()（）\n]{2,48})[)）]/gu)) {
+        if (isParenthesizedFace(match[1].trim())) return false;
+    }
+    return true;
 };
 
 /** Chat 的动作气泡不应被外显文本覆盖；括号动作被模型从 CHAR_SURFACE 省略时尤其要防止后续台词错位。 */

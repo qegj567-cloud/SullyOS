@@ -374,6 +374,44 @@ describe('private chat input controls', () => {
         expect(primary().textContent).toBe('发送');
     });
 
+    it('opens all emotions from the first signature even when both chips would fit', () => {
+        const switchChat = vi.fn();
+        const activeBuffs = ['期待见面', '安心'].map(id => ({ id, name: id, label: id, description: id + '详情', intensity: 1 as const }));
+        const show = (hideBuffs = false, id = 'first') => act(() => root.render(React.createElement(ChatHeader, {
+            activeCharacter: { id, name: '小雪', description: '雪团子', chatShowRemark: true, avatar: '', activeBuffs },
+            selectionMode: false, selectedCount: 0, onCancelSelection: vi.fn(),
+            isTyping: false, isSummarizing: false, lastTokenUsage: 1234, hideBuffs,
+            onClose: vi.fn(), onTriggerAI: vi.fn(), onShowCharsPanel: switchChat,
+        })));
+        show();
+        const signature = container.querySelector<HTMLButtonElement>('.sully-chat-buff-signature')!;
+        const panel = () => container.querySelector('.sully-chat-buff-panel');
+        expect(signature.style.display).toBe('none'); // Opt in via the whitebox stylesheet.
+        expect(signature.textContent).toBe('期待见面');
+        expect(signature.dataset.labels).toBe('期待见面 | 安心');
+        expect(container.querySelector('.sully-chat-buff-chips')?.textContent).toBe('期待见面安心');
+        expect(container.querySelector('.sully-chat-original-name')?.textContent).toBe('小雪');
+        expect(container.querySelector('.sully-chat-name')?.textContent).toBe('雪团子');
+        expect(container.querySelector('.sully-chat-token')?.textContent).toBe('1234 tok');
+        act(() => signature.click());
+        expect(signature.getAttribute('aria-expanded')).toBe('true');
+        expect(panel()?.querySelectorAll('button')).toHaveLength(2);
+        act(() => panel()!.querySelectorAll('button')[1].click());
+        expect(container.querySelector('.sully-chat-buff-detail')?.textContent).toContain('安心详情');
+        act(() => {
+            signature.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+            signature.click();
+        });
+        expect(panel()).toBeNull();
+        expect(container.querySelector('.sully-chat-buff-detail')).toBeNull();
+        expect(switchChat).not.toHaveBeenCalled();
+        act(() => signature.click());
+        show(false, 'other');
+        expect(panel()).toBeNull();
+        show(true);
+        expect(container.querySelector('.sully-chat-buff-signature')).toBeNull();
+    });
+
     it('measures header labels when their space changes without reading layout on every keyboard resize', () => {
         let measure!: () => void;
         vi.stubGlobal('ResizeObserver', class {

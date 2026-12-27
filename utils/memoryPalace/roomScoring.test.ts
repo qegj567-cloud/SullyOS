@@ -13,6 +13,19 @@ const node = (id: string, room: unknown): MemoryNode => ({
     accessCount: 2, embedded: true, tags: [], links: [], mood: 'happy',
 } as MemoryNode);
 
+it('剧情与角色检索双向隔离，即使预载与远端候选混入了同名事件', async () => {
+    const ordinary = node('daily', 'living_room');
+    const novel = { ...node('novel', 'living_room'), charId: 'story-theater:one' };
+    const another = { ...novel, id: 'another', charId: 'story-theater:two' };
+    const allNodes = [ordinary, novel, another];
+    vi.mocked(vectorSearch).mockResolvedValue(allNodes.map(memory => ({ node: memory, similarity: 1 })));
+    for (const current of allNodes) {
+        const hits = await hybridSearch('一起看花的约定', current.charId, {} as any, 15, undefined,
+            { queryVector: Float32Array.of(1, 0), allNodes, allVectors: [] });
+        expect(hits.map(hit => hit.node.id)).toEqual([current.id]);
+    }
+});
+
 it.each([undefined, null, '', '客厅', 'unknown-room', '__proto__', 'constructor', 'toString', 42])(
     'invalid room %s uses the same finite scoring fallback without modifying the memory', async room => {
         const broken = node('broken', room);

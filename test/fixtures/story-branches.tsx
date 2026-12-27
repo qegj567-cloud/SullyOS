@@ -5,6 +5,7 @@ import StoryTheater from '../../components/date/story/StoryTheater';
 import { DB } from '../../utils/db';
 import { createStoryTheaterDraft, storyTheaterThreadId } from '../../utils/storyTheater';
 import { STORY_THEATER_APPEARANCE_STORAGE_KEY } from '../../utils/storyTheaterBackup';
+import type { MeetingAppearance } from '../../utils/meetingAppearance';
 
 if (!['127.0.0.1', 'localhost'].includes(location.hostname) || location.port !== '5193') {
     throw Error('请使用本机隔离验收端口 5193。');
@@ -67,8 +68,14 @@ async function seed() {
 
 function Fixture() {
     const [ready, setReady] = useState(false);
+    const [storyAppearance, setAppearance] = useState<MeetingAppearance>();
+    useEffect(() => {
+        const apply = (event: Event) => setAppearance((event as CustomEvent<MeetingAppearance>).detail);
+        window.addEventListener('fixture-story-appearance', apply);
+        return () => window.removeEventListener('fixture-story-appearance', apply);
+    }, []);
     useEffect(() => { void seed().then(() => setReady(true)); }, []);
-    return <OSPreviewProvider value={{ theme: {}, characters: [character], userProfile: { name: '小雨' }, apiConfig: api,
+    return <OSPreviewProvider value={{ theme: { storyAppearance }, characters: [character], userProfile: { name: '小雨' }, apiConfig: api,
         addToast: () => {}, registerBackHandler: () => () => {}, memoryPalaceConfig: { embedding: { ...api, dimensions: 4 } }, updateCharacter: () => {},
     } as any}>{ready && <StoryTheater onClose={() => {}} onSwitchCompanion={() => {}} />}</OSPreviewProvider>;
 }

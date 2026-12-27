@@ -2,7 +2,8 @@ import { formatSARDialogue } from './sarFamiliarity/dialogueText';
 import { SAR_NPC_PREFERENCE_EVENT } from './sarNpcPreference';
 import type {CaianExpression,AivenExpression,SARCastExpressions} from './sarArt';
 
-export const SAR_CLUB_UPDATE_VERSION = 1;
+// 1 是活动室开放时的公告。后续只在读完当期对白时推进，与 NPC 开关分开。
+export const SAR_CLUB_UPDATE_VERSION = 2;
 export const SAR_CLUB_STORAGE_KEY = 'vr_sar_club_state_v1';
 
 export type SARNpcPreference = 'show' | 'hide';
@@ -36,6 +37,9 @@ export const DEFAULT_SAR_CLUB_STATE: SARClubState = {
     npcPreference: null,
     caianMet: false,
 };
+
+export const shouldShowSARClubUpdate = (state: SARClubState, climateUnlockedOnEntry: boolean) =>
+    climateUnlockedOnEntry && state.npcPreference === 'show' && state.updateSeenVersion < SAR_CLUB_UPDATE_VERSION;
 
 const browserStorage = (): StorageLike | undefined => {
     try { return typeof localStorage === 'undefined' ? undefined : localStorage; }

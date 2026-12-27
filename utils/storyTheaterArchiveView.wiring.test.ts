@@ -13,18 +13,18 @@ const archivedBlock = source.slice(
 );
 
 it('emits only fixed outcome labels for branch, date and review actions', () => {
-    const surfaces = ['StoryTheater', 'StoryTheaterSession', 'StoryTimelinePanel', 'StoryReviewPanel'];
+    const surfaces = ['StoryTheater', 'StoryTheaterSession', 'StoryTimelinePanel', 'StoryReviewPanel', 'StoryWorldPanel', 'StoryArchivePanel'];
     const calls = surfaces.flatMap(name => {
         const text = readFileSync(new URL('../components/date/story/' + name + '.tsx', import.meta.url), 'utf8');
-        return [...text.matchAll(/trackEvent\('(创建剧情分支|标注剧情时间|确认剧情归档|打开剧情分支时间轴|切换剧情分支|生成剧情校对草稿失败)'([^)]*)\)/g)]
+        return [...text.matchAll(/trackEvent\('(创建剧情分支|标注剧情时间|确认剧情归档|打开剧情分支时间轴|切换剧情分支|生成剧情校对草稿失败|查看本轮剧情前情|查看剧情世界状态|保存剧情世界状态|保存剧情创作纪念|预览剧情创作纪念|剧情状态更新不完整)'([^)]*)\)/g)]
             .map(match => [match[1], match[2]]);
     });
-    for (const event of ['创建剧情分支', '标注剧情时间', '确认剧情归档']) {
+    for (const event of ['创建剧情分支', '标注剧情时间', '确认剧情归档', '保存剧情世界状态', '保存剧情创作纪念']) {
         expect(calls.filter(([name]) => name === event).map(([, args]) => args).sort()).toEqual([
             ", { 结果: '失败' }", ", { 结果: '成功' }",
         ]);
     }
-    for (const event of ['打开剧情分支时间轴', '切换剧情分支', '生成剧情校对草稿失败']) {
+    for (const event of ['打开剧情分支时间轴', '切换剧情分支', '生成剧情校对草稿失败', '查看本轮剧情前情', '查看剧情世界状态', '预览剧情创作纪念', '剧情状态更新不完整']) {
         const matches = calls.filter(([name]) => name === event);
         expect(matches.length).toBeGreaterThan(0);
         expect(matches.every(([, args]) => args === '')).toBe(true);

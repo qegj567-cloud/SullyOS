@@ -87,6 +87,15 @@ describe('本机与云端共用同一份校验', () => {
     expect(await lander.land(response(parts), record(), { jobId: 'job-1', purpose: 'dream', charId: 'c1' })).toBe('landed');
   });
 
+  it('代跑按交出时的系列和原型归档，不受模型误选或后来切换系列影响', async () => {
+    const data = response(JSON.stringify({ ...SCRIPT, archetype: 'sweet',
+      fragments: [{ kind: 'dialogue', lines: ['门外', '门内'] }] }));
+    const job = record({ context: { archetype: 'nested' } });
+    expect(await lander.land(data, job, { jobId: job.jobId, purpose: 'dream', charId: job.charId })).toBe('landed');
+    const pending = dreamSimStore.consume('c1');
+    expect(pending).toMatchObject({ status: 'ready', script: { archetype: 'nested', fragments: [{ kind: 'dialogue', lines: ['门外', '门内'] }] } });
+  });
+
   it.each([
     ['被截断', response(JSON.stringify(SCRIPT), 'length'), '梦境生成被截断'],
     ['没有碎片', response(JSON.stringify({ ...SCRIPT, fragments: [] })), '梦境为空'],
@@ -101,12 +110,13 @@ describe('本机与云端共用同一份校验', () => {
   it('深眠允许没有碎片（两条路一致）', async () => {
     const deep = response(JSON.stringify({ archetype: 'deepsleep', title: '', afterglow: '睡得很沉' }));
     expect((await localFetch(deep)).result.fragments).toEqual([]);
-    expect(await lander.land(deep, record(), { jobId: 'job-1', purpose: 'dream', charId: 'c1' })).toBe('landed');
+    expect(await lander.land(deep, record({ context: { archetype: 'deepsleep' } }), { jobId: 'job-1', purpose: 'dream', charId: 'c1' })).toBe('landed');
   });
 
   it('DreamTheater 的本机路径和交云端用的是同一份 messages 与参数', () => {
     const source = readFileSync(fileURLToPath(new URL('../apps/DreamTheater.tsx', import.meta.url)), 'utf8');
-    expect(source).toContain('fetchDreamScript(apiConfig, char, messages)');
+    expect(source).toContain('fetchDreamScript(apiConfig, char, messages, chosenArchetype)');
+    expect(source).toContain('context: { archetype: chosenArchetype }');
     expect(source).toMatch(/trySubmitCloudGeneration\(\{[\s\S]*?messages, params: DREAM_REQUEST_PARAMS/);
     expect(source).not.toMatch(/parseDream\(|message\.content/);
   });
@@ -166,7 +176,7 @@ describe('云端结果落进还没看的梦', () => {
   it('DreamTheater 看完写库、确认放弃时才收走，打开时不收', () => {
     const source = readFileSync(fileURLToPath(new URL('../apps/DreamTheater.tsx', import.meta.url)), 'utf8');
     expect(source).toMatch(/return \{ dreamLogs \};\s*\}\);[\s\S]*?settleCloudDream\(\);\s*\}, \[char, updateCharacter/);
-    expect(source).toMatch(/if \(!ok\) return;\s*settleCloudDream\(\);\s*onExit\(\);/);
+    expect(source).toMatch(/if \(!ok\) return;\s*if \(script\) dreamResult\(script, 'exit'\);\s*settleCloudDream\(\);\s*onExit\(\);/);
     expect(source).toContain('dreamSimStore.release(char.id)');
   });
 

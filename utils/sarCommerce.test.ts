@@ -4,6 +4,8 @@ import { createFishingMarketState, FISHING_MARKET_STORAGE_KEY, readFishingMarket
 import { SAR_GACHA_STORAGE_KEY, readSARGachaState } from './vrWorld/sarGacha';
 import { createSARModuleShopState, getSARModuleById, readSARModuleShopState, SAR_MODULE_CATALOG, SAR_MODULE_SHOP_STORAGE_KEY } from './vrWorld/sarModuleShop';
 import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { sarCollectionEntries } from './vrWorld/sarCollection';
+import { sarWarehouseItems } from './vrWorld/sarWarehouse';
 
 const now = new Date(2026, 8, 10, 12);
 const memory = () => {
@@ -28,6 +30,41 @@ describe('SAR 鳞币结算',()=>{
         expect(readSARCommerce(storage,now)).toMatchObject({balance:1000,gacha:{collection:{'story-01':4}},shop:{inventory:{[id]:1500},credits:99}});
         storage.setItem(SAR_MODULE_SHOP_STORAGE_KEY,JSON.stringify({...shop,inventory:{[id]:9999}}));
         expect(readSARModuleShopState(storage,now).inventory[id]).toBe(1500);
+    });
+    it('扩充目录不重排当天的旧货架，也不重置刷新次数或库存', async () => {
+        const storage = seed();
+        const shop = createSARModuleShopState(now);
+        const offerIds = SAR_MODULE_CATALOG.slice(0, 5).map(item => item.id);
+        const inventory = { sar_module_46_结局名称生成器: 2 };
+        const market = { ...shop.market, offerIds, rollsRemaining: 2 };
+        storage.setItem(SAR_MODULE_SHOP_STORAGE_KEY, JSON.stringify({ ...shop, inventory, market }));
+        expect((await ensureSARCommerce(storage, now)).shop).toMatchObject({ inventory, market });
+    });
+    it('新购模块和旧库存一起恢复，装载消耗最后一枚后仍保留收藏', async () => {
+        const storage = seed();
+        const shop = createSARModuleShopState(now);
+        const item = SAR_MODULE_CATALOG.find(module => module.title === '突然年下')!;
+        const oldId = SAR_MODULE_CATALOG[45].id;
+        shop.market.offerIds = SAR_MODULE_CATALOG.slice(51, 56).map(module => module.id);
+        shop.market.rollsRemaining = 1;
+        shop.inventory[oldId] = 2;
+        storage.setItem(SAR_MODULE_SHOP_STORAGE_KEY, JSON.stringify(shop));
+        await buySARModuleWithPayment(item.id, quote(storage, 'new-module', item.price));
+        const restored = memory();
+        const backup = JSON.parse(JSON.stringify(collectSARLocalBackup(storage)));
+        restoreSARLocalBackup(backup, { replaceMissing: true }, restored);
+        const state = readSARCommerce(restored, now);
+        expect(state).toMatchObject({
+            balance: 1000 - item.price,
+            shop: { market: shop.market, inventory: { [oldId]: 2, [item.id]: 1 } },
+        });
+        expect(sarWarehouseItems(state.market, 'user').find(entry => entry.id === item.id))
+            .toMatchObject({ kind: 'module', count: 1, title: item.title });
+        await consumeOwnedSARModule(item.id, restored);
+        const after = readSARCommerce(restored, now);
+        expect(after.shop.inventory).toEqual({ [oldId]: 2 });
+        expect(sarCollectionEntries(after.market, 'user').find(entry => entry.id === item.id))
+            .toMatchObject({ collected: true, owned: 0 });
     });
     it('each pool is free once, then charges 90, and resets locally the next day',async()=>{
         const storage=seed();

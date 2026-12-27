@@ -1,4 +1,5 @@
 import type { CharacterProfile, VRCardMeta } from '../../types';
+import { fishingWeatherFact } from './fishingClimate';
 import { DB } from '../db';
 import { logMarketEvent, mutateFishingMarket, readFishingMarketView, speciesById, type FishingTrip } from './fishingMarket';
 import { AIVEN_FISH_SALE_REPLIES } from './fishingSale';
@@ -12,7 +13,7 @@ export function fishingTripCard(trip: FishingTrip) {
             weatherLabel: c.weatherLabel, weatherSource: c.weatherSource, decision: result.disposition,
             ...(trip.sale && reply ? { sale: { ...trip.sale, reply: reply.text, expression: reply.expression, sellerWords: result.saleWords } } : {}) } };
     const content = ['「彼方 · 水域」', '程序事实：' + activity,
-        `天气来源：${c.weatherSource === 'real' ? '同步用户真实天气' : '彼方模拟天气，不代表现实'}。`,
+        `天气来源：${fishingWeatherFact(c.weatherSource)}。`,
         '角色反应（主观表达）：' + result.reaction,
         ...(trip.sale && reply ? [
             ...(result.saleWords ? ['交鱼时的原话：' + JSON.stringify(result.saleWords)] : []),

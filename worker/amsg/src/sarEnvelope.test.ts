@@ -424,6 +424,11 @@ describe('sarEnvelope 纯函数', () => {
     expect(clipped).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
 
+  it('保留括号颜文字的外显与横幅，缺少动作行时仍对齐台词', () => {
+    const slots = alignSarSurfaceSegments(sanitizeIntoSegments('（抬头）\n别走。\n好吧。'), '(╥﹏╥)\n(T_T)');
+    expect(slots).toEqual([undefined, {surface: '(╥﹏╥)', banner: '(╥﹏╥)'}, {surface: '(T_T)', banner: '(T_T)'}]);
+  });
+
   it('alignSarSurfaceSegments：外显比真意少时后面的段不挂', () => {
     const slots = alignSarSurfaceSegments(sanitizeIntoSegments('一\n二\n三'), '壹');
     expect(slots.map((s) => s?.surface)).toEqual(['壹', undefined, undefined]);

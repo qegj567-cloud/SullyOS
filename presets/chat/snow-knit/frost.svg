@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 106">
+  <defs>
+    <path id="hem" d="M64 98C53 93 8 67 8 37 8 8 42-2 64 18 86-2 120 8 120 37 120 67 75 93 64 98Z"/>
+  </defs>
+  <use xlink:href="#hem" fill="#fff"/>
+  <g stroke-linecap="round" fill="none">
+    <use xlink:href="#hem" stroke="#fff" stroke-width="15" stroke-dasharray=".1 10.5"/>
+    <use xlink:href="#hem" stroke="#e0e5eb" stroke-width="2.8" stroke-dasharray=".1 10.5"/>
+  </g>
+</svg>

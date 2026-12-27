@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" fill="#1f191e">
+<rect width="500" height="500" rx="32" fill="#dbc59e"/>
+<rect x="2" y="2" width="496" height="496" rx="30" fill="#5e2826"/>
+<rect x="11" y="11" width="478" height="478" rx="22" fill="none" stroke="#8b6b4a" stroke-width="2"/>
+<g fill="#f5e2c4"><defs><path id="s" d="M0-20 2-5 11-11 5-2 18 0 5 2 11 10 2 5 0 20-2 5-10 10-5 2-18 0-5-2-10-11-2-5Z"/></defs>
+<use href="#s" transform="translate(252 32)scale(.35)"/><use href="#s" transform="translate(186 72)scale(.66)"/><use href="#s" transform="translate(68 190)scale(.46)"/><use href="#s" transform="translate(43 397)scale(.44)"/><use href="#s" transform="translate(281 442)scale(.85)"/><use href="#s" transform="translate(400 392)scale(.31)"/><use href="#s" transform="translate(418 363)scale(.85)"/></g>
+<path fill="#d6a164" d="M257 320L317 317C313 354 332 367 342 383C373 436 287 464 286 399Q286 359 277 349Z"/>
+<g transform="rotate(21 284 195)">
+<ellipse cx="284" cy="195" rx="110" ry="154" fill="#d6a164"/>
+<ellipse cx="284" cy="196" rx="90" ry="133" fill="#e0d1aa"/>
+<path fill="#d8c3a5" d="M183 203C183 16 382 5 384 192C380 8 186 21 183 203M385 190C390 380 205 381 188 242C210 378 387 376 385 190"/>
+</g>
+<path d="M257 241Q218 203 262 151C271 112 281 98 313 135Q332 135 349 144Q364 136 378 136C387 177 375 236 345 278Q345 289 334 291Q320 305 306 313Q286 291 284 257Z"/>
+<path fill="#aaa4a9" d="M271 175C290 165 293 185 278 188S261 179 271 175M320 194C315 183 326 178 332 189S338 204 332 204Q326 204 320 194M294 187Q306 191 297 196L297 198Q303 204 298 205L294 201Q289 206 288 200L293 196Q289 189 294 187M247 176Q251 176 252 181T247 179ZM246 185Q251 187 251 191Q245 191 246 185M246 198Q257 202 249 203Q242 200 246 198M353 205Q359 202 359 206T353 207ZM350 215Q351 212 356 215Q355 219 350 217M348 223Q352 221 354 225Q353 228 348 225"/>
+<path d="M103 216C100 151 121 153 156 183Q170 178 185 182C216 151 236 151 232 211Q246 233 244 250C286 224 317 261 257 334Q241 366 232 364L230 375C245 352 268 373 268 396C287 486 144 513 99 420Q91 408 87 375Q85 332 123 299C92 288 78 259 103 216"/>
+<g fill="#f5e2c4"><use href="#s" transform="translate(241 144)scale(.6)"/><use href="#s" transform="translate(257 97)scale(.32)"/><use href="#s" transform="translate(260 120)scale(.23)"/><use href="#s" transform="translate(324 102)scale(.43)"/></g>
+</svg>

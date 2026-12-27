@@ -504,7 +504,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 if (sarMode === 'fishing') {
                     const pending = pendingFishingTrip(market, char.id);
                     if (!pending) {
-                        const weather = await resolveFishingWeather(realtimeConfig, market.seed);
+                        const weather = await resolveFishingWeather(realtimeConfig, market.seed, market.fishingClimate);
                         market = await mutateFishingMarket(s => beginFishingTrip(s, fishingActor, weather));
                     }
                     fishingCatch = pendingFishingTrip(market, char.id)!.catch;

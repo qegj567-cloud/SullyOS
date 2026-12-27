@@ -1,107 +1,120 @@
-import {beforeEach,describe,expect,it,vi} from 'vitest';
-import type {CharacterProfile,StoryTheaterEntry} from '../types';
-import type {MemoryNode} from './memoryPalace/types';
-import {DB} from './db';
-import {MemoryNodeDB,MemoryVectorDB} from './memoryPalace/db';
-import {extractMemoriesFromBuffer} from './memoryPalace/extraction';
-import {getEmbeddings} from './memoryPalace/embedding';
-import {convertStoryArchiveToMemory,storyArchiveExtractionMessages,storyMemoryDate} from './storyTheaterMemoryConversion';
-import {storySummaryBoxes,storyArchiveRecipientIds} from './storySummaryBoxes';
-import {getLocalDateKey} from './localDate';
-import {mergePalaceFragmentsIntoMemories} from './memoryPalace/pipeline';
-vi.mock('./memoryPalace/extraction',()=>({extractMemoriesFromBuffer:vi.fn()}));
-vi.mock('./memoryPalace/embedding',async original=>({...await original<any>(),getEmbeddings:vi.fn()}));
-let serial=0,entry:StoryTheaterEntry,char:CharacterProfile;
-const llm={baseUrl:'https://llm.invalid/v1',apiKey:'test',model:'test'},embedding={...llm,dimensions:2};
-const node=():MemoryNode=>({id:`converted-${serial}`,charId:char.id,content:'我和小雨在车站等待，最后一起走回家。',room:'bedroom',importance:7,tags:['车站'],mood:'tender',embedded:false,createdAt:0,lastAccessedAt:0,accessCount:0,eventBoxId:null});
-const call=()=>convertStoryArchiveToMemory({entryId:entry.id,archiveId:'box',charId:char.id,date:'2025-02-03',identityName:'小雨',userName:'用户',llm,embedding});
-beforeEach(async()=>{
- serial++;vi.clearAllMocks();
- char={id:`convert-char-${serial}`,name:'阿泽',memoryPalaceEnabled:true,autoArchiveEnabled:false,hideBeforeMessageId:88,memories:[{id:'old',date:'2025-02-03',summary:'旧记忆',mood:'archive'}]} as CharacterProfile;
- entry={id:`convert-story-${serial}`,title:'雨夜车站',mask:{type:'custom',id:'rain'},characterIds:[char.id],writesToCharacterMemory:false,carryCharacterMemory:false,characterMemoryDates:{},characterContextLimits:{},archiveAfter:40,archiveStrategy:'summary',archives:[{id:'box',strategy:'summary',fromMessageId:1,toMessageId:8,messageCount:8,summary:'小雨和阿泽在车站等待，最后一起走回家。',createdAt:12}],selectedWorldbookIds:[],premise:'',createdAt:10,updatedAt:12};
- await DB.saveCharacter(char);await DB.saveStoryTheater(entry);localStorage.setItem(`mp_lastMsgId_${char.id}`,'77');
- vi.mocked(extractMemoriesFromBuffer).mockImplementation(async()=>({memories:[node()],crossTimeLinks:[],eventBoxHints:[],unpinIds:[],corrections:[]}));
- vi.mocked(getEmbeddings).mockResolvedValue([new Float32Array([1,0])]);
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CharacterProfile, StoryTheaterEntry } from '../types';
+import type { MemoryNode } from './memoryPalace/types';
+import { DB } from './db';
+import { MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
+import { getEmbeddings } from './memoryPalace/embedding';
+import { creationNoteText, saveStoryCreationNotes, storySources } from './storyTheaterMemoryConversion';
+import { storySummaryBoxes, storyArchiveRecipientIds } from './storySummaryBoxes';
+import { createStoryTheaterDraft, normalizeStoryTheater, storyTheaterThreadId } from './storyTheater';
+import { getLocalDateKey } from './localDate';
+
+vi.mock('./memoryPalace/embedding', async original => ({ ...await original<any>(), getEmbeddings: vi.fn() }));
+const embedding = { baseUrl: 'https://mock.invalid', apiKey: 'test', model: 'test', dimensions: 2 };
+let entry: StoryTheaterEntry, char: CharacterProfile;
+const read = async () => (await DB.getStoryTheaters()).find(row => row.id === entry.id)!;
+const drafts = () => storySources(entry, []).map(source => ({ source, note: '讨论作品的' + source.label + '。' }));
+const save = () => saveStoryCreationNotes(entry, char, drafts(), embedding);
+const palace = () => MemoryNodeDB.getByCharId(char.id);
+
+beforeEach(async () => {
+    entry = { ...createStoryTheaterDraft(), title: '雨夜车站', carryCharacterMemory: true,
+        branch: { rootId: 'root', parentId: 'parent', forkFloor: 3, name: '错过末班车' },
+        archives: [{ id: 'box', strategy: 'summary', fromMessageId: 1, toMessageId: 8, messageCount: 8,
+            summary: '登基前三日，只有小北知道密码。', createdAt: 12 }] };
+    char = { id: 'actor-' + entry.id, name: '阿泽', memoryPalaceEnabled: true, hideBeforeMessageId: 88,
+        memories: [{ id: 'old', date: '2025-02-03', summary: '旧记忆', mood: 'archive' }] } as CharacterProfile;
+    entry.characterIds = [char.id];
+    await DB.saveCharacter(char);
+    await DB.saveStoryTheater(entry);
+    localStorage.setItem('mp_lastMsgId_' + char.id, '77');
+    vi.mocked(getEmbeddings).mockReset().mockImplementation(async texts => texts.map(() => Float32Array.of(1, 0)));
 });
-describe('story box → character memory',()=>{
- it('转化只取选中的校对事件，回执不占用同批另一盒',async()=>{
-  char.memoryPalaceEnabled=false;
-  await DB.saveCharacter(char);
-  entry.archives[0].reviewItems=[{id:'a',content:'交还信物。',storyDate:'登基前夕'},{id:'b',content:'前往海岛。',storyDate:'四年后'}];
-  await DB.saveStoryTheater(entry);
-  const convertBox=(archiveId:string)=>convertStoryArchiveToMemory({entryId:entry.id,archiveId,charId:char.id,date:'2025-02-03',identityName:'小雨',userName:'用户',llm,embedding});
-  const [first,second]=storySummaryBoxes(entry.archives);
-  await expect(convertBox('box')).rejects.toThrow('找不到');
-  const result=await convertBox(first.id);
-  const text=vi.mocked(extractMemoriesFromBuffer).mock.calls[0][0].map(row=>row.content).join('');
-  expect(text).toContain('【登基前夕】交还信物。');
-  expect(text).not.toContain('海岛');
-  const projected=storySummaryBoxes(result.entry.archives);
-  expect(projected[0].memoryConversions?.[char.id]).toBeDefined();
-  expect(projected[1].memoryConversions).toBeUndefined();
-  expect(storyArchiveRecipientIds(result.entry.archives[0])).toEqual([char.id]);
-  expect((await convertBox(first.id)).alreadyConverted).toBe(true);
-  expect((await convertBox(second.id)).alreadyConverted).toBe(false);
-  expect(extractMemoriesFromBuffer).toHaveBeenCalledTimes(2);
- });
- it('requires an explicit valid date and passes every character of a long summary to extraction',async()=>{
-  for(const date of ['','2025-02-30','nonsense'])expect(()=>storyMemoryDate(date)).toThrow();
-  const summary='开头'+ '甲😀'.repeat(1500)+'最后的承诺';
-  const messages=storyArchiveExtractionMessages({...entry.archives[0],summary},char.id,'2025-02-03');
-  expect(messages.map(m=>m.content.replace(/^.*?\n/, '')).join('')).toBe(summary);
-  expect(messages.every(m=>m.content.length<600)).toBe(true);
-  await expect(convertStoryArchiveToMemory({entryId:entry.id,archiveId:'box',charId:char.id,date:'',userName:'U',identityName:'U',llm,embedding})).rejects.toThrow('日期');
-  expect(extractMemoriesFromBuffer).not.toHaveBeenCalled();
- });
- it('atomically writes palace nodes, vectors, linked neural memories and receipt without moving chat watermarks',async()=>{
-  const result=await call();
-  const saved=await MemoryNodeDB.getById(node().id),actor=await DB.getCharacter(char.id);
-  expect(saved).toMatchObject({embedded:true,charId:char.id,origin:'system'});
-  expect(saved!.content).toContain('剧情《雨夜车站》的经历');expect(getLocalDateKey(new Date(saved!.createdAt))).toBe('2025-02-03');
-  expect(await MemoryVectorDB.getByMemoryId(node().id)).toBeDefined();
-  expect(actor!.memories).toHaveLength(2);expect(actor!.memories[1]).toMatchObject({palaceMemoryId:node().id,date:'2025-02-03',summary:saved!.content});
-  expect(actor!.hideBeforeMessageId).toBe(88);expect(localStorage.getItem(`mp_lastMsgId_${char.id}`)).toBe('77');
-  expect(result.entry.archives[0].memoryConversions?.[char.id]).toMatchObject({date:'2025-02-03',destination:'palace',memoryIds:[node().id]});
-  expect(result.entry.writesToCharacterMemory).toBe(false);expect(result.entry.archives[0].summary).toBe(entry.archives[0].summary);
-  expect((await call()).alreadyConverted).toBe(true);expect(extractMemoriesFromBuffer).toHaveBeenCalledTimes(1);
- });
- it('writes neural-only memories without embedding and does not merge or duplicate them on runtime sync',async()=>{
-  char.memoryPalaceEnabled=false;await DB.saveCharacter(char);
-  await call();const saved=await DB.getCharacter(char.id);
-  expect(getEmbeddings).not.toHaveBeenCalled();expect(await MemoryNodeDB.getById(node().id)).toBeUndefined();
-  expect(saved!.memories[1]).toMatchObject({mood:'story',date:'2025-02-03'});expect(saved!.memories[1].palaceMemoryId).toBeUndefined();
-  expect(mergePalaceFragmentsIntoMemories(saved!.memories,[saved!.memories[1]])).toEqual(saved!.memories);
- });
- it('keeps inputs retryable on empty extraction or embedding failure',async()=>{
-  vi.mocked(extractMemoriesFromBuffer).mockResolvedValueOnce({memories:[],crossTimeLinks:[],eventBoxHints:[],unpinIds:[],corrections:[]});
-  await expect(call()).rejects.toThrow('没有提取');
-  vi.mocked(getEmbeddings).mockRejectedValueOnce(new Error('embedding failed'));
-  await expect(call()).rejects.toThrow('embedding failed');
-  expect(await MemoryNodeDB.getById(node().id)).toBeUndefined();
-  expect((await DB.getStoryTheaters()).find(e=>e.id===entry.id)!.archives[0].memoryConversions).toBeUndefined();
-  await expect(call()).resolves.toMatchObject({alreadyConverted:false});
- });
- it('rejects stale sources while retaining concurrent changes to the character and other boxes',async()=>{
-  vi.mocked(getEmbeddings).mockImplementationOnce(async()=>{
-   await DB.saveStoryTheater({...entry,archives:[{...entry.archives[0],summary:'已改写'}]});return [new Float32Array([1,0])];
-  });
-  await expect(call()).rejects.toThrow('来源');expect(await MemoryNodeDB.getById(node().id)).toBeUndefined();
-  await DB.saveStoryTheater(entry);
-  vi.mocked(getEmbeddings).mockImplementationOnce(async()=>{
-   await DB.saveCharacter({...char,name:'新的名字'});
-   await DB.saveStoryTheater({...entry,archives:[...entry.archives,{...entry.archives[0],id:'new-box'}]});return [new Float32Array([1,0])];
-  });
-  const result=await call();expect(result.entry.archives).toHaveLength(2);expect((await DB.getCharacter(char.id))!.name).toBe('新的名字');
- });
- it('rolls back the whole local write if saving the vector fails',async()=>{
-  const original=IDBObjectStore.prototype.put;
-  const spy=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,...args:Parameters<IDBObjectStore['put']>){if(this.name==='memory_vectors')throw new Error('disk full');return original.apply(this,args);});
-  try{await expect(call()).rejects.toThrow('disk full');}finally{spy.mockRestore();}
-  expect(await MemoryNodeDB.getById(node().id)).toBeUndefined();expect((await DB.getCharacter(char.id))!.memories).toHaveLength(1);
-  expect((await DB.getStoryTheaters()).find(e=>e.id===entry.id)!.archives[0].memoryConversions).toBeUndefined();
- });
- it('records an all-duplicate batch without linking to nonexistent nodes',async()=>{
-  const old={...node(),id:`existing-${serial}`,embedded:true};await MemoryNodeDB.saveVectorizedMany([{node:old,vector:{memoryId:old.id,charId:char.id,vector:[1,0],dimensions:2,model:'test'}}]);
-  const result=await call();expect(result.receipt).toMatchObject({memoryIds:[],skipped:1});expect((await DB.getCharacter(char.id))!.memories).toHaveLength(1);
- });
+afterEach(() => vi.restoreAllMocks());
+
+describe('虚构剧场与日常记忆单向隔离', () => {
+    it('保留旧版单向输入，确认后只写实际时间、预览正文和来源，保留原有角色记录、聊天水位与原档', async () => {
+        expect(normalizeStoryTheater(entry)).toMatchObject({ carryCharacterMemory: true, writesToCharacterMemory: false });
+        const before = Date.now();
+        const updated = await save();
+        const [node] = await palace();
+        expect(node.createdAt).toBeGreaterThanOrEqual(before);
+        expect(node.createdAt).toBeLessThanOrEqual(Date.now());
+        expect(node.storyOrigin).toEqual({ theaterId: entry.id, title: entry.title, branch: '错过末班车', archiveId: 'box', kind: 'summary' });
+        expect(node.content).toBe(creationNoteText(entry, drafts()[0]));
+        expect(node.content).toMatch(/剧情模式.*创作纪念.*虚构作品.*错过末班车/);
+        expect(JSON.stringify(vi.mocked(getEmbeddings).mock.calls)).not.toMatch(/登基|密码|小北/);
+        expect(await MemoryVectorDB.getByMemoryId(node.id)).toMatchObject({ charId: char.id });
+        expect(await DB.getCharacter(char.id)).toMatchObject({ memories: char.memories, hideBeforeMessageId: 88 });
+        expect(localStorage.getItem('mp_lastMsgId_' + char.id)).toBe('77');
+        expect(updated.archives[0].summary).toBe(entry.archives[0].summary);
+        expect(updated.archives[0].memoryConversions![char.id]).toMatchObject({ creationNote: true, date: getLocalDateKey(new Date(node.createdAt)), memoryIds: [node.id] });
+        await expect(save()).rejects.toThrow('已保存');
+        expect(getEmbeddings).toHaveBeenCalledTimes(1);
+    });
+    it('逐项登记校对拆分的事件，同一批相似摘记也分别保留', async () => {
+        entry.archives[0].reviewItems = [{ id: 'a', content: '交还信物。', storyDate: '登基前夕' }, { id: 'b', content: '前往海岛。', storyDate: '四年后' }];
+        await DB.saveStoryTheater(entry);
+        const updated = await save();
+        const boxes = storySummaryBoxes(updated.archives);
+        expect(boxes.every(b => b.memoryConversions?.[char.id])).toBe(true);
+        expect(storyArchiveRecipientIds(updated.archives[0])).toEqual([char.id]);
+        expect(await palace()).toHaveLength(2);
+        expect(getEmbeddings).toHaveBeenCalledTimes(1);
+    });
+    it('只允许本线现存的独立向量条目作为来源，改写或删除后不提交旧预览', async () => {
+        const node = { id: 'vector-' + entry.id, charId: storyTheaterThreadId(entry.id), content: '密令' } as MemoryNode;
+        const foreign = { ...node, id: 'foreign', charId: char.id, content: '日常' };
+        entry.archives = [{ ...entry.archives[0], strategy: 'vector', summary: undefined, memoryNodeIds: [node.id, foreign.id] }];
+        await DB.saveStoryTheater(entry);
+        await MemoryNodeDB.save(node);
+        const source = storySources(entry, [node, foreign])[0];
+        expect(source.summary).toBe('密令');
+        const commit = () => saveStoryCreationNotes(entry, char, [{ source, note: '写了一场谍战。' }], embedding);
+        vi.mocked(getEmbeddings).mockImplementationOnce(async () => {
+            await MemoryNodeDB.save({ ...node, content: '改写' });
+            return [Float32Array.of(1, 0)];
+        });
+        await expect(commit()).rejects.toThrow('来源');
+        expect(await palace()).toHaveLength(0);
+        await MemoryNodeDB.save(node);
+        await commit();
+        expect((await palace())[0].storyOrigin?.kind).toBe('vector');
+        expect((await MemoryNodeDB.getById(node.id))!.content).toBe('密令');
+    });
+    it('拒绝空白、重复、非参与者、真实陪伴和未开宫殿的接收者，不降级到普通神经链接', async () => {
+        await expect(saveStoryCreationNotes(entry, char, [], embedding)).rejects.toThrow('摘记');
+        await expect(saveStoryCreationNotes(entry, char, [...drafts(), ...drafts()], embedding)).rejects.toThrow('重复');
+        await expect(saveStoryCreationNotes(entry, { ...char, id: 'other' }, drafts(), embedding)).rejects.toThrow('接收角色');
+        await DB.saveStoryTheater({ ...entry, writesToCharacterMemory: true });
+        await expect(save()).rejects.toThrow('虚构剧情');
+        await DB.saveStoryTheater(entry);
+        await DB.saveCharacter({ ...char, memoryPalaceEnabled: false });
+        await expect(save()).rejects.toThrow('记忆宫殿');
+        expect(getEmbeddings).not.toHaveBeenCalled();
+        expect((await DB.getCharacter(char.id))!.memories).toEqual(char.memories);
+    });
+    it('并发确认只有一个批次落库', async () => {
+        const results = await Promise.allSettled([save(), save()]);
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        expect(await palace()).toHaveLength(1);
+    });
+    it('向量请求失败或第二条落库失败时整批无残留、允许重试', async () => {
+        entry.archives.push({ ...entry.archives[0], id: 'two' });
+        await DB.saveStoryTheater(entry);
+        vi.mocked(getEmbeddings).mockRejectedValueOnce(new Error('离线'));
+        await expect(save()).rejects.toThrow('离线');
+        const original = IDBObjectStore.prototype.add;
+        let i = 0;
+        const spy = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<typeof original>) {
+            if (this.name === 'memory_vectors' && ++i === 2) throw new Error('disk full');
+            return original.apply(this, args);
+        });
+        try { await expect(save()).rejects.toThrow('disk full'); } finally { spy.mockRestore(); }
+        expect(await palace()).toHaveLength(0);
+        expect(await MemoryVectorDB.getAllByCharId(char.id)).toHaveLength(0);
+        expect((await read()).archives.every(a => !a.memoryConversions)).toBe(true);
+        await save();
+        expect(await palace()).toHaveLength(2);
+    });
 });

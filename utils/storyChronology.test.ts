@@ -51,11 +51,15 @@ describe('虚构剧场的叙事日期', () => {
 
     it('counts only eligible switches and projects no narrative strings into the settings snapshot', async () => {
         const before = await readStoryTheaterUsage();
-        await DB.saveStoryTheater({ ...entry, id: 'usage-fiction', archiveReviewEnabled: true,
+        await DB.saveStoryTheater({ ...entry, id: 'usage-fiction', archiveReviewEnabled: true, carryCharacterMemory: true,
+            storyMemory: { record: ['plot'], recall: [], depth: 'brief', world: false },
             branch: { rootId: entry.id, parentId: entry.id, name: '秘密分支', storyDate: '秘密日期', forkFloor: 1 } });
-        await DB.saveStoryTheater({ ...entry, id: 'usage-real', archiveReviewEnabled: true, writesToCharacterMemory: true });
+        await DB.saveStoryTheater({ ...entry, id: 'input-only', carryCharacterMemory: true });
+        await DB.saveStoryTheater({ ...entry, id: 'usage-real', archiveReviewEnabled: true, writesToCharacterMemory: true, carryCharacterMemory: true });
         expect(await readStoryTheaterUsage()).toEqual({
-            lines: before.lines + 1, branches: before.branches + 1, reviewEnabled: before.reviewEnabled + 1,
+            lines: before.lines + 2, branches: before.branches + 1, reviewEnabled: before.reviewEnabled + 1, customMemory: before.customMemory + 2,
+            memoryInput: before.memoryInput + 2,
+            worldOff: before.worldOff + 1, directoryOff: before.directoryOff,
         });
     });
 });

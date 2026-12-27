@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Message, StoryTheaterEntry } from '../types';
 import { DB } from './db';
 import { createStoryTheaterDraft, storyTheaterThreadId } from './storyTheater';
+import { collectStoryRelatedMessageIds } from './storyTheaterMirrors';
 import {
     archiveStoryManually,
     buildUnpackStoryArchiveConfirmMessage,
     commitStoryArchiveBatch,
     describeStoryMessageFloorActions,
     generateStoryArchiveSummary,
+    isStoryMessageArchived,
     parseStoryArchiveSummary,
     regenerateStoryArchiveSummary,
     restoreTrailingOrphanStoryMessages,
@@ -63,6 +65,26 @@ describe('story summary final channel', () => {
 });
 
 describe('story archive regeneration', () => {
+    it('生成结果包含关闭的分类时不覆盖旧盒', async () => {
+        entry.storyMemory = { record: ['plot'], recall: ['scene'], depth: 'brief' };
+        await DB.saveStoryTheater(entry);
+        fetchMock.mockResolvedValueOnce(response(completion('【主线】过河。\n【场景变化】入城。')));
+        await expect(regenerate()).rejects.toThrow('未选的分类');
+        expect((await fresh()).archives).toEqual(entry.archives);
+    });
+    it('重新总结使用这条分支选定的分类，生成中改了记录范围就保留原盒', async () => {
+        entry.storyMemory = { record: ['plot', 'items'], recall: ['scene'], depth: 'brief' };
+        await DB.saveStoryTheater(entry);
+        fetchMock.mockImplementationOnce(async () => {
+            await DB.saveStoryTheater({ ...entry, storyMemory: undefined });
+            return response(completion('【主线】摘要'));
+        });
+        await expect(regenerate()).rejects.toThrow('已变更');
+        const prompt = JSON.parse(fetchMock.mock.calls[0][1].body).messages[0].content;
+        expect(prompt).toContain('【物品去向】');
+        expect(prompt).not.toContain('【场景变化】');
+        expect((await fresh()).archives).toEqual(entry.archives);
+    });
     it('regenerates only the exact archived source, saves in place and preserves concurrent unrelated edits/receipts', async () => {
         const { id: _id, ...newMessage } = messages[0];
         await DB.saveMessage({ ...newMessage, content: '盒外的新剧情' });
@@ -339,6 +361,31 @@ describe('unpacking latest story archive and rewinding floors', () => {
   expect((await fresh()).archives.map(item => item.id)).toEqual(['box']);
   const remaining = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
   expect(remaining.map(row => row.id)).toEqual([messages[0].id, messages[1].id]);
+ });
+
+ it('虚构楼层操作、剧情分支和事件盒回退都忽略旧镜像及角色归档进度', async () => {
+  const charId = `old-fiction-${serial}`;
+  const chatId = await DB.saveMessage({ charId, role: 'user', type: 'text', content: '日常私聊' });
+  const floor = await addPending('user', '本段输入');
+  await DB.updateMessageMetadata(floor, previous => ({ ...previous, theaterMirrorIds: { [charId]: chatId } }));
+  await addPending('assistant', '本段回复');
+  const row = (await DB.getMessageById(floor))!;
+  localStorage.setItem(`mp_lastMsgId_${charId}`, String(chatId));
+  try {
+   const branch = { ...entry, writesToCharacterMemory: true, branch: { rootId: entry.id, parentId: entry.id, name: '分支', forkFloor: 1 } };
+   for (const scope of [entry, branch]) {
+    expect(isStoryMessageArchived(row, scope)).toBe(false);
+    expect(collectStoryRelatedMessageIds([row], scope)).toEqual([floor]);
+   }
+   const archived = await archiveStoryManually(entry, api);
+   expect(isStoryMessageArchived((await DB.getMessageById(floor))!, archived)).toBe(true);
+   await truncateStoryTheaterFrom(entry.id, { archiveId: archived.archives[1].id });
+   expect(await DB.getMessageById(floor)).toBeNull();
+   expect((await DB.getMessageById(chatId))?.content).toBe('日常私聊');
+  } finally {
+   localStorage.removeItem(`mp_lastMsgId_${charId}`);
+   await DB.deleteMessages([chatId]);
+  }
  });
 
  it('truncates unarchived tail floors and their character mirror copies in real-time companion mode while refusing archived floors', async () => {

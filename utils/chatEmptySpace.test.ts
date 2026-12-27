@@ -6,13 +6,13 @@ import Chat from '../apps/Chat';
 import { AppID, type Message } from '../types';
 import { DB } from './db';
 
-const state = vi.hoisted(() => ({ characters: [] as any[], close: vi.fn(), open: vi.fn() }));
+const state = vi.hoisted(() => ({ characters: [] as any[], close: vi.fn(), open: vi.fn(), clearUnread: vi.fn() }));
 vi.mock('../context/OSContext', () => { const context = {
     activeApp: 'chat', activeCharacterId: 'missing',
     theme: {}, userProfile: { name: '测试用户', avatar: '', bio: '' },
     apiConfig: {}, apiPresets: [], availableModels: [], customThemes: [], groups: [], characterGroups: [],
     unreadMessages: {}, realtimeConfig: {}, memoryPalaceConfig: {}, remoteVectorConfig: {},
-    closeApp: state.close, openApp: state.open, clearUnread: vi.fn(), setActiveCharacterId: vi.fn(),
+    closeApp: state.close, openApp: state.open, clearUnread: state.clearUnread, setActiveCharacterId: vi.fn(),
     addToast: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
 }; return { useOS: () => ({ ...context, characters: state.characters }) }; });
 vi.mock('../hooks/useChatAI', () => ({ useChatAI: () => ({
@@ -53,6 +53,32 @@ it('renders an empty space and remains stable when characters appear and disappe
         expect(host.textContent).toContain('暂时没有可用的角色');
         await act(async () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === '返回桌面')!.click());
         expect(state.close).toHaveBeenCalledOnce();
+    } finally { await act(async () => root.unmount()); }
+});
+
+it('后台挂载不清未读，回到前台且最近消息读取成功才清', async () => {
+    state.characters = [{ id: 'missing', name: '测试角色', avatar: '', memories: [], description: '', systemPrompt: '' }];
+    vi.spyOn(DB, 'initializeEmojiData').mockResolvedValue(undefined);
+    vi.spyOn(DB, 'getEmojis').mockResolvedValue([]);
+    vi.spyOn(DB, 'getEmojiCategories').mockResolvedValue([]);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const result = { messages: [{ id: 1, charId: 'missing', type: 'text', role: 'assistant', timestamp: 1, content: '归来' } as Message], totalCount: 1 };
+    const recent = vi.spyOn(DB, 'getRecentMessagesWithCount').mockResolvedValue(result);
+    const root = createRoot(document.createElement('div'));
+    try {
+        await act(async () => root.render(React.createElement(Chat)));
+        expect(recent).toHaveBeenCalled();
+        expect(state.clearUnread).not.toHaveBeenCalled();
+        visibility.mockReturnValue('visible');
+        const loaded = Promise.withResolvers<typeof result>();
+        recent.mockReturnValueOnce(loaded.promise);
+        await act(async () => {
+            document.dispatchEvent(new Event('visibilitychange'));
+            await new Promise(resolve => setTimeout(resolve, 10));
+        });
+        expect(state.clearUnread).not.toHaveBeenCalled();
+        await act(async () => loaded.resolve(result));
+        expect(state.clearUnread).toHaveBeenCalledWith('missing');
     } finally { await act(async () => root.unmount()); }
 });
 

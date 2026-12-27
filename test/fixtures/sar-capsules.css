@@ -1,0 +1,36 @@
+.samples { align-items: center; overflow: auto; text-align: center; padding: max(20px,env(safe-area-inset-top)) 0 max(20px,env(safe-area-inset-bottom)) }
+.samples header { margin: auto auto 0; padding: 0 0 3vh; color: var(--gold) }
+.samples small { font: 12px Georgia, serif; letter-spacing: .12em }
+.samples h1 { font: 500 clamp(24px,3.9vh,40px)/1.25 var(--serif); letter-spacing: .2em; text-indent: .2em; margin-top: 8px }
+.samples .sarg-pool-switch { width: min(80%, 350px) }
+.samples .sarg-pool-switch button { grid-template-columns: auto; padding-block: 10px 14px }
+.samples-row { width: min(98%,1340px); display: flex; margin: 4vh 0; justify-content: space-around }
+.samples article { display: flex; flex-direction: column; width: min(32%, 54vh); min-width: 195px; align-items: center }
+.samples .sarg-machine { width: 100%; aspect-ratio: 1 }
+.samples .sarg-orbit { width: 93%; }
+.samples .sarg-capsule { width: 96% }
+.samples .sarg-reveal__card { width: 55%; min-width: 0 }
+.samples h2 { display: flex; align-items: center; gap: .8em; font: 500 clamp(17px,2vw,23px)/1.3 var(--serif); letter-spacing: .13em; margin-top: 2vh }
+.samples h2 b { color: var(--sar-card-accent); font: italic 1.08em Georgia }
+.samples nav { display: none }
+.samples footer { margin: 1.5vh 0 auto; color: var(--muted); font: 14px/1.8 system-ui }
+.samples footer span { display: inline-block; padding-left: .6em }
+@media(max-width: 710px) {
+    .samples header { padding-bottom: 1.4vh }
+    .samples-row { margin: 2vh 0 }
+    .samples article { width: min(98%, 47vh, 466px) }
+    .samples article:not(.current), .samples h2 { display: none }
+    .samples nav { display: flex; justify-content: center; gap: 2vw; width: min(94%,460px) }
+    .samples nav button { border-radius: 14px; border: 1px solid transparent; font-size: 13px; color: var(--muted); width: 31%; padding-bottom: 9px }
+    .samples nav button[aria-pressed=true] { border-color: var(--edge); background: #ffe1af11; color: var(--gold) }
+    .samples nav .sarg-toy { width: min(11vh,96px,100%); margin-inline: auto }
+    .samples footer { font-size: 12px; margin-top: 2.5vh }
+    .samples footer span { padding: 0 }
+}
+@media(max-height: 520px) {
+    .samples header { display: none }
+    .samples-row { margin: 2vh 0 }
+    .samples nav .sarg-toy { display: none }
+    .samples nav button { padding: 6px 0 }
+    .samples footer { font-size: 12px }
+}

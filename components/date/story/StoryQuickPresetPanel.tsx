@@ -34,7 +34,7 @@ const StoryQuickPresetPanel: React.FC<Props> = ({ document, hasOverride, onApply
     return <div className='absolute inset-0 z-40 bg-slate-950/35 flex items-end sm:items-center justify-center' onClick={onClose}>
         <section onClick={event => event.stopPropagation()} className='w-full max-w-xl max-h-[82%] rounded-t-[28px] sm:rounded-[28px] bg-stone-100 shadow-2xl flex flex-col overflow-hidden'>
             <header className='shrink-0 px-5 pt-5 pb-4 border-b border-slate-200'>
-                <div className='flex items-center gap-3'><span className='w-9 h-9 rounded-full bg-slate-900 text-white grid place-items-center'><SlidersHorizontal size={17} /></span><div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.2em] uppercase font-bold text-violet-500'>Quick preset</div><h2 className='text-sm font-bold truncate'>{document.name}</h2></div><button onClick={onClose} className='w-9 h-9 rounded-full grid place-items-center'><X size={18} /></button></div>
+                <div className='flex items-center gap-3'><span className='w-9 h-9 rounded-full bg-slate-900 text-white grid place-items-center'><SlidersHorizontal size={17} /></span><div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.2em] uppercase font-bold text-violet-500'>Quick preset</div><h2 className='text-sm font-bold truncate'>{document.name}</h2></div><button type='button' aria-label='关闭快速预设' onClick={onClose} className='w-[44px] h-[44px] rounded-full grid place-items-center'><X size={18} /></button></div>
                 <div className='mt-3 flex items-center justify-between text-[9px] text-slate-400'><span>仅覆盖本剧情，不修改预设库</span><span>当前预设约 {tokenEstimate.toLocaleString()} tokens</span></div>
             </header>
 

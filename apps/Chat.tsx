@@ -129,6 +129,7 @@ import { CollaborationStore } from '../features/collaboration/store';
 import { resolveTtsProvider } from '../utils/ttsProvider';
 import { unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
+import { registerChatReader } from '../utils/chatUnread';
 import { normalizeTranslationLangLabel, isTranslationLangPreset } from '../utils/translationLang';
 import { trackDiaryEvent, trackEvent, noteMessageSent } from '../utils/analytics';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll } from '../utils/amsgStateSync';
@@ -195,7 +196,7 @@ function DontRemindAgain({ onChange }: { onChange: (next: boolean) => void }) {
 export interface HomePhoneChatProps {characterId:string;getContext:()=>string;onBack:()=>void}
 const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const playChatNotificationSound = useChatNotificationSound();
-    const { appearancePresets = [] } = useOS();
+    const { appearancePresets = [], isLocked } = useOS();
     const osAppearanceFonts = useMemo(() => appearancePresets.flatMap(preset => preset.theme.customFont?.startsWith('data:')
         ? [{ name: preset.name, source: preset.theme.customFont }] : []), [appearancePresets]);
     const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, updateApiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, worldbooks, addWorldbook, updateTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, theme: baseOsTheme, openDateWithChar, openAppManagerToInstall } = useOS();
@@ -1195,6 +1196,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // while the DB query was in flight, discard this result.
             if (activeCharIdRef.current !== charIdAtStart) return;
             applyResult(recent, totalCount);
+            return true;
         } catch (e) {
             // DB read failed — retry once after a short delay
             if (activeCharIdRef.current !== charIdAtStart) return;
@@ -1204,7 +1206,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 const { messages: recent, totalCount } = await DB.getRecentMessagesWithCount(activeCharacterId, fetchLimit, accept);
                 if (activeCharIdRef.current !== charIdAtStart) return;
                 applyResult(recent, totalCount);
-            } catch { /* give up silently */ }
+                return true;
+            } catch (retryError) {
+                console.warn('[聊天] 读取最近消息失败，保留未读', e, retryError);
+            }
         }
     }, [activeCharacterId]);
 
@@ -1393,13 +1398,26 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (savedId && archivePrompts.some(p => p.id === savedId)) setSelectedPromptId(savedId);
     }, []);
 
+    // A mounted browser tab may be frozen in the background. Only acknowledge a
+    // successful read while this conversation is still on screen.
+    const canRead = !!char && !isLocked && !liveTrial && (activeApp === AppID.Chat || !!homePhone);
+    useLayoutEffect(() => {
+        if (canRead && activeCharacterId) return registerChatReader(activeCharacterId);
+    }, [activeCharacterId, canRead]);
     useEffect(() => {
-        if (activeCharacterId) {
-            reloadMessages(visibleCountRef.current);
-            clearUnread(activeCharacterId);
-        }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- clearUnread is stable (useCallback with []), omit to prevent stale-dep lint noise
-    }, [lastMsgTimestamp, activeCharacterId, char?.hideSystemLogs, reloadMessages, clearUnread]);
+        if (!activeCharacterId) return;
+        let current = true;
+        const refresh = async () => {
+            const loaded = await reloadMessages(visibleCountRef.current);
+            if (loaded && current && canRead && document.visibilityState === 'visible') clearUnread(activeCharacterId);
+        };
+        void refresh();
+        const stop = canRead && subscribePageForeground(() => {
+            setInstantChatPending(!!getInstantChatPending(activeCharacterId));
+            if (!historyWindowRangeRef.current) void refresh();
+        });
+        return () => { current = false; if (stop) stop(); };
+    }, [lastMsgTimestamp, activeCharacterId, char?.hideSystemLogs, reloadMessages, clearUnread, canRead]);
 
     // 即时对话待收记录的跨标签页补听。同一聊天开两个标签页时，回复推送到达后 SW 把
     // 广播发给所有 client，后台标签页的 flush 可能先抢到并落库——销账的 CustomEvent
@@ -1418,16 +1436,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         window.addEventListener('storage', onStorage);
         return () => window.removeEventListener('storage', onStorage);
     }, [reloadMessages]);
-
-    // Resume in the same mounted chat: another page may already have persisted the reply
-    // and consumed its inbox event. Read the current records without re-entering the app.
-    useEffect(() => {
-        if (!activeCharacterId || (activeApp !== AppID.Chat && !homePhone)) return;
-        return subscribePageForeground(() => {
-            setInstantChatPending(!!getInstantChatPending(activeCharacterId));
-            if (!historyWindowRangeRef.current) void reloadMessages(visibleCountRef.current);
-        });
-    }, [activeCharacterId, activeApp, homePhone, reloadMessages]);
 
     useEffect(() => {
         visibleCountRef.current = visibleCount;

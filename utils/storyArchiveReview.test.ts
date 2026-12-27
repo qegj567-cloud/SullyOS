@@ -49,6 +49,18 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('虚构分支归档前确认', () => {
+    it('待确认期间仍可变更召回范围，禁止跨窗口改记录项或只存分类', async () => {
+        const draft = await generate();
+        await expect(saveStoryTheaterPreservingArchives({ ...entry, storyMemory: { record: ['plot'], recall: [], depth: 'brief' } }))
+            .rejects.toThrow('调整记录类别');
+        const saved = await saveStoryTheaterPreservingArchives({ ...entry, storyMemory: {
+            record: ['plot', 'relations', 'status', 'scene', 'mood', 'threads', 'items', 'knowledge'], recall: [], depth: 'brief',
+        } });
+        expect(saved.storyMemory?.recall).toEqual([]);
+        await expect(confirmStoryArchiveReview(entry.id, draft.id, 0, [{ ...draft.items[0], content: '【场景变化】' }]))
+            .rejects.toThrow('正文');
+        expect((await rows()).every(row => !row.metadata?.theaterArchived)).toBe(true);
+    });
     it('只生成一次草稿；保留未完成编辑，按校对后的独立事件和故事日期归档', async () => {
         const draft = await generate();
         expect(JSON.parse(request.mock.calls[0][1].body).messages[1].content).toContain('剧情时间：永宁三年');

@@ -64,8 +64,15 @@ async function readResponseBody(response: Response, info?: LlmResponseInfo): Pro
  * Parse a fetch Response as JSON safely (text-first, then JSON.parse).
  * 对话响应达到输出上限且没有正文时抛 OutputLimitError（options 可声明空正文可接受）。
  */
-export async function safeResponseJson(response: Response, info?: LlmResponseInfo, options?: OutputLimitOptions): Promise<any> {
-    const data = await readResponseBody(response, info);
+export async function safeResponseJson(response: Response, info?: LlmResponseInfo, options?: OutputLimitOptions & {
+    /** 仅在流式正文或思考有实质增量时通知，不传递内容。 */
+    onStreamProgress?: () => void;
+}): Promise<any> {
+    const progress = options?.onStreamProgress;
+    const notify = (delta: string) => { if (delta.trim()) progress?.(); };
+    const data = progress && response.ok
+        ? await readBodyWithStreaming(response, { onDelta: notify, onReasoningDelta: notify }, info)
+        : await readResponseBody(response, info);
     assertOutputNotCutOff(data, undefined, options);
     return data;
 }
@@ -399,10 +406,15 @@ export interface StreamHooks {
 async function readBodyWithStreaming(
     response: Response,
     hooks: StreamHooks,
+    info?: LlmResponseInfo,
     timing?: { firstDeltaMs?: number },
     startedAt?: number,
 ): Promise<any> {
-    if (!response.body?.getReader) return readResponseBody(response);
+    if (!response.body?.getReader) return readResponseBody(response, info);
+    if (info) {
+        info.status = response.status;
+        info.bodyRead = false;
+    }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const asm = new SseAssembler();
@@ -462,10 +474,13 @@ async function readBodyWithStreaming(
             // A few OpenAI-compatible Claude proxies send [DONE]/finish_reason but
             // keep the HTTP socket alive. The completion is already whole; waiting
             // for reader.done would leave the Qixi loader spinning forever.
-            try { await reader.cancel(); } catch { /* completion is already assembled */ }
+            // The API log may still be consuming a clone. Its branch can keep
+            // cancel() pending even though this reader has received the end.
+            void reader.cancel().catch(() => {});
             break;
         }
     }
+    if (info) info.bodyRead = true;
     const tail = decoder.decode();
     if (tail) {
         raw += tail;
@@ -682,7 +697,7 @@ export async function safeFetchJson(
 
             const timing: { firstDeltaMs?: number } = {};
             const data = streamHooks
-                ? await readBodyWithStreaming(response, streamHooks, timing, attemptStartedAt)
+                ? await readBodyWithStreaming(response, streamHooks, options.__sullyResponseInfo, timing, attemptStartedAt)
                 : await readResponseBody(response, options.__sullyResponseInfo);
             if (isChatCompletionUrl(urlStr)) {
                 // TTFT 拆分埋点：headers = 首包响应头到达（≈排队+prefill 起点），

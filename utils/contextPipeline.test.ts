@@ -9,7 +9,7 @@ const legacyTextCalls: Record<string, number> = {
     // 群聊成员档案（导演 / 轮询两种模式共用），世界书另经 buildGroupWorldbookRequest 放置。
     'utils/groupChat/requestPipeline.ts': 1,
     'apps/GameApp.tsx': 1,
-    'components/date/story/StoryTheaterSession.tsx': 2,
+    'components/date/story/StoryTheaterSession.tsx': 1, // 参演角色和角色面具共用
     'utils/socialGeneration.ts': 1,
     // 记忆诊断、迁移、后台门牌任务目前的契约是序列化文本，不是角色对话。
     'apps/MemoryPalaceApp.tsx': 1,

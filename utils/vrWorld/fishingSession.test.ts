@@ -1,4 +1,5 @@
 import { SAR_STARTING_BALANCE } from './sarEconomy';
+import { unlockFishingClimate } from './fishingClimate';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { runVRSession } from './runSession';
 import { DB } from '../db';
@@ -103,6 +104,17 @@ it('manual cabinet invitation cannot randomly turn into fishing',async()=>{
 it('a disconnected character cannot be started even through a manual entry',async()=>{
     expect(await runVRSession({...deps,char:{...a,vrState:{...a.vrState,enabled:false}},forcedSARActivity:'market'})).toMatchObject({ok:false,reason:'not-enabled'});
     expect(safeFetchJson).not.toHaveBeenCalled();
+});
+it('角色钓鱼只把水域的人造气候作为游戏事实传给模型和活动卡', async () => {
+    saveFishingMarketState(unlockFishingClimate(readFishingMarketState()));
+    answer(JSON.stringify({ disposition: 'keep', reaction: '雪落在鱼线上。', shareToUser: null }));
+    expect((await runVRSession({ ...deps, forcedSARActivity: 'fishing' })).ok).toBe(true);
+    const body = JSON.parse((vi.mocked(safeFetchJson).mock.calls[0][1] as any).body);
+    expect(body.messages.at(-1).content).toContain('人造气候，不代表现实');
+    const card = mocks.messages.find(m => m.metadata?.fishing);
+    expect(card.content).toContain('人造气候，不代表现实');
+    expect(card.metadata.fishing).toMatchObject({ weatherSource: 'artificial', weatherLabel: '降雪' });
+    expect(readFishingMarketState().fishingClimate?.used).toBe(0);
 });
 it('one fishing call keeps the rolled catch, sends actual chat and announces personal unlock',async()=>{
     answer(JSON.stringify({disposition:'keep',reaction:'这条很漂亮。',shareToUser:{text:'快看，我钓到了！'}}));

@@ -1,8 +1,19 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const { trackEvent } = vi.hoisted(() => ({ trackEvent: vi.fn() }));
 vi.mock('./analytics', () => ({ trackEvent }));
-import { trackSARFeature, trackSARModuleEnd, trackAnniversaryDownload, trackChristmasFeature } from './sarAnalytics';
+import { trackSARFeature, trackSARModuleEnd, trackAnniversaryDownload, trackChristmasFeature, trackFishingClimate } from './sarAnalytics';
 beforeEach(() => vi.clearAllMocks());
+it('人造气候仅上报固定动作与失败分类，不带天气、鱼名、存档或错误原文', () => {
+    for (const value of ['snow', '低压鳐', 'aiven', 'constructor', '__proto__', { used: 1 }, new Error('私密原文')]) trackFishingClimate(value);
+    expect(trackEvent).not.toHaveBeenCalled();
+    for (const action of ['intro', 'leave', 'unlock', 'open', 'cancel', 'change', 'unlock-failed', 'change-failed', 'stale']) trackFishingClimate(action);
+    expect(trackEvent.mock.calls).toEqual([
+        ['彼方人造气候', { 动作: '观看开场' }], ['彼方人造气候', { 动作: '暂离开场' }], ['彼方人造气候', { 动作: '解锁' }],
+        ['彼方人造气候', { 动作: '打开修改气候' }], ['彼方人造气候', { 动作: '取消修改' }], ['彼方人造气候', { 动作: '修改成功' }],
+        ['彼方人造气候', { 动作: '解锁失败', 原因: '本机存档' }], ['彼方人造气候', { 动作: '修改失败', 原因: '本机存档' }],
+        ['彼方人造气候', { 动作: '修改失败', 原因: '状态变化' }],
+    ]);
+});
 it('圣诞事件只记录固定动作和失败分类，不带人物、正文、物品和错误原文', () => {
     for (const input of ['caian', 'aiven', '小雨', '叮。', 'christmas-dinosaur', 'constructor', '__proto__', { error: '私密内容' }, null]) trackChristmasFeature(input);
     expect(trackEvent).not.toHaveBeenCalled();

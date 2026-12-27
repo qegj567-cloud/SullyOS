@@ -13,7 +13,7 @@ import {normalizeKanataTitle} from '../../utils/vrWorld/kanataTitle';
 import './sar-club-room.css';
 import {sarRoomView,type SARRoomView} from '../../utils/vrWorld/sarClub';
 import {isSARActivityOccupant} from '../../utils/vrWorld/participation';
-import {acknowledgeSARUpdateNotice,hasReadSARUpdateNotice,type SARUpdateNotice} from '../../utils/vrWorld/sarUpdateNotices';
+import {acknowledgeSARUpdateNotice,hasReadSARUpdateNotice,type SARFacilityUpdateNotice} from '../../utils/vrWorld/sarUpdateNotices';
 import {SARUpdateDialogue} from './SARUpdateDialogue';
 const FacilityIcons={board:ClipboardText,modules:Cpu,cabinet:Stack,gacha:Gift,water:Fish,garden:PawPrint};
 
@@ -28,7 +28,7 @@ interface Props {
 export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,onOpenFishingMarket,occupants:providedOccupants=[],npcEnabled=false,caianMet=false,labelsHidden=false,roomView,onTalkToCaian,onTalkToAiven,onSelectCharacter}:Props){
     const occupants=useMemo(()=>providedOccupants.filter(char=>char.id==='user'||isSARActivityOccupant(char)),[providedOccupants]);
     const viewport=useRef<HTMLDivElement>(null),[size,setSize]=useState({width:0,height:0}),[roster,setRoster]=useState(false);
-    const [updateNotice,setUpdateNotice]=useState<SARUpdateNotice|null>(null),pendingNotice=useRef<SARUpdateNotice|null>(null);
+    const [updateNotice,setUpdateNotice]=useState<SARFacilityUpdateNotice|null>(null),pendingNotice=useRef<SARFacilityUpdateNotice|null>(null);
     useEffect(()=>{
         if(!viewport.current)return;
         const observer=new ResizeObserver(([entry])=>{

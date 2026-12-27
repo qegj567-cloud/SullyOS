@@ -64,6 +64,22 @@ describe('删除整个剧情', () => {
         ]);
     });
 
+    it('删除虚构剧情时，旧镜像编号和同名剧情标记都不能让角色侧消息被删除', async () => {
+        const story = { ...entry(ENTRY_A), writesToCharacterMemory: false };
+        await DB.saveStoryTheater(story);
+        const chat = await DB.saveMessage({ charId: ACTOR_ID, role: 'user', type: 'text', content: '日常私聊' });
+        const legacy = await DB.saveMessage({ charId: ACTOR_ID, role: 'assistant', type: 'text', content: '角色侧原文',
+            metadata: { source: 'story_theater_memory', theaterId: story.id } });
+        const central = await DB.saveMessage({ charId: storyTheaterThreadId(story.id), role: 'user', type: 'text', content: '虚构正文',
+            metadata: { source: 'story_theater', theaterId: story.id, theaterMirrorIds: { [ACTOR_ID]: chat } } });
+        messageIds.push(chat, legacy, central);
+
+        expect((await deleteStoryTheaterData(story)).deletedMessageCount).toBe(1);
+        expect(await DB.getMessageById(central)).toBeNull();
+        expect((await DB.getMessageById(chat))?.content).toBe('日常私聊');
+        expect((await DB.getMessageById(legacy))?.content).toBe('角色侧原文');
+    });
+
     it('只清理选中剧情的条目、楼层、角色镜像与向量分区', async () => {
         const entryA = entry(ENTRY_A);
         const entryB = entry(ENTRY_B);
