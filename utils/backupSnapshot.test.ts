@@ -291,6 +291,10 @@ beforeEach(async () => {
     vi.stubGlobal('File', NodeFile);
     Object.assign(URL, { createObjectURL: () => 'blob:test', revokeObjectURL: () => undefined });
     vi.stubGlobal('FileReader', undefined); // jsdom 的读取器不认 Node 的 Blob，改走 arrayBuffer
+    // 按断网跑：应用启动后的后台请求（如彼方信号坠落处补回归属）回来时会改自己的重试记录，回得慢就落在导出和核对之间
+    const fetchLocal = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+        /^https?:/.test(input instanceof Request ? input.url : String(input)) ? Promise.reject(new TypeError('测试不联网')) : fetchLocal(input, init));
     await wipe();
 }, 60_000);
 afterEach(async () => { await wipe(); vi.unstubAllGlobals(); }, 60_000);
