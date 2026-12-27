@@ -17,6 +17,14 @@ export function trackBeauty(action: string, category: unknown) {
   trackEvent(events[action as keyof typeof events], {分类: categories[category as keyof typeof categories]});
 }
 
+/** 只在内置白框应用成功后调用。作品名、来源和编号均不作为事件参数。 */
+export function trackBuiltinWhiteboxApplied(id: unknown) {
+  switch (id) {
+    case 'builtin-silver-halo': trackEvent('应用内置银晕白框'); break;
+    case 'builtin-snow-knit': trackEvent('应用内置黑猫织雪白框'); break;
+  }
+}
+
 export function trackWhiteboxSave(stage: 'start' | 'validation' | 'write') {
   if (stage === 'start') trackEvent('尝试保存白框预设');
   if (stage === 'validation') trackEvent('白框预设保存失败', {阶段: '检查草稿'});
