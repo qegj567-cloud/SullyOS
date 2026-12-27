@@ -46,6 +46,18 @@ describe('第五分钟 · 开场选材', () => {
         expect(allocate(pool,{...scenes,us:'总是约早了。',cinema:[],letter:['m7']})).toMatchObject({letter:['m7'],ideas:scenes});
     });
 
+    it('新票兼容明确字符串化的空清单，不能把缺项、坏值或伪造编号当成空选', () => {
+        for (const letter of ['[]', ' [ ] ', '\n[\t\r\n ]\n']) {
+            const reply = nightFields(JSON.stringify({plan:{...scenes,letter}}),'opening');
+            expect(allocate(pool,reply?.plan)).toEqual(allocate(pool,{...scenes,letter:[]}));
+        }
+        expect(allocate(pool,scenes)).toBeUndefined();
+        for (const letter of ['', ' ', 'null', '[null]', '[,]', '[[]]', '["m404"]', '[] 解释', '选 []', '[""]', '[\u00a0]']) {
+            expect(allocate(pool,{...scenes,letter})).toBeUndefined();
+        }
+        expect(allocate(pool,{shop:[],portrait:[],cinema:[],awards:[],theatre:[],letter:'[]'})).toBeUndefined();
+    });
+
     it('去重后仍然最多挑 12 条，不按编号排序', () => {
         const many = Array.from({ length: 15 }, (_, i) => ({ ...pool[0], id: 'm' + (i+1), text: '事件' + i }));
         const order = many.map(m => m.id).reverse();
