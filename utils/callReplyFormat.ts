@@ -1,5 +1,5 @@
 import type { TtsProvider } from '../types';
-import { splitInlineThinking } from './assistantThinking';
+import { hasLabelledThinking, splitInlineThinking } from './assistantThinking';
 import { stripEmotionTags } from './minimaxTts';
 import { extractAvatarPerformanceTimeline, type AvatarPerformanceCue, type AvatarPerformanceDirection } from './avatarPerformance';
 
@@ -50,8 +50,7 @@ export const parseCallAssistantMessage = (message: any, keepThinking = false): P
   const directContent = readContent(message?.content).trim();
   // 少数中转把完整最终回复错误地塞进 reasoning_content。content 为空时仍要让电话有台词，
   // 但不能把同一段既当思维链又当台词重复展示。
-  // 正文只写了 <think> 的不算这种情况，那些字已经标明是思考。
-  const hasContent = !!directContent || !!message?.inline_thinking;
+  const hasContent = !!directContent || hasLabelledThinking(message);
   const raw = hasContent ? directContent : nativeReasoning;
   const nativeChain = hasContent ? nativeReasoning : '';
   const inline = splitInlineThinking(raw);

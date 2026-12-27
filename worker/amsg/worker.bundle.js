@@ -439,6 +439,70 @@ function modelRejectsSamplingParams(model) {
   return false;
 }
 
+// utils/thinkingCompat.ts
+var isAdaptiveThinkingClaude = (model) => /(?:opus|sonnet)[-.](?:4[-.][6-9]|[5-9])\b|(?:fable|mythos)[-.]5\b|haiku[-.]5[-.]5\b/i.test(String(model));
+var thinksByDefault = (model) => /(?:opus|sonnet)[-.][5-9]\b|(?:fable|mythos)[-.](?:5|preview)\b|haiku[-.]5[-.]5\b/i.test(String(model));
+var omitsThinkingText = (model) => thinksByDefault(model) || /opus[-.]4[-.][7-9]\b/i.test(String(model));
+var withThinkingSummary = (thinking, model) => {
+  if (!omitsThinkingText(model)) return thinking;
+  if (thinking) return thinking.type === "disabled" ? thinking : { ...thinking, display: "summarized" };
+  return thinksByDefault(model) ? { type: "adaptive", display: "summarized" } : void 0;
+};
+var CARRIES_THINKING = /"(?:reasoning_effort|thinking)"\s*:/;
+var REJECTED_STATUSES = /* @__PURE__ */ new Set([400, 422]);
+var MENTIONS_THINKING = /reasoning|thinking|effort|budget_tokens|display/i;
+var rejected = /* @__PURE__ */ new Set();
+var stripThinkingParams = (body) => {
+  const { reasoning_effort: _effort, thinking: _thinking, ...next } = body;
+  for (const [key, field] of [["extra_body", "thinking"], ["output_config", "effort"]]) {
+    if (next[key]?.[field] === void 0) continue;
+    const { [field]: _removed, ...rest } = next[key];
+    if (Object.keys(rest).length) next[key] = rest;
+    else delete next[key];
+  }
+  return next;
+};
+var parseThinkingBody = (url, body) => {
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (typeof parsed?.model !== "string" || !Array.isArray(parsed.messages) || !(parsed.reasoning_effort || parsed.thinking)) return null;
+  return { parsed, key: JSON.stringify([
+    url.split("?")[0],
+    parsed.model,
+    parsed.reasoning_effort ?? parsed.output_config?.effort,
+    parsed.thinking?.type,
+    !!parsed.tools?.length
+  ]) };
+};
+async function sendWithThinkingFallback(url, body, send) {
+  if (typeof body !== "string" || !CARRIES_THINKING.test(body)) return send();
+  if (rejected.size) {
+    const known = parseThinkingBody(url, body);
+    if (known && rejected.has(known.key)) return send(JSON.stringify(stripThinkingParams(known.parsed)));
+  }
+  const response = await send();
+  if (!REJECTED_STATUSES.has(response.status)) return response;
+  const reason = await response.clone().text();
+  const request = MENTIONS_THINKING.test(reason) ? parseThinkingBody(url, body) : null;
+  if (!request) return response;
+  const { parsed, key } = request;
+  console.warn("[\u601D\u8003\u53C2\u6570] \u63A5\u53E3\u4E0D\u63A5\u53D7\uFF0C\u53BB\u6389\u540E\u91CD\u53D1", {
+    status: response.status,
+    model: parsed.model,
+    effort: parsed.reasoning_effort ?? parsed.output_config?.effort,
+    thinking: parsed.thinking?.type,
+    withTools: !!parsed.tools?.length,
+    reason: reason.replace(/\s+/g, " ").slice(0, 160)
+  });
+  const retried = await send(JSON.stringify(stripThinkingParams(parsed)));
+  if (retried.ok) rejected.add(key);
+  return retried;
+}
+
 // utils/anthropicApi.ts
 var ephemeral = { type: "ephemeral" };
 var finishReason = (reason) => reason === "tool_use" ? "tool_calls" : reason === "max_tokens" ? "length" : "stop";
@@ -522,7 +586,7 @@ function toAnthropicRequest(body) {
     ...system.length ? { system } : {},
     ...tools.length ? { tools } : {}
   };
-  const adaptiveModel = /(?:opus|sonnet)[-.](?:4[-.][6-9]|[5-9])\b|(?:fable|mythos)[-.]5\b|haiku[-.]5[-.]5\b/i.test(String(body.model));
+  const adaptiveModel = isAdaptiveThinkingClaude(body.model);
   if (thinking && thinking.type !== "disabled") {
     request.thinking = thinking.type === "enabled" && adaptiveModel ? { type: "adaptive" } : thinking;
     if (request.thinking.type === "adaptive" && ["low", "medium", "high"].includes(body.reasoning_effort)) {
@@ -530,6 +594,8 @@ function toAnthropicRequest(body) {
     }
   } else if (!modelRejectsSamplingParams(body.model) && typeof body.temperature === "number") request.temperature = Math.max(0, Math.min(1, body.temperature));
   if (!request.thinking && !modelRejectsSamplingParams(body.model) && typeof body.top_p === "number") request.top_p = body.top_p;
+  const shownThinking = withThinkingSummary(request.thinking, body.model);
+  if (shownThinking && thinking?.type !== "disabled") request.thinking = shownThinking;
   if (body.stop) request.stop_sequences = Array.isArray(body.stop) ? body.stop : [body.stop];
   if (body.tool_choice && tools.length) {
     request.tool_choice = typeof body.tool_choice === "string" ? { type: body.tool_choice === "required" ? "any" : body.tool_choice } : { type: "tool", name: body.tool_choice.function?.name };
@@ -704,7 +770,11 @@ function convertAnthropicStream(response) {
 async function fetchLlm(resource, init, transport = globalThis.fetch, browser = typeof window !== "undefined") {
   if (transport.__sullyAnthropic) return transport(resource, init);
   const inputUrl = typeof resource === "string" ? resource : resource instanceof URL ? resource.href : resource.url;
-  if (!isAnthropicEndpoint(inputUrl)) return transport(resource, init);
+  if (!isAnthropicEndpoint(inputUrl)) return sendWithThinkingFallback(
+    inputUrl,
+    init?.body,
+    (body2) => transport(resource, body2 === void 0 ? init : { ...init, body: body2 })
+  );
   const request = resource instanceof Request ? resource : void 0;
   const method = (init?.method || request?.method || "GET").toUpperCase();
   const body = init?.body ?? (request && method === "POST" ? await request.clone().text() : void 0);
@@ -731,7 +801,11 @@ async function fetchLlm(resource, init, transport = globalThis.fetch, browser = 
     headers.set("content-type", "application/json");
     headers.delete("content-length");
   }
-  const response = await transport(url, options);
+  const response = await sendWithThinkingFallback(
+    url,
+    options.body,
+    (wireBody) => transport(url, wireBody === void 0 ? options : { ...options, body: wireBody })
+  );
   const info = init?.__sullyResponseInfo;
   if (info) info.status = response.status;
   if (!response.ok || method !== "POST") return response;
@@ -11398,11 +11472,11 @@ function createClientStateHandler(ctx) {
     }
     const maxValueBytes = Number.isInteger(ctx.maxStateValueBytes) && ctx.maxStateValueBytes > 0 ? ctx.maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
     const accepted = /* @__PURE__ */ new Map();
-    const rejected = [];
+    const rejected2 = [];
     for (let i = 0; i < entries.length; i++) {
       const rejection = validateEntry(entries[i], i, maxValueBytes);
       if (rejection) {
-        rejected.push(rejection);
+        rejected2.push(rejection);
       } else {
         const entry = entries[i];
         const guard = entry.version ?? entry.builtAt;
@@ -11421,7 +11495,7 @@ function createClientStateHandler(ctx) {
     });
     for (const { entry, ...over } of overQuota) {
       const index = accepted.get(entry);
-      rejected.push(rejectEntry(
+      rejected2.push(rejectEntry(
         entry,
         index,
         "STATE_QUOTA_EXCEEDED",
@@ -11429,7 +11503,7 @@ function createClientStateHandler(ctx) {
         over
       ));
     }
-    rejected.sort((a, b) => a.index - b.index);
+    rejected2.sort((a, b) => a.index - b.index);
     const data = { upserted, skipped };
     if (unknown > 0) data.unknown = unknown;
     if (deleted > 0) data.deleted = deleted;
@@ -11437,7 +11511,7 @@ function createClientStateHandler(ctx) {
     if (skippedEntries.length > 0) data.skippedEntries = skippedEntries;
     if (unchanged > 0) data.unchanged = unchanged;
     if (valueRequired) data.valueRequired = valueRequired;
-    if (rejected.length > 0) data.rejected = rejected;
+    if (rejected2.length > 0) data.rejected = rejected2;
     return { status: 200, body: { success: true, data } };
   }
   async function GET(url, headers) {
@@ -16237,7 +16311,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-24.5";
+var AMSG_BUNDLE_VERSION = "2026-12-27";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -18769,20 +18843,20 @@ async function locateScript(env, token, scriptName) {
   if (configured) {
     const settings = await cf(token, settingsPath(configured));
     if (!settings.ok) {
-      const rejected = findCfTokenRejection(settings.detail);
+      const rejected2 = findCfTokenRejection(settings.detail);
       return {
         ok: false,
-        message: rejected ? cfTokenRejectedMessage(rejected, true) : `\u5728 CF_ACCOUNT_ID \u6307\u5B9A\u7684\u8D26\u53F7\u4E2D\u65E0\u6CD5\u8BFB\u53D6\u6B64 Worker \u7684\u914D\u7F6E\uFF08${settings.detail}\uFF09\u3002`
+        message: rejected2 ? cfTokenRejectedMessage(rejected2, true) : `\u5728 CF_ACCOUNT_ID \u6307\u5B9A\u7684\u8D26\u53F7\u4E2D\u65E0\u6CD5\u8BFB\u53D6\u6B64 Worker \u7684\u914D\u7F6E\uFF08${settings.detail}\uFF09\u3002`
       };
     }
     return { ok: true, accountId: configured, settings: settings.result };
   }
   const listed = await cf(token, "/accounts");
   if (!listed.ok) {
-    const rejected = findCfTokenRejection(listed.detail);
+    const rejected2 = findCfTokenRejection(listed.detail);
     return {
       ok: false,
-      message: rejected ? cfTokenRejectedMessage(rejected, false) : `\u65E0\u6CD5\u83B7\u53D6\u8D26\u53F7\u5217\u8868\uFF08${listed.detail}\uFF09\u3002\u4E3A Worker \u6DFB\u52A0 CF_ACCOUNT_ID \u53D8\u91CF\u5373\u53EF\u8DF3\u8FC7\u6B64\u6B65\u9AA4\u3002`
+      message: rejected2 ? cfTokenRejectedMessage(rejected2, false) : `\u65E0\u6CD5\u83B7\u53D6\u8D26\u53F7\u5217\u8868\uFF08${listed.detail}\uFF09\u3002\u4E3A Worker \u6DFB\u52A0 CF_ACCOUNT_ID \u53D8\u91CF\u5373\u53EF\u8DF3\u8FC7\u6B64\u6B65\u9AA4\u3002`
     };
   }
   const accounts = Array.isArray(listed.result) ? listed.result : [];
@@ -21835,7 +21909,7 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
       return { raw: null, error: outputLimitMessageFixed(EVAL_MAX_TOKENS), ...usage ? { usage } : {} };
     }
     const message = data?.choices?.[0]?.message;
-    const raw = flattenEvalContent(message?.content) || (typeof message?.reasoning_content === "string" ? message.reasoning_content : "");
+    const raw = flattenEvalContent(message?.content) || (!message?.anthropic_thinking?.length && typeof message?.reasoning_content === "string" ? message.reasoning_content : "");
     if (!raw.trim()) {
       return {
         raw: null,

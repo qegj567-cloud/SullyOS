@@ -32,6 +32,13 @@ export function readAssistantMessage(message: any): {content: string; reasoning:
     return {content:parts.content,reasoning:[...new Set(reasoning)].join('\n\n')};
 }
 
+/**
+ * 思考已经明确标出来的响应（正文里的 <think>、Anthropic 原生思考块）。正文为空时就是没写出正文，
+ * 不能按「少数中转把回复放错字段」处理、拿思考内容当回复。
+ */
+export const hasLabelledThinking = (message: any): boolean =>
+    !!message?.inline_thinking || !!message?.anthropic_thinking?.length;
+
 /** Closed or unfinished thinking blocks at the very start of the reply; anything later is left alone. */
 function splitLeadingThinking(text: string): {content: string; reasoning: string} {
     let content = text;
