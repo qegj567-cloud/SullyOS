@@ -102,7 +102,7 @@ describe('Anthropic native transport',()=>{
  it('uses adaptive thinking on current Claude models while preserving legacy manual budgets',()=>{
   const body={thinking:{type:'enabled',budget_tokens:2048},reasoning_effort:'medium',temperature:.8,messages:[{role:'user',content:'x'}],response_format:{type:'json_schema',json_schema:{schema:{type:'object'}}}};
   for(const model of ['claude-opus-4-6','claude-opus-4-7','claude-opus-4-8','claude-sonnet-4-6','claude-sonnet-5']){
-   const result=toAnthropicRequest({...body,model});expect(result.thinking).toEqual({type:'adaptive'});expect(result.output_config).toMatchObject({effort:'medium',format:{type:'json_schema'}});expect(result).not.toHaveProperty('temperature');
+   const result=toAnthropicRequest({...body,model});expect(result.thinking).toMatchObject({type:'adaptive'});expect(result.output_config).toMatchObject({effort:'medium',format:{type:'json_schema'}});expect(result).not.toHaveProperty('temperature');
   }
   expect(toAnthropicRequest({...body,model:'claude-sonnet-4-5'}).thinking).toEqual(body.thinking);
  });

@@ -1,4 +1,4 @@
-import { splitInlineThinking } from './assistantThinking';
+import { hasLabelledThinking, splitInlineThinking } from './assistantThinking';
 import { DB } from './db';
 import {parseHomeEmotion} from './homeEmotion';
 import type { CharacterProfile, CharacterBuff } from '../types';
@@ -369,8 +369,7 @@ export function extractAssistantText(message: any): string {
             .join('\n');
         if (joined.trim()) return joined;
     }
-    // 正文只写了 <think> 的不算「答案放错字段」，思考字段里的草稿不能当成结果。
-    if (message.inline_thinking) return '';
+    if (hasLabelledThinking(message)) return '';
     const r = message.reasoning_content;
     if (typeof r === 'string' && r.trim()) return r;
     return '';

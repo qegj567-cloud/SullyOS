@@ -175,7 +175,7 @@ export const requestEmotionEval = async (
     // utils/emotionApply.ts 的 extractAssistantText 同一套兜底。
     const message = data?.choices?.[0]?.message;
     const raw = flattenEvalContent(message?.content)
-      || (typeof message?.reasoning_content === 'string' ? message.reasoning_content : '');
+      || (!message?.anthropic_thinking?.length && typeof message?.reasoning_content === 'string' ? message.reasoning_content : '');
     if (!raw.trim()) {
       return {
         raw: null,

@@ -1,4 +1,4 @@
-import { splitInlineThinking } from '../../utils/assistantThinking';
+import { hasLabelledThinking, splitInlineThinking } from '../../utils/assistantThinking';
 
 export interface ParsedCollaborationReply {
   content: string;
@@ -56,8 +56,7 @@ export const parseCollaborationReply = (data: any): ParsedCollaborationReply => 
     separated.thinking,
     readText(message.reasoning_content ?? message.reasoning ?? message.thinking ?? ''),
   ].map(item => item.trim()).filter(Boolean).join('\n\n');
-  // 正文只写了 <think> 的不算「答案放错字段」，那些字已经标明是思考。
-  const hasContent = !!directContent || !!message.inline_thinking;
+  const hasContent = !!directContent || hasLabelledThinking(message);
   const raw = hasContent ? directContent : nativeReasoning;
   const nativeChain = hasContent ? nativeReasoning : '';
   const inline = splitInlineThinking(raw);

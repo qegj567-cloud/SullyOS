@@ -1,5 +1,6 @@
 import { isAnthropicEndpoint, nativeRequestUrl, readLlmResponseText, type LlmRequestInit } from './llmEndpoint';
 import { modelRejectsSamplingParams } from './samplingParamCompat';
+import { isAdaptiveThinkingClaude, sendWithThinkingFallback, withThinkingSummary } from './thinkingCompat';
 
 type Block = Record<string, any>;
 type FetchTransport = typeof fetch & { __sullyAnthropic?: boolean };
@@ -96,7 +97,7 @@ export function toAnthropicRequest(body: any): any {
         messages, stream: body.stream === true,
         ...(system.length ? {system} : {}), ...(tools.length ? {tools} : {}),
     };
-    const adaptiveModel = /(?:opus|sonnet)[-.](?:4[-.][6-9]|[5-9])\b|(?:fable|mythos)[-.]5\b|haiku[-.]5[-.]5\b/i.test(String(body.model));
+    const adaptiveModel = isAdaptiveThinkingClaude(body.model);
     if (thinking && thinking.type !== 'disabled') {
         request.thinking = thinking.type === 'enabled' && adaptiveModel ? {type:'adaptive'} : thinking;
         if (request.thinking.type === 'adaptive' && ['low','medium','high'].includes(body.reasoning_effort)) {
@@ -105,6 +106,9 @@ export function toAnthropicRequest(body: any): any {
     }
     else if (!modelRejectsSamplingParams(body.model) && typeof body.temperature === 'number') request.temperature = Math.max(0,Math.min(1,body.temperature));
     if (!request.thinking && !modelRejectsSamplingParams(body.model) && typeof body.top_p === 'number') request.top_p = body.top_p;
+    // 放在温度之后：补上的 thinking 与不传等价，不影响要不要带温度
+    const shownThinking = withThinkingSummary(request.thinking, body.model);
+    if (shownThinking && thinking?.type !== 'disabled') request.thinking = shownThinking;
     if (body.stop) request.stop_sequences = Array.isArray(body.stop) ? body.stop : [body.stop];
     if (body.tool_choice && tools.length) {
         request.tool_choice = typeof body.tool_choice === 'string'
@@ -226,11 +230,15 @@ function convertAnthropicStream(response: Response): Response {
     return new Response(stream,{status:response.status,statusText:response.statusText,headers:{'content-type':'text/event-stream','x-request-id':response.headers.get('request-id') || ''}});
 }
 
-/** All transformations are request-local. No credential registry or automatic retry/proxy fallback. */
+/**
+ * 对话请求的实际网络出口，本机和 Worker 共用。没有凭据登记，也不换服务商；唯一会再发一次的情况是接口明说
+ * 不认思考参数（400 / 422，生成之前退回、不计费），去掉这几个参数重发，见 thinkingCompat.ts。
+ */
 export async function fetchLlm(resource: RequestInfo | URL, init?: LlmRequestInit, transport: typeof fetch = globalThis.fetch, browser = typeof window !== 'undefined'): Promise<Response> {
     if ((transport as FetchTransport).__sullyAnthropic) return transport(resource,init);
     const inputUrl = typeof resource === 'string' ? resource : resource instanceof URL ? resource.href : resource.url;
-    if (!isAnthropicEndpoint(inputUrl)) return transport(resource,init);
+    if (!isAnthropicEndpoint(inputUrl)) return sendWithThinkingFallback(inputUrl, init?.body,
+        body => transport(resource, body === undefined ? init : { ...init, body }));
     const request = resource instanceof Request ? resource : undefined;
     const method=(init?.method || request?.method || 'GET').toUpperCase();
     const body=init?.body ?? (request && method==='POST' ? await request.clone().text() : undefined);
@@ -250,7 +258,8 @@ export async function fetchLlm(resource: RequestInfo | URL, init?: LlmRequestIni
         if(typeof body!=='string')throw Error('Anthropic 请求必须为 JSON');
         options.body=JSON.stringify(toAnthropicRequest(parsed));headers.set('content-type','application/json');headers.delete('content-length');
     }
-    const response=await transport(url,options);
+    const response=await sendWithThinkingFallback(url, options.body,
+        wireBody => transport(url, wireBody === undefined ? options : { ...options, body: wireBody }));
     const info = init?.__sullyResponseInfo;
     if (info) info.status = response.status;
     if(!response.ok || method!=='POST')return response;
