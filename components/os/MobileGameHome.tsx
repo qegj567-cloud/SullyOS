@@ -2,10 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { Icons, INSTALLED_APPS } from '../../constants';
 import { useDisabledApps } from '../../utils/disabledApps';
-import { AppID, CharacterProfile } from '../../types';
-import { DB } from '../../utils/db';
-import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
-import { chatPreviewText } from '../../utils/chatPreviewText';
+import { AppID } from '../../types';
+import { useGameHomeChat } from '../../hooks/useGameHomeChat';
 import AppIcon from './AppIcon';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import TokenImg from './TokenImg';
@@ -200,9 +198,8 @@ const MobileGameHome: React.FC = () => {
     const { openApp, characters, activeCharacterId, virtualTime, unreadMessages, isDataLoaded, lastMsgTimestamp, customIcons } = useOS();
     const shortcut = useHomeShortcuts();
 
-    const [widgetChar, setWidgetChar] = useState<CharacterProfile | null>(null);
-    const [lastMessage, setLastMessage] = useState<string>('');
-    const [stat, setStat] = useState({ msgCount: 0, firstTs: 0 });
+    const widgetChar = isDataLoaded ? characters.find(c => c.id === activeCharacterId) || characters[0] : undefined;
+    const stat = useGameHomeChat('mobilegame', widgetChar?.id, lastMsgTimestamp);
     const [drawerOpen, setDrawerOpen] = useState(false);
     // 界面配色方案：localStorage 持久化；默认经典梦幻粉紫（亮）
     const [mgStyle, setMgStyle] = useState<TgStyle>(() => {
@@ -224,32 +221,6 @@ const MobileGameHome: React.FC = () => {
 
     const [devDebugVisible, setDevDebugVisible] = useState(() => isDevDebugAvailable());
     useEffect(() => subscribeDevDebugAvailability(setDevDebugVisible), []);
-
-    useEffect(() => {
-        if (!isDataLoaded) return;
-        if (!characters || characters.length === 0) {
-            setWidgetChar(null);
-            setLastMessage('');
-            setStat({ msgCount: 0, firstTs: 0 });
-            return;
-        }
-        const target = characters.find(c => c.id === activeCharacterId) || characters[0];
-        setWidgetChar(target);
-        let cancelled = false;
-        DB.getMessagesByCharId(target.id).then(msgs => {
-            if (cancelled) return;
-            const visible = msgs.filter(isChatPreviewMessage);
-            // 真实数值来源：聊天消息数（Lv/EXP/钻石）+ 最早消息时间（认识天数→星星）
-            const interactionMessages = msgs.filter(m => m.role !== 'system');
-            setStat({ msgCount: interactionMessages.length, firstTs: interactionMessages[0]?.timestamp || 0 });
-            if (visible.length > 0) {
-                setLastMessage(chatPreviewText(visible[visible.length - 1]));
-            } else {
-                setLastMessage(target.description || '');
-            }
-        }).catch(() => {});
-        return () => { cancelled = true; };
-    }, [activeCharacterId, lastMsgTimestamp, isDataLoaded, characters]);
 
     const totalUnread = useMemo(
         () => Object.values(unreadMessages).reduce((a, b) => a + b, 0),
@@ -284,7 +255,7 @@ const MobileGameHome: React.FC = () => {
 
     const charName = widgetChar?.name || 'SullyOS·糯米机';
     const tagline = (widgetChar?.description || '不知名种草姬').slice(0, 36);
-    const announcement = lastMessage || widgetChar?.description || '一切如常，等待新的故事发生。';
+    const announcement = stat.lastMessage || widgetChar?.description || '一切如常，等待新的故事发生。';
     const expPct = Math.min(100, Math.round((stats.exp / stats.expMax) * 100));
     // 时钟卡角色：优先彼方 chibi 小贴纸（透明立绘），没有就头像融合
     const chibi = widgetChar ? getChibi(widgetChar) : null;

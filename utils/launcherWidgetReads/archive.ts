@@ -10,10 +10,10 @@
  *   省掉的是整份解析校验和读全部角色。缺摘要时按哔哔自己的读法完整读一次，算好写回。
  * - API 用量：调用记录一次调用一行，每行带 usageDigest 摘要索引。只读这一天时间范围内的索引键现算，记录本身不读。
  */
-import { DB, openDB, API_CALL_DIGEST_INDEX, WIDGET_DIGEST_INDEX, courseWidgetDigest, gameWidgetDigest, type ApiCallUsageDigest, type ApiUsageDay, type CourseWidgetDigest, type GameWidgetDigest } from '../db';
+import { openDB, API_CALL_DIGEST_INDEX, WIDGET_DIGEST_INDEX, courseWidgetDigest, gameWidgetDigest, type ApiCallUsageDigest, type ApiUsageDay, type CourseWidgetDigest, type GameWidgetDigest } from '../db';
 import type { GameSession, GuidebookSession, StudyCourse } from '../../types';
 import type { MemoryNode } from '../memoryPalace/types';
-import { FRIEND_FEED_KEY, normalizePublicFriendFeed, parseFriendFeed } from '../friendFeed';
+import { FRIEND_FEED_KEY, readFriendFeedSnapshot } from '../friendFeed';
 import { getLocalDayRange } from '../localDate';
 import {
     EMPTY_API_USAGE,
@@ -156,8 +156,7 @@ export async function readFriendFeedDigest(): Promise<FriendFeedWidgetDigest> {
     if (!row) return EMPTY_FEED_DIGEST;
     if (isFriendFeedWidgetDigest(row.widgetDigest)) return row.widgetDigest;
     // 与 readFriendFeed 同一套读法：解析校验，再按当前角色把公共广场归一化
-    const state = parseFriendFeed(row.data ?? null);
-    normalizePublicFriendFeed(state, await DB.getAllCharacters());
+    const state = await readFriendFeedSnapshot(row.data ?? null);
     const digest = friendFeedWidgetDigest(state);
     await new Promise<void>(resolve => {
         const tx = db.transaction('assets', 'readwrite');

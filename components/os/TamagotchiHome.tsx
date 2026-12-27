@@ -4,9 +4,7 @@ import { INSTALLED_APPS, Icons } from '../../constants';
 import { useDisabledApps } from '../../utils/disabledApps';
 import { createPortal } from 'react-dom';
 import { AppID, CharacterProfile, RoomItem, DailySchedule, ScheduleSlot } from '../../types';
-import { DB } from '../../utils/db';
-import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
-import { chatPreviewText } from '../../utils/chatPreviewText';
+import { useGameHomeChat } from '../../hooks/useGameHomeChat';
 import { getLastInnerState } from '../../utils/emotionApply';
 import { getFlowNarrativeKey } from '../../utils/scheduleInjection';
 import { generateSlotTheater, isSameSlot, THEATER_KEY_PREFIX, theaterGenerationKey, withLatestTheater } from '../../utils/theaterGenerator';
@@ -799,7 +797,7 @@ const TamagotchiHome: React.FC = () => {
     );
     const charDateKey = useLocalDateKey(resolveCharTimeZone(char));
 
-    const [stat, setStat] = useState<{ msgCount: number; pokeLines: string[]; recent: { id: number; mine: boolean; text: string }[] }>({ msgCount: 0, pokeLines: [], recent: [] });
+    const stat = useGameHomeChat('tamagotchi', isDataLoaded ? char?.id : undefined, lastMsgTimestamp);
     const [drawerOpen, setDrawerOpen] = useState(false);
     // 今日日程（当前日程卡 + 心声兜底）：一天一份，进屏取一次
     const [schedule, setSchedule] = useState<DailySchedule | null>(null);
@@ -918,33 +916,6 @@ const TamagotchiHome: React.FC = () => {
             setBoardFg('');
         }
     }, [char?.id]);
-
-    // 取数：消息数（Lv/经验条）+ ta 最近 30 条文字回复（戳一戳台词，最新在前按顺序循环）
-    // + 消息卡的最近 3 条文本气泡预览（同一次查询顺手带出，不多读一次库）
-    useEffect(() => {
-        if (!isDataLoaded || !char) { setStat({ msgCount: 0, pokeLines: [], recent: [] }); return; }
-        let cancelled = false;
-        DB.getMessagesByCharId(char.id).then(msgs => {
-            if (cancelled) return;
-            const visible = msgs.filter(isChatPreviewMessage);
-            const lines = visible
-                .filter(m => m.role === 'assistant' && (!m.type || m.type === 'text') && typeof m.content === 'string' && m.content.trim())
-                .slice(-30)
-                .reverse()
-                .map(chatPreviewText)
-                .filter(t => t !== '[消息]') // 只有语气标记的消息没有台词可说
-                .map(t => t.length > 42 ? t.slice(0, 42) + '…' : t);
-            const recent = visible
-                .filter(m => (m.role === 'user' || m.role === 'assistant') && (!m.type || m.type === 'text') && typeof m.content === 'string' && m.content.trim())
-                .slice(-3)
-                .map(m => {
-                    const text = chatPreviewText(m);
-                    return { id: m.id, mine: m.role === 'user', text: text.length > 56 ? text.slice(0, 56) + '…' : text };
-                });
-            setStat({ msgCount: msgs.filter(m => m.role !== 'system').length, pokeLines: lines, recent });
-        }).catch(() => {});
-        return () => { cancelled = true; };
-    }, [char?.id, lastMsgTimestamp, isDataLoaded]);
 
     // 今日日程：换角色 / 有新消息（聊天会触发生成）时刷一次
     useEffect(() => {

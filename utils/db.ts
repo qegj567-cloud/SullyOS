@@ -859,18 +859,19 @@ const seededSafetySpaces = new Set<string>();
 function queueIdleSafetySeed(db: IDBDatabase, spaceId: string, characters: readonly CharacterProfile[]) {
     if (!characters.length || seededSafetySpaces.has(spaceId)) return;
     seededSafetySpaces.add(spaceId);
-    // 空闲回调可能晚于删除或覆盖导入，重新读取当前行；旧连接关闭后不重开已删除的库。
-    const run = () => {
-        void (async () => {
-            try {
-                const current = await new Promise<CharacterProfile[]>((resolve, reject) => {
-                    const req = db.transaction(STORE_CHARACTERS, 'readonly').objectStore(STORE_CHARACTERS).getAll();
-                    req.onsuccess = () => resolve(req.result || []);
-                    req.onerror = () => reject(req.error);
-                });
-                await seedMissingCharacterSafetySnapshots(spaceId, current);
-            } catch { /* 故障或已关闭的库不补基线 */ }
-        })();
+    // 空闲回调可能晚于删除或覆盖导入。只核对当前主键，缺基线时逐个读最新档案，旧连接关闭后不重开库。
+    const run = async () => {
+        try {
+            const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+                const req = db.transaction(STORE_CHARACTERS, 'readonly').objectStore(STORE_CHARACTERS).getAllKeys();
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+            await seedMissingCharacterSafetySnapshots(spaceId, keys, async key => {
+                const row = await readSingleCharacterIsolated(db, key);
+                return row.ok ? row.value : undefined;
+            });
+        } catch { /* 故障或已关闭的库不补基线 */ }
     };
     if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
         window.requestIdleCallback(run, { timeout: 5000 });

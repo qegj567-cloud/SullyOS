@@ -1427,6 +1427,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     useEffect(() => {
         let current = true;
         setHistoryLoadedFor(null);
+        if (modalType !== 'history-manager' && modalType !== 'memory-line-calibration') {
+            // 原文范围和水位校准共用历史；离开两者后不再让聊天页持有整份旧消息。
+            setAllHistoryMessages(previous => previous.length ? [] : previous);
+            return;
+        }
         if (modalType === 'history-manager' && activeCharacterId) {
             DB.getMessagesByCharId(activeCharacterId, true).then(allMsgs => {
                 // 范围管理必须使用 AI 可能读取的完整私聊序列，不能先按聊天界面显示偏好
@@ -2814,20 +2819,21 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setVectorizePendingCount(null);
             return;
         }
-        let cancelled = false;
+        const controller = new AbortController();
         (async () => {
             try {
                 const { getMemoryPalaceOneShotPendingCount } = await import('../utils/memoryPalace/pipeline');
                 const n = await getMemoryPalaceOneShotPendingCount(
                     char.id,
                     retainRecentForVectorize ? 10 : 0,
+                    controller.signal,
                 );
-                if (!cancelled) setVectorizePendingCount(n);
+                if (!controller.signal.aborted) setVectorizePendingCount(n);
             } catch {
                 // 算不出就不显示条数，不影响按钮可用
             }
         })();
-        return () => { cancelled = true; };
+        return () => controller.abort();
     }, [modalType, char?.id, char?.memoryPalaceEnabled, retainRecentForVectorize]);
 
     const handleForceVectorize = async () => {
@@ -2848,9 +2854,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 getMemoryPalaceOneShotPendingCount,
                 mergePalaceFragmentsIntoMemories,
             } = await import('../utils/memoryPalace/pipeline');
-            const pendingBefore = await getMemoryPalaceOneShotPendingCount(char.id, retainedCount);
+            const pendingBefore = await getMemoryPalaceOneShotPendingCount(char.id, retainedCount, gen.signal);
+            gen.signal.throwIfAborted();
             const hwmBefore = getMemoryPalaceHighWaterMark(char.id);
-            setVectorizePendingCount(pendingBefore);
+            if (charIdAtStart === activeCharIdRef.current) setVectorizePendingCount(pendingBefore);
             gen.progress(pendingBefore > 0 ? `待处理 ${pendingBefore} 条` : '正在同步原文边界');
 
             let pipelineError: unknown;
@@ -2874,9 +2881,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
             assertVectorizeSucceeded(pipelineResult, pipelineError);
 
-            const rangeMessages = (await DB.getMessagesByCharId(char.id, true))
-                .filter(message => !message.groupId)
-                .sort((a, b) => a.id - b.id);
+            // 验证保留 0 / 10 条的边界只需最后一条待处理消息及其后的私聊 ID。
+            const rangeMessages = await DB.getPrivateMessageRefs(char.id, retainedCount + 1);
             const expectedRetained = Math.min(retainedCount, rangeMessages.length);
             const targetBoundaryIndex = rangeMessages.length - expectedRetained - 1;
             const targetBoundaryId = targetBoundaryIndex >= 0 ? rangeMessages[targetBoundaryIndex].id : 0;
@@ -2908,8 +2914,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 } : {}),
             });
             return {
-                rangeMessages, nextMode, nextLimit,
-                pendingAfter: await getMemoryPalaceOneShotPendingCount(char.id, retainedCount),
+                nextMode, nextLimit,
+                pendingAfter: await getMemoryPalaceOneShotPendingCount(char.id, retainedCount, gen.signal),
                 result: {
                     processedMessages: pipelineResult.processedMessages || pendingBefore,
                     storedMemories: pipelineResult.stored,
@@ -2921,7 +2927,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (!landed) return;
         addToast('记忆处理完成，原文范围已同步', 'success');
         if (charIdAtStart !== activeCharIdRef.current) return;
-        setAllHistoryMessages(landed.rangeMessages);
         setSettingsContextRangeMode(landed.nextMode);
         setSettingsContextLimit(landed.nextLimit);
         setVectorizePendingCount(landed.pendingAfter);

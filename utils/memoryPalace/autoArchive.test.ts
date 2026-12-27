@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile, MemoryFragment } from '../../types';
 import { DB } from '../db';
 import type { MemoryNode } from './types';
-import { buildConservativeRepairFragments, persistAutoArchiveResult } from './autoArchive';
+import { MemoryNodeDB } from './db';
+import { buildConservativeRepairFragments, persistAutoArchiveResult, repairMissingAutoArchiveMemories } from './autoArchive';
 
 const noon = (year: number, month: number, day: number) => new Date(year, month - 1, day, 12).getTime();
 
@@ -31,7 +32,75 @@ function node(
     };
 }
 
+const repairCharacter = (id: string): CharacterProfile => ({
+    id,
+    name: '待回填',
+    avatar: '',
+    description: '',
+    systemPrompt: '',
+    memoryPalaceEnabled: true,
+    autoArchiveEnabled: true,
+    memories: [{ id: 'old', date: '2026-07-21', mood: 'palace', summary: '- 已同步' }],
+});
+
 describe('全自动记忆双写缺口修复', () => {
+    it('启动修复按角色取档案，仅有双写证据时读取该角色节点', async () => {
+        const character = repairCharacter('repair-enabled');
+        await DB.saveCharacter(character);
+        await DB.saveCharacter({ ...character, id: 'repair-new', memories: [] });
+        await DB.saveCharacter({ ...character, id: 'repair-disabled', autoArchiveEnabled: false });
+        const all = vi.spyOn(DB, 'getAllCharacters');
+        const nodes = vi.spyOn(MemoryNodeDB, 'getByCharId').mockResolvedValue([
+            node('missing', 2026, 7, 22, { charId: character.id }),
+        ]);
+        try {
+            for (const id of ['repair-new', 'repair-disabled', 'repair-gone']) {
+                expect(await repairMissingAutoArchiveMemories(id)).toEqual({ fragments: 0, changed: false });
+            }
+            expect(await repairMissingAutoArchiveMemories(character.id)).toEqual({ fragments: 1, changed: true });
+            expect(all).not.toHaveBeenCalled();
+            expect(nodes.mock.calls).toEqual([[character.id]]);
+            expect((await DB.getCharacter(character.id))?.memories.map(item => item.date).sort())
+                .toEqual(['2026-07-21', '2026-07-22']);
+        } finally {
+            all.mockRestore();
+            nodes.mockRestore();
+        }
+    });
+
+    it('读取节点期间有手动记忆和档案更新时，按最新日期重新筛选', async () => {
+        const character = repairCharacter('repair-edit');
+        await DB.saveCharacter(character);
+        const manual: MemoryFragment = { id: 'manual', date: '2026-07-22', mood: 'calm', summary: '亲手记下' };
+        const nodes = vi.spyOn(MemoryNodeDB, 'getByCharId').mockImplementationOnce(async charId => {
+            await DB.saveCharacter({ ...character, name: '新名字', memories: [...character.memories, manual] });
+            return [node('covered', 2026, 7, 22, { charId }), node('gap', 2026, 7, 23, { charId })];
+        });
+        try {
+            expect(await repairMissingAutoArchiveMemories(character.id)).toEqual({ fragments: 1, changed: true });
+            const saved = await DB.getCharacter(character.id);
+            expect(saved?.name).toBe('新名字');
+            expect(saved?.memories.filter(memory => memory.date === manual.date)).toEqual([manual]);
+            expect(saved?.memories.some(memory => memory.date === '2026-07-23')).toBe(true);
+        } finally { nodes.mockRestore(); }
+    });
+
+    it.each(['delete', 'disable'])('读取节点期间删除角色或停用自动归档时不写回 (%s)', async action => {
+        const character = repairCharacter('repair-' + action);
+        await DB.saveCharacter(character);
+        const nodes = vi.spyOn(MemoryNodeDB, 'getByCharId').mockImplementationOnce(async charId => {
+            if (action === 'delete') await DB.deleteCharacter(charId);
+            else await DB.saveCharacter({ ...character, autoArchiveEnabled: false });
+            return [node('gap', 2026, 7, 22, { charId })];
+        });
+        try {
+            expect(await repairMissingAutoArchiveMemories(character.id)).toEqual({ fragments: 0, changed: false });
+            const saved = await DB.getCharacter(character.id);
+            if (action === 'delete') expect(saved).toBeUndefined();
+            else expect(saved?.autoArchiveEnabled).toBe(false);
+        } finally { nodes.mockRestore(); }
+    });
+
     it('统一持久化入口会写入神经链接，并在开关关闭后停止写入', async () => {
         const enabled = {
             id: 'auto-archive-enabled',

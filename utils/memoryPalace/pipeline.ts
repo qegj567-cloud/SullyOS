@@ -29,11 +29,7 @@ import type { APIConfig, CharacterAccommodationPolicy, DialogueApiConfig, Memory
 import type { EmbeddingConfig, EventBox, MemoryNode, PersonalityStyle, RemoteVectorConfig, ScoredMemory } from './types';
 import { readStoredMainApi, resolveAuxiliaryApi } from '../apiSlots';
 import type { LlmApiType } from '../llmEndpoint';
-import {
-    countOneShotPendingMessages,
-    countUnprocessedBufferMessages,
-    getOneShotTargetHighWaterMark,
-} from './bufferCount';
+import { getOneShotTargetHighWaterMark } from './bufferCount';
 import {
     DEFAULT_MEMORY_PALACE_WATERLINE,
     resolveMemoryPalaceWaterline,
@@ -93,7 +89,8 @@ import { runConsolidation } from './consolidation';
 import { rerankDocuments } from './rerank';
 // 自动认知消化由对话入口按轮次触发，与这里按消息条数触发的记忆整理独立。
 import { MemoryNodeDB, MemoryVectorDB, MemoryLinkDB, AnticipationDB, EventBoxDB } from './db';
-import { DB } from '../db';
+import { DB, openDB } from '../db';
+import { visitPrivateMessages } from '../privateMessagePages';
 import { isMessageSemanticallyRelevant, formatMessageForPrompt } from '../messageFormat';
 import { sanitizeQuerySourceMessages } from './querySanitizer';
 import { getLocalDateKey } from '../localDate';
@@ -1722,6 +1719,32 @@ async function loadCharacterWaterline(
     }
 }
 
+/** 仅用于界面统计。按 id 倒序先留出指定条数的私聊原文，再数其余有语义的消息。 */
+async function countPendingSemanticMessages(
+    charId: string,
+    retainRecentMessages: number,
+    signal?: AbortSignal,
+): Promise<number> {
+    if (signal?.aborted) return 0;
+    const db = await openDB();
+    const retained = Math.max(0, Math.floor(retainRecentMessages));
+    const countFrom = async (waterline: number) => {
+        let originalCount = 0;
+        let semanticCount = 0;
+        await visitPrivateMessages(db, charId, waterline, message => {
+            if (++originalCount > retained && isMessageSemanticallyRelevant(message)) semanticCount++;
+        }, signal);
+        return signal?.aborted ? 0 : semanticCount;
+    };
+    const before = await getReliableMemoryPalaceHighWaterMark(charId);
+    const count = await countFrom(before);
+    if (signal?.aborted) return 0;
+    // 分页允许后台整理继续写入。水位变化时按新边界重算一次，避免连续写入令设置页一直等待。
+    const after = await getReliableMemoryPalaceHighWaterMark(charId);
+    if (signal?.aborted) return 0;
+    return before === after ? count : countFrom(after);
+}
+
 /**
  * 计算当前"真正可被 pipeline 处理"的缓冲区消息数。
  *
@@ -1738,11 +1761,10 @@ export async function getMemoryPalaceUnprocessedBufferCount(
     charId: string,
     waterlineOverride?: MemoryPalaceWaterlineConfig,
 ): Promise<number> {
-    const allMessages = await DB.getMessagesByCharId(charId, true);
-    const semantic = allMessages.filter(m => !m.groupId && isMessageSemanticallyRelevant(m));
-    const highWaterMark = await getReliableMemoryPalaceHighWaterMark(charId);
+    const semanticCount = await countPendingSemanticMessages(charId, 0);
     const waterline = await loadCharacterWaterline(charId, waterlineOverride);
-    return countUnprocessedBufferMessages(semantic, highWaterMark, waterline.hotZoneSize);
+    // 热区按语义消息计。水位之后未满热区时，整段都不参与处理。
+    return Math.max(0, semanticCount - waterline.hotZoneSize);
 }
 
 /**
@@ -1752,17 +1774,9 @@ export async function getMemoryPalaceUnprocessedBufferCount(
 export async function getMemoryPalaceOneShotPendingCount(
     charId: string,
     retainRecentMessages: number = 0,
+    signal?: AbortSignal,
 ): Promise<number> {
-    const allMessages = await DB.getMessagesByCharId(charId, true);
-    const privateMessages = allMessages.filter(message => !message.groupId);
-    const semantic = privateMessages.filter(message => isMessageSemanticallyRelevant(message));
-    const highWaterMark = await getReliableMemoryPalaceHighWaterMark(charId);
-    return countOneShotPendingMessages(
-        semantic,
-        privateMessages,
-        highWaterMark,
-        retainRecentMessages,
-    );
+    return countPendingSemanticMessages(charId, retainRecentMessages, signal);
 }
 
 /** 并发锁：防止多次 AI 回复同时触发 processNewMessages 产生竞态 */

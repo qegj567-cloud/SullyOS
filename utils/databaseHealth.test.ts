@@ -16,21 +16,33 @@ it('checks existing records with readonly transactions and preserves empty/new a
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+  const original = db.transaction.bind(db);
   const transactions = vi.spyOn(db, 'transaction');
+  const keys = vi.spyOn(IDBObjectStore.prototype, 'getAllKeys');
+  const count = vi.spyOn(IDBObjectStore.prototype, 'count');
+  const values = vi.spyOn(IDBObjectStore.prototype, 'getAll');
   try {
     await expect(checkDatabaseReadable(async () => db)).resolves.toBeUndefined();
-    expect(transactions.mock.calls.every(call => call[1] === 'readonly')).toBe(true);
+    expect(transactions.mock.calls).toEqual([[['characters', 'messages', 'assets'], 'readonly']]);
+    expect(keys.mock.contexts.map(store => (store as IDBObjectStore).name)).toEqual(['characters', 'messages', 'assets']);
+    expect(keys.mock.calls).toEqual([[undefined, 1], [undefined, 1], [undefined, 1]]);
+    expect(count).not.toHaveBeenCalled();
+    expect(values).not.toHaveBeenCalled();
     const tx = db.transaction('characters', 'readonly');
     const request = tx.objectStore('characters').get('kept');
     await new Promise<void>(resolve => { tx.oncomplete = () => resolve(); });
     expect(request.result).toEqual({ id: 'kept', name: '旧角色' });
-    const original = db.transaction.bind(db);
+
+    const error = new DOMException('Failed to read keys', 'UnknownError');
+    keys.mockImplementationOnce(() => { throw error; });
+    await expect(checkDatabaseReadable(async () => db)).rejects.toBe(error);
+
     transactions.mockImplementation((...args: Parameters<IDBDatabase['transaction']>) => {
       const transaction = original(...args);
       queueMicrotask(() => transaction.abort());
       return transaction;
     });
-    await expect(checkDatabaseReadable(async () => db)).rejects.toBeTruthy();
+    await expect(checkDatabaseReadable(async () => db)).rejects.toThrow('本地数据读取失败');
   } finally { db.close(); }
 });
 

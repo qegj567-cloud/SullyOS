@@ -1307,6 +1307,8 @@ export const buildFirePack = async (
      * 与 worker 到点按类型去掉标记块的结果逐字一致。云端包不传（类型到点才知道）。
      */
     proactiveKind?: AmsgProactiveKind;
+    /** 本地离开提醒的后处理使用模板这一轮的原文。只在本机传引用，不放进 fire_pack。 */
+    onLocalContext?: (messages: Message[]) => void;
   },
 ): Promise<AmsgFirePack> => {
   const templateStub = opts?.templateStub === true;
@@ -1350,6 +1352,7 @@ export const buildFirePack = async (
         })
       : Promise.resolve([]),
   ]);
+  if (!opts?.forCloud && !templateStub) opts?.onLocalContext?.(recentMessages);
   const recallMessages = protectPendingChatTurn(expandHomeContextHistory(recentMessages));
   const smartFlags = readRecallRuntimeSnapshot().featureFlagsSnapshot;
   const smartContextEnabled = smartFlags.recallRouter || smartFlags.interactionAdaptation || smartFlags.deepEngagement;

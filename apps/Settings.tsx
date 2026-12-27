@@ -912,14 +912,21 @@ const Settings: React.FC = () => {
   const [rescueGuideOpen, setRescueGuideOpen] = useState(false);
   useLocalBackHandler(() => { setRescueGuideOpen(false); return true; }, 30, rescueGuideOpen);
   const avatarModelBackupInputRef = useRef<HTMLInputElement>(null);
+  const avatarModelScanId = useRef(0);
   const refreshAvatarModelInventory = useCallback(async () => {
+      const scanId = ++avatarModelScanId.current;
       try {
-          setAvatarModelInventory(await getAvatarModelBackupInventory());
+          const inventory = await getAvatarModelBackupInventory();
+          if (scanId === avatarModelScanId.current) setAvatarModelInventory(inventory);
       } catch (error) {
           console.warn('[Settings] 读取模型备份清单失败', error);
       }
   }, []);
-  useEffect(() => { if (!entry || entry === 'backup') void refreshAvatarModelInventory(); }, [entry, refreshAvatarModelInventory]);
+  // 清单会重读角色和自定义模型。普通设置、悬浮入口、外部定位都等「本地文件」实际展开再扫描。
+  const attachAvatarModelSection = useCallback((node: HTMLDivElement | null) => {
+      if (node) void refreshAvatarModelInventory();
+      else avatarModelScanId.current++;
+  }, [refreshAvatarModelInventory]);
 
   // 把已保存的配置同步进上面这些输入框。
   //
@@ -2506,7 +2513,7 @@ const Settings: React.FC = () => {
                 • 兼容旧版 JSON 备份文件的导入。
             </p>
 
-            <div data-testid="avatar-model-backup-section" className="mb-5 border-y border-slate-100 py-4">
+            <div ref={attachAvatarModelSection} data-testid="avatar-model-backup-section" className="mb-5 border-y border-slate-100 py-4">
                 <div className="mb-2 flex items-center justify-between gap-3">
                     <div>
                         <h3 className="text-xs font-bold text-slate-700">视频模型 · 单独备份</h3>
