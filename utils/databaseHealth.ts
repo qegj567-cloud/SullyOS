@@ -106,8 +106,10 @@ export async function checkDatabaseReadable(open: () => Promise<IDBDatabase>): P
   const db = await open();
   try {
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(['characters', 'messages', 'assets'], 'readonly');
-      for (const name of ['characters', 'messages', 'assets']) tx.objectStore(name).count();
+      const stores = ['characters', 'messages', 'assets'];
+      const tx = db.transaction(stores, 'readonly');
+      // 只确认每张表能实际读键，空表也合法。启动无需统计全表，更不应加载消息正文和媒体。
+      for (const name of stores) tx.objectStore(name).getAllKeys(undefined, 1);
       tx.oncomplete = () => resolve();
       tx.onabort = tx.onerror = () => reject(tx.error || new Error('本地数据读取失败'));
     });

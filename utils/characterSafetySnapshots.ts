@@ -114,13 +114,23 @@ function stripRuntimeFields(character: CharacterProfile): CharacterProfile {
 }
 
 /** 立即把角色快照写入当前对应的环形槽位（测试可直接传 now 验证跨分钟轮换）。 */
-export async function writeCharacterSafetySnapshotNow(
+export function writeCharacterSafetySnapshotNow(
   spaceId: string,
   character: CharacterProfile,
   now = Date.now(),
   replaceSlots = false,
 ): Promise<SafetySlot | null> {
+  return writeSnapshot(spaceId, character, now, replaceSlots ? 'replace' : 'save');
+}
+
+async function writeSnapshot(
+  spaceId: string,
+  character: CharacterProfile,
+  now: number,
+  mode: 'save' | 'replace' | 'seed',
+): Promise<SafetySlot | null> {
   if (!spaceId || !character?.id) return null;
+  const replaceSlots = mode === 'replace';
   if (replaceSlots) {
     const key = metaKey(spaceId, character.id);
     const pending = pendingWrites.get(key);
@@ -129,16 +139,18 @@ export async function writeCharacterSafetySnapshotNow(
   try {
     const db = await openSafetyDB();
     const cleaned = structuredClone(stripRuntimeFields(character));
-    return await new Promise<SafetySlot>((resolve, reject) => {
+    return await new Promise<SafetySlot | null>((resolve, reject) => {
       const tx = openWriteTx(db, [STORE_META, STORE_SNAPSHOTS]);
       const metaStore = tx.objectStore(STORE_META);
       const snapStore = tx.objectStore(STORE_SNAPSHOTS);
       const mKey = metaKey(spaceId, cleaned.id);
-      let chosenSlot: SafetySlot = 0;
+      let chosenSlot: SafetySlot | null = null;
 
       const getReq = metaStore.get(mKey);
       getReq.onsuccess = () => {
         const prev = getReq.result as SafetyMetaRow | undefined;
+        // 查缺和逐条读取之间，正常保存或导入可能已写入更新的档案。
+        if (mode === 'seed' && prev) return;
         let nextMeta: SafetyMetaRow;
         if (replaceSlots) {
           snapStore.delete(snapshotKey(spaceId, cleaned.id, 1));
@@ -244,9 +256,10 @@ export async function flushCharacterSafetySnapshots(): Promise<void> {
 /** 启动空闲时为尚无安全快照的存量角色补齐首份基线，老用户升级后无需手动改角色即受保护。 */
 export async function seedMissingCharacterSafetySnapshots(
   spaceId: string,
-  characters: readonly CharacterProfile[],
+  keys: readonly IDBValidKey[],
+  readCharacter: (key: IDBValidKey) => Promise<CharacterProfile | undefined>,
 ): Promise<number> {
-  if (!spaceId || !characters.length) return 0;
+  if (!spaceId || !keys.length) return 0;
   try {
     const db = await openSafetyDB();
     const existingKeys = await new Promise<Set<string>>((resolve, reject) => {
@@ -256,9 +269,11 @@ export async function seedMissingCharacterSafetySnapshots(
       req.onerror = () => reject(req.error);
     });
     let seeded = 0;
-    for (const char of characters) {
-      if (!char?.id || existingKeys.has(metaKey(spaceId, char.id))) continue;
-      const slot = await writeCharacterSafetySnapshotNow(spaceId, char);
+    for (const key of keys) {
+      if (existingKeys.has(metaKey(spaceId, String(key)))) continue;
+      const char = await readCharacter(key);
+      if (!char?.id || char.id !== key) continue;
+      const slot = await writeSnapshot(spaceId, char, Date.now(), 'seed');
       if (slot !== null) seeded++;
     }
     return seeded;

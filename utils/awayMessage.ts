@@ -5,7 +5,7 @@
  *   - 本地：其余角色。每次打开页面时，给超过等待时长没说话的角色一次性补上
  *     「你不在时 TA 发的消息」，时间戳铺在离开那段时间里。
  */
-import type { APIConfig, ActiveMsg2TaskRecord, CharacterProfile, GroupProfile, RealtimeConfig, UserProfile } from '../types';
+import type { APIConfig, ActiveMsg2TaskRecord, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../types';
 import { DB } from './db';
 import { warnOnSaveFailure } from './saveFailureNotice';
 import { ActiveMsgClient, buildFirePack } from './activeMsgClient';
@@ -24,7 +24,6 @@ import {
   resolveAwayDelayMinutes,
   splitAwaySegments,
 } from './awayMessageCore';
-import { loadCharacterContextRange } from './chatContextRange';
 import { sortMessagesChronologically } from './dateHistory';
 import { ChatPrompts } from './chatPrompts';
 import { applyAssistantPostProcessing, hasSecondPassTag } from './applyAssistantPostProcessing';
@@ -424,14 +423,18 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
   const dateLeave = turn.meta.dateLeaveReminder === true;
   const renderAt = turn.renderAt ?? Date.now();
 
-  const [range, allEmojis, allCategories] = await Promise.all([
-    loadCharacterContextRange(char), DB.getEmojis(), DB.getEmojiCategories(),
-  ]);
+  const [allEmojis, allCategories] = await Promise.all([DB.getEmojis(), DB.getEmojiCategories()]);
+  turn.signal?.throwIfAborted();
   const { emojis, categories } = ChatPrompts.filterVisibleEmojis(allEmojis, allCategories, char.id);
   // 本地这一刻就知道是哪一类：世界书生效场景在打包时直接按这一类挑（与 worker 到点按类型
   // 去掉标记块的结果逐字一致，见 worldbook 的 renderWorldbookRolls）。
   const proactiveKind = dateLeave ? 'dateLeave' : 'away';
-  const built = await buildFirePack(char, userProfile, groups, realtimeConfig, { all: allEmojis, categories: allCategories }, { proactiveKind });
+  // 后处理复用打包时读取的同一份原文。自动归档水位落后时，提前再读一份可能把整段私聊装两次。
+  // 仅限这一轮，落库和回连前的 stillWanted 仍然查最新消息。
+  let contextMsgs: Message[] = [];
+  const built = await buildFirePack(char, userProfile, groups, realtimeConfig, { all: allEmojis, categories: allCategories }, {
+    proactiveKind, onLocalContext: messages => { contextMsgs = messages; },
+  });
   // 万一模板里带着推迟标记（概率条目等到点再抽），本地这一刻就是「到点」，
   // 用 Worker 同一个函数当场判一次。整轮（含二轮请求）共用这一次的结果。
   const pack = Array.isArray(built.worldbookRolls)
@@ -502,11 +505,11 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
       await applyAssistantPostProcessing(text, {
         char, userProfile, emojis, categories, realtimeConfig, groups,
         spokenAt: at,
-        contextMsgs: range.messages,
+        contextMsgs,
         fullMessages: secondPassMessages,
         // 思考链只挂在第一段：整轮只有一份推理。
         initialData: i === 0 ? data : null,
-        historyMsgCount: range.messages.length,
+        historyMsgCount: contextMsgs.length,
         mcdInheritMeta: turn.meta,
         xhsCaches: {
           xsecTokenCache: new Map(), noteTitleCache: new Map(), commentUserIdCache: new Map(),

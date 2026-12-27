@@ -7,6 +7,7 @@ import type { BackupRestorePlan } from './backupRestorePlan';
 import { forgetBeautyAuthor, rememberBeautyAuthor } from './beautyAuthorBackup';
 import { createOSStatusStore, OSStatusContext } from '../context/osStatus';
 import { handleLocalBack } from './localBackHandlers';
+import { FloatingSettingsContext } from './settingsNavigation';
 
 const context = vi.hoisted(() => ({
     isDataLoaded: true, // 设置页要等数据读完才渲染
@@ -21,7 +22,8 @@ vi.mock('../components/settings/StorageUsagePanel', () => ({ default: () => null
 vi.mock('../components/settings/ActiveMsgGlobalSettingsModal', () => ({ default: () => null }));
 vi.mock('../components/settings/PushVapidSettingsModal', () => ({ PushVapidSettingsModal: () => null }));
 vi.mock('../components/settings/ApiCallLogModal', () => ({ default: () => null }));
-vi.mock('./avatarModelBackup', () => ({ getAvatarModelBackupInventory: async () => ({ models: [], totalBytes: 0 }) }));
+const inventory = vi.hoisted(() => vi.fn(async () => ({ models: [], totalBytes: 0, availableCount: 0, missingCount: 0 })));
+vi.mock('./avatarModelBackup', () => ({ getAvatarModelBackupInventory: inventory }));
 vi.mock('./shareExport', () => ({ shareOrDownloadBlob: share }));
 let host: HTMLDivElement, root: Root;
 
@@ -42,6 +44,33 @@ const clickButton = async (label: string) => {
     expect(target).toBeTruthy();
     await act(async () => target.click());
 };
+
+it('只在展开本地备份时核对模型，切换页签后不让旧请求覆盖新清单', async () => {
+    await act(async () => root.render(createElement(Settings)));
+    expect(inventory).not.toHaveBeenCalled();
+    let finish!: () => void;
+    inventory.mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ models: [], totalBytes: 0, availableCount: 0, missingCount: 1 });
+    }));
+    await clickButton('备份与恢复');
+    expect(inventory).toHaveBeenCalledOnce();
+    await clickButton('云端');
+    expect(inventory).toHaveBeenCalledOnce();
+    await clickButton('本地文件');
+    await act(async () => root.render(createElement(Settings)));
+    expect(inventory).toHaveBeenCalledTimes(2);
+    await act(async () => finish());
+    const card = host.querySelector('[data-testid="avatar-model-backup-section"]')!;
+    expect(card.textContent).toContain('0 个 ·');
+    expect(card.textContent).not.toContain('模型文件已丢失');
+});
+
+it('悬浮备份入口直接显示本地文件时也会读取模型清单', async () => {
+    const value = { entry: 'backup' as const, open: vi.fn(), close: vi.fn() };
+    await act(async () => root.render(createElement(FloatingSettingsContext.Provider, { value }, createElement(Settings))));
+    expect(inventory).toHaveBeenCalledOnce();
+    expect(host.querySelector('[data-testid="avatar-model-backup-section"]')?.textContent).toContain('0 个 ·');
+});
 
 it('keeps the missing-file warning visible after sharing is cancelled and clears it for the next healthy backup', async () => {
     const file = new Blob(['zip']);
