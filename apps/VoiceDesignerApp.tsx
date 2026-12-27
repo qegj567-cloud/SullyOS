@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SpeakerHigh, PlayCircle, StopCircle, Plus, Trash, FloppyDisk, Lock, Check, Warning } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
+import SpeechModelField from '../components/settings/SpeechModelField';
 import { resolveMiniMaxApiKey } from '../utils/minimaxApiKey';
 import { fetchMiniMaxVoices, MiniMaxVoiceItem } from '../utils/minimaxVoice';
 import { safeResponseJson } from '../utils/safeApi';
@@ -598,10 +599,7 @@ const VoiceDesignerEditor: React.FC = () => {
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-2">
-              <span className="text-xs font-bold text-slate-700">TTS 模型</span>
-              <input value={model} onChange={e => setModel(e.target.value)}
-                className="w-full bg-slate-50 rounded-xl px-3 py-2 text-xs border border-slate-200"
-                placeholder="speech-2.8-hd" />
+              <SpeechModelField provider="minimax" region={apiConfig.minimaxRegion} value={model} onChange={setModel} />
             </div>
           </>
         )}

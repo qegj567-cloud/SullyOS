@@ -50,7 +50,7 @@ import Checkbox from '../components/os/Checkbox';
 import SegmentedControl from '../components/os/SegmentedControl';
 import { FIELD_CLASS, FIELD_LABEL_CLASS, FIELD_HELP_CLASS, SECTION_HEADING_CLASS, COLLAPSE_ROW_CLASS } from '../components/os/fieldStyles';
 import ChoiceMark from '../components/settings/ChoiceMark';
-import SettingsSelect from '../components/settings/SettingsSelect';
+import SpeechModelField from '../components/settings/SpeechModelField';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import UserHolidaySettings from '../components/settings/UserHolidaySettings';
 import UserLocationSettings, { awarenessSections, USER_LOCATION_PAGE_TITLES, getUserLocationParentPage, type UserLocationSettingsPage } from '../components/settings/UserLocationSettings';
@@ -77,7 +77,6 @@ import DecisionModelSettings from '../components/settings/DecisionModelSettings'
 import { FishVoiceTest } from '../components/companion/FishVoiceTest';
 import {
     DEFAULT_ELEVENLABS_MODEL,
-    ELEVENLABS_MODEL_OPTIONS,
     getElevenLabsVoiceActingGuide,
     isElevenLabsV4Model,
 } from '../utils/elevenLabsTts';
@@ -2803,18 +2802,10 @@ const Settings: React.FC = () => {
                             <ApiSecretInput name="fish-api-key" value={localFishKey} onApply={next => { setLocalFishKey(next); commitOtherApisNow({ fishAudioApiKey: next }); }} placeholder="Fish Audio API Key（fish.audio 控制台签发）" className={`${FIELD_CLASS} font-mono`} />
                             <p className={FIELD_HELP_CLASS}>在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="text-primary-text hover:underline font-semibold">fish.audio 开发者页</a> 拿 Key（<span className="text-amber-700 font-medium">需梯子</span>）。角色音色在「角色 → 语音」里填 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
 
-                            <label className={`mt-3 ${FIELD_LABEL_CLASS}`}>鱼声模型</label>
-                            <SettingsSelect label="鱼声模型" value={localFishModel} onChange={selectFishModel} options={[
-                                { value: 's3-pro-free', label: 's3-pro-free', description: '免费（同款模型 $0，测试/个人首选）' },
-                                { value: 's3-pro', label: 's3-pro', description: '付费，最新一代，延迟更低' },
-                                { value: 's2.1-pro', label: 's2.1-pro', description: '上一代付费版' },
-                                { value: 's2-pro', label: 's2-pro', description: '上一代，多说话人 / 自然语言控制' },
-                                { value: 's1', label: 's1', description: '旧版，(圆括号) 情绪标签' },
-                            ]} />
+                            <SpeechModelField provider="fishaudio" value={localFishModel} onChange={selectFishModel} />
                             <p className={FIELD_HELP_CLASS}>
-                                {localFishModel.endsWith('-free')
-                                    ? '免费版：和付费版同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
-                                    : '切换立即生效。角色也可在「角色 → 语音」单独覆盖模型（留空则用这里的全局默认）。'}
+                                {localFishModel === 's3-pro-free' ? '合理使用限额内免费，语速固定。' : '使用前请核对官方计费。'}
+                                选中即保存。角色单独选过模型时，以角色设置为准。
                             </p>
                             {isFishS3Model(localFishModel) && (
                                 <div className="mt-3 flex items-center justify-between gap-3 pl-1">
@@ -2853,7 +2844,7 @@ const Settings: React.FC = () => {
                             <div className="group">
                                 <label className={FIELD_LABEL_CLASS}>MiniMax Key (可选)</label>
                                 <ApiSecretInput name="minimax-api-secret" value={localMiniMaxKey} onApply={next => { setLocalMiniMaxKey(next); commitOtherApisNow({ minimaxApiKey: next }); }} placeholder="MiniMax API Secret（可留空）" className={`${FIELD_CLASS} font-mono`} />
-                                <p className={FIELD_HELP_CLASS}>填一次，MiniMax 听写、角色语音和同地区的同行官方视频接口都可使用。视频填了专用 Key 时优先用专用 Key。</p>
+                                <p className={FIELD_HELP_CLASS}>填一次，MiniMax 听写、角色语音和同地区的同行官方视频接口都可使用。视频填了专用 Key 时优先用专用 Key。合成模型可在「角色 → 语音」刷新。写歌另需已有的音乐接口权限。</p>
                             </div>
 
                             <div className="group">
@@ -2879,11 +2870,10 @@ const Settings: React.FC = () => {
                                 在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary-text hover:underline font-semibold">ElevenLabs API Keys</a> 创建。听写和角色语音共用此 Key，同时使用时请授权语音转文字和文字转语音。角色音色在「角色 → 语音」填写 Voice ID。网页端合成经项目代理转发，不写入服务端存储。
                             </p>
 
-                            <label className={`mt-3 ${FIELD_LABEL_CLASS}`}>ElevenLabs 模型</label>
-                            <SettingsSelect label="ElevenLabs 模型" value={localElevenLabsModel} onChange={selectElevenLabsModel}
-                                options={ELEVENLABS_MODEL_OPTIONS.map(option => { const [label, description] = option.label.split(' —— '); return { value: option.value, label, description }; })} />
+                            <SpeechModelField provider="elevenlabs" value={localElevenLabsModel}
+                                apiKey={localElevenLabsKey} onChange={selectElevenLabsModel} />
                             <p className={FIELD_HELP_CLASS}>
-                                默认推荐 v4，音质与表现力优先；v4 Turbo 生成更快。两者都支持情绪、音效、节奏等 Audio Tags，内置语音指南随模型切换；已有自定义指南会保留。
+                                选中即保存。v4 和 v4 Turbo 支持 Audio Tags，已有自定义指南会保留。新型号的语音标签、多人配音等能力以实际适配为准。
                             </p>
                             {isElevenLabsV4Model(localElevenLabsModel) && (
                                 <p className={FIELD_HELP_CLASS}>
@@ -2990,6 +2980,10 @@ const Settings: React.FC = () => {
 
                 </> : <>
                 <div className="group">
+                    <div className={FIELD_LABEL_CLASS}>写歌 · MiniMax</div>
+                    <p className={FIELD_HELP_CLASS}>免费出歌已停用。付费录制仅限已有音乐接口权限的老用户，沿用「语音 → MiniMax」的 Key。遇到 2153 请先向平台确认权限，充值不保证开通。已存的作品仍可播放。</p>
+                </div>
+                <div className="group">
                     <div className="flex items-end justify-between">
                         <label className={FIELD_LABEL_CLASS}>写歌 · Replicate Token (可选)</label>
                         <button
@@ -3004,7 +2998,7 @@ const Settings: React.FC = () => {
                         </button>
                     </div>
                     <ApiSecretInput name="ace-step-api-token" value={localAceStepKey} onApply={next => { setLocalAceStepKey(next); commitOtherApisNow({ aceStepApiKey: next }); }} placeholder="r8_xxx（写歌 App 调 ACE-Step 出整首歌用）" className={`${FIELD_CLASS} font-mono`} />
-                    <p className={FIELD_HELP_CLASS}>填了之后，写歌 App 的歌词页可以一键调用 ACE-Step 生成真人声整首歌（约 ¥0.1/首）。生成时 Token、歌词与风格参数会通过网络 Worker 转发给 Replicate，项目不主动留存。</p>
+                    <p className={FIELD_HELP_CLASS}>ACE-Step 录制按 Replicate 的实际用量计费。确认录制时，Token、歌词与风格参数会通过网络 Worker 转发给 Replicate，项目不主动留存。</p>
 
                     {showAceStepGuide && (
                         <div className="mt-3 rounded-2xl overflow-hidden bg-slate-50 animate-slide-down">
@@ -3049,7 +3043,7 @@ const Settings: React.FC = () => {
                                 <div className="mt-2 pt-2.5 border-t border-slate-200/60 flex gap-2 items-start">
                                     <span className="text-sm leading-none mt-0.5">💡</span>
                                     <p className="text-xs text-slate-500 leading-relaxed">
-                                        粘贴到上面输入框 → 点保存配置 → 进写歌 App 打开任意一首歌的预览页 → 底部「AI 出歌」即可。
+                                        填写 Token 并点「应用」，再到写歌预览页点「AI 出歌」。选好服务并确认费用后才会开始录制。
                                     </p>
                                 </div>
                             </div>

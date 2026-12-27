@@ -20,7 +20,8 @@ describe('第三方 TTS / 语速设置 导出→导入 round-trip', () => {
         voiceId: 'mm-voice-1',          // 旧字段，确认不被影响
         minimaxParamVersion: 'natural-v2',
         fishReferenceId: '7f92f8afb8ec43bf81429cc1c9199cb1',
-        fishModel: 's2-pro',
+        fishModel: 's4-pro',
+        model: 'speech-9-hd',
         elevenLabsVoiceId: '21m00Tcm4TlvDq8ikWAM',
         speed: 0.85,
       },
@@ -28,12 +29,16 @@ describe('第三方 TTS / 语速设置 导出→导入 round-trip', () => {
 
     // 模拟导入：DB.importFullData 会清空并写入 characters store（与 OSContext 导入同路径）
     await DB.importFullData({ characters: [char] } as any);
+    const exported = await DB.exportFullData();
+    await DB.importFullData({ characters: [] } as any);
+    await DB.importFullData(JSON.parse(JSON.stringify(exported)));
 
     const all = await DB.getAllCharacters();
     const got = all.find((c) => c.id === 'test-fish-char');
     expect(got).toBeTruthy();
     expect(got!.voiceProfile?.fishReferenceId).toBe('7f92f8afb8ec43bf81429cc1c9199cb1');
-    expect(got!.voiceProfile?.fishModel).toBe('s2-pro');
+    expect(got!.voiceProfile?.fishModel).toBe('s4-pro');
+    expect(got!.voiceProfile?.model).toBe('speech-9-hd');
     expect(got!.voiceProfile?.elevenLabsVoiceId).toBe('21m00Tcm4TlvDq8ikWAM');
     expect(got!.voiceProfile?.speed).toBe(0.85);
     expect(got!.voiceProfile?.voiceId).toBe('mm-voice-1'); // 旧字段一并保留

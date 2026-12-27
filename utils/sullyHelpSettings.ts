@@ -8,6 +8,9 @@ import { normalizePlacement } from './callRolePlacement';
 import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { resolveTtsProvider } from './ttsProvider';
 import { fishS3DirectionsActive, resolveFishModel } from './fishAudioTts';
+import { FISH_AUDIO_MODEL_IDS } from './fishAudioModels';
+import { ELEVENLABS_MODEL_OPTIONS, normalizeElevenLabsModel } from './elevenLabsModels';
+import { recordingAvailability } from './songRecording';
 import { getSttProviderLabel, resolveSttProvider } from './speechToText';
 import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
@@ -134,6 +137,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         catch { /* 不可读时保持未知 */ }
     }
     const effectiveMain = resolveGlobalMainApi(apiConfig);
+    const recording = recordingAvailability(apiConfig);
     const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
     const appLockSettings = readAppLockSettings();
     return {
@@ -158,7 +162,14 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             }
             : '未配置',
         角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
-        ...(resolveTtsProvider(apiConfig) === 'fishaudio' ? { 鱼声: { 模型: resolveFishModel(null, apiConfig), S3表演指引: fishS3DirectionsActive(apiConfig) } } : {}),
+        ...(resolveTtsProvider(apiConfig) === 'fishaudio' ? { 鱼声: {
+            模型: FISH_AUDIO_MODEL_IDS.find(id => id === resolveFishModel(null, apiConfig)) ?? '非内置型号',
+            S3表演指引: fishS3DirectionsActive(apiConfig),
+        } } : {}),
+        ...(resolveTtsProvider(apiConfig) === 'elevenlabs' ? { ElevenLabs: {
+            模型: ELEVENLABS_MODEL_OPTIONS.find(m => m.value === normalizeElevenLabsModel(apiConfig.elevenLabsModel))?.value ?? '非内置型号',
+        } } : {}),
+        写歌: { MiniMax有凭据但权限需另查: recording['minimax-paid'], Replicate已填: recording['ace-step'] },
         电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
         同行: {
             保持亮屏: apiConfig.companionKeepAwake !== false,
@@ -253,6 +264,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,
             私聊主动发语音: char.chatVoiceEnabled === true,
+            鱼声单独选择模型: !!char.voiceProfile?.fishModel?.trim(),
+            MiniMax指定合成模型: !!char.voiceProfile?.model?.trim(),
             桌宠隐藏部位: hiddenFeatureNames(pet),
             ...(pet && typeof pet === 'object' && !Array.isArray(pet) ? {
                 桌宠眼睛透过头发: !legacyPet && pet.eyesOverHair === true,

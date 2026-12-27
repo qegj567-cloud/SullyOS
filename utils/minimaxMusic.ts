@@ -1,18 +1,7 @@
-/**
- * MiniMax Music generation (music-2.6 / music-2.6-free).
- *
- * Reuses the same minimaxFetch + apiKey infrastructure that TTS uses, so
- * authentication / region routing / dev proxy / GitHub Pages bypass all just
- * work. Response shape mirrors TTS — hex-encoded audio in `data.audio`.
- *
- * Why this matters:
- *   - `music-2.6-free` is genuinely free for any account holding a MiniMax key
- *   - The user already filled their MiniMax key for TTS, so 0-config onboarding
- *   - 60s output cap (vs ACE-Step's 4 min) — fine for short demos
- */
+/** MiniMax 音乐沿用语音的凭据与地区路由。录制权限由音乐接口单独判断。 */
 
 import { APIConfig, SongLine, SongSheet } from '../types';
-import { resolveMiniMaxApiKey } from './minimaxApiKey';
+import { resolveMusicKey } from './songRecording';
 import { minimaxFetch } from './minimaxEndpoint';
 import { convertHexAudioToBlob, fetchRemoteAudioBlob } from './minimaxTts';
 import { DB } from './db';
@@ -21,7 +10,7 @@ import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 
 // ── Types ──
 
-export type MinimaxMusicModel = 'music-2.6' | 'music-2.6-free';
+export type MinimaxMusicModel = 'music-2.6';
 
 export interface MinimaxMusicInput {
   model: MinimaxMusicModel;
@@ -161,6 +150,33 @@ export interface SynthesizeOptions {
   onStatus?: (status: string) => void;
   /** When true, skip the cache lookup and always make a fresh API call. */
   forceRegenerate?: boolean;
+  /** 写歌页由调用方在同一事务里保存录音和歌曲引用。 */
+  deferSave?: boolean;
+}
+
+export class MiniMaxMusicAccessError extends Error {
+  readonly code = 2153;
+  constructor() {
+    super('MiniMax 音乐权限受限（2153）。请先向 MiniMax 确认账号能否使用音乐接口，不要盲目充值。');
+    this.name = 'MiniMaxMusicAccessError';
+  }
+}
+
+// 代理可能把业务错误放在外层 HTTP 错误里面，或转成带 [2153] 的文字。
+// 只查看错误字段，不序列化可能很大的音频，也不把请求编号当成状态码。
+function isMusicAccessError(value: unknown, depth = 0): boolean {
+  if (value == null || depth > 5) return false;
+  if (typeof value === 'number') return value === 2153;
+  if (typeof value === 'string') {
+    return value.trim() === '2153'
+      || /\[\s*2153\s*\]|\b(?:status_code|code)\b["']?\s*[:=]\s*["']?2153\b/i.test(value)
+      || /\bthis music api is no longer available to new users\b/i.test(value);
+  }
+  if (typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.some(item => isMusicAccessError(item, depth + 1));
+  const record = value as Record<string, unknown>;
+  return ['base_resp', 'status_code', 'code', 'status_msg', 'message', 'msg', 'error', 'errors',
+    'detail', 'details', 'response', 'body', 'data'].some(key => isMusicAccessError(record[key], depth + 1));
 }
 
 class AbortError extends Error {
@@ -188,8 +204,10 @@ export async function synthesizeSongMinimax(
   apiConfig: APIConfig,
   options: SynthesizeOptions = {},
 ): Promise<MinimaxMusicResult> {
+  // 来自旧版或导入的数据不能隐式改走付费模型。
+  if (input.model !== 'music-2.6') throw new Error('此 MiniMax 音乐模型已不可用，请重新选择录制服务。');
   const { signal, onStatus } = options;
-  const apiKey = resolveMiniMaxApiKey(apiConfig);
+  const apiKey = resolveMusicKey(apiConfig);
   if (!apiKey) throw new Error('请先在「设置」里填 MiniMax API Key');
   if (!input.prompt && !input.lyrics) throw new Error('风格描述和歌词至少需要一个');
 
@@ -230,10 +248,14 @@ export async function synthesizeSongMinimax(
   onStatus?.('processing');
   const res = await minimaxFetch('/api/minimax/music', {
     method: 'POST',
+    signal,
     headers,
     body: JSON.stringify(payload),
   });
+  checkAbort(signal);
   const data = await res.json();
+  checkAbort(signal);
+  if (isMusicAccessError(data)) throw new MiniMaxMusicAccessError();
   if (!res.ok) {
     const rawStr = typeof data === 'string' ? data : (typeof data?.error === 'string' ? data.error : '');
     const errMsg = /^\s*<(?:!doctype|html|head|body)\b/i.test(rawStr)
@@ -245,13 +267,12 @@ export async function synthesizeSongMinimax(
   // MiniMax often returns HTTP 200 with a non-zero base_resp status for
   // business-level errors (rate limit / token plan required / etc.)
   const baseResp = data?.base_resp;
-  if (baseResp && baseResp.status_code !== 0 && baseResp.status_code !== undefined) {
+  if (baseResp && baseResp.status_code !== 0 && baseResp.status_code !== '0' && baseResp.status_code !== undefined) {
     throw new Error(`MiniMax 业务错误: ${baseResp.status_msg || `code=${baseResp.status_code}`}`);
   }
 
   const audio = data?.data?.audio;
   if (!audio) {
-    console.error('[MiniMax music] no audio in response:', JSON.stringify(data).slice(0, 500));
     throw new Error('MiniMax 没返回音频数据');
   }
 
@@ -267,7 +288,8 @@ export async function synthesizeSongMinimax(
     throw new Error('MiniMax 返回的 audio 字段格式异常');
   }
 
-  saveCached(cacheKey, blob, mimeType).catch(() => { /* ignore */ });
+  checkAbort(signal);
+  if (!options.deferSave) await saveCached(cacheKey, blob, mimeType);
   onStatus?.('done');
 
   const durationMs: number | undefined = data?.extra_info?.music_duration;
