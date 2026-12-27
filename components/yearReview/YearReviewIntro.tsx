@@ -26,7 +26,7 @@ export default function YearReviewIntro({ onGo, onLater }: { onGo: () => void; o
             <span className="text-xs font-semibold tracking-[0.3em] text-[#66735a]">年度报告</span>
             <h1 id="year-review-intro-title" className="m-0 text-[72px] font-semibold leading-none tracking-[-0.02em] text-slate-800">{YEAR_REVIEW_YEAR}</h1>
         </div>
-        <p className="m-0 shrink-0 text-base leading-[1.75]">这一年，你和 TA 们说了多少话，见了几面，哪一天聊到最晚。都替你数好了。</p>
+        <p className="m-0 shrink-0 text-base leading-[1.75]">一起看看这一年，你和 TA 们说了多少话，见了几面，哪一天聊到最晚。</p>
         <div className="flex-1" />
         <p className="m-0 shrink-0 text-xs leading-[1.8] text-slate-500">
             你的数据统计到打开报告的那一刻，只在这台设备上计算。

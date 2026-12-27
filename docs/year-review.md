@@ -138,7 +138,7 @@
 
 - 特别时光里的卡片在最上面，`isYearReviewOpen()` 为真才出现，纯色、不用渐变。点开是一个懒加载的会话（`components/yearReview/YearReviewSession.tsx`），盖住特别时光的列表。
 - 开场页（`components/yearReview/YearReviewIntro.tsx`）挂在 `components/PhoneShell.tsx` 的启动弹窗链里，排在版本公告之后、「该备份啦」之前，数据加载完、解锁之后才出。只等这次启动弹的那条公告，不等整个公告队列看完；从公告、通知或安装链接直接进了某个 App 时，回到桌面再出；停用了特别时光时不出。「去看看」打开特别时光并直接进报告（经 `appShortcutLaunch` 带 `entryId: 'yearReview'`），「以后再说」只关掉。两个按钮都记为已看。
-- 开场页上方的画面是单独的组件 `components/yearReview/YearReviewIntroArt.tsx`，现在是一块素净的占位。画面由负责视觉的维护者另做，单独成一个文件，换插图时只动这一处，不碰文字和按钮的排版。
+- 开场页上方的画面是单独的组件 `components/yearReview/YearReviewIntroArt.tsx`：年末的雪夜，纸飞机从小屋飞起，身后的航线上挂着十二盏灯，一盏是一个月，打开时依次亮起；山坡上两个雪人并肩抬头看。树、小屋和纸飞机取自报告的雪景，只有 SVG 图形，不请求图片；减弱动态效果时停在全亮的样子。画面单独成一个文件，换插图时只动这一处，不碰文字和按钮的排版。
 - 开场页「和大家的对比，用的是截至某日的数据」里的日期显示截止日的前一天（`yearReviewCutoffText`）。分位点表里的截止日是不含的终点，写 12 月 26 日的表，数据只到 12 月 25 日，照抄会多说一天。没有分位点表时这一句不出现。开场页「出过」的标记是 localStorage 键 `year_review_intro_2026_v1`，按用户空间各记各的，属于设备状态、不进备份（见 [`backup-pipeline.md`](./backup-pipeline.md)）。
 
 ### 年度报告配乐

@@ -145,7 +145,7 @@ const SNOW = ([[22, 1.2, 23, .75], [13, 2, 16, .9], [6, 3, 11, .95]] as const).m
     ({ id: `yr-flakes-${layer}`, seconds, opacity, flakes: Array.from({ length: count }, (_, i) =>
         <circle key={i} cx={(i * 149 + layer * 83 + i * i * 7) % 382 + 4} cy={(i * 97 + layer * 131 + i * i * 13) % 414 + 4} r={r * (.75 + i % 3 * .25)} />) }));
 
-const STAR_PATH = 'M0-8L2-2L7 0L2 2L0 8L-2 2L-7 0L-2-2Z';
+export const STAR_PATH = 'M0-8L2-2L7 0L2 2L0 8L-2 2L-7 0L-2-2Z';
 
 /**
  * full：这一页字多，景物往下沉一些，飞机只走边上和底下。yr-parked 是减弱动态效果和存图时停着的那架。
