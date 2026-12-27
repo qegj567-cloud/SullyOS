@@ -16,6 +16,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { hashTtsParams, getCachedTts, saveCachedTts } from './ttsCache';
 import { normalizeApiKey } from './minimaxApiKey';
 import { migrateFishModel } from './apiConfigNormalize';
+import { getRefreshedFishAudioModels, normalizeFishAudioModelId } from './fishAudioModels';
 import { getProxyWorkerUrl } from './proxyWorker';
 import { getFishS3Directions } from './ttsProvider';
 import type { TtsResult, TtsSynthesisOptions } from './minimaxTts';
@@ -133,7 +134,7 @@ export const FISH_S3_VOICE_ACTING_GUIDE = `### 让它听起来像活人在说话
 
 /** 角色单独设了模型就用角色的，否则用全局的；旧免费版名字换成新的。 */
 export const resolveFishModel = (char: CharacterProfile | null | undefined, apiConfig: APIConfig): string =>
-  migrateFishModel((char?.voiceProfile?.fishModel || apiConfig.fishAudioModel || DEFAULT_FISH_MODEL).trim() || DEFAULT_FISH_MODEL)!;
+  migrateFishModel(char?.voiceProfile?.fishModel?.trim() || apiConfig.fishAudioModel?.trim() || DEFAULT_FISH_MODEL)!;
 
 export const isFishS3Model = (model: string): boolean => /^s3-pro(-free)?$/i.test(model.trim());
 
@@ -467,6 +468,11 @@ export async function synthesizeSpeechFishDetailed(
     return { url: URL.createObjectURL(cached), blob: cached };
   }
 
+  // 仅检查本次启动时用户主动取得的清单。重启后不能用旧内置表拦掉已保存的新型号。
+  const catalog = getRefreshedFishAudioModels();
+  if (normalizeFishAudioModelId(model) !== model || (catalog && !catalog.includes(model))) {
+    throw new Error('鱼声模型无效或未在本次官方清单中。为避免按付费模型计费，请到语音设置或角色页重新选择。');
+  }
   const blob = await fishFetchAudio(payload, apiKey, model, options?.signal);
   options?.signal?.throwIfAborted();
   if (!options?.skipCache && !options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* ignore */ });

@@ -21,6 +21,8 @@ Eleven v4 是 TTS（文字合成声音）。电话的语音输入（STT）可独
 
 在「设置 → 语音与写歌」保存 ElevenLabs Key、选择 ElevenLabs 语音引擎和模型，再到「角色 → 语音」保存该角色的 Voice ID。聊天语音条、电话、见面和试听共用适配器。
 
+「刷新模型」直连 [GET /v1/models](https://elevenlabs.io/docs/api-reference/models/list)，只列出 `can_do_text_to_speech` 为真的型号。首次匿名请求，遇到 401、403 或工作区缺失时可用专用 Key 重试一次。切换密钥或关闭会取消请求。刷新不会写入配置，已保存的型号仍显示。用户选中或手填 ID 后点「应用」才改变 `elevenLabsModel`。新型号只沿用普通合成能力，不推断 v4 标签或多人对话能力。
+
 - 新配置默认 `eleven_v4`，也可选择 `eleven_v4_turbo`。
 - 旧配置已有明确模型时保留原选择，不强制迁移或自动切换服务商。
 - v4 / Turbo 请求只发送 `stability` 和 `similarity_boost`，稳定度使用连续的 0–1 数值，不套 v3 的三档取整。

@@ -15,6 +15,18 @@ vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () =>
 
 const base = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
+it.each(['fishaudio', 'elevenlabs'])('答疑只显示 %s 的型号类别与录制配置状态，不传自填内容', async ttsProvider => {
+    const result = await readHelpDeskSettings({ ...base, apiConfig: {
+        ttsProvider, fishAudioModel: 'PRIVATE_FISH', elevenLabsModel: 'PRIVATE_EL',
+        fishAudioApiKey: 'PRIVATE_FKEY', elevenLabsApiKey: 'PRIVATE_EKEY',
+        minimaxApiKey: 'PRIVATE_MKEY', aceStepApiKey: 'PRIVATE_TOKEN',
+    } }, { id: 'a', voiceProfile: { fishModel: 'PRIVATE_MODEL', model: 'PRIVATE_MM' } } as any);
+    expect(result).toHaveProperty('指定角色设置.鱼声单独选择模型', true);
+    expect(result).toHaveProperty('写歌.Replicate已填', true);
+    expect(JSON.stringify(result)).toContain('非内置型号');
+    expect(JSON.stringify(result)).not.toContain('PRIVATE');
+});
+
 it('只给十一号展示已生效的透眼、后发浅色和基础头皮开关，不带作品内容', async () => {
     const summary = async (project: unknown) => {
         const result = await readHelpDeskSettings(base, { id: 'a', chibiStudio: { vectorPet: { project, updatedAt: 1 } } } as any);

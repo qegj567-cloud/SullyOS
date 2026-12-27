@@ -105,7 +105,7 @@ const normalizeDecision = (decision: DecisionApiConfig): DecisionApiConfig => {
     ...(uses ? { uses } : {}),
   };
 };
-// 鱼声 12-02 起用 s3-pro-free 顶替 s2.1-pro-free；不认识的模型名会被按付费的 s2.1-pro 生成，
+// 鱼声用 s3-pro-free 顶替 s2.1-pro-free，未知模型名可能会按付费默认模型生成，
 // 所以旧的免费名字在读配置和发请求时都要换成新名字，免得免费用户被悄悄扣费。
 export const migrateFishModel = (model?: string): string | undefined =>
   model?.trim().toLowerCase() === 's2.1-pro-free' ? 's3-pro-free' : model;

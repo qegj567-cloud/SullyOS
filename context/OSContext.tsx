@@ -483,7 +483,7 @@ interface OSContextType {
   // Songs (Songwriting)
   songs: SongSheet[];
   addSong: (song: SongSheet) => void;
-  updateSong: (id: string, updates: Partial<SongSheet> | ((prev: SongSheet) => Partial<SongSheet>)) => Promise<void>;
+  updateSong: (id: string, updates: Partial<SongSheet> | ((prev: SongSheet) => Partial<SongSheet>), recording?: Blob) => Promise<void>;
   deleteSong: (id: string) => void;
 
   // Groups
@@ -4294,8 +4294,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       await DB.saveSong(song);
   };
 
-  const updateSong: OSContextType['updateSong'] = async (id, updates) => {
-      const updated = await DB.updateSong(id, updates);
+  const updateSong: OSContextType['updateSong'] = async (id, updates, recording) => {
+      const updated = typeof updates !== 'function' && (updates.aceStepCustomTags !== undefined || recording)
+          ? await DB.commitSongRecording(id, updates, recording)
+          : await DB.updateSong(id, updates);
       if (updated) setSongs(prev => prev.map(s => s.id === id ? updated : s));
   };
 
