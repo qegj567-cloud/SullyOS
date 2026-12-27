@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
+import type { FishingClimate } from '../../utils/vrWorld/fishingClimate';
 import { FISHING_MARKET_STORAGE_KEY, readFishingMarketView, retainFishingMarketView } from '../../utils/vrWorld/fishingMarket';
 import { freshHalloween } from '../../utils/vrWorld/kanataHalloween';
 import { isKanataHalloween } from '../../utils/vrWorld/halloweenCalendar';
@@ -9,14 +10,15 @@ import type { SARDialogueSpeaker } from '../../utils/vrWorld/sarClub';
 
 function readSeason() {
     try {
-        const { kanataHalloween, kanataChristmas } = readFishingMarketView();
-        return { halloween: kanataHalloween || freshHalloween(), christmas: kanataChristmas, error: '' };
+        const { kanataHalloween, kanataChristmas, fishingClimate, seed } = readFishingMarketView();
+        return { halloween: kanataHalloween || freshHalloween(), christmas: kanataChristmas, fishingClimate, seed, error: '' };
     } catch (e) {
-        return { halloween: freshHalloween(), christmas: undefined, error: (e as Error).message };
+        return { halloween: freshHalloween(), christmas: undefined, fishingClimate: undefined, seed: 0, error: (e as Error).message };
     }
 }
 
 const SeasonContext = createContext({
+    fishingClimate: undefined as FishingClimate | undefined, seed: 0,
     state: freshHalloween(), christmas: undefined as KanataChristmasState | undefined,
     error: '', holiday: null as KanataHoliday | null, dialogueHoliday: null as KanataHoliday | null,
     phase: null as ChristmasPhase | null, completed: [] as readonly SARDialogueSpeaker[],
@@ -51,7 +53,7 @@ const noWatch = () => () => {};
 
 /** One local calendar and one market subscription for the room, avatars and dialogue. */
 export function KanataSeasonProvider({ children }: { children: React.ReactNode }) {
-    const [{ halloween, christmas, error }, setSeason] = useState(readSeason);
+    const [{ halloween, christmas, fishingClimate, seed, error }, setSeason] = useState(readSeason);
     const day = useLocalDateKey();
     const phase = useSyncExternalStore(day === CHRISTMAS_EVE ? watchNoon : noWatch, christmasPhase, christmasPhase);
     useEffect(() => {
@@ -69,5 +71,5 @@ export function KanataSeasonProvider({ children }: { children: React.ReactNode }
     const holiday = error ? null : isKanataChristmas(day) ? 'christmas' : isKanataHalloween(day) && !halloween.disabled ? 'halloween' : null;
     const dialogueHoliday = holiday === 'christmas' && !phase ? null : holiday;
     const completed = holiday === 'christmas' && phase ? christmasCompleted(christmas, phase) : halloween.completed;
-    return <SeasonContext.Provider value={{ state: halloween, christmas, error, holiday, dialogueHoliday, phase, completed }}>{children}</SeasonContext.Provider>;
+    return <SeasonContext.Provider value={{ state: halloween, christmas, fishingClimate, seed, error, holiday, dialogueHoliday, phase, completed }}>{children}</SeasonContext.Provider>;
 }

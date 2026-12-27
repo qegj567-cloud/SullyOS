@@ -122,7 +122,8 @@ export async function hybridSearch(
     const vectorResults = await vectorSearch(queryVector, charId, 0.3, 30, remoteVectorConfig, prefetch?.allVectors);
 
     // 3. BM25 搜索（排除 archived 节点 —— 它们已被压入 EventBox summary）
-    const allNodes = prefetch?.allNodes ?? await MemoryNodeDB.getByCharId(charId);
+    // The index and its candidate list must both belong to the same character or fictional branch.
+    const allNodes = prefetch?.allNodes?.filter(node => node.charId === charId) ?? await MemoryNodeDB.getByCharId(charId);
     const searchableNodes = allNodes.filter(n => n.embedded && !n.archived);
 
     // 倒排索引按"全量节点"构建（含 archived / 未 embedded），unarchive 后立即可搜，
@@ -152,6 +153,7 @@ export async function hybridSearch(
     const maxBm25 = bm25Results.length > 0 ? bm25Results[0].score : 1;
 
     for (const vr of vectorResults) {
+        if (vr.node.charId !== charId) continue;
         // 优先使用本地完整 node（含 eventBoxId / archived 等最新状态）
         const fullNode = localNodeMap.get(vr.node.id) || vr.node;
         // 二次保险：本地态显示 archived → 跳过（远程刚被 archive 但 RPC 未及时反映的情况）

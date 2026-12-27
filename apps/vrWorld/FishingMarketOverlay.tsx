@@ -1,4 +1,5 @@
 import { MarketResponseDetails } from './MarketResponseDetails';
+import { useFishingWeather } from './useFishingWeather';
 import { MarketNPCReplyError } from '../../utils/vrWorld/marketNPCSession';
 import { sarNpcContentEnabled } from '../../utils/vrWorld/sarNpcPreference';
 import { acknowledgeSARUpdateNotice, hasReadSARUpdateNotice } from '../../utils/vrWorld/sarUpdateNotices';
@@ -10,14 +11,14 @@ import { AivenFishSaleReceipt } from './AivenFishSaleReceipt';
 import type { AivenFishSale } from '../../utils/vrWorld/fishingSale';
 import { remainingSARBuyback, SAR_DAILY_BUYBACK } from '../../utils/vrWorld/sarEconomy';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, X, Fish, BookOpen, DotsThree, PencilSimple, CaretRight, ArrowsClockwise } from '@phosphor-icons/react';
+import { ArrowLeft, X, Fish, BookOpen, DotsThree, PencilSimple, CaretRight, ArrowsClockwise, Users, Coins } from '@phosphor-icons/react';
 import type { APIConfig, CharacterProfile, RealtimeConfig, UserProfile } from '../../types';
 import {
     personalFishingCollection, pendingFishingTrip, fishHatLabel, FISH_CATALOG, FISHING_RARITY_LABELS as rarityLabel, WEATHER_LABELS, fishingSeasonLabel, inFishingSeason, FISHING_MARKET_STORAGE_KEY, addCatchToState, availableCatches, buyListing, catchValue,
     commentOnPost, createFishingMarketState, createListing, createRequest, openFishingMarket, ensureMarketDay,
     fulfillRequest, handleCollection, hatchEgg, listMarketActors, marketActorName, marketCatchSnapshot, mutateFishingMarket, readFishingMarketView,
-    removeMarketPost, resolveFishingWeather, rollFishingCatch, sellFishToAiven, speciesById,
-    type FishingCatch, type FishingMarketState, type FishingWeather, type MarketCatchSnapshot, type MarketListing, type MarketRequest,
+    removeMarketPost, fishingWeatherAtCast, rollFishingCatch, sellFishToAiven, speciesById,
+    type FishingCatch, type FishingMarketState, type MarketCatchSnapshot, type MarketListing, type MarketRequest,
 } from '../../utils/vrWorld/fishingMarket';
 import { flushMarketReceipts } from '../../utils/vrWorld/fishingCharacter';
 import { flushFishingDeliveries } from '../../utils/vrWorld/fishingDelivery';
@@ -68,7 +69,8 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
     const [state,setState]=useState<FishingMarketState>(()=>{try{return ensureMarketDay(readFishingMarketView());}catch{return createFishingMarketState();}});
     const [error,setError]=useState('');
     const [failedResponse,setFailedResponse]=useState<string|undefined>();
-    const [weather,setWeather]=useState<FishingWeather|null>(null);
+    const [marketReady,setMarketReady]=useState(false);
+    const { weather }=useFishingWeather(marketReady && (initialEntry==='water'||initialEntry==='sell') ? state : undefined, realtimeConfig);
     const [tab,setTab]=useState<Tab>(initialEntry==='sell'?'catalog':initialEntry);
     const [boardNoticeRead,setBoardNoticeRead]=useState(()=>hasReadSARUpdateNotice('board'));
     const selling=initialEntry==='sell'&&tab==='catalog';
@@ -102,10 +104,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
     useEffect(()=>{
         let alive=true;
         void openFishingMarket(actors).then(async s=>{
-            if(alive)setState(s);
-            if(initialEntry==='water'||initialEntry==='sell'){
-                const value=await resolveFishingWeather(realtimeConfig,s.seed);if(alive)setWeather(value);
-            }
+            if(alive){setState(s);setMarketReady(true);}
             await flushFishingDeliveries(characters);
             await flushMarketReceipts(characters);
         }).catch(e=>{if(alive)setError(e instanceof Error?e.message:String(e));});
@@ -113,7 +112,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',onStorage);
         const timer=setInterval(()=>{setNow(Date.now());refresh();},30_000);
         return()=>{alive=false;clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',onStorage);};
-    },[actors,realtimeConfig,refresh,characters,initialEntry]);
+    },[actors,refresh,characters]);
     const commit=async(change:(s:FishingMarketState)=>FishingMarketState)=>{
         const next=await mutateFishingMarket(change);setState(next);
         try{await flushFishingDeliveries(characters);await flushMarketReceipts(characters);}catch{setError('交易已保存；角色回执暂未同步，下次进入水域或布告板会重试。');}
@@ -263,8 +262,8 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         <div className="fish-page-underlay flex min-h-0 flex-1 flex-col" hidden={!!compose||!!activePost}>
         {atWater?<header className="flex shrink-0 items-center gap-3 px-4 pb-3" data-statusbar-tone={compose||activePost?undefined:'light'} style={{paddingTop:'calc(var(--chrome-top) + .5rem)'}}>
             <button className="fish-action !border-0 !p-2" onClick={onClose} aria-label={atWater?'离开水域':'离开布告板'}><ArrowLeft size={20}/></button>
-            <div className="flex-1"><div className="text-[19px] tracking-[.16em]" style={{fontFamily:"'Noto Serif SC',serif"}}>{selling?(sarNpcContentEnabled()?'艾文的收鱼摊':'鱼获回收'):atWater?'彼方水域':'彼方布告板'}</div><div className="text-[8px] tracking-[.25em] text-[#8eaaa9]">{atWater?'WATERSIDE':'MARKET'} / SAR</div></div>
-            <span className="text-[15px] tabular-nums text-[#d4c4a4]">{state.accounts.user||0}<small className="ml-1 text-[10px]">鳞币</small></span>
+            <div className="flex-1"><div className="text-[19px] tracking-[.16em]" style={{fontFamily:"'Noto Serif SC',serif"}}>{selling?(sarNpcContentEnabled()?'艾文的收鱼摊':'鱼获回收'):'彼方水域'}</div>{tab!=='water'&&<div className="text-[8px] tracking-[.25em] text-[#8eaaa9]">WATERSIDE / SAR</div>}</div>
+            <span className="fish-wallet text-[15px] tabular-nums text-[#d4c4a4]">{tab==='water'&&<Coins size={18} weight="duotone" aria-hidden/>}{state.accounts.user||0}<small className="ml-1 text-[10px]">鳞币</small></span>
             <SARFacilityGuide facility="water"/>
         </header>:<header className="board-header">
             <button className="board-icon" onClick={()=>tab==='board'?onClose():goTo(tab==='more'?'board':tab==='visit'?visitReturn.current:'more')} aria-label={tab==='board'?'离开布告板':tab==='more'||(tab==='visit'&&visitReturn.current==='board')?'返回布告板':'返回更多'}><ArrowLeft size={21}/></button>
@@ -272,7 +271,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
             {tab==='board'&&<button className="board-icon" aria-label="布告板更多" onClick={()=>goTo('more')}><DotsThree size={25} weight="bold"/></button>}
             <SARFacilityGuide facility="board"/>
         </header>}
-        {atWater&&<nav className="fish-divider grid shrink-0 grid-cols-2 border-b border-[#c8e0ea21] px-3">
+        {tab==='catalog'&&<nav className="fish-divider grid shrink-0 grid-cols-2 border-b border-[#c8e0ea21] px-3">
             {([['water','钓鱼',Fish],['catalog',initialEntry==='sell'?'卖鱼':'图鉴',BookOpen]] as const).map(([id,label,Icon])=><button key={id} aria-current={tab===id?'page':undefined} className={`flex items-center justify-center gap-1.5 border-b-2 py-3 ${tab===id?'border-[#a7cebd] text-[#dfeee4]':'border-transparent text-[#8a9eab]'}`} onClick={()=>goTo(id)}><Icon size={15}/>{label}</button>)}
         </nav>}
         {tab==='board'&&!boardNoticeRead&&sarNpcContentEnabled()&&<SARUpdateDialogue notice="board" onComplete={()=>{acknowledgeSARUpdateNotice('board');setBoardNoticeRead(true);}}/>}
@@ -281,8 +280,10 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
                 {error&&<p role="alert" className="mb-3 rounded-lg bg-amber-200/10 px-3 py-2 text-[12px] leading-6 text-amber-100">{error}</p>}
             {tab==='board' && failedResponse && <MarketResponseDetails text={failedResponse} />}
                 {tab==='water'&&<>
-                    {weather?<FishingGame weather={weather} onCast={()=>rollFishingCatch(user,weather)} onCaught={onCaught} onOpenCollection={()=>{goTo('catalog');setViewer('user');}}/>:<div className="grid flex-1 place-items-center fish-note">水面正在醒来……</div>}
-                    <details className="fishing-companions"><summary>角色钓鱼<CaretRight size={14}/></summary>{characterTripControls('fishing')}</details>
+                    {weather?<FishingGame weather={weather} onCast={()=>rollFishingCatch(user,fishingWeatherAtCast(state,weather))} onCaught={onCaught}
+                        catalog={<button type="button" className="fishing-catalog-link" onClick={()=>goTo('catalog')}><BookOpen size={24} weight="duotone" aria-hidden/>{initialEntry==='sell'?'卖鱼':'图鉴'}</button>}
+                        onOpenCollection={()=>{goTo('catalog');setViewer('user');}}/>:<div className="grid flex-1 place-items-center fish-note">水面正在醒来……</div>}
+                    <details className="fishing-companions"><summary><Users size={24} weight="duotone" aria-hidden/>角色钓鱼</summary>{characterTripControls('fishing')}</details>
                 </>}
                 {tab==='catalog'&&<>
                     {!selling&&onOpenGarden&&<button className="fish-action primary w-full mb-4" onClick={onOpenGarden}>带橡皮泥恐龙去箱庭 →</button>}
@@ -382,7 +383,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
             return <Sheet title={f.name} onClose={()=>setSelectedCatch(null)}>
                 <div className="flex justify-center py-2"><FishArt speciesId={c.speciesId} halloweenHat={c.halloweenHat} christmasHat={c.christmasHat} size={240} animated/></div>
                 <div className="text-center text-[13px]">{rarityLabel[f.rarity]} · {c.sizeCm} cm · {'✦'.repeat(c.quality)}</div><p className="fish-note mt-2 text-center">{f.blurb}</p>
-                <p className="fish-note mt-3">{marketActorName(actors,c.ownerId,c.ownerName)} 的收藏 · {c.weatherLabel} · {c.weatherSource==='real'?'真实天气':'模拟天气'}</p>
+                <p className="fish-note mt-3">{marketActorName(actors,c.ownerId,c.ownerName)} 的收藏 · {c.weatherLabel} · {c.weatherSource==='real'?'真实天气':c.weatherSource==='artificial'?'人造气候':'模拟天气'}</p>
                 {error&&<p role="alert" className="mt-2 text-[12px] text-amber-100">{error}</p>}
                 {mine&&<p className="fish-note mt-3">今日回收额度 {remainingSARBuyback(state.buybackBudgets, 'user', now)} / {SAR_DAILY_BUYBACK} 鳞币 · 次日恢复</p>}
                 {mine&&<div className="mt-4 flex flex-wrap gap-2">

@@ -4,6 +4,8 @@ import { closeSARFacilityGuide } from '../utils/vrWorld/sarFacilityGuides';
 import { sarLaunch } from '../utils/sarUpdate';
 import { trackSARFeature } from '../utils/sarAnalytics';
 import { SARFamiliarityDialog } from './vrWorld/SARFamiliarityDialog';
+import { SARClimate } from './vrWorld/SARClimate';
+import { SARUpdateDialogue } from './vrWorld/SARUpdateDialogue';
 import { flushFishingDeliveries } from '../utils/vrWorld/fishingDelivery';
 import { flushMarketReceipts } from '../utils/vrWorld/fishingCharacter';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -60,6 +62,7 @@ import {
     readSARClubState,
     rewindSARIntro,
     SAR_CLUB_UPDATE_VERSION,
+    shouldShowSARClubUpdate,
     sarRoomView, nextSARRoomView, SAR_ROOM_VIEW_ACTIONS,
     type SARRoomView,
     type SARClubState,
@@ -162,7 +165,12 @@ const IDLE_QUIPS: Record<VRRoomId, string[]> = {
 };
 
 const VRWorldApp: React.FC = () => {
-    const { holiday, dialogueHoliday, phase, completed: holidayCompleted, christmas } = useKanataSeason();
+    const { holiday, dialogueHoliday, phase, completed: holidayCompleted, christmas, fishingClimate, error: marketError } = useKanataSeason();
+    // 以这次打开彼方时的存档为准。解锁、关闭弹窗或切换房间都不算下一次进入。
+    const [climateUnlockedOnEntry] = useState(!!fishingClimate);
+    const [climatePanel, setClimatePanel] = useState<'intro' | 'picker' | null>(null);
+    const climateOffered = useRef(false);
+    const openClimate = () => setClimatePanel(fishingClimate ? 'picker' : 'intro');
     const [photoOpen, setPhotoOpen] = useState(false);
     const photoBack = useRef<(() => void) | null>(null);
     const [holidayTalk, setHolidayTalk] = useState<HolidayTalk | null>(null);
@@ -211,6 +219,7 @@ const VRWorldApp: React.FC = () => {
 
     const [enterRoom, setEnterRoom] = useState<VRRoomId | null>(null);
     useAppShortcut(ShortcutAppID.VRWorld, intent => {
+        setClimatePanel(null);
         setHolidayTalk(null); setHolidayCharacter(null); setPhotoOpen(false);
         setReaderNovel(null); setReaderJump(null); setShowUpload(false); setShowHelp(false);
         setShowFishingMarket(null); setSarHubPanel(null); setShowSarModuleShop(false); setShowSarCabinet(false); setShowSarGacha(false); setShowSarDialogue(false); setFamiliarity(null);
@@ -257,6 +266,17 @@ const VRWorldApp: React.FC = () => {
     const [showSarRewindConfirm, setShowSarRewindConfirm] = useState(false);
     const [incomingSarModule, setIncomingSarModule] = useState<{ charId: string; charName: string; moduleTitle: string } | null>(null);
     const sarHandledThisSession = useRef(false);
+    // 下雪开场独占一次进入，下一次才轮到凯恩的更新通知。
+    const entryBlocked = !!(sarPromptStep || sarHubPanel || showHelp || enterRoom || showSarDialogue || familiarity
+        || holidayTalk || showFishingMarket || showSarGacha || showSarCabinet || showSarModuleShop);
+    const pendingClubUpdate = shouldShowSARClubUpdate(sarState, climateUnlockedOnEntry);
+    const showClubUpdate = pendingClubUpdate && !entryBlocked && !climatePanel;
+    useEffect(() => {
+        if (sarState.npcPreference !== 'show') { setClimatePanel(null); return; }
+        if (entryBlocked || climateOffered.current || marketError) return;
+        climateOffered.current = true;
+        if (!fishingClimate) setClimatePanel('intro');
+    }, [sarState.npcPreference, entryBlocked, marketError, fishingClimate]);
     useEffect(() => { if (tab === 'sar') trackSARFeature('room'); }, [tab]);
     useEffect(() => { if (showSarDialogue || familiarity) trackSARFeature(familiarity?.sceneId ? 'replay' : 'dialogue'); }, [showSarDialogue, familiarity]);
     useEffect(() => { if (showSarGacha) trackSARFeature('gacha'); }, [showSarGacha]);
@@ -287,7 +307,7 @@ const VRWorldApp: React.FC = () => {
     // 初次进入彼方：自动弹出玩法说明（看过一次后不再自动弹）
     useEffect(() => {
         // 新版 SAR 选择优先展示；本次选完先让用户进入 SAR，通用玩法说明留到下次进入。
-        if (sarPromptStep || sarHandledThisSession.current) return;
+        if (sarPromptStep || sarHandledThisSession.current || pendingClubUpdate || (climateOffered.current && !fishingClimate)) return;
         try {
             if (!localStorage.getItem('vr_help_seen')) {
                 setShowHelp(true);
@@ -298,10 +318,7 @@ const VRWorldApp: React.FC = () => {
 
     const chooseSarNpcPreference = useCallback((preference: SARNpcPreference) => {
         sarHandledThisSession.current = true;
-        const next = patchSARClubState({
-            npcPreference: preference,
-            updateSeenVersion: SAR_CLUB_UPDATE_VERSION,
-        });
+        const next = patchSARClubState({ npcPreference: preference });
         setSarState(next);
         setSarPromptStep(null);
         trackEvent('选择彼方活动室NPC', { preference });
@@ -311,7 +328,7 @@ const VRWorldApp: React.FC = () => {
     }, []);
 
     const changeSarNpcPreference = useCallback((preference: SARNpcPreference) => {
-        const next = patchSARClubState({ npcPreference: preference, updateSeenVersion: SAR_CLUB_UPDATE_VERSION });
+        const next = patchSARClubState({ npcPreference: preference });
         setSarState(next);
         trackEvent('切换彼方活动室NPC', { preference });
         if (preference === 'show') {
@@ -346,7 +363,7 @@ const VRWorldApp: React.FC = () => {
 
     // 网页游戏验证钩子：彼方是 DOM 场景而非 canvas，仍暴露当前可交互状态供自动化读取。
     useEffect(() => {
-        if (showFishingMarket || sarHubPanel || showSarDialogue || familiarity || holidayTalk) return; // 子页面拥有各自的验证状态。
+        if (climatePanel || showFishingMarket || sarHubPanel || showSarDialogue || familiarity || holidayTalk) return; // 子页面拥有各自的验证状态。
         const target = window as Window & {
             render_game_to_text?: () => string;
             advanceTime?: (ms: number) => void;
@@ -358,7 +375,7 @@ const VRWorldApp: React.FC = () => {
             loading,
             room: enterRoom,
             overlays: {
-                sarUpdate: sarPromptStep,
+                sarUpdate: showClubUpdate ? 'renovation' : sarPromptStep,
                 caianDialogue: showSarDialogue,
                 sarGacha: showSarGacha,
                 sarCabinet: showSarCabinet,
@@ -381,7 +398,7 @@ const VRWorldApp: React.FC = () => {
             if (target.render_game_to_text === renderState) delete target.render_game_to_text;
             if (target.advanceTime === advanceTime) delete target.advanceTime;
         };
-    }, [familiarity, holidayTalk, sarHubPanel, tab, loading, enterRoom, sarPromptStep, showSarDialogue, showSarGacha, showSarCabinet, showSarModuleShop, showFishingMarket, showHelp, sarState, worldPage]);
+    }, [climatePanel, familiarity, holidayTalk, sarHubPanel, tab, loading, enterRoom, sarPromptStep, showClubUpdate, showSarDialogue, showSarGacha, showSarCabinet, showSarModuleShop, showFishingMarket, showHelp, sarState, worldPage]);
 
     const loadNovels = useCallback(async () => {
         const [books, categories] = await Promise.all([DB.getVRNovelSummaries(), DB.getVRLibraryCategories()]);
@@ -696,7 +713,7 @@ const VRWorldApp: React.FC = () => {
             </div>
 
             {sarHubPanel && userProfile && <SARHubPanels backRef={sarHubBack} panel={sarHubPanel} onClose={() => setSarHubPanel(null)} npcEnabled={sarState.npcPreference === 'show'} onChangeNpc={changeSarNpcPreference} caianMet={sarState.caianMet} onRequestRewind={()=>setShowSarRewindConfirm(true)} userProfile={userProfile} characters={characters} onOpenFamiliarity={(npc,sceneId)=>setFamiliarity({npc,sceneId})}/>}
-            {familiarity && sarState.npcPreference === 'show' && <SARFamiliarityDialog key={`${familiarity.npc}:${familiarity.sceneId||'today'}`} {...familiarity} onClose={()=>setFamiliarity(null)} onEditUserChibi={()=>setChibiEditUser(true)} onSellFish={()=>{setFamiliarity(null);setShowFishingMarket('sell');}}/>}
+            {familiarity && sarState.npcPreference === 'show' && <SARFamiliarityDialog key={`${familiarity.npc}:${familiarity.sceneId||'today'}`} {...familiarity} onClose={()=>setFamiliarity(null)} onEditUserChibi={()=>setChibiEditUser(true)} onChangeClimate={openClimate} onSellFish={()=>{setFamiliarity(null);setShowFishingMarket('sell');}}/>}
             {/* 进入房间场景 */}
             {enterRoom && (
                 <RoomScene roomId={enterRoom} occupants={occupantsByRoom[enterRoom] || []}
@@ -710,10 +727,18 @@ const VRWorldApp: React.FC = () => {
             {sarPromptStep && (
                 <SARUpdateModal step={sarPromptStep} onContinue={() => setSarPromptStep('preference')} onChoose={chooseSarNpcPreference} />
             )}
+            {showClubUpdate && <SARUpdateDialogue notice="renovation"
+                onComplete={() => setSarState(patchSARClubState({ updateSeenVersion: SAR_CLUB_UPDATE_VERSION }))}/>}
             {holidayTalk && sarState.npcPreference === 'show' && <KanataHolidayDialogue key={holidayTalk.holiday + holidayTalk.npc + (holidayTalk.phase || '')} {...holidayTalk}
-                userName={userName} saving={holidaySaving} onClose={() => setHolidayTalk(null)}
+                userName={userName} saving={holidaySaving} onClose={() => setHolidayTalk(null)} onChangeClimate={openClimate}
                 onPhoto={photoAvailable && !christmas?.photo ? () => { setHolidayTalk(null); setPhotoOpen(true); } : undefined}
                 onSellFish={() => { setHolidayTalk(null); setShowFishingMarket('sell'); }}/>}
+            {climatePanel && sarState.npcPreference === 'show' && <SARClimate mode={climatePanel} config={realtimeConfig}
+                onClose={() => setClimatePanel(null)}
+                onFish={() => {
+                    setClimatePanel(null); setFamiliarity(null); setHolidayTalk(null);
+                    setTab('sar'); setShowFishingMarket('water');
+                }}/>}
             {photoOpen && photoAvailable && <React.Suspense fallback={<div className="fixed inset-0 z-[390] grid place-items-center bg-[#f9f1de] text-[#305145]">正在准备相机…</div>}>
                 <ChristmasPhotoStudio user={userProfile} characters={characters} onClose={() => setPhotoOpen(false)}
                     backRef={photoBack} paused={!!chibiEditChar || chibiEditUser}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" fill="#1f191e">
+<rect width="500" height="500" rx="32" fill="#354e51"/>
+<rect x="2" y="2" width="496" height="496" rx="30" fill="#593950"/>
+<rect x="11" y="11" width="478" height="478" rx="22" fill="none" stroke="#d8c3a5" stroke-width="2"/>
+<g fill="#f5e2c4"><defs><path id="s" d="M0-20 2-5 11-11 5-2 18 0 5 2 11 10 2 5 0 20-2 5-10 10-5 2-18 0-5-2-10-11-2-5Z"/></defs>
+<use href="#s" transform="translate(243 52)"/><use href="#s" transform="translate(397 190)scale(.4)"/><use href="#s" transform="translate(99 187)scale(.86)"/><use href="#s" transform="translate(72 232)scale(.36)"/><use href="#s" transform="translate(244 465)scale(.56)"/></g>
+<path d="M189 328C162 367 255 450 336 430C414 417 413 372 395 365C367 353 350 404 287 386Q247 376 227 347Z"/>
+<path d="M102 223Q101 184 125 172C140 104 186 113 228 164H232Q237 150 271 129C312 104 318 123 341 162Q391 171 384 227L379 305Q378 349 344 354C346 377 312 379 310 356H165C163 377 130 379 131 353Q102 349 102 312Z"/>
+<path fill="#aaa4a9" d="M182 190Q195 190 201 188C215 188 216 211 199 211L183 212C159 211 157 193 182 190M261 192Q265 183 277 186L303 192C321 197 311 219 298 214L271 207Q257 204 261 192"/>
+<path stroke="#f7dea7" d="M363 102Q393 108 400 139M358 122Q378 126 382 150" stroke-linecap="round" stroke-width="10" fill="none"/>
+<g fill="#d2bb92"><rect x="165" y="244.5" width="92" height="12" rx="6"/><rect x="158" y="274" width="105" height="12.5" rx="6"/><rect x="161" y="304" width="97" height="13" rx="6"/><circle cx="325" cy="286.5" r="31.5"/></g>
+</svg>

@@ -10,6 +10,7 @@
 import { DB } from '../../db';
 import { flushLocalDocuments } from '../../localDocuments';
 import { validateDreamResponse } from '../../dreamScript';
+import { isDreamType } from '../../dreamWeave';
 import { dreamSimStore, type DreamCloudPending } from '../../dreamSimStore';
 import { writeCloudGenPending } from '../pending';
 import type { CloudGenLander } from '../types';
@@ -21,7 +22,8 @@ export const lander: CloudGenLander = {
     if (!char) return 'discarded';
     let pending: DreamCloudPending;
     try {
-      pending = { jobId: info.jobId, charName: char.name, script: validateDreamResponse(response) };
+      const selected = (record?.context as { archetype?: unknown } | undefined)?.archetype;
+      pending = { jobId: info.jobId, charName: char.name, script: validateDreamResponse(response, isDreamType(selected) ? selected : undefined) };
     } catch (error) {
       return { failed: { code: 'invalid-output', message: error instanceof Error ? error.message : String(error) } };
     }

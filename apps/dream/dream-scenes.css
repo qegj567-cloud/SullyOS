@@ -1,0 +1,176 @@
+/* 演出的暗部跟着纸色走，亮部留给车灯、碎片和玻璃的反光。 */
+.dream-stage {
+    --ds-dark:#070b1e; --ds-tone:#858ccc; --ds-light:#fff4d9; --ds-spark:#ff9367;
+    --density:.83;
+}
+.dream-stage[data-world=tide] {
+    --shade:#071a23; --wash:#336267; --mist:#98c2b4; --accent:#ffcc9b;
+    --ds-dark:#09121e; --ds-tone:#77a8aa; --ds-light:#e9ffe9; --ds-spark:#ff6a31;
+}
+.dream-stage[data-world=static] {
+    --shade:#110f25; --wash:#443e69; --mist:#878ac4; --accent:#e0ddff;
+    --ds-dark:#09091c; --ds-tone:#938abc; --ds-light:#e3e6ff; --ds-spark:#bacaff;
+}
+.dream-stage[data-world=cinema] { --ds-dark:#230f21; --ds-tone:#b76872; --ds-spark:#ff8c39; --ds-light:#ffdcad; }
+.dream-stage[data-world=paper] { --ds-dark:#4e3b33; --ds-tone:#ad8364; --ds-light:#ffffe9; --ds-spark:#b53621; --density:.49; }
+.dream-stage[data-world=bloom] { --ds-dark:#4b3d5b; --ds-tone:#846b97; --ds-light:#fff8f4; --ds-spark:#a21f54; --density:.51; }
+.dream-stage[data-world=tide][data-paper="2"] { --wash:#1b4b5a; --ds-tone:#5a99ab; --mist:#ddcc96; }
+.dream-stage[data-world=static][data-paper="1"] { --wash:#453362; --ds-tone:#a786c6; --mist:#c4a2cf; }
+.dream-stage[data-world=night][data-paper="1"] { --wash:#373b5a; --ds-tone:#8ea0b0; --mist:#d4a68a; }
+
+.ds-layers,.ds-frame,.ds-camera,.ds-camera svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.ds-layers {
+    z-index:-1; overflow:hidden; isolation:isolate;
+    mask-image:linear-gradient(transparent 0%,black 18% 82%,transparent);
+}
+.ds-frame {
+    --power:var(--density);
+    animation:ds-light-in 1.45s ease-out both;
+}
+.ds-frame[data-current=false] { visibility:hidden; animation:ds-light-out .92s ease both; }
+.ds-frame[data-current=false] * { animation-play-state:paused; }
+.ds-camera {
+    transform:translateX(calc((var(--advance) - .5)*4%*var(--flip))) scale(calc(1.05 + var(--advance)*.09));
+    transition:transform 2.1s cubic-bezier(.14,.6,.25,1);
+}
+.ds-frame[data-scene=hall] .ds-camera { transform:scale(calc(1 + var(--advance)*.09)); }
+.ds-frame[data-scene=carriage] .ds-camera { transform:translateX(calc((.5 - var(--advance))*22%)) scale(1.04); }
+.ds-frame[data-scene=film] .ds-camera { transform:translateY(calc((var(--advance) - .5)*11%)) scale(1.12); }
+.dream-stage[data-opening=left] .ds-frame[data-scene=pools] { scale:-1 1; }
+.ds-frame[data-scene=feathers] .ds-camera svg { transform:translate(-4%,10%) scale(-.81,.81); }
+.ds-frame[data-scene=feathers] .ds-camera { transform:scale(calc(1 + var(--advance)*.07)); }
+.ds-frame[data-scene=signal] { --power:calc(var(--density)*.76); }
+.ds-frame[data-scene=pools] { --power:calc(var(--density)*1.07); }
+[data-theme=reflection] [data-close=true] .ds-camera { scale:-1 1; }
+[data-theme=loop] [data-close=true] .ds-camera { scale:1 -1; }
+[data-theme=rewind] [data-close=true] .ds-camera svg * { animation-direction:reverse; }
+[data-theme=vanish] .ds-frame[data-close=true] { opacity:calc(var(--density)*.16); transition:opacity 1.6s; }
+.dream-stage[data-eclipse] .ds-layers { opacity:calc(1 - var(--totality)*.61); transition:opacity 1.7s; }
+.dream-stage[data-eclipse] .st-sky { opacity:calc(1 - var(--totality)*.6); transition:opacity 1.7s; }
+.dream-stage .dp-scrap,.dream-stage .dream-focus .dt-snips {
+    text-shadow:0 1px 4px var(--shade),0 0 14px var(--shade);
+}
+.dream-stage .dt-print,.dream-stage .dp-scrap:is([data-kind=diary],[data-kind=message])[data-form="4"] { text-shadow:none; }
+.dream-stage .dt-grain { opacity:.18; }
+@keyframes ds-light-in { from { opacity:0; transform:scale(1.065); } }
+@keyframes ds-light-out { from { visibility:visible; opacity:1; } to { visibility:hidden; opacity:0; } }
+@keyframes ds-travel { to { transform:translateX(-372px); } }
+@keyframes ds-strip { to { transform:translateY(37px); } }
+@keyframes ds-climb { to { transform:translate(18px,-96px); } }
+@keyframes ds-next { to { transform:translate(-29px,17px); } }
+@keyframes ds-shimmer { to { transform:translateX(5px) skewX(-1deg); opacity:.52; } }
+@keyframes ds-lap { to { stroke-dashoffset:-500; } }
+@keyframes ds-glide { to { transform:translateX(155px); } }
+@keyframes ds-ripple { from { scale:.43; opacity:0; } 36% { opacity:.81; } to { scale:1.8; opacity:0; } }
+@keyframes ds-zoom { to { scale:1.13; } }
+@keyframes ds-tick { from { rotate:-7deg; } to { rotate:3deg; } }
+@keyframes ds-lose { to { translate:47px 0; opacity:.18; } }
+.ds-windows { animation:ds-travel calc(var(--pace)*13s) linear infinite; }
+.ds-film { animation:ds-strip calc(var(--pace)*4s) linear infinite; }
+.ds-trace { animation:ds-lap 13s linear infinite; }
+.ds-up { animation:ds-climb 6s ease-in-out alternate infinite; }
+.ds-wind,.ds-poles,.ds-glass,.ds-pinholes { animation:ds-next calc(10s*var(--pace)) ease-in-out alternate infinite; }
+.ds-shimmer { animation:ds-shimmer 3.5s ease-in-out alternate infinite; }
+.ds-ripple { transform-box:fill-box; transform-origin:center; animation:ds-ripple 5s ease-out infinite both; }
+.ds-hall { transform-origin:200px 442px; animation:ds-zoom 12s ease-in-out alternate infinite; }
+.ds-pointer { animation:ds-glide 5s ease-in-out alternate infinite; }
+.ds-wave { animation:ds-shimmer 1.8s ease-in-out alternate infinite; }
+.ds-eraser,.ds-lost { animation:ds-lose 7s ease-in-out infinite alternate; }
+.ds-bob { transform-origin:0 0; animation:ds-tick 4.8s ease-in-out infinite alternate; }
+
+/* 远景、漏进来的光和玻璃分开。焦点在玻璃上，字不会被卷进模糊层。 */
+.ds-camera svg { overflow:visible; }
+.ds-frame[data-scene=gates] .ds-distance,.ds-frame[data-scene=hall] .ds-distance { opacity:.56; }
+.ds-frame[data-scene=carriage] .ds-haze { filter:drop-shadow(0 0 4px #ff642a); }
+.ds-frame[data-scene=carriage] .ds-glints { animation:ds-wet 6s ease-in-out infinite alternate; }
+.ds-frame[data-scene=hall] .ds-near, .ds-frame[data-scene=gates] .ds-near { mix-blend-mode:screen; }
+.ds-distance { opacity:var(--power); filter:blur(var(--soft,2.65px)) contrast(1.14) saturate(1.07); }
+.ds-near { filter:drop-shadow(0 0 5px color-mix(in srgb,var(--ds-light) 49%,transparent)); }
+.ds-frame[data-scene=feathers] { --power:.91; --soft:1.2px; }
+.ds-frame[data-scene=pools] { --soft:1.8px; }
+.ds-frame[data-scene=feathers] .ds-haze { animation-duration:14s; }
+.ds-glints { filter:blur(1.7px); }
+.ds-flame { animation:ds-flame 4s ease-in-out alternate infinite; }
+.ds-wet { animation:ds-wet 3s ease-in-out alternate infinite; }
+.ds-haze { animation:ds-haze 10s ease-in-out alternate infinite; }
+@keyframes ds-flame { to { opacity:.72; scale:.74 1; } }
+@keyframes ds-wet { to { translate:5px 0; opacity:.41; } }
+@keyframes ds-haze { to { translate:23px -48px; opacity:.65; } }
+.ds-frame {
+    --source:var(--ds-light);
+    --glow-x:72%; --glow-y:27%; --ray:122deg;
+    --luminance:.36;
+}
+.ds-frame::before,.ds-frame::after { content:""; position:absolute; inset:-6%; pointer-events:none; }
+.ds-frame::before {
+    background:radial-gradient(ellipse 65% 36% at var(--glow-x) var(--glow-y),var(--ds-tone),transparent);
+}
+.ds-frame::after {
+    opacity:var(--luminance);
+    background:
+        radial-gradient(ellipse 7% 3% at var(--glow-x) var(--glow-y),var(--source),transparent),
+        radial-gradient(ellipse 42% 1% at var(--glow-x) var(--glow-y),var(--source),transparent),
+        radial-gradient(ellipse 43% 24% at var(--glow-x) var(--glow-y),var(--source),transparent 77%),
+        linear-gradient(var(--ray), transparent 31%,var(--ds-tone) 39%,transparent 42% 44%,var(--ds-tone) 45%,transparent 47%);
+    mix-blend-mode:screen;
+    animation:ds-leak calc(12s*var(--pace)) ease-in-out alternate infinite;
+}
+@keyframes ds-leak { to { transform:translate(4%,-4%); opacity:calc(var(--luminance)*.56); } }
+.ds-frame:is([data-scene=hall],[data-scene=shards],[data-scene=pendulum]) {
+    --ds-hot:#ecf5ff; --ds-halo:#a1b4ff;
+}
+.ds-frame:is([data-scene=rain],[data-scene=signal]) {
+    --ds-hot:#defffb; --ds-halo:#9ef7ec;
+}
+.ds-frame[data-scene=carriage] { --glow-x:21%; --glow-y:23%; --soft:1.75px; --ray:68deg; }
+.ds-frame[data-scene=hall] { --glow-x:72%; --glow-y:26%; --soft:2.1px; --ray:42deg; --luminance:.32; }
+.ds-frame[data-scene=film] { --glow-x:84%; --glow-y:32%; --source:var(--ds-spark); --soft:2.9px; }
+.ds-frame[data-scene=pools] { --glow-x:26%; --glow-y:35%; --source:#ffcf91; --ray:29deg; }
+.ds-frame[data-scene=gates] { --glow-x:50%; --glow-y:59%; --soft:4px; --ray:115deg; --luminance:.42; }
+.ds-frame[data-scene=relay] { --glow-x:29%; --source:#ffcca6; --soft:1.72px; }
+.ds-frame[data-scene=rain] { --glow-y:71%; --soft:1.4px; }
+.ds-frame[data-scene=signal] { --glow-y:66%; --glow-x:24%; --soft:2.1px; }
+.ds-frame[data-scene=orbit] { --glow-x:26%; --soft:1.6px; --ray:56deg; }
+.ds-frame[data-scene=pendulum] { --glow-y:68%; --soft:1.65px; }
+.ds-frame[data-scene=feathers] { --glow-x:82%; --glow-y:57%; --luminance:.25; }
+.ds-frame[data-scene=shards] { --soft:1.2px; --ray:32deg; }
+.ds-frame[data-scene=rubber] { --glow-x:14%; --soft:1.3px; }
+.ds-pane {
+    position:absolute; inset:0; z-index:-1; pointer-events:none; width:100%; height:100%;
+    opacity:.67; mask-image:radial-gradient(ellipse 62% 50%,#0006,black);
+}
+.dream-stage:is([data-world=bloom],[data-world=paper]) .ds-pane { opacity:.55; }
+.dream-stage:is([data-world=bloom],[data-world=paper]) .ds-frame::after { mix-blend-mode:normal; }
+.dream-stage .ds-layers::before {
+    content:""; position:absolute; inset:0;
+    background:radial-gradient(ellipse 58% 31% at 52% 49%,color-mix(in srgb,var(--shade) 40%,transparent),transparent),
+        radial-gradient(ellipse 93% 65%,transparent 53%,color-mix(in srgb,var(--shade) 52%,transparent));
+}
+.dream-stage .dream-focus .dt-print { background:none; color:var(--ink); clip-path:none; padding:0; }
+.dream-stage .dp-scrap[data-kind=line] .dt-snips > span,.dream-stage .dream-focus .dt-snips > span { text-shadow:0 1px 4px var(--shade),0 0 10px var(--shade),0 0 22px var(--shade); }
+.dream-stage .dp-scrap[data-kind=line][data-form="4"] { border:0; letter-spacing:.19em; }
+.dream-stage .dp-scrap[data-kind=line] .dt-print { background:none; color:var(--accent); clip-path:none; padding:0; }
+.dream-stage[data-world=static] .st-sky::after { filter:blur(15px); }
+.dream-stage[data-world=tide] .st-sky::after { opacity:.35; }
+
+/* 只给新字一次入场，原位的字始终能往回翻。 */
+.dream-compose > [data-entrance=circle] { --entry:ds-circle; }
+.dream-compose > [data-entrance=slide] { --entry:ds-slide; }
+.dream-compose > [data-entrance=flip] { --entry:ds-flip; }
+.dream-compose > [data-entrance=surface] { --entry:ds-surface; }
+.dream-compose > [data-entrance=return] { --entry:ds-return; }
+.dream-compose > [data-entrance=lift] { --entry:ds-lift; }
+.dream-compose > [data-entrance=zoom] { --entry:ds-focus; }
+.dream-compose > [data-entrance=open] { --entry:ds-open; }
+.dream-compose > [data-entrance=tune] { --entry:ds-tune; }
+.dream-compose > [data-entrance=breathe] { --entry:ds-breathe; }
+@keyframes ds-circle { from { rotate:16deg; translate:-12% 26px; opacity:0; } }
+@keyframes ds-slide { from { translate:27% 0; opacity:0; } }
+@keyframes ds-flip { from { scale:-.67 1; opacity:0; } 40% { opacity:.2; } }
+@keyframes ds-surface { from { opacity:0; scale:1 .24; translate:0 26px; } }
+@keyframes ds-return { from { translate:-42% 1px; opacity:0; } 53% { translate:5% 0; } }
+@keyframes ds-lift { from { opacity:0; translate:0 54px; rotate:6deg; } }
+@keyframes ds-focus { from { scale:.31; opacity:0; } }
+@keyframes ds-open { from { clip-path:inset(0 50%); opacity:0; } to { clip-path:inset(-150%); } }
+@keyframes ds-tune { from { translate:10% 0; opacity:.06; } 34% { translate:-4% 0; } 53% { translate:1.5% 0; } }
+@keyframes ds-breathe { from { scale:1.29; opacity:0; } }

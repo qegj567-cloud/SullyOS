@@ -22,9 +22,16 @@ const memoryStorage = () => {
 };
 
 describe('SAR 模块商店', () => {
-    it('固定目录包含 46 个唯一模块和新增的三种语言模块', () => {
-        expect(SAR_MODULE_CATALOG).toHaveLength(46);
-        expect(new Set(SAR_MODULE_CATALOG.map(module => module.id)).size).toBe(46);
+    it('固定目录保留旧编号，追加十种不重复的表达模块', () => {
+        expect(SAR_MODULE_CATALOG).toHaveLength(56);
+        expect(new Set(SAR_MODULE_CATALOG.map(module => module.id)).size).toBe(SAR_MODULE_CATALOG.length);
+        expect(new Set(SAR_MODULE_CATALOG.map(module => module.title)).size).toBe(SAR_MODULE_CATALOG.length);
+        expect(SAR_MODULE_CATALOG[0].id).toBe('sar_module_01_古风译码器');
+        expect(SAR_MODULE_CATALOG[45].id).toBe('sar_module_46_结局名称生成器');
+        expect(SAR_MODULE_CATALOG.slice(46).map(module => module.title)).toEqual([
+            '术力口过载', '绝交信草稿', '上班对接中', 'QQ人出没', '纯颜文字模式',
+            '突然年下', '突然年上', '霸总发言权', '鹦鹉学舌', '抖音烂梗上头',
+        ]);
         expect(SAR_MODULE_CATALOG.map(module => module.title)).toEqual(expect.arrayContaining([
             '古风译码器', '王庭贵族协议', '莎翁戏剧感染', '直球增压器', '结局名称生成器',
         ]));

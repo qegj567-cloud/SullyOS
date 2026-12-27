@@ -1,5 +1,19 @@
 import { trackEvent } from './analytics';
 
+export function trackFishingClimate(action: unknown): void {
+    switch (action) {
+        case 'intro': trackEvent('彼方人造气候', { 动作: '观看开场' }); break;
+        case 'leave': trackEvent('彼方人造气候', { 动作: '暂离开场' }); break;
+        case 'unlock': trackEvent('彼方人造气候', { 动作: '解锁' }); break;
+        case 'open': trackEvent('彼方人造气候', { 动作: '打开修改气候' }); break;
+        case 'cancel': trackEvent('彼方人造气候', { 动作: '取消修改' }); break;
+        case 'change': trackEvent('彼方人造气候', { 动作: '修改成功' }); break;
+        case 'unlock-failed': trackEvent('彼方人造气候', { 动作: '解锁失败', 原因: '本机存档' }); break;
+        case 'change-failed': trackEvent('彼方人造气候', { 动作: '修改失败', 原因: '本机存档' }); break;
+        case 'stale': trackEvent('彼方人造气候', { 动作: '修改失败', 原因: '状态变化' }); break;
+    }
+}
+
 /** Only the action and fixed outcome. Never accept a speaker, reply, name or error message. */
 export function trackChristmasFeature(action: unknown): void {
     switch (action) {

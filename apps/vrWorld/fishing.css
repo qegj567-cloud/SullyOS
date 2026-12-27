@@ -32,28 +32,95 @@
 @media(prefers-reduced-motion:reduce){.fish-art,.fish-art .fish-tail,.fish-reveal{animation:none!important;}}
 .fish-clay svg{width:90%;height:90%;filter:drop-shadow(0 3px 1px #0002)}
 
-/* Water is the workspace; instructions and character invitations stay folded away. */
-.fishing-water-shell{background:#102e39}
-.fishing-water-main{padding:0;display:flex;flex-direction:column}
-.fishing-water-content{display:flex;flex-direction:column;flex:1;min-height:430px;width:100%;max-width:1000px;margin:0 auto;padding-bottom:var(--safe-bottom,0px)}
-.fishing-game{display:flex;flex-direction:column;flex:1;min-height:360px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.fishing-game img,.fishing-game canvas{-webkit-touch-callout:none;-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
-.fishing-game-toolbar{display:flex;align-items:center;gap:10px;min-height:54px;padding:5px 16px;color:#dce9df}
-.fishing-weather{display:flex;align-items:center;gap:8px;font-size:12px;flex:1}.fishing-weather small{font-size:9px;color:#93aca8}
-.fishing-mode{display:flex;padding:3px;border:1px solid #b5d6c826;border-radius:20px}.fishing-mode button{min-width:48px;min-height:30px;border:0;border-radius:16px;background:transparent;color:#95b3ac}.fishing-mode button[aria-pressed=true]{background:#bed8c6;color:#173b3f}
-.fishing-help-button{display:grid;place-items:center;min-width:38px;min-height:40px;background:none;border:0;color:#abc8be}
-.fishing-water{position:relative;flex:1;min-height:245px;overflow:hidden;isolation:isolate;background:#28585f}
-.fishing-water canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}
-.fishing-catch{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;pointer-events:none;background:radial-gradient(ellipse at center,#102e395c,transparent 70%)}
-.fishing-catch strong{font:500 22px 'Noto Serif SC',Georgia,serif;letter-spacing:.05em;color:#f2eedc}.fishing-catch>span{font-size:12px;color:#c1d4c7}.fishing-catch button{pointer-events:auto;padding:8px 16px;color:#dce5c4;background:transparent;border:0;min-height:40px}
-.fishing-water-status{position:absolute;inset:0;display:grid;place-items:center;color:#e7ead9;font:500 18px 'Noto Serif SC',serif;pointer-events:none}
-.fishing-game-controls{display:flex;gap:10px;padding:16px 24px 10px;background:#102e39}.fishing-game-controls .primary{flex:1;max-width:360px;margin:auto;min-height:48px;border-radius:24px;background:#c3d9bd;color:#183d3f;letter-spacing:.12em}.fishing-game-controls>.fish-action:not(.primary){border:0;background:transparent;min-width:60px}
-.fishing-help{position:absolute;inset:16px;max-width:440px;max-height:calc(100% - 32px);overflow:auto;margin:auto;padding:24px;border:1px solid #b4ccb342;border-radius:16px;background:#112e38f5;color:#dce9df;box-shadow:0 14px 40px #081d3440;z-index:2}.fishing-help>button{float:right;border:0;background:none;color:inherit;min-width:36px;min-height:36px;margin:-8px -8px 0 8px}.fishing-help strong{display:block;font-size:15px;line-height:24px}.fishing-help p{font-size:12px;line-height:1.85;margin-top:16px;color:#b8d0c7}.fishing-help small{display:block;margin-top:16px;color:#8eaaa5;font-size:10px}
-.fishing-error{padding:10px 18px;color:#f0cdb0;font-size:12px}.fishing-error button{margin-left:12px}
-.fishing-companions{flex:none;background:#102e39}.fishing-companions>summary{display:flex;justify-content:center;align-items:center;gap:6px;min-height:40px;padding:6px 18px;color:#92afa6;font-size:11px;cursor:pointer;list-style:none}.fishing-companions>summary::-webkit-details-marker{display:none}.fishing-companions[open]>summary svg{transform:rotate(90deg)}.fishing-companions>section{margin:0;padding:14px 20px;max-width:560px;margin-inline:auto}
-@media(max-height:650px){.fishing-water-content{min-height:360px}.fishing-game{min-height:310px}.fishing-water{min-height:200px}.fishing-game-controls{padding-top:10px}.fishing-catch .fish-art,.fishing-catch .fish-relic{transform:scale(.8)}}
-
-.fishing-simple-hint{position:absolute;left:0;right:0;bottom:18px;text-align:center;color:#d9e5cd9c;font-size:11px;letter-spacing:1px;pointer-events:none}
+/* Fishing controls sit on the sky and the near bank. The only scrolling panel is below the bank. */
+.fishing-water-shell { background: #0e2231; color: #f0f6fa }
+.fishing-water-shell .fish-page-underlay > header {
+    background: #142b43; gap: 8px; padding-inline: 12px; padding-bottom: 0;
+}
+.fishing-water-shell header .fish-action { background: transparent; color: #edf5f8; min-height: 44px }
+.fishing-water-shell .fish-wallet { display: flex; align-items: center; color: #ffdf9f }
+.fishing-water-shell .fish-wallet svg { margin-right: 6px }
+.fishing-water-main { padding: 0; display: flex; flex-direction: column }
+.fishing-water-content {
+    --deck-height: 92px;
+    --side-gap: max(2%, (100% - 540px) / 2);
+    display: flex; flex-direction: column; flex: 1; width: 100%;
+    padding-bottom: var(--safe-bottom, 0px);
+}
+.fishing-game {
+    position: relative; display: flex; flex-direction: column; flex: 1;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.fishing-game img, .fishing-game canvas { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none }
+.fishing-game-toolbar {
+    position: absolute; z-index: 1; top: 0; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 18px 24px; pointer-events: none;
+    background: linear-gradient(#142b43, #142b4377 55%, transparent);
+}
+.fishing-weather { display: flex; gap: 7px; align-items: center; color: #fff; font-size: 13px; text-shadow: 0 1px 4px #102135ab }
+.fishing-weather small { font-size: 11px; color: #c2d6e5; border-left: 1px solid #daeafd55; padding-left: 8px; line-height: 1 }
+.fishing-mode { pointer-events: auto; padding: 3px; display: flex; border-radius: 24px; background: #071e3377; border: 1px solid #d1ecff42 }
+.fishing-mode button { min-width: 52px; min-height: 32px; border-radius: 20px; color: #d5e9f8; letter-spacing: .08em }
+.fishing-mode button[aria-pressed=true] { background: #e4f1f5; color: #1a3c53; font-weight: 600 }
+.fishing-mode button:disabled[aria-pressed=true] { opacity: .86 }
+.fishing-water { position: relative; flex: 1; min-height: 310px; overflow: hidden; isolation: isolate; background: #142b43 }
+.fishing-water canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none }
+.fishing-catch, .fishing-water-status {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+    gap: 9px; pointer-events: none; padding-top: min(12%, 74px);
+    background: linear-gradient(transparent 7%, #091c3255 23%, #091e35c9 67%, #0d243755);
+    color: #fff6df; font: 500 18px 'Noto Serif SC',serif;
+}
+.fishing-catch .fish-art, .fishing-catch .fish-relic { filter: drop-shadow(0 8px 22px #96d9ff42) }
+.fishing-catch strong { font-size: 23px; letter-spacing: .12em }
+.fishing-catch > span { font: 15px Georgia,serif; letter-spacing: .12em; color: #ffda96 }
+.fishing-catch button { pointer-events: auto; padding: 8px 16px; color: #dff2f9; min-height: 40px }
+.fishing-simple-hint { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; color: #e5eef2; text-shadow: 0 1px 4px #081c30; font-size: 12px; letter-spacing: .1em; pointer-events: none }
+.fishing-error { padding: 10px 18px; color: #f0cdb0; font-size: 12px }
+.fishing-error button { margin-left: 12px }
+.fishing-deck {
+    width: 100%; position: relative; height: var(--deck-height); flex: none; display: flex;
+    align-items: center; justify-content: center; background: linear-gradient(#0b1d2c, #0e2231);
+}
+.fishing-game-controls { display: flex; align-items: center; gap: 6px; justify-content: center; width: min(50%, 230px) }
+.fishing-game-controls .primary {
+    flex: 1; min-height: 54px; padding-inline: 4px; gap: 10px; border-radius: 32px; color: #263247;
+    font: 600 17px 'Noto Serif SC',serif; letter-spacing: .12em;
+    background: linear-gradient(#fff1d0, #f4c583); border: 1px solid #fff2c7;
+    box-shadow: inset 0 0 0 3px #fce0a7, inset 0 0 0 4px #af7b4357, 0 3px 0 #b88050, 0 8px 24px #efa6451a;
+}
+.fishing-game-controls .primary:enabled:active { transform: translateY(2px); box-shadow: inset 0 2px 6px #703e2640 }
+.fishing-game-controls .primary:disabled { color: #fbedcc; background: transparent; box-shadow: none; border: none; font-size: 13px; opacity: 1 }
+.fishing-game-controls > .fish-action:not(.primary) { min-height: 44px; border-radius: 24px; padding: 8px 16px; color: #ffe0ac; border-color: #ebcd9966 }
+.fishing-companions { position: relative; flex: none }
+.fishing-catalog-link, .fishing-companions > summary {
+    position: absolute; height: var(--deck-height); width: min(22%, 98px); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; font-size: 12px; color: #d2e6ed; list-style: none;
+}
+.fishing-catalog-link { left: var(--side-gap) }
+.fishing-companions > summary { right: var(--side-gap); bottom: 100% }
+.fishing-companions > summary::-webkit-details-marker { display: none }
+.fishing-companions[open] > summary { color: #ffda99 }
+.fishing-companions > section { padding: 18px 22px; border-top: 1px solid #9fcee42b; max-width: 560px; margin-inline: auto }
+@media(max-height: 650px) {
+    .fishing-water-content { --deck-height: 74px }
+    .fishing-water { min-height: 248px }
+    .fishing-game-toolbar { padding-block: 2px 12px }
+    .fishing-game-controls .primary { min-height: 48px }
+    .fishing-catch { padding-top: 32px; gap: 2px }
+    .fishing-catch .fish-art, .fishing-catch .fish-relic { zoom: .74 }
+}
+@media(max-height: 460px) and (orientation: landscape) {
+    .fishing-water-shell .fish-page-underlay > header { padding-top: var(--safe-top, 0px)!important }
+    .fishing-water { min-height: 206px }
+    .fishing-water-content { --deck-height: 62px }
+    .fishing-game-controls .primary { min-height: 42px }
+    .fishing-catch { padding-top: 0 }
+    .fishing-catch .fish-art, .fishing-catch .fish-relic { zoom: .54 }
+    .fishing-simple-hint { bottom: 3px }
+}
 .fish-art--vector { max-width:100%; filter:none; }
 .fish-santa-overlay { position:absolute; pointer-events:none; z-index:4; width:39%; left:45%; top:-9%; transform:rotate(8deg); }
 .fish-art--slim .fish-santa-overlay { top:-2%; left:41%; }

@@ -20,10 +20,11 @@ type Props = HolidayTalk & {
     replay?: boolean;
     saving?: React.MutableRefObject<boolean>;
     onSellFish?: () => void;
+    onChangeClimate?: () => void;
     onPhoto?: () => void;
 };
 
-function HolidayGift({ holiday, npc, reward, onClose, onSellFish }: Props & { reward: string }) {
+function HolidayGift({ holiday, npc, reward, onClose, onSellFish, onChangeClimate }: Props & { reward: string }) {
     const christmas = holiday === 'christmas';
     const dinosaur = npc === 'aiven';
     const candy = HALLOWEEN_CANDIES.find(c => c.id === reward);
@@ -38,6 +39,7 @@ function HolidayGift({ holiday, npc, reward, onClose, onSellFish }: Props & { re
         <div className="kanata-reward-actions">
             <button type="button" onClick={onClose}>收好</button>
             {dinosaur && onSellFish && <button type="button" onClick={onSellFish}>卖鱼</button>}
+            {dinosaur && onChangeClimate && <button type="button" onClick={onChangeClimate}>修改气候</button>}
         </div>
     </div>;
 }

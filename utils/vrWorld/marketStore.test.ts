@@ -23,6 +23,30 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
+it('人造气候只按最新存档扣次，写入失败保留原原因，整合和文字备份都还原解锁与额度', async () => {
+    localStorage.setItem(legacy, raw);
+    const store = await import('./marketStore');
+    await store.initializeMarketStore();
+    const M = await import('./fishingMarket');
+    const { changeFishingClimate, unlockFishingClimate } = await import('./fishingClimate');
+    const { collectSARBackup, restoreSARBackup, sarTextBackup } = await import('./sarBackup');
+    const unlocked = await M.mutateFishingMarket(unlockFishingClimate);
+    const expected = { day: unlocked.fishingClimate!.day, remaining: 2 };
+    const change = (kind: 'fog' | 'rain' | 'storm') => M.mutateFishingMarket(s => changeFishingClimate(s, kind, expected));
+    const failure = new Error('quota test');
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => { throw failure; });
+    await expect(change('fog')).rejects.toBe(failure);
+    expect(M.readFishingMarketState().fishingClimate?.used).toBe(0);
+    const twoTabs = await Promise.allSettled([change('rain'), change('storm')]);
+    expect(twoTabs.map(r => r.status)).toEqual(['fulfilled', 'rejected']);
+    const saved = await collectSARBackup();
+    for (const backup of [saved, sarTextBackup(saved)]) {
+        await store.updateMarketRaw(() => null);
+        await restoreSARBackup(JSON.parse(JSON.stringify(backup)), { replaceMissing: true });
+        expect(M.readFishingMarketState().fishingClimate).toEqual({ kind: 'rain', day: expected.day, used: 1 });
+    }
+});
+
 it('只读视图在彼方打开时复用，写入、恢复和离开彼方都不会留下可读旧档', async () => {
     localStorage.setItem(legacy, raw);
     const store = await import('./marketStore');

@@ -75,6 +75,8 @@ export interface MemoryDateRange {
 }
 
 export interface MemoryNode {
+    /** An explicitly published creation note, never a link used for retrieval or sync. */
+    storyOrigin?: { theaterId: string; title: string; branch: string; archiveId: string; kind: 'summary' | 'vector' };
     /** 可选补注的固定说话日期，不是 createdAt 事件日。原文始终不含系统补注。 */
     relativeTimeAnchor?: { dateKey: string; source: 'message'; messageId?: number };
     id: string;

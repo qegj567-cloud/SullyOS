@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 300 36">
+  <defs>
+    <linearGradient id="tint" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#fffbfe"/>
+    </linearGradient>
+    <g id="lace">
+      <path fill="#e8dcec" opacity=".4" d="M0 0h60v10Q30 46 0 10Z"/>
+      <path fill="url(#tint)" d="M0 0h60v9C45 30 15 30 0 9Z"/>
+      <path d="M6 8Q30 29 54 8" stroke="#f3edf5" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 5" fill="none"/>
+      <circle cx="30" cy="18" r="3" fill="#f3eff8"/>
+    </g>
+  </defs>
+  <use xlink:href="#lace"/><use xlink:href="#lace" x="60"/><use xlink:href="#lace" x="120"/>
+  <use xlink:href="#lace" x="180"/><use xlink:href="#lace" x="240"/>
+  <g transform="translate(120 7)">
+    <path fill="#f9e0ed" d="M-2 0l-10 12 5-1 2 3 5-12 6 12 1-4 6 2L3 0Z"/>
+    <path fill="#fae0ec" d="M0-2Q-11-12-12-2Q-16 7-1 1Q16 8 12-2Q11-12 0-2Z"/>
+    <path fill="#f3cddd" d="M-10 1Q-9-2 0 0l-10 1M10 1Q9-2 0 0l10 1"/>
+    <circle r="2.6" fill="#f6d1e4"/>
+  </g>
+</svg>
