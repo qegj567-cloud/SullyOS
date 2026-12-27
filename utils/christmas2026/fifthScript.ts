@@ -65,13 +65,16 @@ export function sceneText(value:unknown) {
 }
 
 // 仅处理新票的编号栏。数字是 m 后的原编号，不能当作筛选后列表的下标或 rank。
-function selectionIds(raw:unknown):string[] {
+function selectionList(raw:unknown):unknown {
     if(typeof raw==='string'){
         const text=raw.trim();
         if(text.startsWith('[')&&text.endsWith(']')){
-            try{raw=JSON.parse(text);}catch{raw=text.slice(1,-1);}
+            try{return JSON.parse(text);}catch{return text.slice(1,-1);}
         }
     }
+    return raw;
+}
+function selectionIds(raw:unknown):string[] {
     const ids:string[]=[];
     for(const item of Array.isArray(raw)?raw:[raw]){
         const record=item&&typeof item==='object'&&!Array.isArray(item)&&Object.hasOwn(item,'id');
@@ -108,8 +111,9 @@ export function allocate(pool: Candidate[], proposal: unknown): Picks | undefine
         chosen.year=[];
     }
     const available = new Map(pool.map(m=>[m.id,m.text.normalize('NFKC').replace(/[\s\p{P}]+/gu,'')]));
-    const selections:Record<string,unknown>=scenes?{letter:selectionIds(source.letter)}:source;
-    const used = new Set(scenes?selectionIds(source.skip):Array.isArray(source.skip)?source.skip:[]);
+    const letter=scenes?selectionList(source.letter):source.letter;
+    const selections:Record<string,unknown>=scenes?{letter:selectionIds(letter)}:source;
+    const used = new Set(scenes?selectionIds(selectionList(source.skip)):Array.isArray(source.skip)?source.skip:[]);
     for(const key of sections){
         if(scenes&&key!=='letter')continue;
         const ids=selections[key];
@@ -124,7 +128,7 @@ export function allocate(pool: Candidate[], proposal: unknown): Picks | undefine
     };
     for(let i=0;i<letterPickLimit;i++)take('letter');
     // 明确给出空数组表示没有选中片段，仍可按月度材料写信。缺项或伪造编号不能当成空选。
-    if(scenes&&!chosen.letter.length&&!(Array.isArray(source.letter)&&!source.letter.length))return;
+    if(scenes&&!chosen.letter.length&&!(Array.isArray(letter)&&!letter.length))return;
     if(!scenes)for(let i=0;i<shopPickLimit;i++)for(const place of places)take(place);
     return chosen;
 }

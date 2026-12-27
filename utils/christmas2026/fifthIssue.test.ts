@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { apiIssue, issueText, validIssue, type FifthIssue, type IssueCode } from './fifthIssue';
 
 describe('第五分钟 · 生成失败的归因', () => {
+    it('选材失败提示保留进度并重试当前步骤', () => {
+        const hint = issueText({ code: 'plan' });
+        expect(hint).toContain('回忆清单');
+        expect(hint).toContain('保留');
+        expect(hint).toContain('重试这一步');
+    });
+
     const cases: [unknown, number | undefined, IssueCode][] = [
         [new TypeError('Failed to fetch'), undefined, 'network'],
         [new TypeError('Load failed'), 200, 'stream'],
