@@ -2855,7 +2855,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 mergePalaceFragmentsIntoMemories,
             } = await import('../utils/memoryPalace/pipeline');
             const pendingBefore = await getMemoryPalaceOneShotPendingCount(char.id, retainedCount, gen.signal);
-            gen.signal.throwIfAborted();
+            throwIfAborted(gen.signal);
             const hwmBefore = getMemoryPalaceHighWaterMark(char.id);
             if (charIdAtStart === activeCharIdRef.current) setVectorizePendingCount(pendingBefore);
             gen.progress(pendingBefore > 0 ? `待处理 ${pendingBefore} 条` : '正在同步原文边界');
