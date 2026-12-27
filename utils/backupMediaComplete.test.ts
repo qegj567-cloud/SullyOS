@@ -17,7 +17,7 @@ import { IMAGE_PATCH_EXEMPT, IMAGE_PATCH_IDENTITY, isImagePatchStore, pickImages
 import { pendingBackupField } from './backupFormat';
 import { readRestoreDamagedAssets } from './backupImportPolicy';
 import { openBackupZip } from './backupZipReader';
-import { SULLY_BIBI_UPGRADE_KEY } from './builtinAppearanceUpgrade';
+import { sullyIconUpgradeKey } from './builtinAppearanceUpgrade';
 import { calibratedDeliveryKey } from './chatDeliveryReceipts';
 import { CONTENT_FAVORITES_INDEX_ASSET_ID } from './contentFavorites';
 import { DECORATION_STORE, decorationAppliedKey, decorationSlotsKey, originAssets } from './decorationLibrary';
@@ -628,7 +628,7 @@ describe.each(['旧的单用户', '当前用户'] as const)('应用数据表的�
         const kept = [
             { id: highWaterMarkKey(char.id), data: { version: 1, value: 7 } }, { id: companionPolicyKey(char.id), data: { fingerprint: 'f', policy: {} } },
             { id: homeEmotionKey(char.id), data: { fingerprint: 'f', value: {}, at: 1 } }, { id: calibratedDeliveryKey(char.id, 'm'), data: { sent: 1 } },
-            { id: USAGE_STATS_KEY, data: { version: 1 } }, { id: SULLY_BIBI_UPGRADE_KEY, data: '1' }, { id: decorationAppliedKey(char.id), data: 'local-chat-1' },
+            { id: USAGE_STATS_KEY, data: { version: 1 } }, { id: sullyIconUpgradeKey('friend_feed')!, data: '1' }, { id: decorationAppliedKey(char.id), data: 'local-chat-1' },
             { id: CONTENT_FAVORITES_INDEX_ASSET_ID, data: { version: 1, items: [{ id: 'f', snapshot: { text: '收藏原文', image: await stored() } }] } },
             { id: HOME_VISITS_KEY, data: JSON.stringify({ visits: [{ id: 'v', note: '串门记录', image: await stored() }] }) },
             { id: 'future_progress_v1', data: '{"done":1}' }, // 从没登记过、不带媒体的新键

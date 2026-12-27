@@ -18,7 +18,7 @@ export const BEAUTY_NAMES_SNAPSHOT: Record<string, readonly string[]> = {
         'qixi-chat-card__en', 'qixi-chat-card__summary', 'qixi-chat-card__pair', 'qixi-chat-card__stats', 'qixi-chat-card__nodes', 'qixi-chat-card__footer',
         'qixi-chat-card__orbit', 'qixi-chat-card__moon', 'sully-html-wrap', 'sully-html-source-bar', 'sully-html-source-toggle', 'sully-html-copy-button',
         'sully-chat-root', 'sully-chat-messages', 'sully-chat-header', 'sully-chat-back', 'sully-chat-avatar', 'sully-chat-header-row', 'sully-chat-identity',
-        'sully-chat-info', 'sully-chat-name', 'sully-chat-status', 'sully-chat-buffs', 'sully-chat-token', 'sully-chat-trigger', 'sully-chat-online-status',
+        'sully-chat-info', 'sully-chat-name', 'sully-chat-status', 'sully-chat-buffs', 'sully-chat-buff-chips', 'sully-chat-buff-signature', 'sully-chat-buff-panel', 'sully-chat-buff-detail', 'sully-chat-original-name', 'sully-chat-token', 'sully-chat-token-unit', 'sully-chat-trigger', 'sully-chat-online-status',
         'sully-chat-custom-status', 'sully-chat-extra-action', 'sully-chat-selection-bar', 'sully-chat-selection-cancel', 'sully-chat-selection-count',
         'sully-chat-inputbar', 'sully-chat-composer', 'sully-chat-input-wrap', 'sully-chat-voice-button', 'sully-chat-emoji-button', 'sully-chat-textarea',
         'sully-chat-actions-button', 'sully-chat-send-button', 'sully-chat-emoji-suggestions', 'sully-chat-auto-reply', 'sully-chat-panel', 'sully-chat-action-page',
