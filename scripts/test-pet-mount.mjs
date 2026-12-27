@@ -86,18 +86,24 @@ try{
     }
     assert.deepEqual(result.fallback,{ears:2,speaking:true,blush:true,isolated:true});
   }
-  // A browser may accept the animation options but replace the SVG transform
-  // instead of adding to it. Sample the actual displayed matrix, not just attributes.
+  // The SVG presentation attribute can be painted even when CSS reports no
+  // transform. Measure the screen geometry, not the same CSS value as the player.
   const motionParts=await page.evaluate(async()=>{
     const {mountVectorPet}=await import('/like520/vector-studio/petRuntime.js');
     const {newProject}=await import('/like520/vector-studio/geometry.js');
     const host=document.querySelector('.pet-tide-actor'),results=[];
-    const native=Element.prototype.animate;
-    const read=node=>new DOMMatrix(getComputedStyle(node).transform);
+    const native=Element.prototype.animate,computed=window.getComputedStyle;
+    const moving=node=>node.parentNode.hasAttribute('data-wear-motion')?node.parentNode:node;
+    const read=node=>moving(node).parentNode.getScreenCTM().inverse().multiply(node.getScreenCTM());
     const area=m=>m.a*m.d-m.b*m.c;
     const distance=(a,b)=>Math.max(...['a','b','c','d','e','f'].map(key=>Math.abs(a[key]-b[key])));
     try{
-      for(const replace of [true,false]){
+      for(const mode of ['native','replace','missing-css']){
+        const replace=mode!=='native';
+        window.getComputedStyle=(node,...args)=>mode==='missing-css' && node.hasAttribute('data-figure-part')
+          ? {transform:'none'} : computed(node,...args);
+        host.parentNode.classList.toggle('pet-stage',mode==='missing-css');
+        host.classList.toggle('pet-at',mode==='missing-css');
         Element.prototype.animate=function(keys,options){
           const animation=native.call(this,keys,replace?{...options,composite:'replace'}:options);
           animation.pause();animation.currentTime=0;
@@ -106,44 +112,64 @@ try{
         for(const body of ['01','02','original']){
           const raw=newProject();
           raw.figure.body=body;
-          raw.figure.clothes={headwear:'cloth-30'};
+          raw.figure.clothes={headwear:['cloth-30','cloth-122'],bag:'cloth-73',back:'cloth-81'};
           const hat='cloth-30:whole';
           raw.figure.edits[hat]={x:37,y:-18,angle:19,width:122,height:82,flipX:true};
+          const extras=['cloth-73:whole','cloth-81:whole','cloth-122:whole'];
+          extras.forEach((id,i)=>{raw.figure.edits[id]={x:22+i*8,y:-25+i*5,angle:13+i,width:75+i*7,height:128-i*3};});
           raw.figure.trims=[{id:'trim-1',kind:'button',host:hat,points:[[232,78]]}];
           const before=JSON.stringify(raw);
           const player=await mountVectorPet(host,raw);
           try{
             player.play('idle');
+            const remounts=new MutationObserver(()=>{});
+            remounts.observe(host,{childList:true});
             let prior;
-            for(const action of ['dizzy','pout','sigh']){
+            for(const action of ['dizzy','pout','pout','sigh']){
               player.play(action);
-              const nodes=[host.querySelector('[data-figure-part="'+hat+'"]'),host.querySelector('[data-trim-host="'+hat+'"]')];
+              if(remounts.takeRecords().length && prior)throw Error('Interrupted reaction remounted the pet');
+              const part=id=>host.querySelector('[data-figure-part="'+id+'"]');
+              const nodes=[part(hat),host.querySelector('[data-trim-host="'+hat+'"]'),...extras.map(part)];
               const starts=nodes.map(read);
               const trimOffset=()=>nodes[0].getScreenCTM().inverse().multiply(nodes[1].getScreenCTM());
               const mounted=trimOffset();
               for(const [i,node] of nodes.entries()){
+                if(node.getAnimations().length)throw Error('Motion overrides the authored transform of '+node.dataset.figurePart);
                 const base=node.transform.baseVal.getItem(0).matrix;
-                const anim=node.getAnimations()[0],duration=anim.effect.getTiming().duration;
+                const anim=moving(node).getAnimations()[0],duration=anim.effect.getTiming().duration;
                 const at=t=>{anim.currentTime=t*duration;return read(node);};
                 const first=distance(starts[i],prior?.[i]??base);
                 const mid=at(.22),drift=Math.abs(area(mid)/area(base)-1);
                 const end=distance(at(.99999),base);
-                results.push({body,action,replace,part:i,first,drift,end,motion:distance(mid,base)});
+                results.push({body,action,mode,part:node.dataset.figurePart,first,drift,end,motion:distance(mid,base)});
                 at(.52);
               }
               if(distance(mounted,trimOffset())>.01)throw Error(body+' '+action+': trim slipped off hat');
               prior=nodes.map(read);
+            }
+            remounts.disconnect();
+            const scene=host.querySelector('[data-preview-character]');
+            const node=scene.querySelector('[data-figure-part="'+hat+'"]'),layer=moving(node);
+            player.play('idle');
+            if(scene.querySelector('[data-wear-motion]'))throw Error('Motion layer left behind on '+body);
+            player.play('pout');
+            if(moving(node)!==layer || distance(read(node),node.transform.baseVal.getItem(0).matrix)>.01){
+              throw Error('Failed to reuse the original outfit on '+body);
             }
             if(before!==JSON.stringify(raw))throw Error('Motion mutated the saved outfit');
           }finally{player.dispose();}
         }
       }
       return results;
-    }finally{Element.prototype.animate=native;}
+    }finally{
+      Element.prototype.animate=native;window.getComputedStyle=computed;
+      host.parentNode.classList.remove('pet-stage');host.classList.remove('pet-at');
+    }
   });
   for(const row of motionParts){
     assert.ok(row.first<.01 && row.drift<.001 && row.end<.01 && row.motion>.01,JSON.stringify(row));
   }
+  console.log('Outfit motion checks passed:',motionParts.length);
   // Mouth swaps in both rigs must retain the same face-space offset and ink.
   const mouths=await page.evaluate(async()=>{
     const {mountVectorPet}=await import('/like520/vector-studio/petRuntime.js');

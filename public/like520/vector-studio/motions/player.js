@@ -235,7 +235,9 @@ export function singlePlayer(host,model,legacy){
       single.get(singing?'idle':name==='travel'?'walkStride':name==='eatOther'?'snack':alias[name]||name);
     if(!p){
       active=null;
-      host.replaceChildren(legacy.root);
+      // Replacing a mounted SVG with itself invalidates the whole outfit's
+      // layout just before the next reaction reads its current pose.
+      if(legacy.root.parentNode!==host || host.childNodes.length!==1)host.replaceChildren(legacy.root);
       // A finite dress-up effect must return to the visibility-aware stage loop.
       legacy.play(name,dir,host.closest('.pet-scroll') ? ()=>play('idle') : undefined);
       return;
