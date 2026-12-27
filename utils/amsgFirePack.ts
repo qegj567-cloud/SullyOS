@@ -22,6 +22,7 @@ import { DEFAULT_MAX_UNANSWERED_SENDS } from './amsgLimits';
 import type { AwayAnchorInfo } from './awayMessagePrompt';
 import type { WorldbookRoll } from './worldbook';
 import { outputLimitMessage } from './outputLimit';
+import type { ReasoningEffort } from './reasoningEffort';
 import { expandFirePackTemplate } from './amsgTemplateParts';
 
 // 连发上限的默认值与解析搬进了 amsgLimits（和其余几项上限住在一起），这里转出去给老调用方。
@@ -643,9 +644,9 @@ export interface AmsgFirePack {
   /**
    * 情绪评估提示词模板（buildEmotionEvalPrompt 的 includeContext=false 形态）。角色开了情绪
    * 评估时才带，worker 到点与主生成并行跑一次，结果随最后一条推送回去。可选字段，旧包缺省
-   * 不评估。副 API 凭据走任务的 credRefs.emotion。
+   * 不评估。副 API 凭据走任务的 credRefs.emotion；reasoningEffort 是副 API 自己配的推理强度，没配不带。
    */
-  emotionEval?: { prompt: string };
+  emotionEval?: { prompt: string; reasoningEffort?: ReasoningEffort };
   /**
    * 模板里带进去的「没发出去」回执的 id。worker 发出后随最后一条推送带回（amsgNoticeIds），
    * 客户端落地时按它销账，口径同本地私聊回复成功后销账。可选字段，旧包缺省不销账。

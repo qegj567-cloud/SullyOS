@@ -5,7 +5,7 @@ import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancell
 import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
 import { useState, useRef, useEffect, useSyncExternalStore, MutableRefObject } from 'react';
-import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, CharacterBuff, Amsg2ExpiredNoticeRecord, DialogueApiConfig } from '../types';
+import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, CharacterBuff, Amsg2ExpiredNoticeRecord, DialogueApiConfig, APIConfig } from '../types';
 import { DB } from '../utils/db';
 import { warnOnSaveFailure } from '../utils/saveFailureNotice';
 import { ChatPrompts } from '../utils/chatPrompts';
@@ -81,6 +81,7 @@ import {
 import { buildLimitsBrief, resolveAmsgLimits } from '../utils/amsgLimits';
 import { buildToolLoopWrapUpPrompt, TOOL_LOOP_FINAL_ROUND_PROMPT } from '../utils/toolLoopFinalRound';
 import { resolveDialogueLlmParams } from '../utils/dialogueLlmParams';
+import { withReasoningEffort } from '../utils/reasoningEffort';
 import { buildEmotionEvalPrompt } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
 import { buildClaudeProxyCompatibilityBody, claudeProxyCompatibilityRetries, isClaudeProxyCompatibilityCandidate } from '../utils/claudeProxyCompat';
@@ -120,7 +121,7 @@ import {
  * 温度缺省时先回退到主 apiConfig 的温度。api.baseUrl 传去掉末尾斜杠的那份。
  */
 export const buildDialogueRequestBase = (input: {
-    api: { baseUrl: string; model: string; temperature?: number; maxTokens?: number };
+    api: { baseUrl: string; model: string; temperature?: number; maxTokens?: number; reasoningEffort?: APIConfig['reasoningEffort'] };
     fallbackTemperature?: number;
     messages: any[];
     stream: boolean;
@@ -333,7 +334,7 @@ export async function evaluateEmotionBackground(
     userProfile: UserProfile,
     mainSystemPrompt: string,
     apiMessages: Array<{ role: string; content: any }>,
-    api: { baseUrl: string; apiKey: string; model: string; stream?: boolean },
+    api: { baseUrl: string; apiKey: string; model: string; stream?: boolean; reasoningEffort?: APIConfig['reasoningEffort'] },
     signal?: AbortSignal,
     secretOrigin?: SecretNoteOriginPromise,
     metaOverride?: Partial<ApiCallMeta>,
@@ -364,14 +365,14 @@ export async function evaluateEmotionBackground(
             'Authorization': `Bearer ${api.apiKey || 'sk-none'}`
         };
 
-        const evalBody = {
+        const evalBody = withReasoningEffort({
             model: api.model,
             messages: [{ role: 'user', content: prompt }],
             temperature: 0.85,
             // 显式给足输出额度: 部分代理不传 max_tokens 时默认很小 (1k~2k), eval 的
             // injection+innerState 很长, 会被截断成半截 JSON → buff 静默丢失.
             max_tokens: 8000,
-        };
+        }, api);
         const evalMeta: ApiCallMeta = {
             appId: 'chat',
             appName: '消息',
@@ -1085,6 +1086,7 @@ export const useChatAI = ({
                     apiKey: resolvedEmotionSlot.apiKey || '',
                     model: resolvedEmotionSlot.model,
                     apiType: resolvedEmotionSlot.apiType,
+                    reasoningEffort: resolvedEmotionSlot.reasoningEffort,
                     stream: !!(resolvedEmotionSlot.stream ?? apiConfig.stream ?? false),
                 }
                 : null;
@@ -1125,6 +1127,7 @@ export const useChatAI = ({
                         charForGen, userProfile, systemPrompt, cleanedApiMessages, false, cloudFriendFeedTask?.prompt
                     ),
                     homeSecretRequestId: undefined,
+                    ...(emotionApi.reasoningEffort ? { reasoningEffort: emotionApi.reasoningEffort } : {}),
                     api: { baseUrl: emotionApi.baseUrl, apiKey: emotionApi.apiKey, model: emotionApi.model },
                 }
                 : undefined;
@@ -2686,6 +2689,7 @@ export const useChatAI = ({
                 apiKey: resolvedMpLLM.apiKey || '',
                 model: resolvedMpLLM.model,
                 ...(resolvedMpLLM.apiType ? { apiType: resolvedMpLLM.apiType } : {}),
+                ...(resolvedMpLLM.reasoningEffort ? { reasoningEffort: resolvedMpLLM.reasoningEffort } : {}),
             };
             // 读 ref 拿到最新的 char 状态；同 id 才信任，否则保守跳过（用户已经切角色了）
             const liveChar = !replyRun.signal.aborted && charRef.current?.id === char.id ? charRef.current : null;

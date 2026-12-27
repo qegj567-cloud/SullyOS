@@ -12,6 +12,7 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { readAssistantMessage, readAssistantThinking } from '../utils/assistantThinking';
 import { extractJson, extractContent } from '../utils/safeApi';
 import { requestCompletion } from '../utils/chatCompletion';
+import { withReasoningEffort } from '../utils/reasoningEffort';
 import { getGenerationState, runGeneration, stopGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
@@ -451,7 +452,7 @@ const StudyApp: React.FC = () => {
     });
 
     const requestChat = (purpose: string, body: Parameters<typeof requestCompletion>[1], signal: AbortSignal) =>
-        requestCompletion(effectiveApi, { max_tokens: 8000, ...body }, {
+        requestCompletion(effectiveApi, withReasoningEffort({ model: effectiveApi.model, max_tokens: 8000, ...body }, effectiveApi), {
             appId: 'study',
             appName: '自习室',
             ...(selectedChar ? { charId: selectedChar.id, charName: selectedChar.name } : {}),
@@ -903,7 +904,7 @@ Note: Use "我" (I) to refer to yourself.
 `;
 
         if (effectiveApi.baseUrl && effectiveApi.model) {
-            requestCompletion(effectiveApi, { messages: [{ role: "user", content: summaryPrompt }] },
+            requestCompletion(effectiveApi, withReasoningEffort({ model: effectiveApi.model, messages: [{ role: "user", content: summaryPrompt }] }, effectiveApi),
                 { appId: 'study', appName: '自习室', charId: selectedChar.id, charName: selectedChar.name, purpose: '结课辅导日记' }).then(data => {
                 const mem = extractContent(data);
                 if (!mem) return;

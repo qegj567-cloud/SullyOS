@@ -3673,7 +3673,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setApiConfig(newConfig);
     localStorage.setItem('os_api_config', JSON.stringify(newConfig));
     bumpApiConfigVersion();
-    if (touchedMainConn || 'presetId' in updates || 'emotionApi' in updates || 'stream' in updates || 'temperature' in updates || 'maxTokens' in updates) {
+    if (touchedMainConn || 'presetId' in updates || 'emotionApi' in updates || 'stream' in updates || 'temperature' in updates || 'maxTokens' in updates || 'reasoningEffort' in updates) {
       scheduleAmsgLlmCredentialSync(newConfig);
     }
   };

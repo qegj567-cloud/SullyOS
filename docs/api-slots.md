@@ -4,7 +4,7 @@
 
 ## 数据结构与预设引用
 
-所有对话类接口配置统一采用 `DialogueApiConfig`（见 [`types.ts`](../types.ts) 和 [`utils/apiSlots.ts`](../utils/apiSlots.ts)），在保留内联连接字段（`baseUrl`、`apiKey`、`model`、`apiType` 等）的同时携带可选的 `presetId` 与 `presetFp`：
+所有对话类接口配置统一采用 `DialogueApiConfig`（见 [`types.ts`](../types.ts) 和 [`utils/apiSlots.ts`](../utils/apiSlots.ts)），在保留内联连接字段（`baseUrl`、`apiKey`、`model`、`apiType` 等）的同时携带可选的 `presetId` 与 `presetFp`。推理强度也存在这里，但不随回退沿用，见 [`reasoning-effort.md`](./reasoning-effort.md)：
 
 - **跟随默认**：槽位为 `undefined`（或三项连接字段均为空）。运行时沿各业务自身的跟随链向上回退（例如应用独立 API → 角色独立 API → 全局主对话 API；记忆宫殿、情绪评估、心象翻译、自习室、模拟人生、家园未单独配置时回退至全局主对话 API）。
 - **绑定预设**：`presetId` 指向 `os_api_presets` 中的条目，且 `presetFp` 与内联连接字段的指纹一致。运行时通过 `resolveEffectiveSlot` 实时读取该预设的最新配置。

@@ -22,6 +22,7 @@ import { buildSARMemoryBoundaryInstruction, formatMessageForPrompt } from '../me
 import { readRecallRuntimeSnapshot } from './trace';
 import { hasRelativeTime, hasMatchingRelativeSource, relativeTimeEnabled } from './relativeTime';
 import { getLocalDateKey } from '../localDate';
+import { withReasoningEffort } from '../reasoningEffort';
 
 function generateId(): string {
     return `mn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -746,12 +747,12 @@ export async function extractMemoriesFromBuffer(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({
+                body: JSON.stringify(withReasoningEffort({
                     model: llmConfig.model,
                     messages: request.messages,
                     ...request.params,
                     stream: false,
-                }),
+                }, llmConfig)),
             },
             2, 180_000, extractionApiMeta(charId, charName)
         );

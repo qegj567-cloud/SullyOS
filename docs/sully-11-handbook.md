@@ -1394,9 +1394,9 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### 显示异常
 换装后看不清字或输入框被挡 → 先在受影响的角色上检查背景、换回默认部件对照。使用全体白框还原前核对范围，它影响所有角色。
 
-## 设置 | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 心理援助 | 求助热线 | 模型服务商 | 发送前同意 | 撤回同意 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
-能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、iOS 安装包里的心理援助热线、iOS 安装包里向模型服务商发送前的同意与撤回、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
-核对：[Settings.tsx](../apps/Settings.tsx)、[大陆连接优化](../components/settings/RelaySettings.tsx)、[amsg2-relay.md](amsg2-relay.md)、[decision-model.md](decision-model.md)、[auto-backup.md](auto-backup.md)、[自动备份设置](../components/settings/AutoBackupSettings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
+## 设置 | 推理强度 | 思考强度 | Reasoning Effort | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 心理援助 | 求助热线 | 模型服务商 | 发送前同意 | 撤回同意 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
+能力：测试模型连接、复制或删除 API 预设、换模型、推理强度、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、iOS 安装包里的心理援助热线、iOS 安装包里向模型服务商发送前的同意与撤回、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
+核对：[Settings.tsx](../apps/Settings.tsx)、[大陆连接优化](../components/settings/RelaySettings.tsx)、[amsg2-relay.md](amsg2-relay.md)、[decision-model.md](decision-model.md)、[reasoning-effort.md](reasoning-effort.md)、[auto-backup.md](auto-backup.md)、[自动备份设置](../components/settings/AutoBackupSettings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
 
 ### 大陆连接优化（中转）
 点单、联网搜索等联网功能经常转圈或连不上 → 设置 →「大陆连接优化」，打开对应的开关：「主动消息 2.0」「瑞幸、麦当劳点单」「搜索与笔记」（联网搜索、新闻、链接内容、Notion、飞书）。默认都关，第一次打开会有一道要等 5 秒的提醒：请求会经过维护者在美国的中转服务器，中转技术上看得到经过的内容，但不保存。确认过一次，之后再开别的不再弹。
@@ -1408,6 +1408,9 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### API 配置
 想用同一地址和密钥换模型 → 设置 →「API 配置」→ 直接在所选预设下方切换模型，修改自动保存并同步。要另外保留一套模型配置，点「新建预设」→「沿用已有预设」，改好名称和模型后点「创建并选用」。在任意面板编辑某条预设，所有绑定该预设的角色、副 API 和独立应用都会同步更新；要删除某条预设，在编辑预设窗口点「删除预设」并确认，原使用位置会保留当前配置继续工作。
 配置聊天 → API 配置填接口类型、地址、凭据、模型，填写完整或拉取选定模型后自动保存生效。主对话、识图、语音与向量化按用途分别排查。
+想让模型多想一点，或回复得更快 → 设置 →「API 配置」→ 所选预设下方的「高级」→「推理强度」，可选自动、最低、低、中、高、最高，选定立即保存，使用这条预设的位置一起生效。默认「自动」。档位越高，回复越慢，用量也越多；「最低」在多数模型上不等于完全不思考。只想给某个角色调 → 在该角色的「独立 API」里换用另一条预设。
+推理强度管哪些 → 私聊、群聊、见面、电话、家园和主动消息跟随角色实际使用的 API。记忆整理、情绪、识图、心象翻译，以及彼方、哔哔、查手机等有独立 API 的应用，只有单独配置了 API 才按那一份的档位；没单独配置时不跟随主 API。
+调了推理强度没有变化 → 先看所用的 API 是不是改的那条预设。部分模型不能调，部分中转不会转发这项设置；点单、MCP 等使用工具的回复不指定强度，Gemini 和 GPT-5.4 及以后的模型在私聊开着主动消息 2.0 时也不指定。心象开关只管显示思考，不影响强度。
 想让自习室填空题认出同义答案 → 设置 →「API 配置」→「决策模型」页签，选格式（Gemini 或 OpenRouter），填 API Key；地址和模型留空用默认值，点「测试连接」确认。配好后默认三项都用：自习室填空题、聊天智能语境（聊天开着「智能语境」时辅助判断语境）、记忆关联（日常整理时判断记忆之间的因果、人物和相似情绪关联）。页签里可以按用途逐项关掉，每项旁边写着会发送什么。决策模型只做判断、不生成回复，不会回退到对话的 API，演示模式下不使用。Gemini 免费额度下的请求内容会被服务商用于改进产品，付费层不会。
 还没有模型服务、想先看看各项功能 → iOS 安装包里，设置 →「API 配置」→「对话」页签的「演示模式」点「开启」。之后聊天和大部分 App 用的是事先写好的示例内容，不是 AI 生成的，由本机提供、不联网。私聊里可以直接说「给我转账」「两分钟后提醒我喝水」「陪我打卡」这类话，看对应的功能。示例不识别图片；语音合成、独立识图、记忆宫殿的向量整理和 MCP 工具要接自己的服务，演示里没有。存进角色记忆、日记、讲义的示例开头写着「（演示内容）」，退出演示后还在，可以自己删。要接入自己的模型 → 先点「退出演示」，再填地址、凭据和模型。主对话 API 已经填完整时不显示这一行；网页版和安卓包没有这个入口。
 

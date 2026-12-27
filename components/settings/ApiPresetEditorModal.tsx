@@ -579,7 +579,7 @@ export default function ApiPresetEditorModal({
           <DialogueApiFields
             value={draft}
             onChange={(patch) => {
-              const immediate = patch.apiType !== undefined || patch.stream !== undefined || patch.apiKey !== undefined;
+              const immediate = patch.apiType !== undefined || patch.stream !== undefined || patch.apiKey !== undefined || 'reasoningEffort' in patch;
               updateDraft(patch, immediate);
             }}
             onUrlBlur={handleUrlBlur}

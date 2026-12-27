@@ -1,6 +1,7 @@
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { BILINGUAL_TAIL_REMINDER, buildChatOutputStylePrompt, readChatTranslationConfig } from './chatOutputStylePrompt';
 import { buildReproductionTask, DIAGNOSTIC_NAMESPACE, diagnosticRunId, type DiagnosticEvent } from './amsgReproduction';
+import { readStoredMainApi, resolveEffectiveSlot } from './apiSlots';
 import { resolveDialogueApi } from './characterApi';
 import { isMonthlyRecallEnabled } from './monthlyRecall';
 import { isAnthropicEndpoint } from './llmEndpoint';
@@ -1547,6 +1548,8 @@ export const buildFirePack = async (
     `（开口前回到你自己：这条得是 ${char.name} 会发的那一条——语气、用词、节奏都只属于你。哪怕只是随口一句，也要是你。）`,
   ].join('\n');
 
+  // 情绪副 API 自己配的强度；跟随主 API 时没有
+  const emotionEffort = resolveEffectiveSlot(readStoredMainApi()?.emotionApi)?.reasoningEffort;
   return {
     // 版本号只有 amsgFirePack 那一份说了算：写死数字的话，升版时 worker 侧的 parseFirePack
     // 已经在按新号校验，而这里还发着旧号，表现是每条任务到点都硬失败。
@@ -1583,7 +1586,7 @@ export const buildFirePack = async (
     // 由 worker 与主生成并行跑同一份模板，副 API 凭据走任务的 credRefs.emotion。
     // 只在能评估时带：云端评估的副 API 凭据走凭据表（credRefs.emotion），老 Worker 上取不到。
     ...(!templateStub && hasCloudEmotionEval(char) && await isLlmCredentialsReady()
-      ? { emotionEval: { prompt: buildEmotionEvalPrompt(char, userProfile, '', [], false) } }
+      ? { emotionEval: { prompt: buildEmotionEvalPrompt(char, userProfile, '', [], false), ...(emotionEffort ? { reasoningEffort: emotionEffort } : {}) } }
       : {}),
   };
 };
@@ -4514,6 +4517,7 @@ export const ActiveMsgClient = {
     const emotionEvalSpec: AmsgEmotionEvalSpec | undefined = emotionEval
       ? (credRefs.emotion ? {
           prompt: emotionEval.prompt,
+          ...(emotionEval.reasoningEffort ? { reasoningEffort: emotionEval.reasoningEffort } : {}),
           ...(emotionEval.homeSecretRequestId ? {homeSecretRequestId: emotionEval.homeSecretRequestId} : {}),
         } : emotionEval)
       : undefined;

@@ -1,4 +1,6 @@
 import type {APIConfig} from '../../types';
+import {resolveAuxiliaryApi} from '../apiSlots';
+import {withReasoningEffort} from '../reasoningEffort';
 import {safeFetchJson,extractContent} from '../safeApi';
 import {isOutputLimitReason,readFinishReason} from '../outputLimit';
 import {getVRApi,logVRApiCall} from './vrApi';
@@ -14,8 +16,8 @@ export async function runMarketNPCSession(chatApi?:APIConfig,signal?:AbortSignal
  if(running)throw Error('路人正在来访，请等这一轮结束。');
  const run=async()=>{
   const check=()=>{if(signal?.aborted)throw Error('本轮已停止。');if(!sarNpcContentEnabled())throw Error('已关闭彼方 NPC，路人来访已停止。');};
-  check();const vrApi=await getVRApi(),api=vrApi?.baseUrl?vrApi:chatApi;
-  if(!api?.baseUrl||!api.model)throw Error('请先在彼方「API」或聊天默认 API 中配置模型，路人来访需要一次模型调用。');
+  check();const api=resolveAuxiliaryApi(await getVRApi(),chatApi??{baseUrl:'',apiKey:'',model:''});
+  if(!api.baseUrl||!api.model)throw Error('请先在彼方「API」或聊天默认 API 中配置模型，路人来访需要一次模型调用。');
   check();const snapshot=prepareMarketNPCs(readFishingMarketState()),baseUrl=api.baseUrl.replace(/\/+$/,''),start=Date.now();
   let responseText:string|undefined;
   let result:ReturnType<typeof applyMarketNPCs>|undefined;
@@ -24,7 +26,7 @@ export async function runMarketNPCSession(chatApi?:APIConfig,signal?:AbortSignal
     // 下面自己认「达到输出上限」并给了专门的提示
     __sullyAllowEmptyOutput:true,
     method:'POST',signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(api.apiKey||'sk-none')},
-    body:JSON.stringify({model:api.model,temperature:.95,stream:false,messages:[{role:'system',content:MARKET_NPC_SYSTEM},{role:'user',content:snapshot.prompt}]}),
+    body:JSON.stringify(withReasoningEffort({model:api.model,temperature:.95,stream:false,messages:[{role:'system',content:MARKET_NPC_SYSTEM},{role:'user',content:snapshot.prompt}]},api)),
    },0,0,{appName:'彼方',purpose:'布告板路人来访'});
    check();
    responseText=JSON.stringify({content:data.choices?.[0]?.message?.content ?? null,finish_reason:data.choices?.[0]?.finish_reason ?? null,usage:data.usage ?? null},null,2);

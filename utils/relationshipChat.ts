@@ -10,11 +10,13 @@ import { DB } from './db';
 import { safeFetchJson, extractContent } from './safeApi';
 import { phoneTranscriptToText } from './phoneTranscript';
 import type { ApiCallMeta } from './apiCallLog';
+import { withReasoningEffort, type ReasoningEffort } from './reasoningEffort';
 
 export interface MiniApiConfig {
     baseUrl: string;
     apiKey: string;
     model: string;
+    reasoningEffort?: ReasoningEffort;
 }
 
 // ============================================================
@@ -259,14 +261,14 @@ async function chatCompletion(api: MiniApiConfig,
     const data = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey}` },
-        body: JSON.stringify({
+        body: JSON.stringify(withReasoningEffort({
             model: api.model,
             messages: characterContext ? (await ContextBuilder.buildCharacterRequest({ ...characterContext, scene: 'group.charPrivate' }, [
                 { role: 'system', content: userContent }, ...history,
                 { role: 'user', content: '请按上述要求继续。' },
             ])) : [{ role: 'user', content: userContent }],
             temperature,
-        }),
+        }, api)),
         signal,
     }, 0, 0, {
         appId: 'checkphone',

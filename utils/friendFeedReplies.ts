@@ -8,6 +8,7 @@ import {ContextBuilder, type ContextMessage} from './context';
 import {loadCharacterContextRange} from './chatContextRange';
 import {buildChatRequestPayload} from './chatRequestPayload';
 import {resolveFriendFeedApi} from './friendFeedApi';
+import {withReasoningEffort} from './reasoningEffort';
 import {loadMusicPlaybackSnapshot} from '../context/MusicContext';
 import {safeFetchJson} from './safeApi';
 import {describeImageWithVisionApi} from './visionApi';
@@ -163,7 +164,8 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             const maxTokens = FRIEND_REPLY_OUTPUT_TOKENS;
             const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
             const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen.signal)).fullMessages;
-            const params = {temperature: api.temperature ?? .85, max_tokens: maxTokens};
+            // 本机请求和云端任务共用这一份
+            const params = withReasoningEffort({model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens}, api);
             const stream = (api as {stream?: boolean}).stream ?? globalApi?.stream ?? false;
             const meta = {appName: '哔哔', charId: char.id, charName: char.name, purpose: '评论接话', ...(task.callSource ? {initiatedBy: task.callSource} : {})};
             if (!friendPayloadStaysLocal(task)) {
@@ -180,7 +182,7 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
                 __sullyAllowEmptyOutput: true,
                 signal: gen.signal,
                 method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
-                body: JSON.stringify({model: api.model, messages, ...params, stream, ...(stream ? {stream_options: {include_usage: true}} : {})}),
+                body: JSON.stringify({...params, stream, ...(stream ? {stream_options: {include_usage: true}} : {})}),
             }, 0, 0, meta);
             commentCount += await landFriendReply(data, char.id, task.id, () => gen.commit());
         } catch (error) {

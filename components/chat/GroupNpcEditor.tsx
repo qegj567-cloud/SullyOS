@@ -110,7 +110,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
             const data = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
-                body: JSON.stringify({ ...buildGroupLlmParams(api, 'director'), messages: [{ role: 'user', content: prompt }] }),
+                body: JSON.stringify({ ...buildGroupLlmParams({ ...api, reasoningEffort: undefined }, 'director'), messages: [{ role: 'user', content: prompt }] }),
                 signal: controller.signal,
                 __sullyShownInPlace: true,
             }, 0, 0, { appId: 'groupchat', appName: '群聊', purpose: '生成群友' });

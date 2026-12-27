@@ -22,6 +22,7 @@ import { Microphone, Keyboard, SpeakerHigh, SpeakerSlash, PhoneDisconnect, Trans
 import { useOS } from '../context/OSContext';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
 import { extractContent, safeFetchJson } from '../utils/safeApi';
+import { withReasoningEffort } from '../utils/reasoningEffort';
 import { fitChatImagesToBudget } from '../utils/chatImageBudget';
 import { isTruncatedCompletionAtOutputLimit, outputLimitTruncatedNote } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
@@ -1742,13 +1743,13 @@ const CallApp: React.FC = () => {
         const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
           method: 'POST', signal: abort.signal,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${directorApi.apiKey || 'sk-none'}` },
-          body: JSON.stringify({
+          body: JSON.stringify(withReasoningEffort({
             model: directorApi.model,
             messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'offline.call' }, [{ role: 'user', content: prompt }])),
             temperature: 0.25,
             max_tokens: AVATAR_PERFORMANCE_PERSONA_MAX_TOKENS,
             stream: false,
-          }),
+          }, directorApi)),
           __sullyFixedOutputLimit: true,
           __sullyAutoRetries: 0, // 理由同「视频动作排练」
         }, 1, 30_000, {
@@ -1827,13 +1828,13 @@ ${sentencePlan}`;
     const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${directorApi.apiKey || 'sk-none'}` },
-      body: JSON.stringify({
+      body: JSON.stringify(withReasoningEffort({
         model: directorApi.model,
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.45,
         max_tokens: AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS,
         stream: false,
-      }),
+      }, directorApi)),
       __sullyFixedOutputLimit: true,
       // 台词已经写好、正等着说出来：失败就用本机动作，不为重试多等几秒
       __sullyAutoRetries: 0,
@@ -1944,7 +1945,7 @@ ${sentencePlan}`;
         // 等回复的失败写在输入栏上方；安静太久后的主动接话失败只留日志
         __sullyShownInPlace: true,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${dialogueApi.apiKey || 'sk-none'}` },
-        body: JSON.stringify({
+        body: JSON.stringify(withReasoningEffort({
           model: dialogueApi.model,
           messages: [{ role: 'system', content: nextSystemPrompt }, ...nextMessages],
           temperature: dialogueApi.temperature ?? 0.85,
@@ -1952,7 +1953,7 @@ ${sentencePlan}`;
           // 上游打回，包成 502 / bad_response_status_code。与私聊 (useChatAI.ts) 对齐。
           max_tokens: 8000,
           stream: liveSpeech ? true : dialogueApi.stream ?? false,
-        }),
+        }, dialogueApi)),
         __sullyFixedOutputLimit: true,
       }, maxRetries, 0, { appName: '电话', charId: selectedChar?.id, charName: selectedChar?.name, purpose }, sentenceStream ? {
         onDelta: (_delta, fullText) => {

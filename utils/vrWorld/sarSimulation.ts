@@ -1,5 +1,7 @@
 import { splitInlineThinking } from '../assistantThinking';
-import { resolveDialogueApi } from '../characterApi';
+import { resolveAuxiliaryApi } from '../apiSlots';
+import { resolveAppDialogueApi } from '../characterApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import type { APIConfig, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../../types';
 import { findSARPendingReply, isSARDeletedReply, replaceSARSimulationReply, resolveSARReplyRetry } from './sarSimulationEdits';
 import { DB } from '../db';
@@ -856,7 +858,7 @@ ${directorState ? JSON.stringify(directorState) : '暂无独立记录，依据�
 </SAR_SCENE>`;
 
 export const resolveSARSimulationApi = (char: CharacterProfile, vrGlobalApi: APIConfig | null, chatApi: APIConfig): APIConfig =>
-    resolveDialogueApi(chatApi, char, vrGlobalApi?.baseUrl ? vrGlobalApi : undefined);
+    resolveAppDialogueApi(chatApi, char, vrGlobalApi?.baseUrl ? vrGlobalApi : undefined);
 
 export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promise<SARIdentityCard> {
     const { char, variant, story, apiConfig, userProfile, gen } = input;
@@ -866,7 +868,7 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
 
     const vrGlobalApi = await getVRApi();
     // 铸造身份卡是系统任务，保持彼方 / 全局配置。
-    const api = vrGlobalApi?.baseUrl ? vrGlobalApi : apiConfig;
+    const api = resolveAuxiliaryApi(vrGlobalApi, apiConfig);
     if (!api?.baseUrl || !api.model) throw new Error('请先在「彼方 → API」配置可用模型');
 
     const longTermContext = await prepareSARDoorplateContext(char, userProfile, true);
@@ -878,7 +880,7 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
         data = await safeFetchJson(`${baseUrl}/chat/completions`, {
             method: 'POST', signal: gen?.signal,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
-            body: JSON.stringify({
+            body: JSON.stringify(withReasoningEffort({
                 model: api.model,
                 messages: [
                     { role: 'system', content: systemPrompt },
@@ -887,7 +889,7 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
                 temperature: 0.88,
                 max_tokens: 8000,
                 stream: false,
-            }),
+            }, api)),
             __sullyFixedOutputLimit: true,
         }, 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: 'SAR 异世界异格铸造' });
         void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-cabinet', model: api.model, baseUrl, ok: true, ms: Date.now() - callStart });
@@ -995,13 +997,13 @@ async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
             // 下面自己认「达到输出上限」，提示里还交代了「未消耗互动次数」
             __sullyAllowEmptyOutput: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
-            body: JSON.stringify({
+            body: JSON.stringify(withReasoningEffort({
                 model: api.model,
                 messages: [{ role: 'system', content: systemPrompt }, ...apiMessages],
                 temperature: api.temperature ?? 0.88,
                 max_tokens: 8000,
                 stream: api.stream === true,
-            }),
+            }, api)),
         }, 0, 0, {
             appName: '彼方',
             charId: char.id,

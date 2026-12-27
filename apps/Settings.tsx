@@ -2853,6 +2853,7 @@ const Settings: React.FC = () => {
                           apiKey: next.apiKey,
                           model: next.model,
                           stream: next.stream,
+                          reasoningEffort: next.reasoningEffort,
                           presetId: next.presetId,
                           presetFp: next.presetFp,
                         },
@@ -2870,6 +2871,7 @@ const Settings: React.FC = () => {
                           apiKey: slot.apiKey,
                           model: slot.model,
                           stream: slot.stream,
+                          reasoningEffort: slot.reasoningEffort,
                         },
                         { appId: 'settings', appName: '设置', purpose: '测试连接' },
                       );

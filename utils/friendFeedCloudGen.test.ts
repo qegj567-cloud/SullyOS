@@ -30,6 +30,7 @@ import {defaultFriendFeedSettings} from './friendFeedSettings';
 import {dropAbandonedRefreshLease, refreshFriendFeed} from './friendFeedRefresh';
 import {runImmediateFriendReplies} from './friendFeedReplies';
 import {readWeiboConnection} from './friendFeedWeibo';
+import {saveFriendFeedApi} from './friendFeedApi';
 import {GenerationTurn, getGenerationState, runGeneration} from './generationRuns';
 import {safeFetchJson} from './safeApi';
 import {consumeFriendInbox} from './friendFeedInbox';
@@ -133,6 +134,21 @@ describe('刷新动态', () => {
         expect(shape('云端写的一条')).toEqual(shape('本机写的一条'));
         expect((await DB.getMessagesByCharId(a.id, true)).filter(m => m.type === 'friend_feed_card')).toHaveLength(2);
         expect(feed.refreshLease).toBeUndefined();
+    });
+
+    it('推理强度：哔哔自己的 API 配了才带，本机与云端是同一份；跟随主 API 时不带', async () => {
+        const requests = async () => {
+            h.submit.mockReset().mockResolvedValueOnce({route: 'local', reason: 'worker-unsupported'});
+            vi.mocked(safeFetchJson).mockReset().mockRejectedValueOnce(new Error('断网'));
+            await refreshFriendFeed(user, {...api, reasoningEffort: 'high'}, undefined, undefined, () => 0).catch(() => {});
+            const {messages: _messages, stream: _stream, ...local} = JSON.parse(String(vi.mocked(safeFetchJson).mock.calls[0][1]!.body));
+            const {messages: _sent, ...cloud} = (h.submit.mock.calls[0][0] as CloudGenSubmitInput).params;
+            expect(cloud).toEqual(local);
+            return local;
+        };
+        expect(Object.keys(await requests())).toEqual(['model', 'temperature', 'max_tokens']);
+        await saveFriendFeedApi({baseUrl: 'https://feed.invalid/v1', apiKey: 'k', model: 'some-model', reasoningEffort: 'low'});
+        expect(await requests()).toMatchObject({model: 'some-model', reasoning_effort: 'low'});
     });
 
     it('页面关着：过了 10 分钟占用期，没被顶掉的照样发布并还回占用；同一份再到不重复发布', async () => {

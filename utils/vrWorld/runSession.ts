@@ -1,6 +1,7 @@
 import { resolveAuxiliaryApi } from '../apiSlots';
 import { resolveCharTimeZone } from '../timezone';
-import { resolveDialogueApi } from '../characterApi';
+import { resolveAppDialogueApi } from '../characterApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import { acquireCharacterModule, consumeCharacterModule, characterModuleAllowance, characterModuleCount } from './sarCharacterCommerce';
 import { rollSARActivity, sarActivityPool } from './activityChoices';
 import { AppID, type VRSARActivity } from '../../types';
@@ -321,7 +322,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
 
     // 角色活动回复：彼方独立 API > 角色默认 API > 全局 API
     const vrGlobalApi = await getVRApi();
-    const vrApi = resolveDialogueApi(apiConfig, char, vrGlobalApi?.baseUrl ? vrGlobalApi : undefined);
+    const vrApi = resolveAppDialogueApi(apiConfig, char, vrGlobalApi?.baseUrl ? vrGlobalApi : undefined);
     if (!vrApi.baseUrl) return { ok: false, reason: 'no-api' };
 
     const novels = await DB.getVRNovels();
@@ -632,11 +633,11 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 // 空回复按 empty / truncated 跳过；报错会算进调度熔断，可能把角色的彼方关掉
                 __sullyAllowEmptyOutput: true,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${vrApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({
+                body: JSON.stringify(withReasoningEffort({
                     model: vrApi.model,
                     messages: [{ role: 'system', content: systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: roomTurn }],
                     temperature: vrApi.temperature ?? 0.9, stream: vrApi.stream ?? false,
-                }),
+                }, vrApi)),
             }, 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: '自由活动' });
             logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, charEnabled: !!char.vrState?.enabled, room: room.id, model: vrApi.model, baseUrl, ok: true, ms: Date.now() - callStart });
         } catch (e: any) {

@@ -3,6 +3,7 @@ import type { ApiCallMeta } from './apiCallLog';
 import { resolveEffectiveSlot } from './apiSlots';
 import { extractContent, safeFetchJson } from './safeApi';
 import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
+import { withReasoningEffort } from './reasoningEffort';
 import { resolveVisionApiEndpoint } from './visionApi';
 
 export interface DietMetricDef {
@@ -79,6 +80,8 @@ export interface EffectiveLifeAiEndpoint {
     model: string;
     apiType?: APIConfig['apiType'];
     stream?: boolean;
+    /** 只有识图 API 自己设的才有；用主对话 API 时不带。 */
+    reasoningEffort?: APIConfig['reasoningEffort'];
 }
 
 export function resolveLifeAiEndpoint(apiConfig: APIConfig, needsVision: boolean): EffectiveLifeAiEndpoint {
@@ -91,6 +94,7 @@ export function resolveLifeAiEndpoint(apiConfig: APIConfig, needsVision: boolean
                 model: vision.model.trim(),
                 apiType: vision.apiType,
                 stream: vision.stream ?? false,
+                reasoningEffort: vision.reasoningEffort,
             };
         }
     }
@@ -150,13 +154,13 @@ export async function callLifeAiCompletion(opts: {
             'Authorization': `Bearer ${endpoint.apiKey || 'sk-none'}`,
             ...(endpoint.apiType === 'anthropic' ? { 'x-sully-api-type': 'anthropic' } : {}),
         },
-        body: JSON.stringify({
+        body: JSON.stringify(withReasoningEffort({
             model: endpoint.model,
             messages: [{ role: 'user', content }],
             temperature: 0.2,
             max_tokens: MIN_FIXED_OUTPUT_TOKENS,
             stream: endpoint.stream ?? false,
-        }),
+        }, endpoint)),
         signal: opts.signal,
         __sullyFixedOutputLimit: true,
         __sullyMeta: { ...callMeta, slotStream: endpoint.stream ?? false },

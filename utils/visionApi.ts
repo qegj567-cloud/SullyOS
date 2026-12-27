@@ -7,6 +7,7 @@ import { resolveEffectiveSlot, slotFromPreset } from './apiSlots';
 import { isBlobRef } from './blobRef';
 import { throwIfAborted } from './abortSignal';
 import { isStillBusy } from './requestFailure';
+import { withReasoningEffort } from './reasoningEffort';
 
 export const VISION_DESCRIPTION_METADATA_KEY = 'visionDescription';
 
@@ -39,6 +40,7 @@ export const visionApiConfigFromPreset = (preset: ApiPreset, enabled = true): Vi
     baseUrl: slot.baseUrl,
     apiKey: slot.apiKey,
     model: slot.model,
+    reasoningEffort: slot.reasoningEffort,
     presetId: slot.presetId,
     presetFp: slot.presetFp,
   };
@@ -125,7 +127,7 @@ export async function describeImageWithVisionApi(
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${endpoint.apiKey.trim() || 'sk-none'}`,
       },
-      body: JSON.stringify({
+      body: JSON.stringify(withReasoningEffort({
         model: endpoint.model.trim(),
         messages: [{
           role: 'user',
@@ -137,7 +139,7 @@ export async function describeImageWithVisionApi(
         temperature: 0,
         max_tokens: MIN_FIXED_OUTPUT_TOKENS,
         stream: endpoint.stream ?? false,
-      }),
+      }, endpoint)),
       __sullyMeta: { ...callMeta, slotStream: endpoint.stream ?? false },
       // 识图的上限是写死的，设置里调不了：自己报，用短版文案
       __sullyAllowEmptyOutput: true,

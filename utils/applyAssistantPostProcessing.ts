@@ -29,7 +29,7 @@ import { dialogueMaxTokens } from './characterApi';
  * directives 传过来, 这里只重放。
  */
 
-import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, RealtimeConfig, GroupProfile } from '../types';
+import { APIConfig, CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, RealtimeConfig, GroupProfile } from '../types';
 import { DB } from './db';
 import { readAssistantThinking, splitInlineThinking } from './assistantThinking';
 import { extractContractDirectives } from './contractDirective';
@@ -41,6 +41,7 @@ import { parseXhsCount, XhsMcpClient } from './xhsMcpClient';
 import { extractPublishedNoteId, ownedPostToNote } from './xhsFreeRoamOwnership';
 import { selectOwnedPostsForReference } from './xhsOwnedPostReference';
 import { safeFetchJson } from './safeApi';
+import { withReasoningEffort } from './reasoningEffort';
 import { isTruncatedCompletionAtOutputLimit } from './outputLimit';
 import { extractHtmlBlocks } from './htmlPrompt';
 import {
@@ -498,8 +499,8 @@ export interface PostProcessApiCall {
     /** Authorization 头等 */
     headers: Record<string, string>;
     /** 当前生效的 API (拿 model / 兜底其他配置用) */
-    /** maxTokens：二轮请求的输出上限跟首轮同一个设置（dialogueMaxTokens 读它）。 */
-    effectiveApi: { baseUrl: string; apiKey: string; model: string; maxTokens?: number };
+    /** maxTokens、reasoningEffort：二轮请求的输出上限和推理强度跟首轮同一份设置。 */
+    effectiveApi: { baseUrl: string; apiKey: string; model: string; maxTokens?: number; reasoningEffort?: APIConfig['reasoningEffort'] };
 }
 
 export interface PostProcessMusicHooks {
@@ -2035,7 +2036,7 @@ export async function applyAssistantPostProcessing(
             roundData = await replyStep(async () => secondPassFetch(`${baseUrl}/chat/completions`, {
                 signal: ctx.replyRun?.signal,
                 method: 'POST', headers,
-                body: JSON.stringify({ model: effectiveApi.model, messages: loopMessages, temperature: 0.8, max_tokens: dialogueMaxTokens(effectiveApi), stream: false }),
+                body: JSON.stringify(withReasoningEffort({ model: effectiveApi.model, messages: loopMessages, temperature: 0.8, max_tokens: dialogueMaxTokens(effectiveApi), stream: false }, effectiveApi)),
                 // 回连轮空着时下面有「嗯...」兜底；报错的话这一轮直接收尾，兜底反而跑不到
                 __sullyAllowEmptyOutput: true,
             }, 2, 0, { ...apiLogMeta, purpose }));

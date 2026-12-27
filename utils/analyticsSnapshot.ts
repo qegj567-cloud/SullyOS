@@ -65,6 +65,7 @@ import { appleHealthUsage } from './appleHealth';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
 import { readDisabledApps } from './disabledApps';
+import { describeReasoningEffort } from './reasoningEffort';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
 import { relaySnapshotValue } from './proxyRelayAnalytics';
@@ -560,6 +561,8 @@ export function collectSARFeatureFlags(api?: Partial<APIConfig>, storyReview?: b
         ...(storyReview === undefined ? {} : { 剧情归档前确认: storyReview === null ? '读取失败' : storyReview === true ? '开' : '关' }),
         豆包连续听: onOff((api?.companionSttProvider === 'settings' ? api.sttProvider : api?.companionSttProvider ?? api?.companionStt?.provider ?? api?.sttProvider) === 'doubao'),
         豆包电话听写: onOff(api?.sttProvider === 'doubao'),
+        // 主对话 API 的档位，固定六个取值，不报模型名；「当前功能启用」那一组没有余量，放在这里
+        推理强度: describeReasoningEffort(api?.reasoningEffort),
         发送键生成: onOff(input.sendButtonGenerates),
         私聊语音键位置: input.voiceInMenuOnly ? '仅加号' : '输入框与加号',
         回车发送: onOff(input.enterToSend),

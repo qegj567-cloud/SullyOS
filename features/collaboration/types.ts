@@ -117,6 +117,7 @@ export interface CollaborationApiProfile {
   apiKey: string;
   model: string;
   maxTokens?: number;
+  reasoningEffort?: import('../../utils/reasoningEffort').ReasoningEffort;
   presetId?: string;
   presetFp?: string;
   stream: boolean;

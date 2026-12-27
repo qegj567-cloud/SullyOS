@@ -34,6 +34,22 @@ export function resolveDialogueApi(
   };
 }
 
+/**
+ * 有独立 API 的应用（彼方、哔哔、桌宠、同行）用这个：连接按上面的顺序选，推理强度只认应用自己那份配置，
+ * 没单独配置时不沿用角色或主 API 的（docs/reasoning-effort.md）。
+ */
+export function resolveAppDialogueApi(
+  globalApi: APIConfig,
+  character: Pick<CharacterProfile, 'dialogueApi'> | null | undefined,
+  appApi: DialogueApiConfig | null | undefined,
+  presets: readonly ApiPreset[] = readStoredPresets(),
+): APIConfig {
+  return {
+    ...resolveDialogueApi(globalApi, character, appApi, presets),
+    reasoningEffort: resolveEffectiveSlot(appApi, presets)?.reasoningEffort,
+  };
+}
+
 /** 提取并归一化对话接口字段（保留 presetId 与 presetFp 引用元数据，避免落盘时洗掉绑定关系）。 */
 export function pickDialogueApi(api: DialogueApiConfig): DialogueApiConfig {
   return normalizeDialogueSlot(api);

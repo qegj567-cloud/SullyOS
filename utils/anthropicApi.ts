@@ -100,7 +100,7 @@ export function toAnthropicRequest(body: any): any {
     const adaptiveModel = isAdaptiveThinkingClaude(body.model);
     if (thinking && thinking.type !== 'disabled') {
         request.thinking = thinking.type === 'enabled' && adaptiveModel ? {type:'adaptive'} : thinking;
-        if (request.thinking.type === 'adaptive' && ['low','medium','high'].includes(body.reasoning_effort)) {
+        if (request.thinking.type === 'adaptive' && ['low','medium','high','xhigh','max'].includes(body.reasoning_effort)) {
             request.output_config = {effort:body.reasoning_effort};
         }
     }

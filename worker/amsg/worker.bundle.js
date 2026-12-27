@@ -434,6 +434,7 @@ function modelRejectsSamplingParams(model) {
   if (/opus[-.\s]?4[-.\s]?(7|8|9)\b/.test(m)) return true;
   if (/opus[-.\s]?(?:[5-9]|\d\d)\b/.test(m)) return true;
   if (/sonnet[-.\s]?(?:[5-9]|\d\d)\b/.test(m)) return true;
+  if (/haiku[-.\s]?(?:[5-9]|\d\d)\b/.test(m)) return true;
   if (/\b(?:fable|mythos)[-.\s]?\d/.test(m)) return true;
   if (/\bgpt-?5/.test(m)) return true;
   return false;
@@ -589,7 +590,7 @@ function toAnthropicRequest(body) {
   const adaptiveModel = isAdaptiveThinkingClaude(body.model);
   if (thinking && thinking.type !== "disabled") {
     request.thinking = thinking.type === "enabled" && adaptiveModel ? { type: "adaptive" } : thinking;
-    if (request.thinking.type === "adaptive" && ["low", "medium", "high"].includes(body.reasoning_effort)) {
+    if (request.thinking.type === "adaptive" && ["low", "medium", "high", "xhigh", "max"].includes(body.reasoning_effort)) {
       request.output_config = { effort: body.reasoning_effort };
     }
   } else if (!modelRejectsSamplingParams(body.model) && typeof body.temperature === "number") request.temperature = Math.max(0, Math.min(1, body.temperature));
@@ -1261,6 +1262,101 @@ var parseToolConfig = (value) => {
     return null;
   }
 };
+
+// utils/reasoningEffort.ts
+var REASONING_EFFORTS = ["min", "low", "medium", "high", "max"];
+var normalizeReasoningEffort = (value) => REASONING_EFFORTS.find((effort) => effort === value);
+var MIN_THINKING_BUDGET = 1024;
+var BUDGET_SHARE = { min: 0, low: 1 / 8, medium: 1 / 4, high: 1 / 2, max: 1 / 2 };
+var budgetFor = (effort, maxTokens) => Math.floor(maxTokens / 2) < MIN_THINKING_BUDGET ? null : Math.max(MIN_THINKING_BUDGET, Math.floor(maxTokens * BUDGET_SHARE[effort]));
+var effortRowFor = (model) => {
+  if (/claude|anthropic/.test(model)) {
+    if (/claude-(?:2|instant|(?:opus-|sonnet-|haiku-)?3(?![-.]7))/.test(model)) return null;
+    return isAdaptiveThinkingClaude(model) ? ["low", "low", "medium", "high", "max"] : ["low", "low", "medium", "high", "high"];
+  }
+  if (/gpt-oss/.test(model)) return ["low", "low", "medium", "high", "high"];
+  if (/\bo1-(?:mini|preview)/.test(model)) return null;
+  if (/(?:^|\/)o[1-9](?:-|$)/.test(model)) return ["low", "low", "medium", "high", "high"];
+  const gpt = /(?:\b|chat)gpt-?(\d+)(?:\.(\d+))?/.exec(model);
+  if (gpt) {
+    const major = Number(gpt[1]), minor = Number(gpt[2] ?? 0);
+    if (major < 5 || major === 35 || /-chat\b|-pro\b/.test(model)) return null;
+    if (major === 5 && minor === 0) return ["minimal", "low", "medium", "high", "high"];
+    if (major === 5 && minor < 4) return ["low", "low", "medium", "high", "high"];
+    if (major === 5) return ["none", "low", "medium", "high", "xhigh"];
+    return [/gpt-?6-(?:sol|luna)|gpt-?6\.1-terra/.test(model) ? "none" : "low", "low", "medium", "high", "max"];
+  }
+  if (/gemini/.test(model)) {
+    if (/gemini-(?:1|2\.0)/.test(model)) return null;
+    return [
+      /gemini-3[.\d]*-flash/.test(model) && !/gemini-3\.[78]/.test(model) ? "minimal" : "low",
+      "low",
+      "medium",
+      "high",
+      /helium|neon|hydrogen/.test(model) ? "xhigh" : "high"
+    ];
+  }
+  if (/deepseek/.test(model)) return ["low", "low", "high", "high", "max"];
+  if (/\bglm/.test(model)) {
+    if (!/glm-(?:5\.[2-9]|[6-9])/.test(model)) return null;
+    return ["low", "low", /glm-5\.2/.test(model) ? "medium" : "high", "high", "max"];
+  }
+  if (/kimi|moonshot/.test(model)) return /\bk3/.test(model) ? ["low", "low", "high", "high", "max"] : null;
+  if (/qwen|qwq/.test(model)) {
+    if (/qwen-?3\.8-max/.test(model)) return ["low", "low", "medium", "xhigh", "xhigh"];
+    return /qwen-?4/.test(model) ? ["low", "low", "medium", "high", "max"] : null;
+  }
+  if (/grok/.test(model)) {
+    if (/grok-3-mini/.test(model)) return ["low", "low", "high", "high", "high"];
+    return /grok-(?:4\.[3-9]|[5-9])/.test(model) ? ["low", "low", "medium", "high", "xhigh"] : null;
+  }
+  if (/minimax/.test(model)) return /m(?:3\.[1-9]|[4-9])/.test(model) ? ["low", "low", "medium", "high", "max"] : null;
+  if (/doubao|seed-/.test(model)) return ["minimal", "low", "medium", "high", "max"];
+  return ["low", "low", "medium", "high", "high"];
+};
+var isOfficialAnthropicHost = (baseUrl) => {
+  try {
+    return new URL(baseUrl).hostname === "api.anthropic.com";
+  } catch {
+    return false;
+  }
+};
+function reasoningFields(value, input) {
+  const effort = normalizeReasoningEffort(value);
+  if (!effort) return null;
+  const model = (input.model || "").toLowerCase();
+  const isClaude = /claude|anthropic/.test(model);
+  const row = effortRowFor(model);
+  if (!row && isClaude) return null;
+  const native = isAnthropicEndpoint(input.baseUrl);
+  if (native || isOfficialAnthropicHost(input.baseUrl)) {
+    if (input.blockedByTools) return null;
+    if (native && isClaude && isAdaptiveThinkingClaude(model)) {
+      return { body: { thinking: { type: "adaptive" }, reasoning_effort: row[REASONING_EFFORTS.indexOf(effort)] }, dropSampling: true };
+    }
+    const budget = budgetFor(effort, input.maxTokens);
+    return budget === null ? null : { body: { thinking: { type: "enabled", budget_tokens: budget } }, dropSampling: true };
+  }
+  if (!row) return null;
+  const sent = row[REASONING_EFFORTS.indexOf(effort)];
+  if (input.blockedByTools && sent !== "none") return null;
+  return {
+    body: { reasoning_effort: sent },
+    dropSampling: isClaude || sent !== "none" && /\bgpt-?[5-9]|(?:^|\/)o[1-9](?:-|$)/.test(model)
+  };
+}
+function withReasoningEffort(body, api) {
+  const fields = reasoningFields(api.reasoningEffort, {
+    model: String(body.model ?? ""),
+    baseUrl: api.baseUrl,
+    maxTokens: body.max_tokens ?? 8e3,
+    blockedByTools: !!body.tools?.length
+  });
+  if (!fields) return body;
+  const next = { ...body, ...fields.body };
+  if (fields.dropSampling) for (const key of ["temperature", "top_p", "top_k"]) delete next[key];
+  return next;
+}
 
 // utils/amsg2ExpireGuard.ts
 var FIRE_GRACE_MS = 9e4;
@@ -16311,7 +16407,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-27";
+var AMSG_BUNDLE_VERSION = "2026-12-27.2";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -21872,13 +21968,13 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
         "Content-Type": "application/json",
         Authorization: `Bearer ${api.apiKey || "sk-none"}`
       },
-      body: JSON.stringify({
+      body: JSON.stringify(withReasoningEffort({
         model: api.model,
         messages: [{ role: "user", content: promptContent }],
         temperature: 0.85,
         max_tokens: EVAL_MAX_TOKENS,
         stream: false
-      }),
+      }, api)),
       signal: controller.signal
     });
     if (!res.ok) {
@@ -21975,7 +22071,7 @@ var takeEmotionEvalSpec = (metadata) => {
 var EMOTION_EVAL_RIDE_ALONG_MS = 1e4;
 var runAmsgEmotionEval = async (spec, api, chatMessages, charName, timeoutMs = EMOTION_EVAL_TIMEOUT_MS, signal) => {
   const emotionMessages = chatMessages.filter((message) => !(message.role === "system" && typeof message.content === "string" && message.content.startsWith(FRIEND_FEED_MAIN_PROMPT_PREFIX)));
-  const result = await requestEmotionEval(api, restoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
+  const result = await requestEmotionEval({ ...api, reasoningEffort: spec.reasoningEffort }, restoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
   return result.raw ? { ...result, raw: tagHomeSecretEval(result.raw, spec.homeSecretRequestId) } : result;
 };
 
@@ -24429,7 +24525,7 @@ ${buildReplyScopeRule(instant ? "user" : "scheduled")}
 ${mcpTailReminder}` : "");
     const fireEvalPrompt = pack.emotionEval?.prompt;
     if (typeof fireEvalPrompt === "string" && fireEvalPrompt) {
-      const spec = { prompt: fireEvalPrompt };
+      const spec = { prompt: fireEvalPrompt, reasoningEffort: pack.emotionEval?.reasoningEffort };
       stash.emotionEvalPromise = (async () => {
         const evalApi = await resolveEmotionEvalApi(spec, ctx.task.credRefs, ctx.resolveLlmCredential);
         if (!evalApi) {

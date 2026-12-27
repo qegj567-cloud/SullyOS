@@ -6,7 +6,7 @@
  *   {"type":"invalid_request_error","message":"temperature is deprecated for this model."}
  *
  * 已知会因此 400 的模型：
- *   - Claude：Opus 4.7 / 4.8（及以上）、Sonnet 5（及以上）、Fable 5 / Mythos 5
+ *   - Claude：Opus 4.7 / 4.8（及以上）、Sonnet 5（及以上）、Haiku 5.5（及以上）、Fable 5 / Mythos 5
  *   - OpenAI：gpt-5 系
  *   （o1/o3/o4 等推理模型也只接受默认 temperature，靠下面第 2 层兜底覆盖）
  *
@@ -34,6 +34,7 @@ export function modelRejectsSamplingParams(model: unknown): boolean {
     if (/opus[-.\s]?4[-.\s]?(7|8|9)\b/.test(m)) return true;   // Opus 4.7 / 4.8 / 4.9
     if (/opus[-.\s]?(?:[5-9]|\d\d)\b/.test(m)) return true;    // Opus 5 及以上
     if (/sonnet[-.\s]?(?:[5-9]|\d\d)\b/.test(m)) return true;  // Sonnet 5 及以上
+    if (/haiku[-.\s]?(?:[5-9]|\d\d)\b/.test(m)) return true;   // Haiku 5.5 及以上
     if (/\b(?:fable|mythos)[-.\s]?\d/.test(m)) return true;    // Fable / Mythos
 
     // OpenAI gpt-5 系（gpt-5 / gpt-5-mini / gpt5 等）

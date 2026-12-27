@@ -2825,17 +2825,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleForceVectorize = async () => {
         if (!char || !char.memoryPalaceEnabled || isVectorizing) return;
         const mpEmb = memoryPalaceConfig?.embedding;
-        const effectiveLlm = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig, apiPresets);
-        if (!mpEmb?.baseUrl || !mpEmb?.apiKey || !isRunnableLlmApi(effectiveLlm)) {
+        const mpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig, apiPresets);
+        if (!mpEmb?.baseUrl || !mpEmb?.apiKey || !isRunnableLlmApi(mpLLM)) {
             addToast('请先在记忆宫殿设置中配置向量 API，并配置对话 API 或记忆副 API', 'error');
             return;
         }
-        const mpLLM = {
-            baseUrl: effectiveLlm.baseUrl,
-            apiKey: effectiveLlm.apiKey || '',
-            model: effectiveLlm.model,
-            ...(effectiveLlm.apiType ? { apiType: effectiveLlm.apiType } : {}),
-        };
 
         const retainedCount = retainRecentForVectorize ? 10 : 0;
         const charIdAtStart = char.id;
@@ -3590,16 +3584,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
         if (char.memoryPalaceEnabled) {
             const embedding = memoryPalaceConfig.embedding;
-            const effectiveLlm = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, apiConfig, apiPresets);
-            if (!embedding?.baseUrl || !embedding?.apiKey || !embedding?.model || !isRunnableLlmApi(effectiveLlm)) {
+            const lightLLM = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, apiConfig, apiPresets);
+            if (!embedding?.baseUrl || !embedding?.apiKey || !embedding?.model || !isRunnableLlmApi(lightLLM)) {
                 throw new Error('角色已开启记忆宫殿，但宫殿的向量 API 或对话/副 LLM API 尚未配置完整');
             }
-            const lightLLM = {
-                baseUrl: effectiveLlm.baseUrl,
-                apiKey: effectiveLlm.apiKey || '',
-                model: effectiveLlm.model,
-                ...(effectiveLlm.apiType ? { apiType: effectiveLlm.apiType } : {}),
-            };
             const { importExternalMemoryText, mergePalaceFragmentsIntoMemories } = await import('../utils/memoryPalace/pipeline');
             const imported = await importExternalMemoryText(
                 summary,

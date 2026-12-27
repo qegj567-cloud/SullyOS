@@ -31,6 +31,7 @@ import { getCloudGenJob } from '../cloudGen/registry';
 import { vectorizeAndStore } from './vectorStore';
 import { bulkSetArchived } from './supabaseVector';
 import { safeFetchJson, extractContent, extractJson } from '../safeApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import { isStillBusy } from '../requestFailure';
 import { throwIfAborted } from '../abortSignal';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
@@ -303,7 +304,7 @@ async function callCompressionLLM(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({ model: llmConfig.model, messages, ...params, stream: false }),
+                body: JSON.stringify(withReasoningEffort({ model: llmConfig.model, messages, ...params, stream: false }, llmConfig)),
             },
             2, 120_000, compressionApiMeta(box.charId, charName)
         );
@@ -387,7 +388,7 @@ export async function recompressSummary(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({ model: llmConfig.model, messages, ...params, stream: false }),
+                body: JSON.stringify(withReasoningEffort({ model: llmConfig.model, messages, ...params, stream: false }, llmConfig)),
             },
             2, 90_000, recompressionApiMeta(charId, charName)
         );

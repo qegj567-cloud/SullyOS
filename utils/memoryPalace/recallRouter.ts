@@ -9,10 +9,11 @@
  * 下方轻量 Resolver 协议暂时保留，但不在回复前调用。
  */
 
-import type { Message } from '../../types';
+import type { APIConfig, Message } from '../../types';
 import { extractContent, extractJson, safeFetchJson } from '../safeApi';
 import { MIN_FIXED_OUTPUT_TOKENS } from '../outputLimit';
 import { sanitizeQuerySourceMessages } from './querySanitizer';
+import { withReasoningEffort } from '../reasoningEffort';
 
 export type RecallQueryScope = 'memory' | 'event_box';
 export type RecallQuerySource = 'reference' | 'event_update' | 'continuation';
@@ -35,6 +36,7 @@ export interface RecallRouterLLMConfig {
     baseUrl: string;
     apiKey: string;
     model: string;
+    reasoningEffort?: APIConfig['reasoningEffort'];
 }
 
 export type RecallRouterExecutionStatus =
@@ -540,7 +542,7 @@ export async function runLightRecallRouter(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${config.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({
+                body: JSON.stringify(withReasoningEffort({
                     model: config.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -549,7 +551,7 @@ export async function runLightRecallRouter(
                     temperature: 0.1,
                     max_tokens: MIN_FIXED_OUTPUT_TOKENS,
                     stream: false,
-                }),
+                }, config)),
                 __sullyFixedOutputLimit: true,
             },
             0,

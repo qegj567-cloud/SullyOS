@@ -70,6 +70,7 @@
 | **API 配置交互设计** | [`docs/api-settings-design.md`](./docs/api-settings-design.md) | 修改预设、对话／识图表单或调用记录前必读；预设默认跟随更新，不新增引用同步概念 |
 | **角色默认对话 API** | [`docs/character-api.md`](./docs/character-api.md) | 改角色独立 API、API 预设分组或对话模型路由前必读；App 优先，单角色回复才使用角色默认，凭据整套选择 |
 | **全站 API 槽位、预设引用与自动保存** | [`docs/api-slots.md`](./docs/api-slots.md) | 改任何 API 配置面板、预设增删改、副 API 回退或流式升级前必读；统一复用 `ApiSlotEditor`，预设按 `presetId` 引用联动并保留内联快照兼容双通道，自动保存仅在完整合法或全空时提交 |
+| **推理强度** | [`docs/reasoning-effort.md`](./docs/reasoning-effort.md) | 改 API 高级选项里的推理强度、思考参数、各家档位换算，或新增模型请求前必读；默认「自动」不发任何参数，角色回复跟随所用的对话 API，副 API 和独立应用只认自己单独配的，调用点统一用 `withReasoningEffort`，接口不认时在公共出口去掉重发 |
 | **决策模型 · 封闭题判断** | [`docs/decision-model.md`](./docs/decision-model.md) | 改决策模型设置、`utils/decisionApi.ts`、加新厂商格式或新接入点前必读；可选增强，整次失败返回 null、缺题按题回退，调用方一律落回原规则；不回退主对话 API，演示模式不发；每种用途各有开关，目前接了自习室填空题、聊天智能语境和记忆关联，文末列了还没接的候选和评估过不接的位置 |
 | **Anthropic 原生接口 / Prompt Caching** | [`docs/anthropic-messages.md`](./docs/anthropic-messages.md) | 改 Messages 转换、SSE、缓存或 amsg 原生模型调用前必读；原生端点随整套凭据保存，不新增代理，旧 Worker 先更新并验证能力 |
 | **群聊 · 与私聊共用和不同的地方** | [`docs/group-chat.md`](./docs/group-chat.md) | 改群聊，或改私聊的请求组装、消息气泡、聊天入口后核对群聊要不要跟时必读；两种回复方式共用一套请求拼装，每轮会变的内容放尾段，召回不写私聊回执、不碰私聊谈话状态；消息经 MessageItem 渲染，群聊特有内容走插槽；心象、译文、语音条按群开关加成员私聊设置生效，存库形态与私聊相同；群友（NPC）存在群上、不进成员名单、不单独发请求；轮询模式是并行草稿 → 一次编排 → 依次点名 → 排好后播放，纯逻辑在 `utils/groupChat/orchestrate.ts`；文末表格列了与私聊仍然不同的地方和原因 |

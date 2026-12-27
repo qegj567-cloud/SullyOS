@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile, Message, UserProfile, VisionApiConfig } from '../types';
 import { ChatPrompts } from './chatPrompts';
 import { DB } from './db';
-import { materializeVisionDescriptions, visionApiConfigFromPreset } from './visionApi';
+import { describeImageWithVisionApi, materializeVisionDescriptions, visionApiConfigFromPreset } from './visionApi';
 
 const config: VisionApiConfig = {
   enabled: true,
@@ -66,6 +66,20 @@ describe('independent vision API', () => {
 
     await materializeVisionDescriptions(prepared, config);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('识图 API 设了推理强度就带上，没设时请求体没有这个字段', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '一只黑猫。' } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const bodyWith = async (extra: Partial<VisionApiConfig>) => {
+      await describeImageWithVisionApi(image, { ...config, ...extra });
+      return JSON.parse(fetchMock.mock.lastCall![1].body);
+    };
+    const plain = await bodyWith({});
+    expect(plain).not.toHaveProperty('reasoning_effort');
+    expect(await bodyWith({ reasoningEffort: 'medium' })).toEqual({ ...plain, reasoning_effort: 'medium' });
   });
 
   it('描述写回失败只是缓存没存上：本轮照常带上描述，不报错', async () => {
