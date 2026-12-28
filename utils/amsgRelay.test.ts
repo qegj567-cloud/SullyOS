@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { AMSG_RELAY_BASE, canRelayWorkerUrl, checkRelayDeployment, isRelayActive, relayCfApiUrl, relayDeployAssetUrl, relayUsageUrl, resolveWorkerFetchBase } from './amsgRelay';
 import { SUBMIT_ORIGINS } from '../worker/app-review/src/submit';
 import { CUSTOM_APP_API_VERSION } from './customApps/limits';
+import { CUSTOM_APP_REVIEW_SCOPE } from './customApps/review';
 import { OFFICIAL_HOSTS } from './deploymentSource';
 
 beforeAll(async () => { await checkRelayDeployment(); });
@@ -201,6 +202,10 @@ describe('只有官方渠道能用官方中转', () => {
     const pattern = relay.match(/^STABLE_API_RE = re\.compile\(r"(.+)", re\.M\)$/m)?.[1];
     expect(path && pattern).toBeTruthy();
     expect(Number(read(path!).match(new RegExp(pattern!, 'm'))?.[1])).toBe(CUSTOM_APP_API_VERSION);
+  });
+
+  it('Discord 送审面板和应用里写的审核范围是同一句', () => {
+    expect(read('infra/amsg-relay/relay.py')).toContain(CUSTOM_APP_REVIEW_SCOPE);
   });
 
   it('应用内送审两边放行的来源一致，都不含 iOS 包', () => {

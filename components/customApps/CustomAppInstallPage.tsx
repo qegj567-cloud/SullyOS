@@ -5,7 +5,7 @@ import { CaretRight, PencilSimple } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { trackCustomAppImport, trackCustomAppUpdateGrants, type CustomAppImportOrigin } from '../../utils/customAppAnalytics';
 import { CustomAppInstallRefusedError, installCustomApp, reviewSourceOf, useInstalledCustomApps } from '../../utils/customApps/installed';
-import { customAppContentFlags, customAppFingerprint, type CustomAppContentFlag } from '../../utils/customApps/review';
+import { CUSTOM_APP_REVIEW_DISCLAIMER, customAppContentFlags, customAppFingerprint, type CustomAppContentFlag } from '../../utils/customApps/review';
 import { readStoredCustomAppReviewList } from '../../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../../utils/customApps/reviewSync';
 import type { CustomAppGrantsOutcome } from '../../utils/customApps/grantCarry';
@@ -119,7 +119,7 @@ const CustomAppInstallPage: React.FC<{ pkg: CustomAppPackage; origin: CustomAppI
           </p>
         )}
         <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed={!reviewed && flags.length === 0} flags={flags} />
-        {!reviewed && <p className="px-1 text-xs text-slate-500">此 App 未经审核。</p>}
+        <p className="px-1 text-xs leading-relaxed text-slate-500">{reviewed ? CUSTOM_APP_REVIEW_DISCLAIMER : '此 App 未经审核。'}</p>
         <Description text={manifest.description} />
         <section className={card}>
           <h2 className={sectionTitle}>申请的权限</h2>

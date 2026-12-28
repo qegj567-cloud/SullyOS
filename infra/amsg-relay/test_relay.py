@@ -1259,7 +1259,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         edit = next(c for c in calls if c[:2] == ("PATCH", "/channels/dm1/messages/dmmsg"))
         self.assertEqual(self.button_ids(edit[2]), [f"app_review:publish:{FP}", "app_review:consent:off:app.diary"])
         self.assertNotIn("id", edit[2]["components"][0]["components"][0])
-        self.assertIn("浏览页里展示", self.final_text(calls))
+        self.assertIn("应用市场里展示", self.final_text(calls))
         # 不是作者：审核 Worker 回 404，按钮不动
         self.review_routes["/admin/set-consent"] = (404, {"error": "该作者名下未登记此 App"})
         calls = await self.fire(self.consent_it(mode="off", user="9"))

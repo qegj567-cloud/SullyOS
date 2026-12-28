@@ -114,7 +114,7 @@ ${WIDGET_TEMPLATE_FIELDS.map(field => `- {{${field.key}}}：${field.label}${fiel
 3. 地址只能是 data: 开头的内嵌内容，或者恰好一个 {{char.avatar}}。这条管 src、srcset、href、xlink:href、poster、background、action、formaction、ping、data 这些属性，也管 html 里的 url()。SVG 里引用自己文档中的元素可以用片段：href="#id"、xlink:href="#id"、fill="url(#id)" 都行。
 4. 占位符放进属性时必须带双引号，例如 src="{{char.avatar}}"、class="ann ann-{{anniversary.state}}"。html 里只要出现等号后面直接跟 {{ 就会被拒。
 5. html 的 style 属性里只允许 url({{char.avatar}}) 这一种占位符写法，例如 style="background-image:url({{char.avatar}})"，其他占位符不能进 style 属性。
-6. css 里不能有任何占位符；不能用 @import、expression()、image-set()，不能出现 javascript: 和 </style；url() 里只能是 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用。拆开写（加注释、CSS 转义）也会被认出来。
+6. css 里不能有任何占位符；不能用 @import、expression()、image-set()、src()、image()，不能出现 javascript: 和 </style；url() 里只能是 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用。拆开写（加注释、CSS 转义）也会被认出来。
 7. 想按数据换样式，就把占位符放进 class 或 data- 属性，再在 css 里写对应的选择器。例如 html 写 <div class="ann" data-state="{{anniversary.state}}">，css 写 .ann[data-state="today"]{...}。
 8. 不能用上表以外的占位符。
 
@@ -205,7 +205,7 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
   {
     kind: 'launcher-widget-css', label: '桌面组件样式', shortLabel: '组件样式', target: 'global', accent: '#65a30d',
     description: '普通桌面和特殊主题第二页内置组件的格子、卡片和文字样式。',
-    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('普通桌面和特殊主题第二页的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
+    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('普通桌面和特殊主题第二页的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、src()、image()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
   },
   {
     kind: 'character-card', label: '角色卡制作', shortLabel: '角色卡', target: 'new-character', accent: '#4f46e5',

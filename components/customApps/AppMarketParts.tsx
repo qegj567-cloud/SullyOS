@@ -4,6 +4,7 @@ import { CircleNotch } from '@phosphor-icons/react';
 import { customAppCatalogIconUrl, customAppCatalogInstallState, type CustomAppCatalogEntry } from '../../utils/customApps/catalog';
 import { canOpenCustomApp, type InstalledCustomAppsSnapshot } from '../../utils/customApps/installed';
 import { useOnlineRetry } from '../../hooks/useOnlineRetry';
+import { useSegmentMenuGesture } from '../novel/useSegmentMenuGesture';
 import BackButton from '../os/BackButton';
 import CustomAppFlagBadges from './CustomAppFlagBadges';
 import { customAppInitial } from './CustomAppIcon';
@@ -25,7 +26,20 @@ export interface AppMarketActions {
   onGet(entry: CustomAppCatalogEntry): void;
   onOpen(appId: string): void;
   onSelect(entry: CustomAppCatalogEntry): void;
+  /** 请求屏蔽，先弹确认。 */
+  onBlock(entry: CustomAppCatalogEntry, from: 'press' | 'detail'): void;
 }
+
+/** 点按进详情、长按（鼠标右键）屏蔽的按钮，列表里的一行和「最近更新」的卡片共用。 */
+export const MarketEntryButton: React.FC<{ entry: CustomAppCatalogEntry; market: AppMarketActions; className: string; children: React.ReactNode }> = ({ entry, market, className, children }) => {
+  const gesture = useSegmentMenuGesture<CustomAppCatalogEntry>((item) => market.onBlock(item, 'press'));
+  return (
+    // 长按时系统不选中文字、不弹图片菜单
+    <button type="button" {...gesture(entry)} onClick={() => market.onSelect(entry)} className={`select-none [-webkit-touch-callout:none] ${className}`}>
+      {children}
+    </button>
+  );
+};
 
 const ACTION_TEXT = { install: '获取', update: '更新', installed: '打开' } as const;
 
@@ -66,14 +80,14 @@ export const DownloadError: React.FC<{ entry: CustomAppCatalogEntry; market: App
 const MarketRow: React.FC<{ entry: CustomAppCatalogEntry; market: AppMarketActions; quiet: boolean }> = ({ entry, market, quiet }) => (
   <li className="py-3">
     <div className="flex items-center gap-3">
-      <button type="button" onClick={() => market.onSelect(entry)} className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-60">
+      <MarketEntryButton entry={entry} market={market} className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-60">
         <CatalogIcon entry={entry} className="h-14 w-14 rounded-[22%] text-xl" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold text-slate-800">{entry.name}</span>
           <span className="mt-0.5 block truncate text-xs text-slate-500">{entry.description || entry.author}</span>
           <CustomAppFlagBadges flags={entry.contentFlags} />
         </span>
-      </button>
+      </MarketEntryButton>
       <MarketButton entry={entry} market={market} />
     </div>
     {!quiet && <DownloadError entry={entry} market={market} />}

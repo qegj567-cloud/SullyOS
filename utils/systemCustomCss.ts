@@ -53,9 +53,7 @@ export function systemSelectorError(raw: string, loaded = false): string | null 
     return null;
 }
 function declarationError({ prop, value }: Declaration): string | null {
-    if (!/^(?:--[\w-]+|-?[a-z][a-z-]*)$/i.test(prop) || !wellFormed(value)) return '属性的名称、括号或引号有误';
-    // 这两种函数用字符串写地址，url() 的检查看不到。浏览器目前大多不认，认了就成了外链通道
-    return /(?:^|[^\w-])(?:src|image)\(/i.test(withoutLiterals(value)) ? '不支持 src() 和 image()，请使用 url(data:...)' : null;
+    return !/^(?:--[\w-]+|-?[a-z][a-z-]*)$/i.test(prop) || !wellFormed(value) ? '属性的名称、括号或引号有误' : null;
 }
 
 const reasonOf = (node: ChildNode, reason: string) => `第 ${node.source?.start?.line ?? '?'} 行：${reason}`;
@@ -95,7 +93,7 @@ const checkTopLevel = (node: ChildNode): string | null => {
     return KEYFRAMES_NAME.test(node.params.trim()) ? firstError(node.nodes, checkKeyframe) : reasonOf(node, KEYFRAMES_NAME_ERROR);
 };
 
-const UNSAFE_REASON = { import: '不支持 @import', expression: '不支持 expression()', javascript: '不允许出现 javascript: 地址', 'image-set': '不支持 image-set()，请使用 url(data:...)', url: '不支持联网，url() 仅可使用 data: 内嵌内容或 #id' } as const;
+const UNSAFE_REASON = { import: '不支持 @import', expression: '不支持 expression()', javascript: '不允许出现 javascript: 地址', 'image-set': '不支持 image-set()，请使用 url(data:...)', src: '不支持 src() 和 image()，请使用 url(data:...)', url: '不支持联网，url() 仅可使用 data: 内嵌内容或 #id' } as const;
 
 /**
  * 校验并得到可以挂到页面上的文本。error 不为 null 时 css 是空串；空文本算合法。

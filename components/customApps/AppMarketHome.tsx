@@ -2,10 +2,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CircleNotch } from '@phosphor-icons/react';
 import { customAppCatalogInstallState, customAppCatalogScreenshotUrl, searchCustomAppCatalog, type CustomAppCatalogEntry } from '../../utils/customApps/catalog';
+import { CUSTOM_APP_REVIEW_DISCLAIMER } from '../../utils/customApps/review';
 import { useOnlineRetry } from '../../hooks/useOnlineRetry';
 import OverflowRow from '../os/OverflowRow';
 import SearchField from '../os/SearchField';
-import { CatalogIcon, MarketList, MarketPage, type AppMarketActions } from './AppMarketParts';
+import { CatalogIcon, MarketEntryButton, MarketList, MarketPage, type AppMarketActions } from './AppMarketParts';
 
 const RECENT_COUNT = 8;
 /** 超过这个数才显示搜索框，规矩见 docs/ui-conventions.md「搜索」。 */
@@ -13,12 +14,12 @@ const SEARCH_FROM = 10;
 const secondaryButton = 'rounded-full bg-slate-100 px-4 py-2 text-xs font-bold text-slate-600 active:scale-95 transition-transform';
 
 /** 最近更新的一张卡片：第一张宣传图的上半截，没有或加载失败时是图标加底色。 */
-const RecentCard: React.FC<{ entry: CustomAppCatalogEntry; onSelect(entry: CustomAppCatalogEntry): void }> = ({ entry, onSelect }) => {
+const RecentCard: React.FC<{ entry: CustomAppCatalogEntry; market: AppMarketActions }> = ({ entry, market }) => {
   const [failed, setFailed] = useState(false);
   useOnlineRetry(failed, () => setFailed(false));
   const cover = failed ? undefined : entry.screenshots[0];
   return (
-    <button type="button" onClick={() => onSelect(entry)} className="w-40 shrink-0 snap-start overflow-hidden rounded-2xl border border-slate-100 bg-white text-left active:scale-[0.98] transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+    <MarketEntryButton entry={entry} market={market} className="w-40 shrink-0 snap-start overflow-hidden rounded-2xl border border-slate-100 bg-white text-left active:scale-[0.98] transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
       <span className="flex h-48 w-full items-center justify-center overflow-hidden bg-primary-light">
         {cover
           ? <img src={customAppCatalogScreenshotUrl(cover)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="h-full w-full object-cover object-top" />
@@ -31,7 +32,7 @@ const RecentCard: React.FC<{ entry: CustomAppCatalogEntry; onSelect(entry: Custo
           <span className="block truncate text-xs text-slate-500">{entry.author}</span>
         </span>
       </span>
-    </button>
+    </MarketEntryButton>
   );
 };
 
@@ -44,13 +45,16 @@ interface Props {
   onRetry(): void;
   showSensitive: boolean;
   onToggleSensitive(): void;
+  /** 屏蔽了几个；0 时不显示入口。 */
+  blockedCount: number;
+  onOpenBlocked(): void;
   market: AppMarketActions;
   onBack(): void;
   /** 顶栏右侧：「我的送审」。 */
   trailing?: React.ReactNode;
 }
 
-const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, showSensitive, onToggleSensitive, market, onBack, trailing }) => {
+const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, showSensitive, onToggleSensitive, blockedCount, onOpenBlocked, market, onBack, trailing }) => {
   const [query, setQuery] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => { scrollRef.current?.scrollTo?.({ top: 0 }); }, [query]);
@@ -65,6 +69,12 @@ const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, sh
     <button type="button" onClick={onToggleSensitive} className={secondaryButton}>
       {showSensitive ? '收起敏感内容' : `显示敏感内容（${sensitive.length} 个）`}
     </button>
+  );
+  const footer = (
+    <footer className="space-y-3 text-center">
+      {blockedCount > 0 && <button type="button" onClick={onOpenBlocked} className={secondaryButton}>已屏蔽的 App（{blockedCount} 个）</button>}
+      <p className="text-xs leading-relaxed text-slate-500">{CUSTOM_APP_REVIEW_DISCLAIMER}</p>
+    </footer>
   );
 
   return (
@@ -82,7 +92,8 @@ const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, sh
       ) : all.length === 0 ? (
         <div className="py-20 text-center">
           <p className="text-sm text-slate-500">{sensitive.length > 0 ? '仅有敏感内容' : '暂无 App'}</p>
-          <div className="mt-3">{sensitiveToggle}</div>
+          <div className="mb-6 mt-3">{sensitiveToggle}</div>
+          {footer}
         </div>
       ) : (
         <div className="space-y-6 pt-3">
@@ -97,7 +108,7 @@ const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, sh
               {plain.length > 0 && <section>
                 <h2 className="mb-2 text-lg font-bold text-slate-800">最近更新</h2>
                 <OverflowRow wrapperClassName="-mx-4" className="no-scrollbar flex gap-3 overflow-x-auto snap-x scroll-px-12 px-4">
-                  {plain.slice(0, RECENT_COUNT).map((entry) => <RecentCard key={entry.fingerprint} entry={entry} onSelect={market.onSelect} />)}
+                  {plain.slice(0, RECENT_COUNT).map((entry) => <RecentCard key={entry.fingerprint} entry={entry} market={market} />)}
                 </OverflowRow>
               </section>}
               {plain.length > 0 && <MarketList title="全部" entries={plain} market={market} quietFor={updates} />}
@@ -105,6 +116,7 @@ const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, sh
               {showSensitive && sensitive.length > 0 && <MarketList entries={sensitive} market={market} quietFor={updates} />}
             </>
           )}
+          {footer}
         </div>
       )}
     </MarketPage>

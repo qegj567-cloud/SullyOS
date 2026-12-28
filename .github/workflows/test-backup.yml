@@ -17,7 +17,8 @@ jobs:
   test-backup:
     name: 备份、恢复与用户空间
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 正常约 10 分钟，分到慢的机器会到 17 分钟以上
+    timeout-minutes: 30
     steps:
       - name: 检出代码
         uses: actions/checkout@v7

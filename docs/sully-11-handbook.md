@@ -1246,8 +1246,8 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 热点：不影响「实时感知」里的新闻，两者分开设置。
 （构建：customApps）应用市场：已装的 App 照常使用，用安装链接安装不受影响。
 
-## 应用市场 | 应用商店 | App Store | 浏览 App | 找 App | 下载 App | 获取 App | 更新 App | 可更新 | 最近更新 | 宣传图 | 敏感内容 | 显示敏感内容 | 送审 | 提交审核 | 我的送审 | 退回原因 | 送审次数 | 换宣传图 | 应用市场展示 | 发布到论坛
-能力：浏览和搜索过审的 App、获取与更新、打开已装的 App、看版本、大小、更新内容、申请的权限和宣传图大图、复制安装链接、看同一作者的其他 App、显示敏感内容、送审和管理自己过审的 App
+## 应用市场 | 应用商店 | App Store | 浏览 App | 找 App | 下载 App | 获取 App | 更新 App | 可更新 | 最近更新 | 宣传图 | 敏感内容 | 显示敏感内容 | 送审 | 提交审核 | 我的送审 | 退回原因 | 送审次数 | 换宣传图 | 应用市场展示 | 发布到论坛 | 屏蔽 App | 取消屏蔽 | 审核标准 | 审核查什么 | 生图
+能力：浏览和搜索过审的 App、获取与更新、打开已装的 App、看版本、大小、更新内容、申请的权限和宣传图大图、复制安装链接、看同一作者的其他 App、显示敏感内容、屏蔽不想看到的 App、送审和管理自己过审的 App
 核对：[AppMarketApp.tsx](../apps/AppMarketApp.tsx)、[首页](../components/customApps/AppMarketHome.tsx)、[详情页](../components/customApps/AppMarketDetail.tsx)、[宣传图](../components/customApps/CustomAppScreenshots.tsx)、[安装页](../components/customApps/CustomAppInstallPage.tsx)、[目录](../utils/customApps/catalog.ts)、[送审入口](../components/customApps/CustomAppSubmitEntry.tsx)、[送审页](../components/customApps/CustomAppSubmitCenter.tsx)、[送审的规则](../utils/customApps/submit.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[custom-apps.md](custom-apps.md)
 构建：customApps
 
@@ -1262,6 +1262,14 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 ### 敏感内容
 构建：restrictedCustomApps
 审核时标了敏感内容（成人 / 暴露、血腥 / 猎奇、其他敏感内容）的 App 默认不列、也搜不到，列表最下面点「显示敏感内容」才出来，离开应用市场就收起。这类 App 的列表、详情、安装页和应用管理里都会显示标签。iOS 安装包里看不到、装不上也打不开，提示「此应用包含敏感内容，不支持在此版本中使用」；在网页版装好再恢复到 iOS 安装包的，应用管理里照常列出但打不开，导回网页版照常能用。
+
+### 屏蔽不想看到的 App
+长按列表里的一行或「最近更新」的卡片（电脑上右键也行），或者点进详情拉到最下面点「屏蔽此 App」→「屏蔽」。之后应用市场里不再出现这个 App，搜索和「可更新」里也没有。恢复：应用市场首页最下面「已屏蔽的 App」→「取消屏蔽」，没有屏蔽过时不显示这个入口。
+只影响应用市场：已经装上的照常能用，想更新就先取消屏蔽，或用安装链接。只能一个一个屏蔽，不能按作者屏蔽。每个用户各记各的，随备份走。
+
+### 审核查什么
+App 都由第三方作者制作。审核主要检查恶意代码和用户数据安全，通过审核不代表开发组认同它的内容或立场。冒用他人商标或有其他侵权内容的会退回；含敏感内容的打标签，不因此退回；会让用户丢数据、不符合开发文档要求的也会退回，改好后重新送审就能过。其他功能问题写在附言里，不影响过审。
+官方应用没有内置生图功能。自定义 App 可以由作者自己接入生图服务，不会因为是生图而退回，照联网 App 的规则审。
 
 ### 送审与管理过审的 App
 构建：customAppMaker

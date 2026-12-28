@@ -26,6 +26,7 @@ import {
     trackCustomAppUpdateGrants,
     trackCustomAppLinkInstall,
     trackCustomAppCatalogOpened,
+    trackCustomAppMarketBlock,
     trackCustomAppShare,
     trackCustomAppStopped,
     trackCustomAppUninstalled,
@@ -169,6 +170,19 @@ describe('自定义 App 统计', () => {
             ['应用管理打开浏览', { 结果: '新拉到的' }],
             ['应用管理打开浏览', { 结果: '本机存的' }],
             ['应用管理打开浏览', { 结果: '没有' }],
+        ]);
+    });
+
+    it('应用市场屏蔽：操作、入口、结果只报固定的字面量', () => {
+        trackCustomAppMarketBlock('block', 'press', true);
+        trackCustomAppMarketBlock('block', 'detail', false);
+        trackCustomAppMarketBlock('unblock', 'list', true);
+        trackCustomAppMarketBlock(SECRET as any, 'press', true);
+        trackCustomAppMarketBlock('block', 'toString' as any, true);
+        expect(trackEvent.mock.calls).toEqual([
+            ['应用市场屏蔽 App', { 操作: '屏蔽', 入口: '长按', 结果: '成功' }],
+            ['应用市场屏蔽 App', { 操作: '屏蔽', 入口: '详情页', 结果: '保存失败' }],
+            ['应用市场屏蔽 App', { 操作: '取消屏蔽', 入口: '已屏蔽列表', 结果: '成功' }],
         ]);
     });
 

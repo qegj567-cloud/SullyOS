@@ -542,11 +542,12 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 - 自定义 App 的联网代理设置 `sullyos_custom_app_proxy_v1`（`{ url, key }`）是各用户空间共用的普通设置，跟着备份走，不排除；关掉「导出文件包含 API 密钥」时只去掉 `key`，地址照带。
 - 没覆盖的：自定义 App 自己存的数据（`custom_app_data`，内容由 App 决定，猜不到哪些是密钥），角色安全快照库 `SullyOS_CharacterSafety`（不进普通备份）。
 
-**写在网址里的密钥**由 `utils/urlSecrets.ts` 认：「用户:密码@」，和查询串、`#` 后面名字像密钥的参数（`k`、`t`、`key`、`token`、`secret`、`password`、`auth`、`sig` 等，以及 `api_key`、`access_token`、`xsec_token` 这类）。只删这些部分，其余逐字保留。恢复时本机同一条网址去掉密钥后与包里相同，就换回本机的。登记在 `LOCAL_SECRET_KEYS` 里的本地设置，整个值是一个网址的才算；数据库的行里，只有和登记过的密钥放在同一个对象里的网址才算（如 `baseUrl` 与 `apiKey`）。头像、正文、笔记里的网址不会被改。新加存网址的设置，要在 `LOCAL_SECRET_KEYS` 登记（没有密钥字段的写 `URL_ONLY`）。
+**写在网址里的密钥**由 `utils/urlSecrets.ts` 认：「用户:密码@」，和查询串、`#` 后面名字像密钥的参数（`k`、`t`、`key`、`token`、`secret`、`password`、`auth`、`sig` 等，以及 `api_key`、`access_token`、`xsec_token` 这类）。只删这些部分，其余逐字保留。主机那段到斜杠或反斜杠为止，和浏览器一致：`https://a\@b/` 实际连的是 a，不能把 a 当成用户名去掉。恢复时本机同一条网址去掉密钥后与包里相同，就换回本机的。登记在 `LOCAL_SECRET_KEYS` 里的本地设置，整个值是一个网址的才算；数据库的行里，只有和登记过的密钥放在同一个对象里的网址才算（如 `baseUrl` 与 `apiKey`）。头像、正文、笔记里的网址不会被改。新加存网址的设置，要在 `LOCAL_SECRET_KEYS` 登记（没有密钥字段的写 `URL_ONLY`）。
 
 **地址变了就不填回密钥。** 恢复不带密钥的备份时，同一份配置里的地址与本机不同，本机的密钥不填进去：一家服务商的密钥用在另一家的地址上本来就无效，还会把它发给对方。
 
-- 哪个密钥对应哪个地址由 `utils/urlSecrets.ts` 的 `secretAddresses` 按字段名认：`apiKey`、`password`、`token`、`cookie` 这类通用名字对应同一个对象里的地址，自己的对象里没有就看外层（MCP 的自定义请求头）；带服务名的只对应同名的地址（`supabaseAnonKey` 对 `supabaseUrl`），没有同名地址的发往固定的官方地址，照旧填回（`minimaxApiKey`、`githubToken`）。地址另存一处的（QQ 桥接、邮局）由下面的后端分组表给出。
+- 哪个密钥对应哪个地址由 `utils/urlSecrets.ts` 的 `secretAddresses` 按字段名认：`apiKey`、`password`、`token`、`cookie` 这类通用名字对应同一个对象里的地址，自己的对象里没有就看外层（MCP 的自定义请求头）；MCP 的代理地址也算在内，令牌和请求头经它转发；带服务名的只对应同名的地址（`supabaseAnonKey` 对 `supabaseUrl`），没有同名地址的发往固定的官方地址，照旧填回（`minimaxApiKey`、`githubToken`）。地址另存一处的（QQ 桥接、邮局）由下面的后端分组表给出。
+- 地址不是文字（例如写成数组）时，按发请求时的转换读成文字再比，不当成没有地址。
 - 比较时不看网址里的密钥、末尾斜杠、主机名大小写和默认端口；主机或路径不同就算不同。编号相同的预设，地址不同也不填。
 - 本机地址为空、备份里有地址时不填；备份里地址为空时照旧填回。
 - 没填回的设置类别记进恢复结果，刷新后提示重新填写，不显示地址和密钥。

@@ -58,7 +58,9 @@ describe('iOS 安装包外壳', () => {
         const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
         // 缺用途说明时一请求授权就闪退；缺能力时请求直接报错
         expect(read('ios/App/App/Info.plist')).toContain('NSHealthShareUsageDescription');
-        expect(read('ios/App/App/Info.plist')).not.toContain('NSHealthUpdateUsageDescription');
+        // 不写入健康数据，但开了 HealthKit 能力，缺这条说明苹果会拒收上传的包
+        expect(read('ios/App/App/Info.plist')).toContain('NSHealthUpdateUsageDescription');
+        expect(read('ios/App/App/AppleHealthPlugin.swift')).toContain('requestAuthorization(toShare: nil');
         expect(read('ios/App/App/App.entitlements')).toMatch(/com\.apple\.developer\.healthkit<\/key>\s*<true\/>/);
         expect(read('ios/App/App/MainViewController.swift')).toContain('AppleHealthPlugin()');
         expect(read('ios/App/App.xcodeproj/project.pbxproj')).toContain('AppleHealthPlugin.swift in Sources');
