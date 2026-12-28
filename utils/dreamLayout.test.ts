@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { nextPrinting, planScenes, scenes, typeset } from '../apps/dream/dreamLayout';
+import { describe, expect, it, vi } from 'vitest';
+import { nextPrinting, planScenes, replayPrinting, scenes, typeset } from '../apps/dream/dreamLayout';
 import { LOST_KEYS } from './dreamWeave';
 import type { DreamFragment } from '../types';
 
@@ -8,7 +8,26 @@ const poem: DreamFragment[] = [
     {kind:'silence'}, {kind:'dialogue',lines:['空的','满的']}, {kind:'word',text:'票根'},
 ];
 
-describe('只在播放时排版', () => {
+describe('新梦抽签，重看保留首次画面', () => {
+    it.each(LOST_KEYS)('%s 反复重看、恢复残页和打开旧梦不再抽签', theme => {
+        const initial: ReturnType<typeof nextPrinting> = {
+            theme, world:'night', lead:'orbit', seed:812, route:[...scenes[theme]], eclipse:theme==='eclipse',
+        };
+        const script = {archetype:theme, fragments:poem};
+        const saved = JSON.parse(JSON.stringify({...script, printing:initial}));
+        const random = vi.spyOn(Math, 'random').mockImplementation(() => { throw Error('重看触发了抽签'); });
+        try {
+            const restored = replayPrinting(theme, saved);
+            expect(restored).toEqual(initial);
+            expect(planScenes(poem, restored)).toEqual(planScenes(poem, initial));
+            expect(typeset(poem, restored)).toEqual(typeset(poem, initial));
+            const legacy = replayPrinting(theme, script);
+            expect(replayPrinting(theme, JSON.parse(JSON.stringify(script)))).toEqual(legacy);
+            expect(replayPrinting(theme, {...saved, printing:{...initial, route:['unknown']}})).toEqual(legacy);
+            expect(replayPrinting(theme, {...saved, printing:{...initial, world:'__proto__'}})).toEqual(legacy);
+            expect(script).not.toHaveProperty('printing');
+        } finally { random.mockRestore(); }
+    });
     it.each(LOST_KEYS)('%s 同一梦型的六种底色、每种底色的六幅开场都能轮到', archetype => {
         const prints = Array.from({length:36}, () => nextPrinting(archetype));
         for (let i=0; i<prints.length; i+=6) {
