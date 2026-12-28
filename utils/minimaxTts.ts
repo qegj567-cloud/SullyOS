@@ -483,10 +483,11 @@ export interface TtsResult {
 export function minimaxHttpStatus(httpStatus: number, businessCode?: number): number | undefined {
   switch (businessCode) {
     case 1004: case 2049: return 401;
-    case 1008: case 2053: return 402;
-    case 1002: case 1039: case 1041: case 1045: case 2045: case 2046: case 2047: return 429;
-    case 1001: return 408;
+    case 1008: case 2053: case 2067: return 402;
+    case 1002: case 1039: case 1041: case 1045: case 2045: case 2046: case 2047: case 2056: case 2062: return 429;
+    case 1001: case 2066: return 408;
     case 1000: case 1024: case 1033: return 500;
+    case 2064: return 503;
   }
   if (httpStatus >= 400) return httpStatus;
   return businessCode ? 400 : undefined;

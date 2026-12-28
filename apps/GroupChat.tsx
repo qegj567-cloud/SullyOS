@@ -1747,9 +1747,9 @@ const GroupChat: React.FC = () => {
 
         } catch (e: any) {
             // 点了停止：「已停止生成」由 triggerGroupAI 统一提示
-            if (!abort.signal.aborted && e?.name !== 'AbortError') {
+            if (!abort.signal.aborted) {
                 failed = e;
-                failRound(activeGroup, e, !!rerollOriginals?.length);
+                if (e?.name !== 'AbortError') failRound(activeGroup, e, !!rerollOriginals?.length);
             }
         } finally {
             setGroupStreamPreview(activeGroup.id, null);
@@ -2075,9 +2075,9 @@ const GroupChat: React.FC = () => {
             }
             landing.complete = !abort.signal.aborted;
         } catch (e: any) {
-            if (!isAbort(e)) {
+            if (!abort.signal.aborted) {
                 failed = e;
-                failRound(group, e, !!rerollOriginals?.length);
+                if (!isAbort(e)) failRound(group, e, !!rerollOriginals?.length);
             }
         } finally {
             // 点了停止：「已停止生成」由 triggerGroupAI 统一提示

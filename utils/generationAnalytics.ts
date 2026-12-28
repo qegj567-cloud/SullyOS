@@ -1,7 +1,7 @@
 /** 原处生成的结局统计（docs/analytics.md「原处生成」）。只上报下面写死的字面量，key 里的 id、报错原文都不上报。 */
 import { trackEvent } from './analytics';
 import { isOutputLimitError } from './outputLimit';
-import type { RequestFailure } from './requestFailure';
+import { isNetworkErrorText, type RequestFailure } from './requestFailure';
 
 /** key 冒号前那一段 → 功能。新入口要单独看就在这里登记，认不出的报「其他」。 */
 const AREAS = new Map(Object.entries({
@@ -20,18 +20,18 @@ const STORAGE_ERRORS = new Set(['QuotaExceededError', 'InvalidStateError', 'Tran
 
 /** 生成类失败的固定原因，「原处生成」「本次会话回复结果」「本次会话语音合成」共用。 */
 export function failureReason(error: unknown): string {
-    const { httpStatus, advice, name = '', message = '', cause } = (error ?? {}) as RequestFailure & { name?: string; message?: string; cause?: RequestFailure };
+    const { httpStatus, advice, unreachable, name = '', message = '', cause } = (error ?? {}) as RequestFailure & { name?: string; message?: string; cause?: RequestFailure };
     if (isOutputLimitError(error) || isOutputLimitError(cause)) return '输出上限';
-    const status = httpStatus ?? cause?.httpStatus ?? Number(message.match(/(?:API Error|HTTP)\s*:?\s*(\d{3})/)?.[1] || 0);
+    const status = httpStatus ?? cause?.httpStatus ?? Number(message.match(/(?:API Error|HTTP)\s*:?\s*([45]\d{2})/)?.[1] || 0);
     if (status === 401 || status === 403) return '密钥或权限';
     if (status === 402) return '余额';
     if (status === 429) return '限流';
     if (status === 408) return '超时';
     if (status && status >= 500) return '服务商错误';
     if (status) return '请求不被接受';
-    if (name === 'TimeoutError' || /timeout/i.test(message)) return '超时';
+    if (name === 'TimeoutError' || /timed?\s?out|timeout/i.test(message)) return '超时';
     // 拦截器归过因、又没有状态码的，是没连上或中途断开
-    if (advice || cause?.advice || /Failed to fetch|Load failed|NetworkError|network connection/i.test(message)) return '网络';
+    if (advice || cause?.advice || unreachable || isNetworkErrorText(message)) return '网络';
     const innerName = (cause as { name?: string } | undefined)?.name ?? '';
     if (STORAGE_ERRORS.has(name) || STORAGE_ERRORS.has(innerName)) return '本机存储';
     // 浏览器缺少某个方法、代码写错都落在这几类。SyntaxError 不算：多半是模型回的 JSON 解析不了。

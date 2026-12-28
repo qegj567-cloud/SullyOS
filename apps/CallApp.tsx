@@ -1855,6 +1855,10 @@ ${sentencePlan}`;
     userCameraSnapshotForTurn?: string,
   ): Promise<ParsedCallReply> => {
     callTextAbortRef.current?.abort();
+    const dialogueApi = resolveDialogueApi(apiConfig, selectedChar);
+    const baseUrl = dialogueApi.baseUrl?.replace(/\/+$/, '');
+    // 没填地址不算一轮回复，在开始计结局之前拦下
+    if (!baseUrl) throw new Error('请先在设置里配置聊天 API URL');
     const textAbort = new AbortController();
     callTextAbortRef.current = textAbort;
     bindLlmRetryNotice(textAbort.signal, `call:${selectedChar?.id}`);
@@ -1864,9 +1868,6 @@ ${sentencePlan}`;
     let liveSpeech: ReturnType<typeof streamingVoice.sequence> | null = null;
     let replyError: unknown;
     try {
-      const dialogueApi = resolveDialogueApi(apiConfig, selectedChar);
-      const baseUrl = dialogueApi.baseUrl?.replace(/\/+$/, '');
-      if (!baseUrl) throw new Error('请先在设置里配置聊天 API URL');
       const userName = userProfile?.name?.trim() || '用户';
       if (selectedChar) {
         const callMsgs = await loadCharacterContextMessages(selectedChar);

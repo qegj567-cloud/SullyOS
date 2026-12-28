@@ -7,7 +7,7 @@
 import { bucketInstantChatFailures, bucketSessionMessages, trackEvent } from './analytics';
 import { buildDate } from './buildInfo';
 import { failureReason } from './generationAnalytics';
-import { describeGenerationError } from './generationRuns';
+import { isProviderConsentDeclined } from './providerConsent';
 import type { TtsProvider } from '../types';
 
 interface Tally { total: number; failed: number; stopped: number; lastReason: string; lastReport: string | null }
@@ -66,7 +66,7 @@ export type ReplyScene = '私聊' | '群聊' | '通话';
 /** 记一轮回复的结局。交给云端的即时对话不走这里，由「本次会话即时对话」统计。 */
 export function noteReplyOutcome(scene: ReplyScene, outcome: 'done' | 'failed' | 'stopped', error?: unknown): void {
     // 用户没有同意向服务商发送内容：请求没发出去，也不是故障，不计
-    if (outcome === 'failed' && !describeGenerationError(error)) return;
+    if (outcome === 'failed' && isProviderConsentDeclined(error)) return;
     count(replies, scene, outcome, error);
 }
 

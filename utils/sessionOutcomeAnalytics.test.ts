@@ -35,6 +35,16 @@ describe('本次会话回复结果', () => {
         expect(JSON.stringify(trackEvent.mock.calls)).not.toContain('PRIVATE');
     });
 
+    it('没点停止却遇到 AbortError 照样算失败；没同意发送内容的不计', async () => {
+        const { noteReplyOutcome } = await load();
+        noteReplyOutcome('群聊', 'failed', { name: 'ProviderConsentDeclinedError', providerConsentDeclined: true });
+        hide();
+        expect(trackEvent).not.toHaveBeenCalled();
+        noteReplyOutcome('群聊', 'failed', new DOMException('', 'AbortError'));
+        hide();
+        expect(trackEvent.mock.calls[0][1]).toMatchObject({ 轮数: '1-10', 失败轮数: '1' });
+    });
+
     it('旧内核缺少方法时归为「程序错误」，不混进网络或内容', async () => {
         const { noteReplyOutcome } = await load();
         noteReplyOutcome('私聊', 'failed', new TypeError('e.signal.throwIfAborted is not a function'));
@@ -45,6 +55,11 @@ describe('本次会话回复结果', () => {
     it.each([
         [new TypeError('Failed to fetch'), '网络'],
         [new TypeError('Load failed'), '网络'],
+        [new TypeError('network error'), '网络'],
+        [new TypeError('The Internet connection appears to be offline.'), '网络'],
+        [new TypeError('The request timed out.'), '超时'],
+        [Object.assign(new Error('似乎已断开与互联网的连接。'), { unreachable: true }), '网络'],
+        [new Error('API返回了空响应 (HTTP 200)'), '内容或其他'],
         [new Error('API Error 401: no key'), '密钥或权限'],
         [new DOMException('x', 'QuotaExceededError'), '本机存储'],
         [new Error('外层说明', { cause: new DOMException('x', 'TransactionInactiveError') }), '本机存储'],
@@ -100,8 +115,8 @@ describe('本次会话语音合成', () => {
 
 it('MiniMax 用 HTTP 200 回的业务错误换成对应的状态码', async () => {
     const { minimaxHttpStatus } = await import('./minimaxTts');
-    expect([1004, 2049, 1008, 1002, 1039, 1000, 2013, 0, undefined].map(code => minimaxHttpStatus(200, code)))
-        .toEqual([401, 401, 402, 429, 429, 500, 400, undefined, undefined]);
+    expect([1004, 2049, 1008, 2067, 1002, 1039, 2056, 2062, 2066, 1000, 2064, 2013, 0, undefined].map(code => minimaxHttpStatus(200, code)))
+        .toEqual([401, 401, 402, 402, 429, 429, 429, 429, 408, 500, 503, 400, undefined, undefined]);
     expect(minimaxHttpStatus(502)).toBe(502);
 });
 

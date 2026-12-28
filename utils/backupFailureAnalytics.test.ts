@@ -5,6 +5,7 @@ const wrapped = (cause: unknown) => new Error('导出失败: PRIVATE_小明', { 
 
 it.each([
     [wrapped(new DOMException('x', 'QuotaExceededError')), '打包', '空间不足'],
+    [new Error('The volume is out of space.'), '保存', '空间不足'],
     [wrapped(new RangeError('Array buffer allocation failed')), '打包', '内存不足'],
     [wrapped(new DOMException('Failed to read large IndexedDB value', 'UnknownError')), '打包', '大块数据无法读取'],
     [wrapped(new DOMException('x', 'InvalidStateError')), '打包', '数据库或文件读写'],

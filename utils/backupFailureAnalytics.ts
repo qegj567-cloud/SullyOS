@@ -7,7 +7,7 @@ export function backupExportFailureReason(error: unknown, stage: '打包' | '保
     // exportSystem 会在外面包一层中文说明，真正的错误在 cause 里。
     for (let depth = 0, current = error; depth < 5 && current && typeof current === 'object'; depth++) {
         const { name = '', message = '', cause } = current as { name?: string; message?: string; cause?: unknown };
-        if (name === 'QuotaExceededError' || /no space left|disk full|ENOSPC|空间不足/i.test(message)) return '空间不足';
+        if (name === 'QuotaExceededError' || /no space left|out of space|disk full|ENOSPC|空间不足/i.test(message)) return '空间不足';
         if (name === 'RangeError' || /out of memory|allocation failed/i.test(message)) return '内存不足';
         if (/无法使用磁盘临时文件/.test(message)) return '没有磁盘临时文件';
         if (/写出的备份大小不符/.test(message)) return '写出大小不符';

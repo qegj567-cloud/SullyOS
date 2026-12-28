@@ -23,6 +23,7 @@ import type { TtsResult, TtsSynthesisOptions } from './minimaxTts';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { nativeRequest } from './requestFailure';
 import { measureSpeech } from './sessionOutcomeAnalytics';
 import { FISH_CUE_SYNONYMS, FISH_SCOPED_TAG_RE, FISH_SUPPORTED_CUES, isVoiceCuePhrase } from './voiceCues';
 
@@ -346,13 +347,13 @@ const fishFetchAudio = async (
   };
 
   if (isNative()) {
-    const response = await CapacitorHttp.request({
+    const response = await nativeRequest(CapacitorHttp.request({
       url: FISH_UPSTREAM,
       method: 'POST',
       headers: jsonHeaders,
       data: payload,
       responseType: 'blob',
-    });
+    }));
     if (response.status < 200 || response.status >= 300) {
       let detail = '';
       if (response.data && typeof response.data === 'object') {

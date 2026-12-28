@@ -16,7 +16,7 @@ export const BUILD_TIME_LABEL = __BUILD_TIME__;
 
 /**
  * 构建当天的日期（UTC+8），统计用它区分同一个版本号下的不同次发布。
- * 写成函数：utils/analytics.ts 也会被 Worker 打包，那边没有 `__BUILD_TIME__`，模块加载时取值会直接报错。
+ * 写成函数：页面里没有发布元数据时，只会让这一项的值不对，不会在模块加载时报错、拖垮应用。
  */
 export const buildDate = (): string => String(__BUILD_TIME__).slice(0, 10);
 
