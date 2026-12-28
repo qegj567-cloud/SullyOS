@@ -162,7 +162,7 @@
 .chat-profile-text-field > textarea { display: block; padding-bottom: 47px; }
 .chat-profile-expand, .chat-profile-text-dialog header button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: #484053; }
 .chat-profile-expand { position: absolute; right: 5px; bottom: 4px; min-height: 36px; padding: 0 10px; background: #f4f1f6; border: 1px solid #dfdbe4; border-radius: 6px; font-size: 12px; }
-.chat-profile-text-dialog[open] { position: fixed; inset: 0; margin: 0; box-sizing: border-box; width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none; border: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; background: #faf9fc; color: #342f40; }
+.chat-profile-text-dialog[open] { --dialog-top-gap: 0px; position: fixed; inset: 0; margin: 0; box-sizing: border-box; width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none; border: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; background: #faf9fc; color: #342f40; }
 .chat-profile-text-dialog header { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: max(8px,env(safe-area-inset-top),var(--safe-top,0px)) max(16px,env(safe-area-inset-right)) 8px max(20px,env(safe-area-inset-left)); border-bottom: 1px solid #dfdbe4; background: #f4f1f6; }
 .chat-profile-text-dialog h2 { font: 600 18px/1.4 var(--serif,serif); }
 .chat-profile-text-dialog header button { min-height: 44px; padding-inline: 12px; border-radius: 6px; background: #494256; color: white; font-size: 14px; }

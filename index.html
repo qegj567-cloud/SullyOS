@@ -343,10 +343,26 @@
       body.ios-keyboard-open .sully-chat-inputbar {
         padding-bottom: 0;
       }
-      /* 横过来的手机弹出键盘后可见高度只有一百多像素，而 iOS 的 fixed 仍按整个窗口铺满，
-         居中的弹窗会整块落在键盘后面。各处手写的全屏遮罩统一只铺到键盘上沿。 */
-      :where(html[data-sully-short] body.ios-keyboard-open) .fixed.inset-0 {
-        max-height: var(--visual-viewport-height, 100dvh);
+      /* 键盘弹出时，整个页面就是键盘上方那一块，全站的避让只有下面这几条（docs/ui-conventions.md 第五节）。
+         iOS 弹键盘不改变 fixed 的范围，只把整页往上推，而整页会被 utils/iosStandalone.ts 拉回顶部，
+         所以 fixed 的外壳、遮罩、底部面板若仍按整个窗口铺，靠下的输入框就留在键盘后面。
+         body 的高度等于 --app-height，带上 transform 后成为所有 fixed 后代的定位范围，它们跟着一起收短；
+         整页没能完全拉回顶部时，差的那一截由位移补上。 */
+      body.ios-keyboard-open {
+        transform: translateY(var(--visible-page-top, 0px));
+      }
+      /* 原生弹窗在浏览器顶层，不受 body 影响，单独收到同一块：底边抬到键盘上沿，居中和贴底的写法都照旧生效。
+         顶上默认让出状态栏；自己铺满整屏、自己让位的弹窗把 --dialog-top-gap 写成 0px。 */
+      body.ios-keyboard-open dialog:modal {
+        translate: 0 var(--visible-page-top, 0px);
+        bottom: calc(100% - var(--visual-viewport-height, 100dvh)) !important;
+        max-height: calc(var(--visual-viewport-height, 100dvh) - var(--dialog-top-gap, var(--safe-top, 0px))) !important;
+      }
+      /* 居中或贴底的遮罩里，卡片按 vh 限高时仍以整个屏幕计算，改为不超过遮罩、不碰状态栏，放不下就在卡片里滚。
+         撑满遮罩的内容自己让位，不管它；遮罩本身是原生弹窗时也不管，iOS 会把其中的百分比高度算成 0。 */
+      body.ios-keyboard-open .fixed.inset-0:is(.items-center, .items-end):not(dialog) > :not(.absolute, .fixed, .h-full) {
+        max-height: calc(100% - var(--safe-top, 0px));
+        overflow-y: auto;
       }
       /* 通话页：键盘弹起时收起大头像英雄区（约 300px），把可视区让给消息列表 + 输入框。
          可视区收到键盘上方后若不收起大头像，会把输入框顶出可视区。用 max-height 过渡平滑收起。 */

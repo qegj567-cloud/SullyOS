@@ -145,6 +145,7 @@
 }
 
 .css-code-dialog[open] {
+    --dialog-top-gap: 0px;
     position: fixed;
     inset: 0;
     width: 100%;

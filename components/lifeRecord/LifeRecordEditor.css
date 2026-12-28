@@ -9,7 +9,8 @@
   inset: 0 0 var(--keyboard-inset, 0px);
   width: min(420px, calc(100% - 24px));
   max-width: none;
-  max-height: none;
+  max-height: 90vh;
+  max-height: min(90dvh, calc(var(--edit-height) - 24px));
   margin: auto;
   padding: 0;
   overflow: hidden;
@@ -31,8 +32,7 @@
 .lf-edit form {
   display: flex;
   flex-direction: column;
-  max-height: 90vh;
-  max-height: min(90dvh, calc(var(--edit-height) - 24px));
+  max-height: inherit;
 }
 .lf-edit-scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding: 18px; }
 .lf-edit header {
