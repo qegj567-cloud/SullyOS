@@ -110,18 +110,6 @@ it('保存失败时提示并记下原因', async () => {
     expect(log).toHaveBeenCalledWith(expect.any(String), cause);
 });
 
-it('键盘弹出、面板变矮后，正在输入的框滚回可见范围', async () => {
-    await click('编辑两个');
-    const scroll = vi.fn();
-    input(1).scrollIntoView = scroll;
-    input(1).focus();
-    document.body.classList.add('ios-keyboard-open');
-    window.dispatchEvent(new Event('sully-soft-keyboard-change'));
-    await settle();
-    document.body.classList.remove('ios-keyboard-open');
-    expect(scroll).toHaveBeenCalled();
-});
-
 it('多选时不显示「编辑」', async () => {
     await click('多选');
     expect(button('编辑两个')).toBeUndefined();

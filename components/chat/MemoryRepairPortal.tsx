@@ -384,8 +384,6 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                 }
                 /* 横屏弹出键盘时只剩一百多像素，浮在底部的按钮会盖住正在填的搜索框 */
                 :where(html[data-sully-short] body.ios-keyboard-open) .memory-actions { display: none; }
-                :where(html[data-sully-short] body.ios-keyboard-open) :is(.memory-repair-root, .memory-drawer) { max-height: var(--visual-viewport-height, 100dvh); }
-                :where(html[data-sully-short] body.ios-keyboard-open) .memory-drawer-sheet { max-height: 100%; }
                 .memory-action-primary, .memory-action-quiet {
                     min-height: 46px; border-radius: 15px; padding: 0 18px; border: 1px solid transparent;
                     font: 600 13px/1 ui-sans-serif, system-ui; transition: transform .2s ease, background .2s ease;
@@ -409,10 +407,10 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                 }
                 .memory-drawer {
                     position: fixed; z-index: 20; inset: 0; background: rgba(4,4,9,.54); backdrop-filter: blur(8px);
-                    display: flex; align-items: flex-end; animation: memoryVeilIn .25s ease both;
+                    display: flex; align-items: flex-end; padding-top: var(--safe-top, 0px); animation: memoryVeilIn .25s ease both;
                 }
                 .memory-drawer-sheet {
-                    width: min(760px, 100%); max-height: min(82vh, 820px); margin: 0 auto;
+                    width: min(760px, 100%); max-height: min(82vh, 820px, 100%); margin: 0 auto;
                     overflow-y: auto; border-radius: 30px 30px 0 0; padding: 20px 20px max(28px, env(safe-area-inset-bottom));
                     border: 1px solid rgba(228,210,255,.14);
                     background: linear-gradient(170deg, rgba(39,32,52,.98), rgba(17,16,25,.99));

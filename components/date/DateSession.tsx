@@ -1509,8 +1509,6 @@ const DateSession: React.FC<DateSessionProps> = ({
                 )}
             </div>
 
-            {/* Settings measures its visible height on mount. A translateY entrance
-                animation here would measure the offscreen position and lock it at 0. */}
             {showSettings && (
                 <div className="absolute inset-0 z-[200] bg-white text-slate-800">
                     <DateSettings char={char} experience={experience} onExperienceChange={onExperienceChange} onBack={() => setShowSettings(false)} />

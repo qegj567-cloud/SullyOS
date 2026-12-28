@@ -4436,7 +4436,6 @@ export default function MemoryPalaceApp() {
 
                     return (
                         <div
-                            className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]"
                             style={{
                                 position: 'fixed', inset: 0, zIndex: 210,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -5591,7 +5590,6 @@ export default function MemoryPalaceApp() {
                                 setAnticipationDraft('');
                             }
                         }}
-                        className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]"
                         style={{
                             position: 'fixed', inset: 0, zIndex: 120,
                             background: 'rgba(15,23,42,0.42)', backdropFilter: 'blur(4px)',

@@ -66,37 +66,6 @@ function ShareCardDialog({ options, card, onDone }: Props) {
         return () => { mounted.current = false; imageRequest.current++; previousFocus?.focus(); };
     }, []);
 
-    // Mobile keyboards can resize only the visual viewport (not 100dvh).
-    // Keep the preview and the partial settings panel inside the visible area.
-    useEffect(() => {
-        const viewport = window.visualViewport;
-        if (!viewport) return;
-        let frame = 0;
-        const syncViewport = () => {
-            // Let pinch zoom behave normally instead of resizing the editor around it.
-            if (viewport.scale !== 1) return;
-            dialog.current?.style.setProperty('--sully-share-vh', `${viewport.height}px`);
-            if (dialog.current) dialog.current.dataset.compactViewport = String(viewport.height <= 500);
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => {
-                const focused = document.activeElement;
-                const scroller = fields.current;
-                if (!scroller || !(focused instanceof HTMLElement) || !scroller.contains(focused)) return;
-                const fieldBox = focused.getBoundingClientRect(), scrollBox = scroller.getBoundingClientRect();
-                if (fieldBox.top < scrollBox.top || fieldBox.height > scrollBox.height) scroller.scrollTop += fieldBox.top - scrollBox.top - 6;
-                else if (fieldBox.bottom > scrollBox.bottom) scroller.scrollTop += fieldBox.bottom - scrollBox.bottom + 6;
-            });
-        };
-        syncViewport();
-        viewport.addEventListener('resize', syncViewport);
-        viewport.addEventListener('scroll', syncViewport);
-        return () => {
-            cancelAnimationFrame(frame);
-            viewport.removeEventListener('resize', syncViewport);
-            viewport.removeEventListener('scroll', syncViewport);
-        };
-    }, []);
-
     useEffect(() => { fields.current?.scrollTo({ top: 0 }); }, [settingsTab]);
 
     const collapseSettings = () => {

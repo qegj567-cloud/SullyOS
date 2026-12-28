@@ -40,7 +40,7 @@
 .sully-share-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
 @keyframes sully-share-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:640px){
-    .sully-share-dialog{top:8px;bottom:auto;margin:0 auto;width:calc(100vw - 16px);height:calc(var(--sully-share-vh,100dvh) - 16px);max-height:calc(var(--sully-share-vh,100dvh) - 16px);border-radius:18px;overflow:hidden}
+    .sully-share-dialog{top:8px;bottom:auto;margin:0 auto;width:calc(100vw - 16px);height:calc(var(--visual-viewport-height,100dvh) - 16px);max-height:none;border-radius:18px;overflow:hidden}
     .sully-share-dialog[open]{display:flex;flex-direction:column}
     .sully-share-header{padding:12px 16px;flex-shrink:0}
     .sully-share-header h2{font-size:19px}
@@ -69,16 +69,16 @@
     .sully-share-footer{position:static;flex-shrink:0;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
     .sully-share-footer button{font-size:12px;padding:12px 10px}
     .sully-share-primary{flex:1}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-header{padding:7px 14px}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-eyebrow{display:none}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-header h2{font-size:16px;margin:0}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-preview-pane{padding:8px 12px;gap:6px}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-preview-bar p{font-size:10px}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-toggle{min-height:34px;padding:6px 11px}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-tabs{padding:6px 12px 4px}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-tabs button{padding:5px 8px}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-footer{padding-top:7px;padding-bottom:max(7px,env(safe-area-inset-bottom))}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-footer button{padding:9px 10px}
+    body.ios-keyboard-open .sully-share-header{padding:7px 14px}
+    body.ios-keyboard-open .sully-share-eyebrow{display:none}
+    body.ios-keyboard-open .sully-share-header h2{font-size:16px;margin:0}
+    body.ios-keyboard-open .sully-share-preview-pane{padding:8px 12px;gap:6px}
+    body.ios-keyboard-open .sully-share-preview-bar p{font-size:10px}
+    body.ios-keyboard-open .sully-share-settings-toggle{min-height:34px;padding:6px 11px}
+    body.ios-keyboard-open .sully-share-settings-tabs{padding:6px 12px 4px}
+    body.ios-keyboard-open .sully-share-settings-tabs button{padding:5px 8px}
+    body.ios-keyboard-open .sully-share-footer{padding-top:7px;padding-bottom:max(7px,env(safe-area-inset-bottom))}
+    body.ios-keyboard-open .sully-share-footer button{padding:9px 10px}
 }
 @media(max-width:640px) and (max-height:500px){
     .sully-share-header{padding:7px 14px}
@@ -99,6 +99,5 @@ html[data-sully-short] .sully-share-header{padding-block:7px}
 html[data-sully-short] .sully-share-eyebrow{display:none}
 html[data-sully-short] .sully-share-header h2{font-size:16px;margin:0}
 html[data-sully-short] .sully-share-footer{padding-block:7px}
-/* 横屏键盘弹出时，弹窗贴着屏幕上沿、只到键盘为止，整张滚动。 */
-html[data-sully-short] body.ios-keyboard-open .sully-share-dialog{margin-top:4px;max-height:calc(var(--visual-viewport-height,100dvh) - 8px)}
+/* 横屏键盘弹出时整张滚动。 */
 html[data-sully-short] body.ios-keyboard-open .sully-share-footer{position:static}

@@ -42,27 +42,21 @@ export function useOverlayHost(role: 'dialog' | 'region', label: string) {
       if (popover && !element.matches(':popover-open')) element.showPopover();
     };
     try { place(); } catch (error) { element.remove(); /* 这里抛出后 React 不会执行清理 */ throw error; }
-    // 键盘不改变 fixed 的范围：iOS Safari 有时把整页往上推，有时直接盖住下半屏。键盘开着时把宿主收到看得见的那一块，
+    // 宿主在浏览器顶层，不受 body 影响，键盘开着时单独收到看得见的那一块（与 index.html 里的原生弹窗同理），
     // 里面的界面照常按宿主的上下边定位。
-    const viewport = window.visualViewport;
     const fit = () => {
-      element.style.setProperty('top', '0', 'important');
-      element.style.removeProperty('height');
-      const full = element.getBoundingClientRect();
-      if (!viewport || !isSoftKeyboardOpen()) return;
-      element.style.setProperty('top', `${viewport.pageTop - window.scrollY - full.top}px`, 'important');
+      const open = isSoftKeyboardOpen();
+      element.style.setProperty('top', open ? 'var(--visible-page-top, 0px)' : '0', 'important');
       // 定高度而不是定下边距：iOS 安装包里随后整个网页也会变矮，下边距会被扣两遍
-      element.style.setProperty('height', `${viewport.height}px`, 'important');
+      element.style.setProperty('height', open ? 'var(--visual-viewport-height, 100dvh)' : 'auto', 'important');
     };
     fit();
     const stopKeyboard = onSoftKeyboardChange(fit);
-    window.addEventListener('resize', fit); viewport?.addEventListener('resize', fit); viewport?.addEventListener('scroll', fit);
     const observer = new MutationObserver(() => { try { place(); } catch (error) { setFailure({ error }); } });
     observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
     setHost(element);
     return () => {
       observer.disconnect(); element.remove(); stopKeyboard();
-      window.removeEventListener('resize', fit); viewport?.removeEventListener('resize', fit); viewport?.removeEventListener('scroll', fit);
     };
   }, [role, label]);
   return host;

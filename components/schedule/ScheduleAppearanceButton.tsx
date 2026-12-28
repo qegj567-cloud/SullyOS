@@ -165,7 +165,7 @@ const SchedulePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             onClick={event => event.stopPropagation()}
         >
             <div
-                className="w-full max-w-[620px] max-h-[88vh] short-kb:max-h-full overflow-y-auto rounded-t-[28px] bg-[#fbfafc] text-slate-800 shadow-2xl"
+                className="w-full max-w-[620px] max-h-[88vh] overflow-y-auto rounded-t-[28px] bg-[#fbfafc] text-slate-800 shadow-2xl"
                 style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
                 onMouseDown={event => event.stopPropagation()}
             >

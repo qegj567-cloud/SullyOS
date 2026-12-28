@@ -47,5 +47,5 @@ html[data-sully-short] .beauty-preset-dialog .beauty-preset-search{padding-block
 html[data-sully-short] :is(.beauty-share-panel,body) .beauty-preset-dialog .beauty-preset-categories button{padding:6px 0}
 html[data-sully-short] .beauty-preset-dialog .beauty-preset-count{margin:8px 0 2px}
 html[data-sully-short] .beauty-preset-dialog footer{padding-block:6px}
-html[data-sully-short] body.ios-keyboard-open .beauty-preset-dialog{height:calc(var(--visual-viewport-height,100dvh) - 8px);margin:4px auto auto;padding-top:6px}
+html[data-sully-short] body.ios-keyboard-open .beauty-preset-dialog{height:var(--visual-viewport-height,100dvh);padding-top:6px}
 html[data-sully-short] body.ios-keyboard-open .beauty-preset-dialog :is(header,.beauty-preset-categories,footer){display:none}

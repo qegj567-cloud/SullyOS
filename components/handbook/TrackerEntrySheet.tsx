@@ -228,7 +228,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
     return (<>
         {photoPicker.input}
         <div
-            className="sully-side-inset absolute inset-0 short-kb:fixed short-kb:max-h-[var(--visual-viewport-height,100dvh)] z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 short-kb:fixed z-50 flex items-end justify-center"
             style={{ background: 'rgba(122,90,114,0.4)', backdropFilter: 'blur(6px)' }}
             onClick={onCancel}
         >
