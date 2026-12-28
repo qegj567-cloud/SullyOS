@@ -1,5 +1,5 @@
 // 把读包得到的三样重新打成 App 包（zip）。包的格式见 docs/custom-apps.md「App 包」。
-// 两处用同一份打法：应用里导出、送审已装的 App；审核 Worker 收到送审后打出规范包，审核人看的和用户装的都是它（见「审核后端」）。
+// 应用里导出、送审已装的 App 用它；审核 Worker 打规范包只借用 manifest 和图标的还原（worker/app-review/src/canonical.ts）。
 // 打出来的包重新导入要算回同一个指纹（过审的 App 导出再传，对方装上照样是过审的），所以只放指纹覆盖的三样，
 // 并且每样都还原成读包之后的原样：校验过的 manifest、app.js 原文、包里的图标。
 import type { CustomAppPackage, InstalledCustomApp } from './types';
@@ -11,14 +11,11 @@ export interface CustomAppPackageExport {
   blob: Blob;
 }
 
-/**
- * 包里每个文件的时间都写成它：同样的内容打出来的字节要完全相同，审核 Worker 按哈希核对审的和发布的是不是同一份。
- * 改这个值、压缩方式或文件的先后，都会让正在排队的送审核对不上、需要重新送审；packageExport.test.ts 钉着一份样本的哈希。
- */
+/** 包里每个文件的时间都写成它：同样的内容打出来的字节完全相同。 */
 const ENTRY_DATE = new Date(Date.UTC(2026, 0, 1));
 
 /** 读包时图标存成 `data:<格式>;base64,<字节>`；这里反过来还原成文件名和字节。认不出的格式返回 null，不放图标。 */
-function iconFile(dataUrl: string): { name: string; bytes: Uint8Array } | null {
+export function iconFile(dataUrl: string): { name: string; bytes: Uint8Array } | null {
   const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
   const name = match && packageIconFileName(match[1]);
   if (!match || !name) return null;
@@ -29,7 +26,7 @@ function iconFile(dataUrl: string): { name: string; bytes: Uint8Array } | null {
 }
 
 /** manifest 缩进好读；缩进后超过读包的上限时不缩进，否则打出来的包装不回去。 */
-function manifestBytes(manifest: CustomAppPackage['manifest']): Uint8Array {
+export function manifestBytes(manifest: CustomAppPackage['manifest']): Uint8Array {
   const encode = (indent?: number) => new TextEncoder().encode(`${JSON.stringify(manifest, null, indent)}\n`);
   const readable = encode(2);
   return readable.length <= PACKAGE_MANIFEST_MAX_BYTES ? readable : encode();

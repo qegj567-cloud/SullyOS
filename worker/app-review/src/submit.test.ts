@@ -3,9 +3,10 @@ import worker from './index';
 import { SESSION_PATTERN, SUBMIT_ORIGINS } from './submit';
 import { DAY_MS, SCREENSHOT_MAX_BYTES } from './common';
 import { PACKAGE_MAX_BYTES } from '../../../utils/customApps/limits';
-import { readCustomAppPackage } from '../../../utils/customApps/package';
+import * as packageReader from '../../../utils/customApps/package';
 import { ATTACHMENT, AUTHOR, GIF, JPEG, PNG, REVIEWER, WEBP, crc32, fixture, hashOf, manifest, packedOf, pngShot, rawEntries, rawZip, zipOf } from './testFixture';
 
+const { readCustomAppPackage } = packageReader;
 const SELF = 'https://apps.atsully.to0v0.com';
 const ORIGIN = 'https://friedsully.com';
 const OTHER = '111222333444555666';
@@ -746,6 +747,29 @@ describe('审核人看到的、机器人读到的、用户装到的是同一份'
         expect((await f.admin('/admin/approve', { submissionId: again.id, reviewerId: REVIEWER })).res.status).toBe(200);
     });
 
+    it('通过时不解包，托管的就是送审时存着的那份，图标也在；存着的被换掉就不放行', async () => {
+        const f = submitFixture();
+        const open = vi.spyOn(packageReader, 'openCustomAppPackage');
+        const id = await f.uploaded(await zipOf(undefined, {}, PNG));
+        const { submission: { id: submissionId }, fingerprint } = (await f.submitUpload(id)).value as Json;
+        // 送审时确实经过这个函数，下面的「没调用」才说明问题
+        expect(open).toHaveBeenCalledTimes(1);
+        const key = `uploads/${id}/package`;
+        const stored = f.objects.get(key)!;
+
+        f.objects.set(key, await packedOf(await zipOf('console.log("换掉的")', {}, PNG)));
+        open.mockClear();
+        const refused = await f.admin('/admin/approve', { submissionId, reviewerId: REVIEWER });
+        expect([refused.res.status, refused.value.code]).toEqual([409, 'upload_changed']);
+        expect(f.hosted()).toEqual([]);
+
+        f.objects.set(key, stored);
+        expect((await f.admin('/admin/approve', { submissionId, reviewerId: REVIEWER })).res.status).toBe(200);
+        expect(f.objects.get(`packages/${fingerprint}.zip`)).toEqual(stored);
+        expect(f.objects.get(`icons/${fingerprint}`)).toEqual(PNG);
+        expect(open).not.toHaveBeenCalled();
+    });
+
     it('从 Discord 送审也占凭单的次数，当天开满了回 429', async () => {
         const f = submitFixture();
         for (let i = 0; i < 40; i++) await f.ticket();
@@ -814,7 +838,7 @@ describe('定时清理', () => {
         expect(f.count('uploads')).toBe(0);
         const sizes = remove.mock.calls.map(([keys]) => keys.length);
         expect(Math.max(...sizes)).toBeLessThanOrEqual(1000);
-        expect(new Set(remove.mock.calls.flatMap(([keys]) => keys)).size).toBe(201 * 5);
+        expect(new Set(remove.mock.calls.flatMap(([keys]) => keys)).size).toBe(201 * 6);
     });
 
     it('过期的登录和凭证清掉，没过期的留着', async () => {

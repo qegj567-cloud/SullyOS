@@ -258,7 +258,7 @@ async function viewFile(viewKey: string, name: string, env: Env): Promise<Respon
 
 /**
  * 定时任务：没提交的上传放一天删掉；提交过的跟着送审记录走，记录清掉（处理后 90 天）文件就删。
- * 一次最多 200 组：每组最多 5 个对象，R2 一次最多删 1000 个键。没删完的下次接着删。
+ * 一次最多 150 组：每组最多 6 个对象，R2 一次最多删 1000 个键。没删完的下次接着删。
  */
 export async function pruneSubmitData(env: Env): Promise<void> {
     const now = Date.now();
@@ -267,10 +267,10 @@ export async function pruneSubmitData(env: Env): Promise<void> {
         env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
     ]);
     const { results } = await env.DB.prepare(`
-        SELECT id FROM uploads WHERE created_at < ? AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.upload_id = uploads.id) LIMIT 200
+        SELECT id FROM uploads WHERE created_at < ? AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.upload_id = uploads.id) LIMIT 150
     `).bind(now - DAY_MS).all<{ id: string }>();
     if (results.length === 0) return;
-    await env.PACKAGES.delete(results.flatMap(({ id }) => ['package', 'shot-1', 'shot-2', 'shot-3', 'shot-4'].map(name => uploadKey(id, name))));
+    await env.PACKAGES.delete(results.flatMap(({ id }) => ['package', 'icon', 'shot-1', 'shot-2', 'shot-3', 'shot-4'].map(name => uploadKey(id, name))));
     await env.DB.prepare('DELETE FROM uploads WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(results.map(row => row.id))).run();
 }
 
