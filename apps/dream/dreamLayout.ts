@@ -1,4 +1,4 @@
-import type { DreamFragment, LostDream } from '../../types';
+import type { DreamFragment, DreamScript, LostDream } from '../../types';
 
 // 一场梦只抽一次。每种底色能和多种构图搭配，模型不需要知道任何排版指令。
 const worlds = {
@@ -14,7 +14,7 @@ export type World = keyof typeof worlds;
 export type Figure = typeof worlds[World][number];
 
 // 每款有两种主景，一场里都会遇到。夹在中间的闪回从相邻的意象里抽。
-// 抽签在 play 时完成，屏幕旋转、滑动回读、生成结束后的角色更新都不会换景。
+// 生成时完成抽签，重看、旋转屏幕和滑动回读都沿用第一次的分镜。
 export const scenes = {
     loop:       ['carriage', 'orbit', 'pools', 'relay', 'gates', 'film', 'signal'],
     reflection: ['pools', 'shards', 'rain', 'orbit', 'hall', 'feathers', 'shadow'],
@@ -71,6 +71,29 @@ export function nextPrinting(archetype: LostDream): Printing {
     return draw();
 }
 
+/** 只读回放。缺少装帧的旧档用原稿确定一套稳定画面，不消耗新梦的抽签。 */
+export function replayPrinting(theme: LostDream, script: DreamScript): Printing {
+    const print = script.printing;
+    const route = scenes[theme];
+    if (print && print.theme === theme && print.eclipse === (theme === 'eclipse')
+        && Number.isInteger(print.seed) && print.seed >= 0 && print.seed < 1000000
+        && typeof print.world === 'string' && Object.prototype.hasOwnProperty.call(worlds, print.world)
+        && worlds[print.world].some(figure => figure === print.lead)
+        && Array.isArray(print.route) && print.route.length === route.length
+        && route.every(scene => print.route.includes(scene))
+        && print.route.slice(0, 2).every(scene => scene === route[0] || scene === route[1])) {
+        return print;
+    }
+    let seed = 0;
+    for (const ch of JSON.stringify([theme, script.title, script.fragments])) {
+        seed = (seed * 31 + ch.charCodeAt(0)) % 1000000;
+    }
+    const palette = Object.keys(worlds) as World[];
+    const world = palette[seed % palette.length];
+    const deck = worlds[world];
+    return { theme, seed, world, lead: deck[Math.floor(seed / palette.length) % deck.length],
+        route: [...route], eclipse: theme === 'eclipse' };
+}
 
 export interface SceneCue {
     scene: Scene;

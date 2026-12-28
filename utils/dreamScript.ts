@@ -2,7 +2,8 @@
 // 共用同一份参数和同一个 validateDreamResponse：云端拼回的响应形状与本机 safeResponseJson
 // 拿到的一致，两条路校验结果只能一样。导演 prompt 由 DreamTheater 拼好再交进来。
 import type { CharacterProfile, DreamArchetype, DreamFragment, DreamScript } from '../types';
-import { isDreamType } from './dreamWeave';
+import { isDreamType, isLostDream } from './dreamWeave';
+import { nextPrinting } from '../apps/dream/dreamLayout';
 import type { ApiCallMeta } from './apiCallLog';
 import { extractContent, safeFetchJson } from './safeApi';
 import { isOutputLimitReason, readFinishReason } from './outputLimit';
@@ -65,6 +66,9 @@ export function validateDreamResponse(data: any, selected?: DreamArchetype): Dre
     parsed.fragments = parsed.archetype !== 'deepsleep' && Array.isArray(parsed.fragments)
         ? parsed.fragments.flatMap(readableFragment) : [];
     if (parsed.archetype !== 'deepsleep' && !parsed.fragments.length) throw new Error('梦境为空');
+    // 通过校验才抽一次。初次播放、云端待领取、重试保存和重看沿用同一份，模型不能指定画面。
+    if (isLostDream(parsed.archetype)) parsed.printing = nextPrinting(parsed.archetype);
+    else delete parsed.printing;
     return parsed;
 }
 

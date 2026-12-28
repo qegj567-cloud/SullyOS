@@ -98,6 +98,15 @@ describe('本机与云端共用同一份校验', () => {
       fragments: [{ kind: 'dialogue', lines: ['门外', '门内'] }] }));
     const job = record({ context: { archetype: 'nested' } });
     expect(await land(data, job, {})).toBe('landed');
+    const first = readCloudGenPending('dream', 'c1');
+    expect(first).toMatchObject({script:{printing:{theme:'nested'}}});
+    expect(await land(data, job, {})).toBe('landed');
+    expect(readCloudGenPending('dream', 'c1')).toEqual(first);
+    const legacy = {jobId:job.jobId, charName:'小明', script:{ ...SCRIPT, archetype:'nested' }};
+    writeCloudGenPending('dream', 'c1', legacy);
+    expect(await land(data, job, {})).toBe('landed');
+    expect(readCloudGenPending('dream', 'c1')).toEqual(legacy);
+    writeCloudGenPending('dream', 'c1', first);
     const pending = dreamSimStore.consume('c1');
     expect(pending).toMatchObject({ status: 'ready', script: { archetype: 'nested', fragments: [{ kind: 'dialogue', lines: ['门外', '门内'] }] } });
   });

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { CaretDown, X } from '@phosphor-icons/react';
 import type { DreamFragment, DreamScript } from '../../types';
 import { Afterlight } from './StationPrint';
-import { PaperGrain, Snips } from './DreamType';
+import { Snips } from './DreamType';
 import { planScenes, typeset, type Printing } from './dreamLayout';
 import { Glass } from './Glass';
 import { DreamScenes } from './DreamScenes';
@@ -48,7 +48,7 @@ function Afterimage({piece}: {piece: Scrap}) {
     }
 }
 
-function Fragment({ piece, past }: {piece: Scrap; past: boolean}) {
+const Fragment = React.memo(function Fragment({ piece }: {piece: Scrap}) {
     const {frag, text, seed, figure, align, form} = piece;
     const style = {
         '--angle': piece.tilt + 'deg', '--gap': piece.gap + 'px',
@@ -58,7 +58,7 @@ function Fragment({ piece, past }: {piece: Scrap; past: boolean}) {
     const letters = <Snips text={text} seed={seed} hero={!!figure || frag.kind==='word'}/>;
     if (figure) {
         return <div style={style} className={'dream-panel dream-' + figure} data-align={align}
-            data-entrance={piece.entrance} data-past={past} data-form={form} data-voice={frag.emphasis} aria-label={text} role="group">
+            data-entrance={piece.entrance} data-form={form} data-voice={frag.emphasis} aria-label={text} role="group">
             <span className="dp-scene" aria-hidden="true">
                 <span className="dream-focus" data-length={Array.from(text).length}>
                     <Afterimage piece={piece}/>
@@ -76,7 +76,7 @@ function Fragment({ piece, past }: {piece: Scrap; past: boolean}) {
             break;
         case 'repeat':
             body = Array.from({length:Math.max(2,Math.min(frag.count || 3,6))},(_,i)=>
-                <span key={i} style={{fontSize:(1.22-i*.1)+'em', opacity:1-i*.145, animationDelay:i*.14+'s'}}>
+                <span key={i} style={{fontSize:(1.22-i*.1)+'em', opacity:1-i*.145}}>
                     <Snips text={text} seed={seed+i}/>
                 </span>);
             break;
@@ -96,7 +96,7 @@ function Fragment({ piece, past }: {piece: Scrap; past: boolean}) {
     }
     return <div className="dp-scrap" style={style} data-entrance={piece.entrance} data-align={align} data-form={form} data-kind={frag.kind}
         data-voice={frag.emphasis} data-short={text.length<=9 || undefined}>{body}</div>;
-}
+});
 
 // 日食和文字同速。日轮从缺口移到金环，再从另一侧露出来，不计时、不拦触摸。
 function Eclipse({ seed, progress, opening }: {seed: number; progress: number; opening?: DreamFragment['align']}) {
@@ -134,24 +134,28 @@ export function DreamCanvas({ script, printing, revealed, onAdvance, onWake, onE
     useEffect(() => {
         const el = scroll.current;
         if (!el || revealed === 1) return;
-        const frame = requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight,
-            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+        const frame = requestAnimationFrame(() => {
+            const top = el.scrollHeight - el.clientHeight;
+            if (top <= 0 || top <= el.scrollTop + 1) return;
+            el.scrollTo({ top, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        });
         return () => cancelAnimationFrame(frame);
     }, [revealed]);
 
     const { world, seed, eclipse } = printing;
     const progress = pieces.length > 1 ? (revealed-1)/(pieces.length-1) : .5;
-    return <section className="dream-stage" data-world={world} data-eclipse={eclipse || undefined}
+    return <section className="dream-stage" data-tw-static="" data-world={world} data-eclipse={eclipse || undefined}
         data-opening={pieces[0]?.align} data-theme={printing.theme} data-paper={seed%3} style={{
-            '--totality': eclipse ? Math.max(0,1-Math.abs(progress-.5)*4) : 0,
             '--sky-x': 19 + seed%63 + '%',
             '--incline': (seed%43-21) + 'deg',
         } as React.CSSProperties}>
-        <Afterlight seed={seed}/>
-        <DreamScenes cues={cues} seed={seed} revealed={revealed}/>
-        <Glass seed={seed}/>
+        <div className="dream-backdrop" aria-hidden="true">
+            <Afterlight seed={seed}/>
+            <DreamScenes cues={cues} seed={seed} revealed={revealed}
+                totality={eclipse ? Math.max(0,1-Math.abs(progress-.5)*4) : undefined}/>
+            <Glass seed={seed}/>
+        </div>
         {eclipse && <Eclipse seed={seed} progress={progress} opening={pieces[0]?.align}/>}
-        <PaperGrain/>
         <header>
             <button aria-label="离开梦境" onClick={onExit}><X size={18}/></button>
             {!done && <button onClick={onWake}>醒来</button>}
@@ -159,7 +163,7 @@ export function DreamCanvas({ script, printing, revealed, onAdvance, onWake, onE
         <div className="dream-paper" ref={scroll} onClick={onAdvance}>
             <div className="dream-compose" aria-live="polite" aria-relevant="additions">
                 {pieces.slice(0,revealed).map((piece,index) =>
-                    <Fragment key={index} piece={piece} past={index+1<revealed}/>)}
+                    <Fragment key={index} piece={piece}/>)}
             </div>
         </div>
         <footer>

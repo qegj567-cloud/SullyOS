@@ -31,7 +31,7 @@ import prophetic from '../assets/dream-box/prophetic.webp';
 import lucid from '../assets/dream-box/lucid.webp';
 import deepsleep from '../assets/dream-box/deepsleep.webp';
 import { DREAM_CATS, LOST_DREAMS, SERIES, dreamSeries, isLostDream, rollArchetype, type DreamSeries } from '../utils/dreamWeave';
-import { nextPrinting, type Printing } from './dream/dreamLayout';
+import { replayPrinting, type Printing } from './dream/dreamLayout';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { BookplateAlbum, BookplateReward } from './dream/Bookplates';
 import { DreamCanvas } from './dream/DreamCanvas';
@@ -570,7 +570,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     const [printing, setPrinting] = useState<Printing | null>(null);
     const play = useCallback((dream: DreamScript) => {
         setScript(dream);
-        if (isLostDream(dream.archetype)) setPrinting(nextPrinting(dream.archetype));
+        setPrinting(isLostDream(dream.archetype) ? replayPrinting(dream.archetype, dream) : null);
         setRevealed(1);
         setPhase('play');
     }, []);
@@ -956,7 +956,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <p>· 一天原则上只看 <b className="text-white/80">一个</b> {char.name} 的梦。重复生成会被提醒，你仍可选「少管我！」继续。</p>
                             <p>· 同一角色每天最多 {DREAM_DAILY_TYPE_CAP} 场，两个系列共用次数。点「醒来」才会收下这场梦和对应的藏品。</p>
                             <p>· 喵梦盲盒有 12 只梦境猫和隐藏款「深眠」。梦的失物招领有 6 款常规梦和 1 款隐藏梦。每次新抽有 1/12 的机会遇到本系列的隐藏款。</p>
-                            <p>· 轻触梦境继续读，上下滑动回看。失物系列重看时，字句还是那些字句，画面会变。</p>
+                            <p>· 轻触继续读，上下滑动回看。新生成的失物梦会保留初次的画面和排版。</p>
                             <p>· TA 不会记得这些梦，但醒来会残留一层说不清的情绪。「梦的残页」里可长按删除某一页。</p>
                         </div>
                     </DreamPopup>
@@ -1223,7 +1223,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     }
 
     // ========================================================
-    //  新系列仅在本机重排碎片，保留原来逐片推进与提前醒来的规则。
+    //  新系列沿用剧本中的装帧，保留逐片推进与提前醒来的规则。
     if (script && printing && isLostDream(script.archetype)) {
         return <Shell bg="#06091b">
             <DreamCanvas script={script} printing={printing} revealed={revealed}

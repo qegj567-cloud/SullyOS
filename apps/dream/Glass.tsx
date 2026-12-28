@@ -7,6 +7,8 @@ function paintGlass(canvas:HTMLCanvasElement, seed:number) {
     const rand = () => ((state = Math.imul(1664525,state)+1013904223 >>> 0) / 4294967296);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
     const {width:w,height:h} = canvas;
     const fog = document.createElement('canvas');
     fog.width=180;
@@ -35,10 +37,27 @@ function paintGlass(canvas:HTMLCanvasElement, seed:number) {
     const image=surface.createImageData(fog.width,fog.height);
     cloudy.forEach((n,i)=>{
         const a=Math.max(0,n+.22);
-        image.data.set([207,222,238,Math.min(106,145*a*a)],i*4);
+        const offset=i*4;
+        image.data[offset]=207;
+        image.data[offset+1]=222;
+        image.data[offset+2]=238;
+        image.data[offset+3]=Math.min(106,145*a*a);
     });
     surface.putImageData(image,0,0);
     ctx.drawImage(fog,0,0,w,h);
+
+    // 纸纹和玻璃一起画一次，避免每次滚动都对全屏文字做 SVG 噪声混合。
+    const grain=surface.createImageData(128,128);
+    let noise=seed+1;
+    for(let i=0;i<grain.data.length;i+=4){
+        noise=(Math.imul(noise,1664525)+1013904223)>>>0;
+        grain.data[i]=grain.data[i+1]=grain.data[i+2]=noise>>>24;
+        grain.data[i+3]=22;
+    }
+    fog.width=fog.height=128;
+    surface.putImageData(grain,0,0);
+    const tile=ctx.createPattern(fog,'repeat');
+    if(tile){ctx.fillStyle=tile;ctx.fillRect(0,0,w,h);}
 
     // 微小的擦痕顺着一个方向，中心留给正文。
     ctx.scale(w/400,h/800);

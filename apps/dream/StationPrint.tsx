@@ -11,11 +11,11 @@ function Specks({seed = 0}: {seed?:number}) {
     return <path d={scattered.join('')} fill="currentColor"/>;
 }
 
-export function Afterlight({plain=false,seed=0}: {plain?:boolean;seed?:number}) {
+export const Afterlight = React.memo(function Afterlight({plain=false,seed=0}: {plain?:boolean;seed?:number}) {
     return <div className={'st-sky'+(plain?' st-plain':'')} aria-hidden="true">
         <svg viewBox="0 0 430 797" preserveAspectRatio="xMidYMid slice"><Specks seed={seed}/></svg>
     </div>;
-}
+});
 
 export function Ornament() {
     return <svg className="st-ornament" viewBox="0 0 140 23" aria-hidden="true" fill="currentColor">
