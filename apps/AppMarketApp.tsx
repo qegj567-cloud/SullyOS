@@ -2,6 +2,7 @@
 // 安装走链接安装那一条路（fetchReviewedCustomAppPackage：对名单、下载、重算指纹），下载到的包照样进安装页，看过权限和源码再装。
 // 带敏感标签的默认不列、也搜不到，展开状态只在这里记着，离开就收起；iOS 包里整个不列。
 import React, { useEffect, useRef, useState } from 'react';
+import AppMarketBlocked from '../components/customApps/AppMarketBlocked';
 import AppMarketDetail from '../components/customApps/AppMarketDetail';
 import AppMarketHome from '../components/customApps/AppMarketHome';
 import type { AppMarketActions } from '../components/customApps/AppMarketParts';
@@ -9,17 +10,19 @@ import CustomAppInstallPage from '../components/customApps/CustomAppInstallPage'
 import CustomAppSubmitEntry from '../components/customApps/CustomAppSubmitEntry';
 import BackButton from '../components/os/BackButton';
 import { useOS } from '../context/OSContext';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { useOnlineRetry } from '../hooks/useOnlineRetry';
-import { trackCustomAppCatalogOpened, trackCustomAppImport, trackCustomAppLinkInstall, trackCustomAppShare } from '../utils/customAppAnalytics';
+import { trackCustomAppCatalogOpened, trackCustomAppImport, trackCustomAppLinkInstall, trackCustomAppMarketBlock, trackCustomAppShare } from '../utils/customAppAnalytics';
 import { fetchCustomAppCatalog, readStoredCustomAppCatalog, type CustomAppCatalog, type CustomAppCatalogEntry } from '../utils/customApps/catalog';
 import { CustomAppLinkError, copyCustomAppInstallLink, fetchReviewedCustomAppPackage } from '../utils/customApps/installLink';
 import { loadInstalledCustomApps, useInstalledCustomApps } from '../utils/customApps/installed';
+import { readBlockedMarketApps, setMarketAppBlocked } from '../utils/customApps/marketBlock';
 import type { CustomAppPackage } from '../utils/customApps/types';
 import { packageHas } from '../utils/iosPackage';
 
 /** entry 是点进来时的那一份，目录里还有这个 App 时按最新的显示。 */
-type Page = { kind: 'detail'; entry: CustomAppCatalogEntry } | { kind: 'install'; pkg: CustomAppPackage };
+type Page = { kind: 'detail'; entry: CustomAppCatalogEntry } | { kind: 'install'; pkg: CustomAppPackage } | { kind: 'blocked' };
 
 const AppMarketApp: React.FC = () => {
   const { closeApp, openCustomApp, addToast } = useOS();
@@ -60,8 +63,13 @@ const AppMarketApp: React.FC = () => {
   useEffect(() => { void load(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [showSensitive, setShowSensitive] = useState(false);
-  const plain = catalog?.apps.filter((entry) => entry.contentFlags.length === 0) ?? null;
-  const sensitive = packageHas('restrictedCustomApps') ? catalog?.apps.filter((entry) => entry.contentFlags.length > 0) ?? [] : [];
+  const [blockedIds, setBlockedIds] = useState(readBlockedMarketApps);
+  // 屏蔽的在这里就拿掉，首页各组、搜索、个数和「同一作者的其他 App」都不再各自判断
+  const usable = catalog?.apps.filter((entry) => entry.contentFlags.length === 0 || packageHas('restrictedCustomApps')) ?? null;
+  const shown = usable?.filter((entry) => !blockedIds.includes(entry.appId)) ?? null;
+  const plain = shown?.filter((entry) => entry.contentFlags.length === 0) ?? null;
+  const sensitive = shown?.filter((entry) => entry.contentFlags.length > 0) ?? [];
+  const blocked = blockedIds.flatMap((id) => usable?.find((entry) => entry.appId === id) ?? []);
 
   // 盖在首页上的几页，最后一个是正在看的。下面的都挂着、只是看不见，返回时搜索词和滚动位置还在
   const [stack, setStack] = useState<Page[]>([]);
@@ -120,12 +128,42 @@ const AppMarketApp: React.FC = () => {
     addToast(ok ? '已复制安装链接' : '复制失败', ok ? 'success' : 'error');
   };
 
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
+  const setBlocked = (entry: CustomAppCatalogEntry, value: boolean, from: 'press' | 'detail' | 'list') => {
+    try {
+      setBlockedIds(setMarketAppBlocked(entry.appId, value));
+      trackCustomAppMarketBlock(value ? 'block' : 'unblock', from, true);
+      return true;
+    } catch (error) {
+      console.warn(`[customApps] 保存应用市场的屏蔽列表失败，应用 ${entry.appId}`, error);
+      trackCustomAppMarketBlock(value ? 'block' : 'unblock', from, false);
+      addToast('保存失败，请稍后再试', 'error');
+      return false;
+    }
+  };
+  const block = async (entry: CustomAppCatalogEntry, from: 'press' | 'detail') => {
+    const isInstalled = installed.apps.some((app) => app.id === entry.appId);
+    const confirmed = await requestConfirm({
+      title: `屏蔽「${entry.name}」？`,
+      message: `此 App 将不再显示在应用市场中，可在应用市场底部的「已屏蔽的 App」中恢复。${isInstalled ? '已安装的 App 仍可使用，应用市场不再提示更新。' : ''}`,
+      confirmText: '屏蔽',
+      variant: 'info',
+    });
+    if (!confirmed || !setBlocked(entry, true, from)) return;
+    // 它的详情页和安装页一起关掉。安装页可能是确认框开着时下载完才出来的
+    const withoutEntry = (pages: Page[]) => pages.filter((item) => !(item.kind === 'detail' && item.entry.appId === entry.appId) && !(item.kind === 'install' && item.pkg.manifest.id === entry.appId));
+    // 从列表里屏蔽别的 App 不算换页，不打断正在进行的下载
+    if (from === 'detail' || downloadingRef.current?.entry.appId === entry.appId) go(withoutEntry);
+    else setStack(withoutEntry);
+  };
+
   const market: AppMarketActions = {
     installed,
     download,
     onGet: (entry) => void get(entry),
     onOpen: (appId) => openCustomApp(appId),
     onSelect: (entry) => go((pages) => [...pages, { kind: 'detail', entry }]),
+    onBlock: (entry, from) => void block(entry, from),
   };
 
   return (
@@ -138,6 +176,8 @@ const AppMarketApp: React.FC = () => {
           onRetry={() => void load(false)}
           showSensitive={showSensitive}
           onToggleSensitive={() => setShowSensitive((shown) => !shown)}
+          blockedCount={blocked.length}
+          onOpenBlocked={() => go((pages) => [...pages, { kind: 'blocked' }])}
           market={market}
           onBack={closeApp}
           trailing={
@@ -168,6 +208,11 @@ const AppMarketApp: React.FC = () => {
           />
         </div>
       ))}
+      {page?.kind === 'blocked' && (
+        <div className="sully-side-inset absolute inset-0">
+          <AppMarketBlocked entries={blocked} onUnblock={(entry) => setBlocked(entry, false, 'list')} onBack={back} />
+        </div>
+      )}
       {page?.kind === 'install' && (
         <div className="sully-side-inset absolute inset-0 flex flex-col bg-slate-50">
           <div className="sully-side-bleed z-10 shrink-0 border-b border-slate-100 bg-white" style={{ paddingTop: 'var(--chrome-top)' }}>
@@ -179,6 +224,7 @@ const AppMarketApp: React.FC = () => {
           <CustomAppInstallPage pkg={page.pkg} origin="catalog" onCancel={back} onInstalled={back} />
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 };
