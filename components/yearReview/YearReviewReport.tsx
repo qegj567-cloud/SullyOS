@@ -205,9 +205,15 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
             </div>}
         </header>
 
-        <main className="min-h-0 flex-1 select-none no-scrollbar overflow-y-auto overflow-x-hidden overscroll-contain" aria-live={exporting ? 'off' : 'polite'} style={isSummary ? { containerType: 'size' } : undefined}
+        {/* 横向手势要用 touch-action 留给页面：不声明时安卓浏览器一滑就按滚动处理，只发 pointercancel，收不到 pointerup */}
+        <main className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom select-none no-scrollbar overflow-y-auto overflow-x-hidden overscroll-contain" aria-live={exporting ? 'off' : 'polite'} style={isSummary ? { containerType: 'size' } : undefined}
             onClick={onTap}
-            onPointerDown={event => { pointer.current = { x: event.clientX, y: event.clientY }; }}
+            onPointerDown={event => {
+                // 触屏滑完不一定补发 click，标记留着会吞掉下一次轻触
+                swiped.current = false;
+                // 第二根手指按下就不算翻页
+                pointer.current = event.isPrimary ? { x: event.clientX, y: event.clientY } : null;
+            }}
             onPointerUp={onPointerUp}
             onPointerCancel={() => { pointer.current = null; }}>
             {/* 截图只截这一块；字号里的 cqw 跟着这一块的宽度走，手机外壳在电脑上也不会被视口宽度带偏 */}
