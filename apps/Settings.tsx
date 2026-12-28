@@ -1,6 +1,8 @@
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
 import DatabaseRescue from '../components/DatabaseRescue';
 import { isLargeValueReadError } from '../utils/indexedDbRead';
+import { backupExportFailureReason } from '../utils/backupFailureAnalytics';
+import { buildDate } from '../utils/buildInfo';
 import type { RescueExportOptions } from '../utils/userSpaceBackup';
 import AutoBackupSettings from '../components/settings/AutoBackupSettings';
 import { isAutoBackupSupported } from '../utils/autoBackup';
@@ -1482,6 +1484,7 @@ const Settings: React.FC = () => {
   const handleExport = async (mode: 'text_only' | 'media_only' | 'full') => {
       const includesSettings = mode !== 'media_only';
       // 媒体包不含设置，带不带密钥无从谈起，不报这一项。
+      let stage: '打包' | '保存' = '打包';
       trackEvent('导出本地备份', { scope: mode, ...(includesSettings ? { API密钥: exportApiKeys ? '带' : '不带' } : {}) });
       try {
           // 二次确认：整包备份（full / text_only）默认包含 API 密钥等设置——这是预期行为，
@@ -1524,13 +1527,14 @@ const Settings: React.FC = () => {
           } catch (error) {
               // 只在打包读取失败后提供自救入口。取消、保存失败和云端任务不进入抢救流程。
               if (controller.signal.aborted || !isLargeValueReadError(error)) throw error;
-              trackEvent('导出备份失败', { mode });
+              trackEvent('导出备份失败', { mode, 阶段: stage, 原因: backupExportFailureReason(error, stage), 构建日期: buildDate() });
               setRescueOptions({ scope: exportUserScope, includeApiKeys: includesKeys });
               return;
           } finally {
               backupClockStart.current = 0;
               setExportController(null);
           }
+          stage = '保存';
           // Bind completion to this particular ZIP, including its manual download link.
           let recorded = false;
           const recordBackupOnce = () => {
@@ -1563,8 +1567,8 @@ const Settings: React.FC = () => {
           }
       } catch (e: any) {
           if (e?.name === 'AbortError') { addToast('已取消导出', 'info'); return; }
-          // 只报导出档位，错误文案是动态串不能进属性
-          trackEvent('导出备份失败', { mode });
+          // 错误文案是动态串不能进属性，只报由它选出的固定原因
+          trackEvent('导出备份失败', { mode, 阶段: stage, 原因: backupExportFailureReason(e, stage), 构建日期: buildDate() });
           addToast(e.message, 'error');
       }
   };

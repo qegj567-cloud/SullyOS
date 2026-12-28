@@ -320,7 +320,7 @@ describe('local export', () => {
         if (scope === 'all') await act(async () => button('所有用户').click());
         await act(async () => (mode === 'full' ? exportButton() : button(label)).click());
         await confirmExport();
-        expect(track.mock.calls.filter(call => call[0] === '导出备份失败')).toEqual([['导出备份失败', { mode }]]);
+        expect(track.mock.calls.filter(call => call[0] === '导出备份失败')).toEqual([['导出备份失败', { mode, 阶段: '打包', 原因: '大块数据无法读取', 构建日期: '1970-01-01' }]]);
         const dialog = button('生成抢救备份包').closest('[role=dialog]')!;
         expect(dialog.textContent).toContain(scope === 'all' ? '所有用户' : '当前用户');
         expect(dialog.textContent).toContain(includeApiKeys ? '含明文 API 密钥' : '不含 API 密钥');
