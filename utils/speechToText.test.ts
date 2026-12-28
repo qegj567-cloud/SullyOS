@@ -1,3 +1,4 @@
+import { SHOWN_IN_PLACE } from './requestFailure';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   isOfficialMiniMaxBaseUrl,
@@ -255,36 +256,42 @@ describe('speechToText microphone start-up (API providers)', () => {
 
   const setup = () => {
     const order: string[] = [];
-    const track = { readyState: 'live', muted: false, stop: vi.fn() };
-    const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
     const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
-    let processor: any;
+    const tracks: any[] = [];
+    const processors: any[] = [];
     const contexts: any[] = [];
     class FakeAudioContext {
       state = 'suspended';
       sampleRate = 48000;
+      currentTime = 0;
       destination = {};
       resume = vi.fn(async () => {});
+      suspend = vi.fn(async () => {});
       close = vi.fn(async () => {});
       constructor() { order.push('context'); contexts.push(this); }
       createMediaStreamSource() { return node(); }
-      createScriptProcessor() { processor = node(); return processor; }
+      createScriptProcessor() { const processor = node(); processors.push(processor); return processor; }
     }
     vi.stubGlobal('window', {
       AudioContext: FakeAudioContext,
       setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
       clearTimeout: (id: any) => clearTimeout(id),
     });
-    vi.stubGlobal('navigator', {
-      mediaDevices: { getUserMedia: vi.fn(async () => { order.push('getUserMedia'); return stream; }) },
+    const getUserMedia = vi.fn(async () => {
+      order.push('getUserMedia');
+      const track = { readyState: 'live', muted: false, stop: vi.fn() };
+      tracks.push(track);
+      return { getTracks: () => [track], getAudioTracks: () => [track] };
     });
-    const feed = () => processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
-    const cb = { onListening: vi.fn(), onError: vi.fn(), onEnd: vi.fn() };
-    return { order, track, contexts, feed, cb };
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+    // 送一帧到最近打开的那条管线
+    const feed = () => processors.at(-1).onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
+    const cb = { onListening: vi.fn(), onError: vi.fn(), onEnd: vi.fn(), ended: vi.fn((): 'cancelled' | 'finished' | undefined => undefined) };
+    return { order, tracks, contexts, getUserMedia, feed, cb };
   };
 
   beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   it('unlocks audio before the permission prompt and only reports listening once real audio arrives', async () => {
     const env = setup();
@@ -294,27 +301,137 @@ describe('speechToText microphone start-up (API providers)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(env.cb.onListening).not.toHaveBeenCalled();
 
-    env.track.muted = true; // iOS can hand out a muted track after an audio-session interruption
+    env.tracks[0].muted = true; // iOS can hand out a muted track after an audio-session interruption
     env.feed();
     await vi.advanceTimersByTimeAsync(0);
     expect(env.cb.onListening).not.toHaveBeenCalled();
 
-    env.track.muted = false;
+    env.tracks[0].muted = false;
     env.feed();
     await started;
     expect(env.cb.onListening).toHaveBeenCalledTimes(1);
     expect(env.cb.onError).not.toHaveBeenCalled();
   });
 
-  it('fails up front and releases the microphone when no audio ever arrives', async () => {
+  it('restarts a stuck audio context within the same press, without reopening the microphone', async () => {
     const env = setup();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const started = startStt('zh-CN', env.cb, config);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(env.contexts[0].suspend).toHaveBeenCalledTimes(1);
+    const resumed = env.contexts[0].resume.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(200);
+    expect(env.contexts[0].resume.mock.calls.length).toBe(resumed + 1);
+    env.feed();
+    await started;
+    expect(env.cb.onListening).toHaveBeenCalledTimes(1);
+    expect(env.cb.onError).not.toHaveBeenCalled();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('reopens the microphone when restarting the audio context is not enough', async () => {
+    const env = setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const started = startStt('zh-CN', env.cb, config);
     await vi.advanceTimersByTimeAsync(3000);
+    expect(env.tracks[0].stop).toHaveBeenCalled();
+    expect(env.contexts[0].close).toHaveBeenCalled();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    env.feed();
+    await started;
+    expect(env.cb.onListening).toHaveBeenCalledTimes(1);
+    expect(env.cb.onError).not.toHaveBeenCalled();
+    expect(env.tracks[1].stop).not.toHaveBeenCalled();
+  });
+
+  it('asks for a relaunch and logs the audio state when every recovery step stays silent', async () => {
+    const env = setup();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const started = startStt('zh-CN', env.cb, config);
+    await vi.advanceTimersByTimeAsync(3000);
+    env.tracks[1].muted = true;
+    await vi.advanceTimersByTimeAsync(2500);
     await started;
     expect(env.cb.onListening).not.toHaveBeenCalled();
-    expect(env.cb.onError).toHaveBeenCalledWith('麦克风未开始收音，请重试');
+    expect(env.cb.onError).toHaveBeenCalledWith('麦克风未能收音，请完全关闭应用或浏览器后重新打开');
     expect(env.cb.onEnd).toHaveBeenCalledTimes(1);
-    expect(env.track.stop).toHaveBeenCalled();
-    expect(env.contexts[0].close).toHaveBeenCalled();
+    for (const track of env.tracks) expect(track.stop).toHaveBeenCalled();
+    for (const context of env.contexts) expect(context.close).toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toBe(SHOWN_IN_PLACE);
+    expect(String(error.mock.calls[0][2])).toMatch(/启动后：音频处理 suspended.*重开麦克风后：.*被静音/);
+  });
+
+  it('keeps the silent state in the log when reopening the microphone is refused', async () => {
+    const env = setup();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const started = startStt('zh-CN', env.cb, config);
+    await vi.advanceTimersByTimeAsync(0);
+    const refused = Object.assign(new Error('refused'), { name: 'NotAllowedError' });
+    env.getUserMedia.mockRejectedValueOnce(refused);
+    await vi.advanceTimersByTimeAsync(3000);
+    await started;
+    expect(env.cb.onError).toHaveBeenCalledWith(expect.stringContaining('麦克风权限被拒绝'));
+    expect(error.mock.calls[0][1]).toContain('启动后');
+    expect(error.mock.calls[0][2]).toBe(refused);
+  });
+
+  it('does not reopen the microphone after the user has left', async () => {
+    const env = setup();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const started = startStt('zh-CN', env.cb, config);
+    await vi.advanceTimersByTimeAsync(500);
+    env.cb.ended.mockReturnValue('cancelled');
+    await vi.advanceTimersByTimeAsync(2500);
+    await started;
+    expect(env.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(env.tracks[0].stop).toHaveBeenCalled();
+    expect(env.cb.onError).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('releases the microphone when sound arrives after the user has left', async () => {
+    const env = setup();
+    const started = startStt('zh-CN', env.cb, config);
+    await vi.advanceTimersByTimeAsync(0);
+    env.cb.ended.mockReturnValue('cancelled');
+    env.feed();
+    await started;
+    expect(env.cb.onListening).not.toHaveBeenCalled();
+    expect(env.tracks[0].stop).toHaveBeenCalled();
+  });
+
+  it('tells the user nothing was recorded when they finish before the microphone is ready', async () => {
+    for (const recovers of [false, true]) {
+      const env = setup();
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const started = startStt('zh-CN', env.cb, config);
+      await vi.advanceTimersByTimeAsync(1500);
+      env.cb.ended.mockReturnValue('finished');
+      if (recovers) env.feed();
+      await vi.advanceTimersByTimeAsync(1500);
+      await started;
+      expect(env.getUserMedia).toHaveBeenCalledTimes(1);
+      expect(env.tracks[0].stop).toHaveBeenCalled();
+      expect(env.cb.onListening).not.toHaveBeenCalled();
+      expect(env.cb.onError).toHaveBeenCalledWith('麦克风未能及时启动，请重试，并在录音开始后说话');
+      expect(error).toHaveBeenCalledTimes(1);
+      error.mockRestore();
+    }
+  });
+
+  it('treats silence caused by leaving the page as leaving, not as a fault', async () => {
+    const env = setup();
+    vi.stubGlobal('document', { hidden: false });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const started = startStt('zh-CN', env.cb, config);
+    await vi.advanceTimersByTimeAsync(3500);
+    vi.stubGlobal('document', { hidden: true });
+    await vi.advanceTimersByTimeAsync(2000);
+    await started;
+    expect(env.cb.onError).not.toHaveBeenCalled();
+    expect(env.cb.onEnd).toHaveBeenCalledTimes(1);
+    expect(error).not.toHaveBeenCalled();
   });
 });

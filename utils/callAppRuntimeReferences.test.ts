@@ -65,7 +65,8 @@ describe('CallApp runtime references', () => {
     const preferenceSource = readFileSync(path.resolve(__dirname, './callPreferences.ts'), 'utf8');
     const preferenceSheetSource = readFileSync(path.resolve(__dirname, '../components/call/CallPreferencesSheet.tsx'), 'utf8');
 
-    const dictation = source.slice(source.indexOf('onFinal: (t) => {'), source.indexOf('onTranscribing: (busy)'));
+    const dictationStart = source.indexOf('onFinal: (t) => {');
+    const dictation = source.slice(dictationStart, source.indexOf('onError: (m) =>', dictationStart));
     expect(dictation).toContain('setDraftInput(draftPrefix + t)');
     expect(dictation).not.toContain('requestAssistantReply');
     expect(source).toContain("await requestAssistantReply(input, [userDbId], pendingTouchesForTurn, true, userCameraSnapshotForTurn)");

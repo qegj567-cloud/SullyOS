@@ -38,13 +38,11 @@ import { getElevenLabsVoiceActingGuide, stripElevenLabsMarkupForDisplay } from '
 import { canSynthesizeSpeech, stripTtsMarkupForDisplay, synthesizeSpeechDetailed as synthesizeSpeechRoutedDetailed } from '../utils/ttsRouter';
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS, voiceLanguageAnalyticsValue } from '../utils/voiceLanguage';
 import {
-  startStt,
   isAudioRecordingSupported,
   resolveSttProvider,
   isSttProviderConfigured,
   getSttProviderLabel,
   STT_PROVIDER_OPTIONS,
-  type SttSession,
 } from '../utils/speechToText';
 import { ContextBuilder } from '../utils/context';
 import { resolveCharTimeZone } from '../utils/timezone';
@@ -150,6 +148,7 @@ import {
 } from '../utils/companionAvatar';
 import VoiceFavoriteActionSheet from '../components/voice/VoiceFavoriteActionSheet';
 import StreamingVoiceBar from '../components/voice/StreamingVoiceBar';
+import { useSttInput } from '../hooks/useSttInput';
 import { useStreamingVoice } from '../hooks/useStreamingVoice';
 import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
@@ -587,9 +586,8 @@ const CallApp: React.FC = () => {
   useEffect(() => () => { callTextAbortRef.current?.abort(); }, [selectedCharId, currentSessionId, viewMode]);
   useEffect(() => () => { streamedCallAudio.current.clear(); streamedAutoPlayed.current.clear(); }, [selectedCharId, currentSessionId]);
   const [draftInput, setDraftInput] = useState('');
-  const [isListening, setIsListening] = useState(false);
-  const [isTranscribing, setIsTranscribing] = useState(false);
-  const sttSessionRef = useRef<SttSession | null>(null);
+  const stt = useSttInput();
+  const { isListening, isTranscribing } = stt;
   const activeSttProvider = resolveSttProvider(apiConfig);
   const [audioUrl, setAudioUrl] = useState<string>('');
   const [traceId, setTraceId] = useState<string>('');
@@ -1333,11 +1331,10 @@ const CallApp: React.FC = () => {
   }, [suspendedCall]);
   useEffect(() => () => {
     revokeSessionBlobs();
-    sttSessionRef.current?.stop();
   }, []);
   useEffect(() => {
     if (activeSttProvider !== 'doubao') return;
-    const stopWhenHidden = () => { if (document.hidden) sttSessionRef.current?.stop(); };
+    const stopWhenHidden = () => { if (document.hidden) stt.finish(); };
     document.addEventListener('visibilitychange', stopWhenHidden);
     return () => document.removeEventListener('visibilitychange', stopWhenHidden);
   }, [activeSttProvider]);
@@ -1348,7 +1345,7 @@ const CallApp: React.FC = () => {
       return;
     }
     if (isListening) {
-      sttSessionRef.current?.stop();
+      stt.finish();
       trackEvent('切换语音输入', { action: 'stop' });
       return;
     }
@@ -1360,32 +1357,19 @@ const CallApp: React.FC = () => {
       addToast(IS_PACKAGED_APP ? '当前设备无法使用麦克风录音' : '当前环境不支持麦克风录音，请检查浏览器权限或使用 HTTPS 访问', 'info');
       return;
     }
+    trackEvent('切换语音输入', { action: 'start' });
+    const draftPrefix = activeSttProvider === 'doubao' && draftInput.trim() ? draftInput.trimEnd() + ' ' : '';
     try {
-      setIsListening(true);
-      trackEvent('切换语音输入', { action: 'start' });
-      const providerAtStart = resolveSttProvider(apiConfig);
-      const draftPrefix = providerAtStart === 'doubao' && draftInput.trim() ? draftInput.trimEnd() + ' ' : '';
-      sttSessionRef.current = await startStt(
-        voiceLang === 'yue' ? 'yue' : 'zh-CN',
-        {
-          onPartial: (t) => setDraftInput(draftPrefix + t),
-          onFinal: (t) => {
-            if (providerAtStart === 'doubao') {
-              setDraftInput(draftPrefix + t);
-            } else {
-              setDraftInput(prev => (prev.trim() ? `${prev.trim()} ${t}` : t));
-            }
-          },
-          onTranscribing: (busy) => setIsTranscribing(busy),
-          onError: (m) => { if (m) addToast(m, 'info'); },
-          onEnd: () => { setIsListening(false); sttSessionRef.current = null; },
+      await stt.start(voiceLang === 'yue' ? 'yue' : 'zh-CN', {
+        onPartial: (t) => setDraftInput(draftPrefix + t),
+        onFinal: (t) => {
+          if (activeSttProvider === 'doubao') setDraftInput(draftPrefix + t);
+          else setDraftInput(prev => (prev.trim() ? `${prev.trim()} ${t}` : t));
         },
-        apiConfig,
-      );
+        onError: (m) => { if (m) addToast(m, 'info'); },
+      }, apiConfig);
     } catch (e: any) {
-      setIsListening(false);
-      setIsTranscribing(false);
-      sttSessionRef.current = null;
+      console.warn('[Call] 语音输入启动失败', e);
       addToast(e?.message || '无法启动语音输入', 'error');
     }
   };
@@ -1517,6 +1501,7 @@ const CallApp: React.FC = () => {
   const resetCurrentCall = () => {
     callTextAbortRef.current?.abort();
     callTextAbortRef.current = null;
+    stt.cancel();
     revokeSessionBlobs();
     stopPlayback();
     pendingAvatarTouchesRef.current = [];
@@ -2526,7 +2511,7 @@ ${sentencePlan}`;
     }
   };
   const runTurn = async (retrying: boolean) => {
-    if (isListening) { sttSessionRef.current?.stop(); setIsListening(false); }
+    if (isListening) stt.finish();
     const typedInput = retrying ? '' : draftInput.trim(); // 重试发原来那句，输入框里新写的留着
     const retryInput = getPendingReplyText(bubbles);
     const input = typedInput || retryInput;
@@ -3566,7 +3551,7 @@ ${sentencePlan}`;
     : displayCallState === 'connecting' ? { cn: '接通中', en: 'CONNECTING' }
     : displayCallState === 'error' ? { cn: '连接异常', en: 'SIGNAL ERROR' }
     // 「聆听中」只在真的在录音时显示；输入栏收起或没在录音时不能说在听
-    : isListening ? { cn: '聆听中', en: 'LISTENING' }
+    : isListening && stt.isMicReady ? { cn: '聆听中', en: 'LISTENING' }
     : isTranscribing ? { cn: '识别中', en: 'TRANSCRIBING' }
     : { cn: '等你开口', en: 'STANDBY' };
   const latestCallBubble = bubbles[bubbles.length - 1];
@@ -4006,7 +3991,7 @@ ${sentencePlan}`;
               value={draftInput}
               onChange={(e) => setDraftInput(e.target.value)}
               className="flex-1 min-w-0 bg-transparent px-2 text-sm outline-none placeholder:text-white/35"
-              placeholder={isTranscribing ? `正在转写语音（${getSttProviderLabel(activeSttProvider)}）……` : isListening ? '正在聆听，点击麦克风结束……' : sendingBusy ? `${selectedChar?.name || '对方'}正在想……` : pendingCallRetryText ? '上次回复中断，可直接重试' : `想对${selectedChar?.name || '对方'}说什么？`}
+              placeholder={isTranscribing ? `正在转写语音（${getSttProviderLabel(activeSttProvider)}）……` : isListening ? (stt.isMicReady ? '正在聆听，点击麦克风结束……' : '正在打开麦克风……') : sendingBusy ? `${selectedChar?.name || '对方'}正在想……` : pendingCallRetryText ? '上次回复中断，可直接重试' : `想对${selectedChar?.name || '对方'}说什么？`}
             />
             <button onClick={() => void handleTurn()} disabled={sendingBusy || isTranscribing} className="keep-white shrink-0 px-4 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40 transition active:scale-95" style={{ backgroundColor: accentColor, boxShadow: `0 0 16px ${accentColor}66` }}>{sendingBusy ? '…' : '发送'}</button>
           </div>
@@ -4014,7 +3999,7 @@ ${sentencePlan}`;
           {callMode !== 'video' && !sendingBusy && !replyFailure && pendingCallRetryText && !draftInput.trim() && <div className="text-xs text-amber-200/70 mt-1 px-1">上一句话尚未得到回复，点击“发送”即可继续</div>}
           {isListening && (
             <div className="text-xs text-white/60 mt-1 px-1 animate-pulse">
-              {activeSttProvider === 'doubao'
+              {!stt.isMicReady ? '正在打开麦克风……' : activeSttProvider === 'doubao'
                 ? '正在聆听，点击麦克风结束'
                 : `正在录音（${getSttProviderLabel(activeSttProvider)}），点击麦克风结束并转为文字`}
             </div>
