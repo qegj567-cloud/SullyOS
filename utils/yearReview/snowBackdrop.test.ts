@@ -186,7 +186,7 @@ describe('整页雪景', () => {
 
         // 从顶部小人区横向左滑超过阈值：照常翻到第 3 页，且后续轻触正文不受残留状态影响
         act(() => {
-            topScene.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 60 }));
+            topScene.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 60, isPrimary: true }));
             topScene.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 180, clientY: 62 }));
             topScene.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 180, clientY: 62 }));
         });

@@ -99,3 +99,31 @@ it('发这一页默认带评论，关掉就不带；末页发的是全部页', a
     expect(card.pages.map(page => page.name)).toEqual(['封面', '初遇', '这一年说了多少', '最常聊的人', '时间习惯', '见面与通话', '记忆', '生活记录', '汇总卡']);
     expect(card.summary).toContain('小明 的评论：困');
 });
+
+it('触屏左右滑动能翻页，滑完紧接着的轻触不会被吞掉，双指不翻页', () => {
+    render();
+    const main = host.querySelector('main')!;
+    main.getBoundingClientRect = () => new DOMRect(0, 0, 400, 800);
+    const point = (kind: string, x: number, isPrimary = true) => act(() => {
+        main.dispatchEvent(new PointerEvent(kind, { bubbles: true, clientX: x, clientY: 400, pointerType: 'touch', isPrimary, pointerId: isPrimary ? 1 : 2 }));
+    });
+    const at = () => host.querySelector('header')!.textContent!.match(/(\d+) \/ /)![1];
+    // jsdom 不模拟浏览器抢走手势，横向手势留给页面这一条只能看声明
+    expect(main.classList.contains('touch-pan-y')).toBe(true);
+    // 触屏滑动后浏览器不补发 click
+    point('pointerdown', 320);
+    point('pointerup', 80);
+    expect(at()).toBe('02');
+    point('pointerdown', 330);
+    point('pointerup', 330);
+    point('click', 330);
+    expect(at()).toBe('03');
+    point('pointerdown', 80);
+    point('pointerup', 320);
+    expect(at()).toBe('02');
+    point('pointerdown', 320);
+    point('pointerdown', 80, false);
+    point('pointerup', 320);
+    point('pointerup', 80, false);
+    expect(at()).toBe('02');
+});

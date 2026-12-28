@@ -18,7 +18,7 @@ export default function YearReviewGuide({ onClose }: { onClose: () => void }) {
             保存这一页的图片，或发给角色。最后一页可以一次保存多页。
         </div>
         <div className={`${TIP} flex w-full max-w-[320px] flex-col gap-3 self-center`}>
-            <p className="m-0"><strong className="block font-bold text-slate-800">翻页</strong>轻触右侧看下一页，轻触左侧返回上一页。</p>
+            <p className="m-0"><strong className="block font-bold text-slate-800">翻页</strong>轻触右侧看下一页，轻触左侧返回上一页，也可左右滑动。</p>
             <button ref={button} type="button" onClick={onClose} className="h-12 rounded-2xl bg-[#66735a] text-[15px] font-bold text-white">知道了</button>
         </div>
         <div className={`${TIP} max-w-[320px] self-center`}>
