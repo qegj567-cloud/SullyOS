@@ -15,18 +15,27 @@ const AREAS = new Map(Object.entries({
     valentine: '特别时光', whiteday: '特别时光', like520: '特别时光',
 }));
 
-function failureReason(error: unknown): string {
+/** 本机数据库和文件读写失败时的错误名。AbortError 不在内：它多半是停止。 */
+const STORAGE_ERRORS = new Set(['QuotaExceededError', 'InvalidStateError', 'TransactionInactiveError', 'UnknownError', 'NotReadableError', 'NotFoundError', 'VersionError', 'ConstraintError', 'DataError', 'DataCloneError']);
+
+/** 生成类失败的固定原因，「原处生成」「本次会话回复结果」「本次会话语音合成」共用。 */
+export function failureReason(error: unknown): string {
     const { httpStatus, advice, name = '', message = '', cause } = (error ?? {}) as RequestFailure & { name?: string; message?: string; cause?: RequestFailure };
     if (isOutputLimitError(error) || isOutputLimitError(cause)) return '输出上限';
-    const status = httpStatus ?? cause?.httpStatus;
+    const status = httpStatus ?? cause?.httpStatus ?? Number(message.match(/(?:API Error|HTTP)\s*:?\s*(\d{3})/)?.[1] || 0);
     if (status === 401 || status === 403) return '密钥或权限';
     if (status === 402) return '余额';
     if (status === 429) return '限流';
+    if (status === 408) return '超时';
     if (status && status >= 500) return '服务商错误';
     if (status) return '请求不被接受';
     if (name === 'TimeoutError' || /timeout/i.test(message)) return '超时';
     // 拦截器归过因、又没有状态码的，是没连上或中途断开
-    if (advice || cause?.advice) return '网络';
+    if (advice || cause?.advice || /Failed to fetch|Load failed|NetworkError|network connection/i.test(message)) return '网络';
+    const innerName = (cause as { name?: string } | undefined)?.name ?? '';
+    if (STORAGE_ERRORS.has(name) || STORAGE_ERRORS.has(innerName)) return '本机存储';
+    // 浏览器缺少某个方法、代码写错都落在这几类。SyntaxError 不算：多半是模型回的 JSON 解析不了。
+    if (/^(?:Type|Reference|Range)Error$/.test(name) || /^(?:Type|Reference|Range)Error$/.test(innerName)) return '程序错误';
     return '内容或其他';
 }
 

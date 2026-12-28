@@ -134,6 +134,7 @@ import {
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { syncCloudAwayTaskFromRecent } from '../utils/awayMessage';
 import { trackEvent } from '../utils/analytics';
+import { noteReplyOutcome } from '../utils/sessionOutcomeAnalytics';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
 import { getPendingReplyText } from '../utils/pendingReply';
 import { setOngoingCall } from '../utils/callLiveActivity';
@@ -1857,6 +1858,7 @@ ${sentencePlan}`;
     setReplyPending(true);
     setReplyFailure(null);
     let liveSpeech: ReturnType<typeof streamingVoice.sequence> | null = null;
+    let replyError: unknown;
     try {
       const dialogueApi = resolveDialogueApi(apiConfig, selectedChar);
       const baseUrl = dialogueApi.baseUrl?.replace(/\/+$/, '');
@@ -2015,8 +2017,10 @@ ${sentencePlan}`;
       return parsed;
     } catch (error) {
       if (liveSpeech && callTextAbortRef.current === textAbort) streamingVoice.stop();
+      replyError = error;
       throw error;
     } finally {
+      noteReplyOutcome('通话', textAbort.signal.aborted ? 'stopped' : replyError === undefined ? 'done' : 'failed', replyError);
       if (callTextAbortRef.current === textAbort) { callTextAbortRef.current = null; setReplyPending(false); }
     }
   };

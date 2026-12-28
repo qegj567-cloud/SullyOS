@@ -109,6 +109,7 @@ import {prepareFriendFeedEmotionTask, releaseFriendFeedEmotionTask, acknowledgeF
 import {prepareFriendFeedMainTask,friendFeedUserDisclosure} from '../utils/friendFeedMain';
 import type {SecretNoteOriginPromise} from '../utils/secretNote';
 import type { WorldbookSceneId } from '../utils/worldbookScenes';
+import { noteReplyOutcome } from '../utils/sessionOutcomeAnalytics';
 import {
     computeContextRangeSnapshot,
     getMemoryPalaceHighWaterMarkForContext,
@@ -739,6 +740,8 @@ export const useChatAI = ({
         // 这一轮走的是即时对话、并且云端已经受理：收尾时不要再打脏重传一次 fire_pack。
         // POST 上去的那份就是权威的（还多带了 chat 段），再传一遍是同样内容白走一趟网络。
         let instantChatAccepted = false;
+        // 本机生成这一轮的结局，finally 里记一次。交给云端的由「本次会话即时对话」统计，这里留空。
+        let replyOutcome: { failed: boolean; error?: unknown } | undefined;
         let friendFeedMainTask: Awaited<ReturnType<typeof prepareFriendFeedMainTask>>;
         let stickerDelivery: Awaited<ReturnType<typeof import('../utils/desktopPet/stickerDelivery').prepareStickerDelivery>>;
         // amsg2 工具在三个工具循环（麦当劳 / 瑞幸 / 通用）里都可能出现，执行方式完全一样，
@@ -977,6 +980,8 @@ export const useChatAI = ({
                     // 本地生成，用户稍后重发即可。**绝不静默退回本地生成**。收尾交给 finally
                     // （熄 isTyping / 停 KeepAlive），和那条失败路径同一段。
                     const detail = '暂时无法读取本地配置（存储可能正忙）。此消息未发送，请稍后重试。';
+                    // 没走到云端发送那一步，「本次会话即时对话」数不到这一轮
+                    replyOutcome = { failed: true, error: { name: 'InvalidStateError' } };
                     const reason = `即时对话发送失败：${detail}`;
                     console.warn('[AmsgInstantChat] 全局配置读不出来，开没开都不知道：这一轮明确报错等重发，不悄悄退回本地生成');
                     await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]`, metadata: { replyFailure: true } }));
@@ -2587,6 +2592,7 @@ export const useChatAI = ({
             // 对它已失效）会重新 reloadMessages；用户不在该会话时补未读 + toast。
             // 即时对话路径不发：它的落库回落走 'active-msg-received'（activeMsgRuntime）。
             announceChatGen(CHAT_GEN_EVENTS.replyArrived, { charId: char.id, charName: char.name });
+            replyOutcome = { failed: false };
             notifyPetChatReply(char.id, replyRun.lastAssistantId);
 
             // 防穿帮闸：仅当这轮请求真的成功、回执确实进了模型上下文并产出已落库的
@@ -2612,6 +2618,7 @@ export const useChatAI = ({
                 setMessages(await readRefreshTail());
                 return;
             }
+            replyOutcome = { failed: true, error: e };
             if (showError && ((e as any)?.__sullyUpstreamStreamError || isOutputLimitError(e) || /API Error\b|Failed to fetch|Load failed|NetworkError|API返回了|API流式响应|输出被截断|模型.*格式不正确/i.test(errMsg))) {
                 showError('聊天回复失败', errMsg, effectiveApi);
             }
@@ -2631,6 +2638,9 @@ export const useChatAI = ({
         } finally {
             replyRun.signal.removeEventListener('abort', cancelSendProgress);
             sendProgress.finish(replyRun.signal.aborted);
+            if (replyRun.signal.aborted ? !instantChatAccepted : replyOutcome) {
+                noteReplyOutcome('私聊', replyRun.signal.aborted ? 'stopped' : replyOutcome?.failed ? 'failed' : 'done', replyOutcome?.error);
+            }
             try {
                 await replyRun.settle();
                 if (replyRun.signal.aborted) setMessages(await readRefreshTail());

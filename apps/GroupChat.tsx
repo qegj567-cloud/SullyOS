@@ -136,6 +136,7 @@ import {
     type TimelineLine,
 } from '../utils/groupChat/orchestrate';
 import { noteRoundRobinRound, type RoundOrchestration } from '../utils/groupChat/roundRobinAnalytics';
+import { noteReplyOutcome } from '../utils/sessionOutcomeAnalytics';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../utils/scheduleTime';
 import {
     activeGroupNpcs,
@@ -1562,9 +1563,11 @@ const GroupChat: React.FC = () => {
         await notifyGroupMessagesSaved(group.id);
     };
 
-    const triggerDirector = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]) => {
+    // 两种模式都返回这一轮的结局：failed 是失败的原因，没失败就没有这一项；没真正开始的返回 null，不计入统计。
+    const triggerDirector = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]): Promise<{ failed?: unknown } | null> => {
 
-        if (!activeGroup) return;
+        if (!activeGroup) return null;
+        let failed: unknown;
         const setMcpStatus = (text: string) => setGroupMcpStatus(activeGroup.id, text);
         const roundToast = roundToastFor(activeGroup);
         // 整场统筹不传角色（docs/character-api.md），但和私聊一样先解析全局主 API：绑定预设时取预设最新值
@@ -1572,7 +1575,7 @@ const GroupChat: React.FC = () => {
         // 本地免密模型的密钥可以留空，所以只看地址和模型填没填（与轮流模式一致）
         if (!isRunnableLlmApi(mainApi)) {
             failRound(activeGroup, new Error('尚未配置 API。请在「设置」中填写 API 地址和模型。'), !!rerollOriginals?.length);
-            return;
+            return null;
         }
 
         const landing = newGroupRoundLanding();
@@ -1744,7 +1747,10 @@ const GroupChat: React.FC = () => {
 
         } catch (e: any) {
             // 点了停止：「已停止生成」由 triggerGroupAI 统一提示
-            if (!abort.signal.aborted && e?.name !== 'AbortError') failRound(activeGroup, e, !!rerollOriginals?.length);
+            if (!abort.signal.aborted && e?.name !== 'AbortError') {
+                failed = e;
+                failRound(activeGroup, e, !!rerollOriginals?.length);
+            }
         } finally {
             setGroupStreamPreview(activeGroup.id, null);
             setMcpStatus('');
@@ -1753,20 +1759,22 @@ const GroupChat: React.FC = () => {
             markGroupMembersDirty(activeGroup.members);
             runGroupTopicArchive();
         }
+        return { failed };
     };
 
     // 轮询模式：成员并行写草稿 → 一次编排排成时间线（顺带写群友的话）→ 被点名的成员依次补改 → 整轮排好后按序播放。
     // 排好之前屏幕上只有「正在输入」，不预览。纯逻辑在 utils/groupChat/orchestrate.ts，设计见 docs/group-chat.md「轮询模式」。
-    const triggerRoundRobin = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]) => {
+    const triggerRoundRobin = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]): Promise<{ failed?: unknown } | null> => {
 
-        if (!activeGroup) return;
+        if (!activeGroup) return null;
+        let failed: unknown;
         const group = activeGroup;
         const setMcpStatus = (text: string) => setGroupMcpStatus(group.id, text);
         const roundToast = roundToastFor(group);
         // 编排和群友都用全局主 API：没填好就不开始，和导演模式一样拦在发请求之前
         if (!isRunnableLlmApi(resolveGlobalMainApi(apiConfig))) {
             failRound(activeGroup, new Error('尚未配置 API。请在「设置」中填写 API 地址和模型。'), !!rerollOriginals?.length);
-            return;
+            return null;
         }
 
         const landing = newGroupRoundLanding();
@@ -1813,7 +1821,7 @@ const GroupChat: React.FC = () => {
             }, false, abort.signal);
             // 自定义 App 供角色使用：一轮只读一次，草稿、点名和编排（有群友时）用同一份（docs/group-chat.md「应用快捷方式」）
             const appPrompt = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: group.id });
-            if (abort.signal.aborted) return;
+            if (abort.signal.aborted) return null;
 
             type MemberContext = {
                 member: CharacterProfile;
@@ -2038,7 +2046,7 @@ const GroupChat: React.FC = () => {
                     noteFailure(ctx.member.name, e, '点名');
                 }
             }
-            if (abort.signal.aborted) return;
+            if (abort.signal.aborted) return null;
 
             // 4) 按序播放：整轮排好才开始落库，照常带打字延迟
             stats.npcSpoke = timeline.some(line => line.speaker === 'npc');
@@ -2067,7 +2075,10 @@ const GroupChat: React.FC = () => {
             }
             landing.complete = !abort.signal.aborted;
         } catch (e: any) {
-            if (!isAbort(e)) failRound(group, e, !!rerollOriginals?.length);
+            if (!isAbort(e)) {
+                failed = e;
+                failRound(group, e, !!rerollOriginals?.length);
+            }
         } finally {
             // 点了停止：「已停止生成」由 triggerGroupAI 统一提示
             if (!abort.signal.aborted && !getGroupRoundFailure(group.id)) {
@@ -2082,6 +2093,7 @@ const GroupChat: React.FC = () => {
                 // 没人说上话，或有要用户处理的原因：写在消息流末尾。只是个别人偶发没接上话，轻提示一句就够
                 const failure = explicit.length ? { title: '本轮未能生成回复', action: `${notices}。` } : describeGenerationError(lastError);
                 if (stats.draftFailures && silent) {
+                    failed = lastError;
                     if (failure) setGroupRoundFailure(group.id, { failure, reroll: !!rerollOriginals?.length });
                 } else if (explicit.length) {
                     setGroupRoundFailure(group.id, { failure: { title: '本轮部分内容未能生成', action: `${notices}。` }, partial: true });
@@ -2095,6 +2107,7 @@ const GroupChat: React.FC = () => {
             markGroupMembersDirty(group.members);
             runGroupTopicArchive();
         }
+        return { failed };
     };
 
     // 触发入口：按群设置分发到导演/轮询；生成中再点 = 停止
@@ -2114,6 +2127,7 @@ const GroupChat: React.FC = () => {
         if (!release) return;
         const replacedIds = opts?.rerollOriginals?.map(m => m.id) ?? [];
         const abort = beginGroupRound(group.id, undefined, replacedIds);
+        let outcome: { failed?: unknown } | null = null;
         try {
             if (replacedIds.length) await refreshMessages(group.id); // 旧回复先从界面上拿掉
             // UI 固定只渲染 50 条，但模型仍应拿到完整近期热区；生成前独立读取，
@@ -2122,13 +2136,18 @@ const GroupChat: React.FC = () => {
             const { messages: freshMsgs } = await readGroupWindow(group.id, promptCap);
             if (abort.signal.aborted) return;
             if (group.replyMode === 'roundRobin') {
-                await triggerRoundRobin(freshMsgs, abort, opts?.rerollOriginals);
+                outcome = await triggerRoundRobin(freshMsgs, abort, opts?.rerollOriginals);
             } else {
-                await triggerDirector(freshMsgs, abort, opts?.rerollOriginals);
+                outcome = await triggerDirector(freshMsgs, abort, opts?.rerollOriginals);
             }
+        } catch (error) {
+            outcome = { failed: error };
+            throw error;
         } finally {
             endGroupRound(group.id, abort);
             release();
+            if (abort.signal.aborted) noteReplyOutcome('群聊', 'stopped');
+            else if (outcome) noteReplyOutcome('群聊', outcome.failed === undefined ? 'done' : 'failed', outcome.failed);
             // 没换成的旧回复重新显示。放在 release 之后：自动语音只扫这一轮新落的消息
             if (replacedIds.length) void notifyGroupMessagesSaved(group.id);
             // 停在哪一步（读历史、草稿、编排、播放）都只在这里提示一次

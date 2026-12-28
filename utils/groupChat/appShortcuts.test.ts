@@ -114,7 +114,7 @@ describe('提示词', () => {
         expect(roundRobin).toContain("appStatus: npcs.length ? appPrompt.status : ''");
         // 停止后直接返回，走不到派发；派发全在播放那一步
         expect(roundRobin.match(/dispatchMemberActions\(/g)).toHaveLength(1);
-        expect(roundRobin.indexOf('if (abort.signal.aborted) return;\n\n            // 4) 按序播放')).toBeGreaterThan(0);
+        expect(roundRobin.indexOf('if (abort.signal.aborted) return null;\n\n            // 4) 按序播放')).toBeGreaterThan(0);
         expect(roundRobin.indexOf('const seenShortcuts = new Set')).toBeLessThan(roundRobin.indexOf('for (const action of timelineToActions('));
     });
 });
