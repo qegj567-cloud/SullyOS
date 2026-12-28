@@ -27,6 +27,15 @@ const response = (fragments: unknown, archetype = 'loop') => ({
 
 describe('梦境演出校验', () => {
     const word: DreamFragment = {kind:'word',text:'夏天'};
+    it('只在生成失物梦时由本机抽取画面，不接受模型给出的装帧', () => {
+        const data = { choices:[{message:{content:JSON.stringify({ archetype:'loop', fragments:[word],
+            printing:{world:'invalid',theme:'eclipse'} })}}] };
+        const print = validateDreamResponse(data, 'loop').printing!;
+        expect(print.theme).toBe('loop');
+        expect(print.world).not.toBe('invalid');
+        expect(print.route).toHaveLength(7);
+        expect(validateDreamResponse(data, 'ocean').printing).toBeUndefined();
+    });
     it('原型由应用端锁定，两期读同一套碎片', () => {
         const fragments = [word,{kind:'silence'}, {kind:'dialogue',lines:['车开了','我站着']}];
         const data = response(fragments, 'deepsleep');

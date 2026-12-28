@@ -464,7 +464,7 @@ function Reflections({scene,id,seed}: Art & {scene:SceneCue['scene']}) {
     </g>;
 }
 
-// 屏幕上只有当下的一层和正在淡出的上一层。离场不会让整首诗重新挂载。
+// 一个镜头只画一次。入场与离场分别放在内外两层，连点打断入场时可直接从当前亮度淡出。
 const Picture = React.memo(function Picture({cue, seed}: {cue:SceneCue;seed:number}) {
     const id = 'glimpse'+useId().replace(/\W/g,'');
     const Draw = scenery[cue.scene];
@@ -479,19 +479,17 @@ const Picture = React.memo(function Picture({cue, seed}: {cue:SceneCue;seed:numb
     </>;
 });
 
-export function DreamScenes({cues, revealed, seed}: {cues:SceneCue[];revealed:number;seed:number}) {
+export function DreamScenes({cues, revealed, seed, totality}: {cues:SceneCue[];revealed:number;seed:number;totality?:number}) {
     const at = cues.findIndex(c=>revealed<=c.end);
     if (at < 0) return null;
-    return <div className="ds-layers" aria-hidden="true">
+    return <div className="ds-layers" aria-hidden="true" style={totality === undefined ? undefined : {opacity:1-totality*.61}}>
         {cues.slice(Math.max(0,at-1),at+1).map(c=>{
-            const travel=(Math.min(c.end,revealed)-c.start-1)/Math.max(1,c.end-c.start-1);
             const variant = seed + c.turn*743;
             return <div key={c.start} className="ds-frame" data-scene={c.scene}
-                data-current={c.turn===at} data-close={c.closing} style={{
-                    '--advance':travel, '--flip':(variant%2 ? -1 : 1),
-                    '--pace':(77+variant%46)/100,
-                } as React.CSSProperties}>
-                <div className="ds-camera"><Picture cue={c} seed={variant}/></div>
+                data-current={c.turn===at} data-first={c.turn===0} data-close={c.closing}>
+                <div className="ds-shot">
+                    <div className="ds-camera"><Picture cue={c} seed={variant}/></div>
+                </div>
             </div>;
         })}
     </div>;

@@ -12,8 +12,8 @@ import { flushLocalDocuments } from '../../localDocuments';
 import { validateDreamResponse } from '../../dreamScript';
 import type { DreamCloudPending } from '../../dreamSimStore';
 import { openNoticeTarget } from '../../openNotice';
-import { isDreamType } from '../../dreamWeave';
-import { writeCloudGenPending } from '../pending';
+import { isDreamType, isLostDream } from '../../dreamWeave';
+import { readCloudGenPending, writeCloudGenPending } from '../pending';
 import { claimCloudGenSave } from '../registry';
 import type { CloudGenLander } from '../types';
 
@@ -25,7 +25,12 @@ export const lander: CloudGenLander = {
     let pending: DreamCloudPending;
     try {
       const selected = (record.context as { archetype?: unknown } | undefined)?.archetype;
-      pending = { jobId, charName: char.name, script: validateDreamResponse(response, isDreamType(selected) ? selected : undefined) };
+      // 上一次已写入待领取、尚未完成落盘时，重试同一任务不能再抽一套画面。
+      const prior = readCloudGenPending<DreamCloudPending>('dream', charId);
+      pending = prior?.jobId === jobId && isLostDream(prior.script?.archetype) && Array.isArray(prior.script.fragments)
+        && prior.script.fragments.length > 0 && (!isDreamType(selected) || prior.script.archetype === selected)
+        ? prior
+        : { jobId, charName: char.name, script: validateDreamResponse(response, isDreamType(selected) ? selected : undefined) };
     } catch (error) {
       return { failed: { code: 'invalid-output', message: error instanceof Error ? error.message : String(error) } };
     }

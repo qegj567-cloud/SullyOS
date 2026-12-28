@@ -1372,6 +1372,8 @@ export interface DreamFragment {
 
 export interface DreamScript {
     archetype: DreamArchetype;
+    /** 失物系列首次生成时的本机装帧。旧残页和喵梦没有此项。 */
+    printing?: import('./apps/dream/dreamLayout').Printing;
     title?: string;         // 梦的标题（可以晦涩、诗意）
     fragments: DreamFragment[];
     afterglow?: string;     // 醒来时残留的感觉（留白，不解释）

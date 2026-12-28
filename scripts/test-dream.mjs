@@ -42,9 +42,33 @@ try {
         delete document.body.dataset.hold;
         window.dispatchEvent(new Event('dream-fixture-resume'));
     });
-    await page.locator('.dream-stage').waitFor();
+    await page.locator('.dream-stage').waitFor({timeout:60000}).catch(async error=>{
+        console.error(await page.evaluate(()=>[document.body.innerText.slice(0,350), document.body.dataset.request]), messages.slice(-4));
+        throw error;
+    });
     const type = await page.locator('body').getAttribute('data-request');
     assert.ok(['loop','nested','crosstalk','reflection','rewind','vanish','eclipse'].includes(type));
+    // 比较演出本身，不比较每次挂载生成的 SVG 引用编号，也不依赖画面动画的采样时刻。
+    async function readDream() {
+        const stage = page.locator('.dream-stage');
+        await stage.waitFor();
+        assert.equal(await stage.locator('.dp-eclipse').count(),type==='eclipse'?1:0);
+        const frames = [];
+        for(let n=1;n<=16;n++) {
+            if(n===2) await stage.locator('.dream-paper').click();
+            else if(n>2) await click('下一片');
+            assert.equal(await stage.locator('.dream-compose > *').count(),n);
+            frames.push(await stage.evaluate(el=>{
+                const piece = el.querySelector('.dream-compose > :last-child');
+                const scene = el.querySelector('.ds-frame[data-current=true]');
+                return {world:el.dataset.world, theme:el.dataset.theme, paper:el.dataset.paper,
+                    sky:el.style.cssText, scene:scene.dataset.scene,
+                    figure:piece.className, layout:piece.style.cssText, text:piece.textContent};
+            }));
+        }
+        return frames;
+    }
+    const firstDream = await readDream();
     // 每个短词的主字要完整留在手机内。影子可以越过边缘。
     const effects = new Set();
     async function recordEffect() {
@@ -61,7 +85,6 @@ try {
     const worlds = new Set();
     const nightLeads = new Set();
     async function checkOpening(world) {
-        assert.equal(await page.locator('.dp-eclipse').count(),type==='eclipse'?1:0);
         if(world==='night') {
             const figure = await page.locator('.dream-panel').first().getAttribute('class');
             assert.ok(!nightLeads.has(figure),'同一种底色，开场应该轮换');
@@ -69,7 +92,7 @@ try {
             await shot('night-visit-'+nightLeads.size);
         }
     }
-    async function read() {
+    async function readSample() {
         const world = await page.locator('.dream-stage').getAttribute('data-world');
         assert.ok(world && !worlds.has(world), '同一轮不重复 '+world);
         worlds.add(world);
@@ -89,7 +112,6 @@ try {
         assert.equal(await page.locator('.dream-compose > *').count(),16);
         assert.ok(await paper.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
-    await read();
     await page.evaluate(()=>{document.body.dataset.failWrite='1'});
     await click('醒来');
     await page.waitForFunction(()=>document.body.dataset.toast?.includes('没能保存'));
@@ -112,6 +134,11 @@ try {
     assert.equal((await collection())[type].count,1);
     assert.equal(await page.locator('output').getAttribute('data-logs'),'3');
     assert.equal(await page.locator('output').getAttribute('data-buffs'),'1');
+    const saved = JSON.parse(await page.locator('output').getAttribute('data-printing'));
+    assert.equal(saved.world,firstDream[0].world);
+    assert.equal(saved.theme,type);
+    assert.equal(saved.route[0],firstDream[0].scene);
+    assert.equal(firstDream[1].figure,'dream-panel dream-'+saved.lead);
     await click('去看看');
     await page.locator('.bp-wall').waitFor();
     assert.equal(await page.locator('[data-plate]').count(),1);
@@ -128,19 +155,17 @@ try {
     await click('喵梦盲盒');
     await page.getByText('小小梦境 · 喵梦盲盒',{exact:true}).first().waitFor();
     await click('返回');
-    for (let i=1;i<6;i++) {
-        await click('再看一遍');
-        await read();
-        await click('醒来');
-    }
-    for(let n=0;n<12;n++) {
-        await click('再看一遍');
-        await click('下一片');
-        await click('下一片');
-        await checkOpening(await page.locator('.dream-stage').getAttribute('data-world'));
-        await click('醒来');
-    }
-    assert.equal(nightLeads.size,3);
+    await click('再看一遍');
+    assert.deepEqual(await readDream(),firstDream,'重看保留首次排版和分镜');
+    await click('醒来');
+    await click('换个系列');
+    await click('梦的残页');
+    await click('去夏天的末班车');
+    assert.deepEqual(await readDream(),firstDream,'从残页打开也保留首次排版和分镜');
+    await click('醒来');
+    assert.equal(await page.locator('body').getAttribute('data-request-count'),'1');
+    assert.equal(await page.locator('output').getAttribute('data-logs'),'3');
+    assert.equal(await page.locator('output').getAttribute('data-buffs'),'1');
     await page.emulateMedia({reducedMotion:'no-preference'});
     await click('再看一遍');
     await click('下一片');
@@ -265,12 +290,26 @@ try {
         }
         assert.deepEqual(await collection(),entries);
     }
+    // 排演页用独立样张覆盖六种底色、十二种拼贴和三幅夜色开场。
+    await page.goto(base+'/test/fixtures/dream.html?scenes#layout-0',{waitUntil:'domcontentloaded'});
+    for(let n=0;n<8;n++) {
+        await page.evaluate(hash=>location.hash=hash,'layout-'+n);
+        const sample=page.locator('[data-sample="'+n+'"] .dream-stage');
+        await sample.waitFor({timeout:60000});
+        if(n<6) await readSample();
+        else {
+            await click('下一片');
+            await click('下一片');
+            await checkOpening(await sample.getAttribute('data-world'));
+        }
+    }
+    assert.equal(worlds.size,6);
+    assert.equal(nightLeads.size,3);
     // 让两种主景都走一遍。缩减动效下，上一幕要退出而不是在新景下面一直叠着。
-    await page.goto(base+'/test/fixtures/dream.html?scenes#loop-0',{waitUntil:'domcontentloaded'});
     const seen = new Set();
     for (const n of [0,1]) for (const theme of ['loop','reflection','rewind','nested','crosstalk','vanish','eclipse']) {
         await page.evaluate(hash=>location.hash=hash,theme+'-'+n);
-        const stage=page.locator('.dream-stage[data-theme="'+theme+'"]');
+        const stage=page.locator('.dt-shell:not([data-sample]) .dream-stage[data-theme="'+theme+'"]');
         await stage.waitFor({timeout:60000});
         const frame=stage.locator('.ds-frame[data-current=true]');
         seen.add(await frame.getAttribute('data-scene'));
@@ -279,7 +318,7 @@ try {
         await shot(theme+'-'+n);
         assert.equal(await stage.locator('.ds-frame').count(),1);
         await click('下一片');
-        assert.equal(await stage.locator('.ds-frame').count(),2);
+        assert.equal(await stage.locator('.ds-frame[data-current=true]').count(),1);
         assert.equal(await stage.locator('.ds-frame[data-current=false]').isVisible(),false);
         assert.equal(await stage.locator('.ds-pane').count(),1);
         assert.equal(await stage.locator('.dream-compose > *').count(),4);
@@ -287,8 +326,37 @@ try {
     assert.equal(seen.size,14);
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.evaluate(()=>location.hash='nested-0');
-    await page.locator('.dream-stage[data-theme=nested]').waitFor();
-    for(let i=1;i<8;i++) await click('下一片');
+    const moving=page.locator('.dream-stage[data-theme=nested]');
+    await moving.waitFor();
+    // 一帧推进一次，刻意在第二幕还没完全亮起来时进入第三幕。
+    const rapid = await moving.evaluate(async stage=>{
+        const frame = () => stage.querySelector('.ds-frame[data-current=true]');
+        const glass = stage.querySelector('.ds-pane');
+        const sky = stage.querySelector('.st-sky');
+        const paper = stage.querySelector('.dream-paper');
+        const brightness = el => {
+            if(!el.isConnected || getComputedStyle(el).visibility==='hidden') return 0;
+            return Number(getComputedStyle(el).opacity) * Number(getComputedStyle(el.querySelector('.ds-shot') || el).opacity);
+        };
+        const issues=[];
+        for(let n=2;n<=8;n++) {
+            const before=frame();
+            const light=brightness(before);
+            paper.click();
+            await new Promise(requestAnimationFrame);
+            if(!frame() || sky!==stage.querySelector('.st-sky') || glass!==stage.querySelector('.ds-pane')) {
+                issues.push('背景被清空或重新挂载 '+n);
+                break;
+            }
+            if(n!==4 && n!==7 && frame()!==before) issues.push('同一幕重新挂载 '+n);
+            if(frame()!==before && brightness(before)>light+.12) issues.push('上一幕突然变亮 '+n);
+            if(stage.getAnimations({subtree:true}).some(a=>a.effect?.getTiming().iterations===Infinity)) {
+                issues.push('播放中有无限动画 '+n);
+            }
+        }
+        return issues;
+    });
+    assert.deepEqual(rapid,[]);
     await page.waitForTimeout(1600);
     await shot('through-glass');
     assert.equal(await page.locator('.ds-frame[data-current=false]').isVisible(),false);
