@@ -66,7 +66,7 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
   括号/JSON/kwargs/冒号行四种形态），系统代为执行后把结果喂回去让角色重说，
   `lastExecutedSig` 防复读重执行。**所以不要求模型支持 function calling**，支持的
   走第一层（更稳），不支持的落第二层。
-- **流式 tool_calls 必须重组**。`safeApi.ts` 的 `parseSseToCompletion` 会把
+- **流式 tool_calls 必须重组**。`sseCompletion.ts` 的 `parseSseToCompletion` 会把
   `delta.tool_calls` 分片按 index 分组、arguments 逐片拼接——改这里时别弄丢，
   否则开 stream 的用户工具调用会被静默吞掉（症状就是"角色说要查但没动静"）。
 - **工具清单读持久化结果，不在聊天路径发网络请求**。`tools/list` 只在设置里

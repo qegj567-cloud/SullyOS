@@ -212,6 +212,67 @@ describe('Worker 对话请求的短重试（真实上游 runTask）', () => {
     expect(fire.task.last_error).toContain('原文');
   });
 
+  it.each([
+    ['overloaded_error', [3, 1, 1, 1]],
+    ['authentication_error', [1]],
+  ])('Anthropic 原生地址在流里报 %s：和整包报错按同一套规则处理', async (type, expected) => {
+    provide(() => new Response(`event: error\ndata: ${JSON.stringify({ type: 'error', error: { type, message: '原文' } })}\n\n`, { headers: { 'content-type': 'text/event-stream' } }));
+    const fire = await makeTask({ apiUrl: 'https://mock.invalid/v1/messages' });
+    const perRound: number[] = [];
+    while (fire.task.status === 'pending') {
+      const before = sent.length;
+      await fire.run();
+      perRound.push(sent.length - before);
+    }
+    expect(perRound).toEqual(expected);
+    expect(fire.task.last_error).toContain('原文');
+  });
+
+  describe('中转不管请求怎么写都返回流式数据', () => {
+    const sse = (...chunks: object[]) => new Response(
+      [': PROCESSING', ...chunks.map((chunk) => `data: ${JSON.stringify(chunk)}`), 'data: [DONE]', ''].join('\n\n'),
+      { headers: { 'content-type': 'text/event-stream' } });
+    const delta = (content: string, finish_reason: string | null = null) => ({ choices: [{ delta: { content }, finish_reason }] });
+
+    it('上游读到完整正文和用量，只请求一次', async () => {
+      provide(() => sse(delta('在'), delta('呢', 'stop'), { choices: [], usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } }));
+      const fire = await makeTask();
+      await fire.run();
+      expect(sent).toHaveLength(1);
+      expect(fire.outputs.mock.calls[0][0].llmOutputText).toBe('在呢');
+      expect(fire.outputs.mock.calls[0][0].llmResponse.usage.total_tokens).toBe(5);
+    });
+
+    it('流里说余额用完：直接判失败，留下服务商实际的状态码', async () => {
+      provide(() => sse({ error: { message: '余额不足，请充值' } }));
+      const fire = await makeTask();
+      await fire.run();
+      expect(sent).toHaveLength(1);
+      expect(fire.task.status).toBe('failed');
+      expect((fire.settled.mock.calls[0][0].scratch as any).llmRetry.quotaStatus).toBe(200);
+    });
+
+    it('工具调用的分片拼回完整的一次', async () => {
+      const call = (fields: object) => ({ choices: [{ delta: { tool_calls: [{ index: 0, ...fields }] } }] });
+      provide(() => sse(call({ id: 'a', function: { name: 't', arguments: '{"q":' } }), call({ function: { arguments: '1}' } }), delta('', 'tool_calls')));
+      const fire = await makeTask();
+      await fire.run();
+      expect(fire.outputs.mock.calls[0][0].llmResponse.choices[0].message.tool_calls).toMatchObject([{ id: 'a', function: { name: 't', arguments: '{"q":1}' } }]);
+    });
+
+    it.each([
+      ['还没出内容就报繁忙', [{ error: { code: 503, message: '繁忙原文' } }], 3],
+      ['出过内容再报错', [delta('在'), { error: { code: 503, message: '繁忙原文' } }], 1],
+      ['没写状态码', [{ error: { message: '繁忙原文' } }], 1],
+    ])('流里%s：按真实原因失败，发够次数为止', async (_name, chunks, times) => {
+      provide(() => sse(...chunks));
+      const fire = await makeTask({ metadata: { amsgInstantChat: true } });
+      await fire.run();
+      expect(sent).toHaveLength(times);
+      expect(fire.task.last_error).toContain('繁忙原文');
+    });
+  });
+
   it('定时类遇到 Gemini 的每分钟限流：不当成余额用完，第一轮不短重试，之后几轮照旧', async () => {
     provide(() => Response.json({ error: { code: 429, status: 'RESOURCE_EXHAUSTED',
       message: 'You exceeded your current quota, please check your plan and billing details. Please retry in 37.2s.' } }, { status: 429 }));
@@ -296,6 +357,11 @@ describe('不经上游发出的请求', () => {
     provide(() => busy(429, '余额不足'));
     expect((await evaluate()).error).toContain('HTTP 429');
     expect(sent).toHaveLength(1);
+  });
+
+  it('情绪评估也读得懂流式数据', async () => {
+    provide(() => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: '评估结果' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n`));
+    expect((await evaluate()).error).toBeFalsy();
   });
 
   it('自己负责重试的请求和别的服务的 POST 直接放行', async () => {

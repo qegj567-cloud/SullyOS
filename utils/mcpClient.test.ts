@@ -34,7 +34,7 @@ import {
     stripTextFakedMcpCalls,
 } from './mcpToolBridge';
 import { completeGroupChatWithMcp } from './groupChat/mcp';
-import { formatApiErrorPayload } from './safeApi';
+import { formatApiErrorPayload } from './sseCompletion';
 
 const { confirmOutsideReactMock } = vi.hoisted(() => ({ confirmOutsideReactMock: vi.fn() }));
 vi.mock('../components/os/confirmOutsideReact', () => ({ confirmOutsideReact: confirmOutsideReactMock }));

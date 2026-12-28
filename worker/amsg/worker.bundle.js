@@ -882,7 +882,380 @@ function llmRetryDelay({ status, elapsedMs, body = "", retryAfter: retryAfter2, 
 
 // utils/requestFailure.ts
 var notRetryable = /* @__PURE__ */ new WeakSet();
+var markNotRetryable = (response) => {
+  notRetryable.add(response);
+  return response;
+};
 var isNotRetryable = (response) => notRetryable.has(response) || response.status === 502 && response.statusText === "Anthropic Upstream Error";
+
+// utils/assistantThinking.ts
+var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
+var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
+function plainText(value) {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(plainText).join("");
+  if (!value || typeof value !== "object" || isOpaquePart(value)) return "";
+  return plainText(value.text ?? value.thinking ?? value.summary ?? value.content ?? value.value);
+}
+function contentParts(value) {
+  if (typeof value === "string") return { content: value, reasoning: "" };
+  if (Array.isArray(value)) return value.map(contentParts).reduce((all, part) => ({
+    content: all.content + part.content,
+    reasoning: all.reasoning + part.reasoning
+  }), { content: "", reasoning: "" });
+  if (!value || typeof value !== "object" || isOpaquePart(value)) return { content: "", reasoning: "" };
+  if (isThinkingPart(value)) return { content: "", reasoning: plainText(value) };
+  return contentParts(value.text ?? value.content ?? value.value);
+}
+function readAssistantMessage(message) {
+  const parts = contentParts(message?.content);
+  const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
+  const native = aliases.find((text2) => text2.trim().length > 0) || aliases.find((text2) => text2.length > 0) || "";
+  const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
+  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
+  return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
+}
+function splitLeadingThinking(text2) {
+  let content = text2;
+  const blocks = [];
+  let open2;
+  while (open2 = /^\s*<(think|thinking|thought)(?:\s[^>]*)?>/i.exec(content)) {
+    const body = content.slice(open2[0].length);
+    const close2 = new RegExp(`<\\/\\s*${open2[1]}\\s*>`, "i").exec(body);
+    const block = (close2 ? body.slice(0, close2.index) : body).trim();
+    if (block) blocks.push(block);
+    content = close2 ? body.slice(close2.index + close2[0].length).trimStart() : "";
+  }
+  return { content, reasoning: blocks.join("\n\n") };
+}
+function normalizeAssistantCompletion(data) {
+  if (!Array.isArray(data?.choices)) return data;
+  return { ...data, choices: data.choices.map((choice) => {
+    if (!choice?.message) return choice;
+    const message = choice.message;
+    const parts = readAssistantMessage(message);
+    const inline = splitLeadingThinking(parts.content);
+    const changed = message.content != null && inline.content !== message.content;
+    return { ...choice, message: {
+      ...message,
+      ...changed ? { content: inline.content } : {},
+      ...inline.reasoning ? { inline_thinking: inline.reasoning } : {},
+      ...parts.reasoning ? { reasoning_content: parts.reasoning } : {}
+    } };
+  }) };
+}
+function splitInlineThinking(text2) {
+  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
+  let content = "", cursor = 0;
+  const blocks = [];
+  let match;
+  while (match = open2.exec(text2)) {
+    content += text2.slice(cursor, match.index);
+    const close2 = new RegExp(`<\\/\\s*${match[1]}\\s*>`, "gi");
+    close2.lastIndex = open2.lastIndex;
+    const end = close2.exec(text2);
+    const block = text2.slice(open2.lastIndex, end ? end.index : text2.length).trim();
+    if (block) blocks.push(block);
+    cursor = end ? close2.lastIndex : text2.length;
+    open2.lastIndex = cursor;
+    if (!end) break;
+  }
+  return { content: content + text2.slice(cursor), reasoning: blocks.join("\n\n") };
+}
+function readAssistantThinking(message, override) {
+  const parts = readAssistantMessage(message);
+  return [override?.trim() || parts.reasoning.trim(), message?.inline_thinking, splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
+}
+
+// utils/sseCompletion.ts
+function isSseResponseText(text2, contentType) {
+  const firstLine = text2.split(/\r?\n/).map((line) => line.trimStart()).find((line) => line.length > 0) || "";
+  const hasSseField = firstLine.startsWith("data:") || firstLine.startsWith(":") || firstLine.startsWith("event:") || firstLine.startsWith("id:") || firstLine.startsWith("retry:");
+  if (hasSseField) return true;
+  if (/^[{["<]/.test(firstLine)) return false;
+  return contentType?.toLowerCase().includes("text/event-stream") === true;
+}
+function hasMeaningfulSseError(val, depth = 0) {
+  if (val == null || val === false || val === "" || val === 0) return false;
+  if (typeof val === "string") return val.trim().length > 0;
+  if (typeof val === "object") {
+    if (depth > 3) return false;
+    if (Array.isArray(val)) return val.some((item) => hasMeaningfulSseError(item, depth + 1));
+    const rec = val;
+    const entries = Object.entries(rec);
+    if (entries.length === 0) return false;
+    if ((rec.code === 0 || rec.code === "0") && !hasMeaningfulSseError(rec.message, depth + 1) && !hasMeaningfulSseError(rec.msg, depth + 1) && !hasMeaningfulSseError(rec.detail, depth + 1) && !hasMeaningfulSseError(rec.error, depth + 1)) {
+      return false;
+    }
+    return entries.some(([k, v]) => {
+      if ((k === "code" || k === "status") && (v === 0 || v === "0" || v === 200 || v === "200")) return false;
+      return hasMeaningfulSseError(v, depth + 1);
+    });
+  }
+  return true;
+}
+function extractSseStreamError(raw) {
+  const asm = new SseAssembler();
+  for (const line of raw.split(/\r?\n/)) asm.feedLine(line);
+  return !asm.hasNormalFinish ? asm.streamErrorInfo : null;
+}
+function parseSseToCompletion(raw) {
+  const asm = new SseAssembler();
+  for (const line of raw.split(/\r?\n/)) asm.feedLine(line);
+  return asm.finish();
+}
+var SseAssembler = class {
+  anthropicContent;
+  anthropicThinking;
+  content = "";
+  role = "assistant";
+  finishReason = null;
+  firstChunk = null;
+  usage = void 0;
+  gotAnyChunk = false;
+  // tool_calls 流式分片: OpenAI 约定按 index 分组, id/name 在首片, arguments 逐片拼接。
+  // 不拼的话开了 stream 的工具模式(瑞幸/MCP)会静默丢掉全部工具调用。
+  toolCalls = [];
+  // 思考通道: DeepSeek/Gemini 系走 delta.reasoning_content, OpenRouter 走 delta.reasoning,
+  // 部分 Claude 官转(CC 渠道)走 delta.thinking 或分块 content(数组里 type:'thinking')。
+  // 丢掉它 = 开思考链的角色"不出思维链"(后处理从 message.reasoning_content 抽取),
+  // 且 extractAssistantText 的 reasoning 兜底失效(思考模型把全部
+  // 输出塞进 reasoning 时表现为空回复→重试→巨慢)。2026-07 全局流式上线后被放大成必现。
+  reasoning = "";
+  deltaKeys = /* @__PURE__ */ new Set();
+  nextEventIsError = false;
+  streamError = null;
+  get streamErrorInfo() {
+    return this.streamError;
+  }
+  get hasNormalFinish() {
+    return Boolean(this.finishReason);
+  }
+  get hasOutput() {
+    return !!(this.content || this.reasoning || this.toolCalls.length);
+  }
+  /** 喂一行 SSE 文本，分别返回正文与思考增量（没有则为空串）。 */
+  feedLine(line) {
+    const trimmedLine = line.trim();
+    if (!trimmedLine) {
+      this.nextEventIsError = false;
+      return { content: "", reasoning: "", done: false };
+    }
+    if (trimmedLine.startsWith("event:")) {
+      this.nextEventIsError = trimmedLine.slice(6).trim().toLowerCase() === "error";
+      return { content: "", reasoning: "", done: false };
+    }
+    if (!line.startsWith("data:")) return { content: "", reasoning: "", done: false };
+    const isErrorEvent = this.nextEventIsError;
+    this.nextEventIsError = false;
+    const payload = line.slice(5).trim();
+    if (!payload) return { content: "", reasoning: "", done: false };
+    if (payload === "[DONE]") return { content: "", reasoning: "", done: true };
+    let chunk;
+    try {
+      chunk = JSON.parse(payload);
+    } catch {
+      if (isErrorEvent) {
+        this.streamError = { message: payload.slice(0, 240), hadOutput: this.hasOutput };
+        return { content: "", reasoning: "", done: true };
+      }
+      return { content: "", reasoning: "", done: false };
+    }
+    return this.feedChunk(chunk, isErrorEvent);
+  }
+  feedChunk(chunk, isErrorEvent = false) {
+    const choice = chunk?.choices?.[0];
+    if (isErrorEvent || chunk?.type === "error" || hasMeaningfulSseError(chunk?.error) || hasMeaningfulSseError(choice?.error)) {
+      const rawErr = chunk?.error ?? choice?.error ?? chunk;
+      const rawStatus = Number(
+        (rawErr && typeof rawErr === "object" ? rawErr.status ?? rawErr.http_status ?? rawErr.code : void 0) ?? chunk?.status
+      );
+      const inferredStatus = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : void 0;
+      const message = formatApiErrorPayload(
+        typeof rawErr === "object" && rawErr !== null && rawErr !== chunk && !("error" in rawErr) ? { error: rawErr } : rawErr,
+        inferredStatus || 502
+      );
+      this.streamError = {
+        message,
+        ...inferredStatus ? { status: inferredStatus } : {},
+        rawError: rawErr,
+        hadOutput: this.hasOutput
+      };
+      return { content: "", reasoning: "", done: true };
+    }
+    if (!choice && !chunk?.usage) return { content: "", reasoning: "", done: false };
+    this.gotAnyChunk = true;
+    if (!this.firstChunk) this.firstChunk = chunk;
+    if (chunk.usage) this.usage = chunk.usage;
+    if (!choice) return { content: "", reasoning: "", done: false };
+    let delta = "";
+    let reasoningDelta = "";
+    if (choice.delta) {
+      if (Array.isArray(choice.delta.anthropic_content)) this.anthropicContent = choice.delta.anthropic_content;
+      if (Array.isArray(choice.delta.anthropic_thinking)) this.anthropicThinking = choice.delta.anthropic_thinking;
+      for (const k of Object.keys(choice.delta)) this.deltaKeys.add(k);
+      const parts = readAssistantMessage(choice.delta);
+      delta = parts.content;
+      reasoningDelta = parts.reasoning;
+      this.content += delta;
+      this.reasoning += reasoningDelta;
+      if (choice.delta.role) this.role = choice.delta.role;
+      if (Array.isArray(choice.delta.tool_calls)) {
+        for (const frag of choice.delta.tool_calls) {
+          const idx = frag.index ?? 0;
+          if (!this.toolCalls[idx]) this.toolCalls[idx] = { id: "", type: "function", function: { name: "", arguments: "" } };
+          if (frag.id) this.toolCalls[idx].id = frag.id;
+          if (frag.type) this.toolCalls[idx].type = frag.type;
+          if (frag.function?.name) this.toolCalls[idx].function.name += frag.function.name;
+          if (frag.function?.arguments) this.toolCalls[idx].function.arguments += frag.function.arguments;
+        }
+      }
+    } else if (choice.message) {
+      const parts = readAssistantMessage(choice.message);
+      delta = parts.content;
+      reasoningDelta = parts.reasoning;
+      this.content += delta;
+      this.reasoning += reasoningDelta;
+      if (choice.message.role) this.role = choice.message.role;
+      if (Array.isArray(choice.message.tool_calls)) this.toolCalls.push(...choice.message.tool_calls);
+    }
+    if (choice.finish_reason) this.finishReason = choice.finish_reason;
+    return { content: delta, reasoning: reasoningDelta, done: Boolean(choice.finish_reason) };
+  }
+  get reasoningContent() {
+    return this.reasoning;
+  }
+  finish() {
+    if (this.streamError && !this.finishReason) {
+      const statusPart = this.streamError.status ? ` ${this.streamError.status}` : "";
+      throw Object.assign(
+        new Error(`API Error${statusPart}: ${this.streamError.message}`),
+        { __sullyUpstreamStreamError: true, httpStatus: this.streamError.status, __sullyHadOutput: this.streamError.hadOutput }
+      );
+    }
+    if (!this.gotAnyChunk) return null;
+    if (!this.reasoning && this.deltaKeys.size > 0) {
+      console.log(`\u{1F50E} [SSE] \u672C\u6761\u6D41\u7684 delta \u5B57\u6BB5: ${[...this.deltaKeys].join(", ")}${this.content ? "" : " (\u4E14\u6B63\u6587\u4E3A\u7A7A!)"}`);
+    }
+    return normalizeAssistantCompletion({
+      id: this.firstChunk?.id || "sse-assembled",
+      object: "chat.completion",
+      created: this.firstChunk?.created || Math.floor(Date.now() / 1e3),
+      model: this.firstChunk?.model || "",
+      choices: [{
+        index: 0,
+        message: {
+          role: this.role,
+          content: this.content,
+          ...this.reasoning ? { reasoning_content: this.reasoning } : {},
+          ...this.anthropicThinking ? { anthropic_thinking: this.anthropicThinking } : {},
+          ...this.anthropicContent ? { anthropic_content: this.anthropicContent } : {},
+          ...this.toolCalls.length ? {
+            tool_calls: this.toolCalls.filter(Boolean).map((tc, i) => ({ ...tc, id: tc.id || `call_sse_${i}` }))
+          } : {}
+        },
+        finish_reason: this.finishReason
+      }],
+      usage: this.usage || this.firstChunk?.usage
+    });
+  }
+};
+function formatApiErrorPayload(data, status) {
+  if (data == null) return `HTTP ${status}`;
+  if (typeof data === "string") return data.trim() || `HTTP ${status}`;
+  if (typeof data !== "object") return String(data) || `HTTP ${status}`;
+  if (Array.isArray(data)) {
+    const parts = data.slice(0, 3).map((item) => formatApiErrorPayload(item, status)).filter((text2) => Boolean(text2) && text2 !== `HTTP ${status}`);
+    return parts.join("; ") || `HTTP ${status}`;
+  }
+  const stringifyExtra = (val) => {
+    if (val == null || val === "") return "";
+    if (typeof val === "string") return val.trim().slice(0, 300);
+    if (typeof val === "number" || typeof val === "boolean") return String(val);
+    if (Array.isArray(val)) {
+      const items = val.slice(0, 4).map((item) => {
+        if (item && typeof item === "object") {
+          const msg = typeof item.msg === "string" ? item.msg.trim() : typeof item.message === "string" ? item.message.trim() : "";
+          const loc = Array.isArray(item.loc) ? item.loc.map(String).join(".") : "";
+          if (msg) return loc ? `${loc}: ${msg}` : msg;
+        }
+        return typeof item === "string" ? item.trim() : "";
+      }).filter(Boolean);
+      if (items.length > 0) return items.join("; ").slice(0, 300);
+    }
+    try {
+      return JSON.stringify(val).slice(0, 300);
+    } catch {
+      return "";
+    }
+  };
+  const err6 = data.error;
+  if (typeof err6 === "string" && err6.trim()) {
+    const extra = typeof data.detail === "string" && data.detail.trim() ? ` (${data.detail.trim().slice(0, 200)})` : "";
+    return `${err6.trim()}${extra}`;
+  }
+  if (Array.isArray(err6)) {
+    const formattedArr = formatApiErrorPayload(err6, status);
+    if (formattedArr && formattedArr !== `HTTP ${status}`) return formattedArr;
+  }
+  if (err6 && typeof err6 === "object" && !Array.isArray(err6)) {
+    const message = typeof err6.message === "string" && err6.message.trim() ? err6.message.trim() : typeof err6.msg === "string" ? err6.msg.trim() : "";
+    const code = typeof err6.code === "string" || typeof err6.code === "number" ? String(err6.code).trim() : "";
+    const type = typeof err6.type === "string" ? err6.type.trim() : "";
+    const statusStr = typeof err6.status === "string" ? err6.status.trim() : "";
+    const param = typeof err6.param === "string" && err6.param.trim() ? `param=${err6.param.trim()}` : "";
+    const details = stringifyExtra(err6.details ?? err6.detail ?? err6.data ?? err6.error_description ?? err6.reason);
+    const tags = [code, type !== code ? type : "", statusStr && statusStr !== code && statusStr !== type ? statusStr : "", param].filter((t) => t && !message.includes(t));
+    const tagSuffix = tags.length > 0 ? ` [${tags.join(", ")}]` : "";
+    const detailSuffix = details && !message.includes(details) ? ` (${details})` : "";
+    if (message) {
+      return `${message}${tagSuffix}${detailSuffix}`;
+    }
+    const fallbackStructured = `${tags.join(", ")}${detailSuffix}`.trim();
+    if (fallbackStructured) return fallbackStructured;
+    return stringifyExtra(err6) || `HTTP ${status}`;
+  }
+  if (Array.isArray(data.errors) && data.errors.length > 0) {
+    const errItems = data.errors.slice(0, 3).map((item) => typeof item === "string" ? item.trim() : typeof item?.message === "string" ? item.message.trim() : "").filter(Boolean);
+    if (errItems.length > 0) return errItems.join("; ");
+  }
+  const baseRespMsg = typeof data?.base_resp?.status_msg === "string" ? data.base_resp.status_msg.trim() : "";
+  const topMessage = typeof data.message === "string" ? data.message.trim() : typeof data.msg === "string" ? data.msg.trim() : baseRespMsg;
+  const topDetail = stringifyExtra(data.detail ?? data.details);
+  const topCode = typeof data.code === "string" || typeof data.code === "number" ? String(data.code).trim() : typeof data?.base_resp?.status_code === "number" && data.base_resp.status_code !== 0 ? String(data.base_resp.status_code) : "";
+  if (topMessage) {
+    const codePart = topCode && !topMessage.includes(topCode) ? ` [${topCode}]` : "";
+    const detailPart = topDetail && !topMessage.includes(topDetail) ? ` (${topDetail})` : "";
+    return `${topMessage}${codePart}${detailPart}`;
+  }
+  if (topDetail) {
+    return topCode && !topDetail.includes(topCode) ? `${topDetail} [${topCode}]` : topDetail;
+  }
+  return `HTTP ${status}`;
+}
+function streamErrorToResponse(error) {
+  if (!error?.__sullyUpstreamStreamError) return null;
+  const message = typeof error.message === "string" && error.message.replace(/^API Error(?:\s+\d{3})?\s*[:：]\s*/i, "").trim() || "Upstream stream error";
+  return failedStreamResponse({ message }, Number(error.httpStatus) || void 0, error.__sullyHadOutput !== false);
+}
+function failedStreamResponse(error, status, hadOutput) {
+  const failed = new Response(JSON.stringify({ error }), {
+    status: status || 502,
+    statusText: "Upstream Stream Error",
+    headers: { "Content-Type": "application/json" }
+  });
+  return status && !hadOutput ? failed : markNotRetryable(failed);
+}
+function sseToJsonResponse(text2, response) {
+  if (!isSseResponseText(text2, response.headers.get("content-type"))) return null;
+  const streamErr = extractSseStreamError(text2);
+  if (streamErr) {
+    const error = streamErr.rawError && typeof streamErr.rawError === "object" ? streamErr.rawError : { message: streamErr.message };
+    return failedStreamResponse(error, streamErr.status, !!streamErr.hadOutput);
+  }
+  const assembled = parseSseToCompletion(text2);
+  return assembled && new Response(JSON.stringify(assembled), { status: response.status, statusText: response.statusText, headers: { "Content-Type": "application/json" } });
+}
 
 // worker/amsg/src/llmRetryFetch.ts
 var sending = null;
@@ -920,20 +1293,31 @@ function parseNonCompletion(text2) {
   }
   return data && typeof data === "object" && !data.choices?.length ? data : null;
 }
-var asOutOfQuota = (response, body) => new Response(body, {
+var asOutOfQuota = (response, body, status) => new Response(body, {
   status: 402,
-  statusText: `Payment Required (provider returned HTTP ${response.status})`,
+  statusText: `Payment Required (provider returned HTTP ${status})`,
   headers: response.headers
 });
 async function readFailure(response) {
-  if (response.ok && response.headers.get("content-type")?.includes("text/event-stream")) return { response, body: "" };
   let body;
   try {
     body = await response.text();
   } catch (error) {
-    if (response.ok) throw error;
-    console.warn("[amsg:llm-retry] \u62A5\u9519\u6B63\u6587\u6CA1\u8BFB\u5B8C\uFF0C\u53EA\u6309\u72B6\u6001\u7801\u5904\u7406", response.status, error);
-    body = "";
+    const failed = streamErrorToResponse(error);
+    if (failed) {
+      response = failed;
+      body = await failed.clone().text();
+    } else if (response.ok) {
+      throw error;
+    } else {
+      console.warn("[amsg:llm-retry] \u62A5\u9519\u6B63\u6587\u6CA1\u8BFB\u5B8C\uFF0C\u53EA\u6309\u72B6\u6001\u7801\u5904\u7406", response.status, error);
+      body = "";
+    }
+  }
+  const assembled = response.ok ? sseToJsonResponse(body, response) : null;
+  if (assembled) {
+    response = assembled;
+    body = await assembled.clone().text();
   }
   const headers = new Headers(response.headers);
   headers.delete("content-encoding");
@@ -961,10 +1345,11 @@ function installLlmRetryFetch() {
     if (handled || !(fire || isChatRequest(resource, init))) return send(resource, init);
     for (let retried = 0; ; retried++) {
       const startedAt = Date.now();
-      const { response, status, body } = await readFailure(await send(resource, init));
+      const received = await send(resource, init);
+      const { response, status, body } = await readFailure(received);
       if (fire && isOutOfQuota(body) && (response.ok || response.status === 429 || response.status >= 500)) {
-        fire.quotaStatus = status ?? response.status;
-        return asOutOfQuota(response, body);
+        fire.quotaStatus = status ?? received.status;
+        return asOutOfQuota(response, body, received.status);
       }
       if (!status || singleTry) return response;
       const at = Date.now();
@@ -1021,56 +1406,6 @@ function makeModelCall(input) {
     cacheWriteTokens: count(usage?.cache_creation_input_tokens ?? usage?.prompt_tokens_details?.cache_write_tokens),
     ...typeof response?.model === "string" && response.model ? { backendModel: response.model.slice(0, 200) } : {}
   };
-}
-
-// utils/assistantThinking.ts
-var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
-var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
-function plainText(value) {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value.map(plainText).join("");
-  if (!value || typeof value !== "object" || isOpaquePart(value)) return "";
-  return plainText(value.text ?? value.thinking ?? value.summary ?? value.content ?? value.value);
-}
-function contentParts(value) {
-  if (typeof value === "string") return { content: value, reasoning: "" };
-  if (Array.isArray(value)) return value.map(contentParts).reduce((all, part) => ({
-    content: all.content + part.content,
-    reasoning: all.reasoning + part.reasoning
-  }), { content: "", reasoning: "" });
-  if (!value || typeof value !== "object" || isOpaquePart(value)) return { content: "", reasoning: "" };
-  if (isThinkingPart(value)) return { content: "", reasoning: plainText(value) };
-  return contentParts(value.text ?? value.content ?? value.value);
-}
-function readAssistantMessage(message) {
-  const parts = contentParts(message?.content);
-  const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
-  const native = aliases.find((text2) => text2.trim().length > 0) || aliases.find((text2) => text2.length > 0) || "";
-  const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
-  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
-  return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
-}
-function splitInlineThinking(text2) {
-  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
-  let content = "", cursor = 0;
-  const blocks = [];
-  let match;
-  while (match = open2.exec(text2)) {
-    content += text2.slice(cursor, match.index);
-    const close2 = new RegExp(`<\\/\\s*${match[1]}\\s*>`, "gi");
-    close2.lastIndex = open2.lastIndex;
-    const end = close2.exec(text2);
-    const block = text2.slice(open2.lastIndex, end ? end.index : text2.length).trim();
-    if (block) blocks.push(block);
-    cursor = end ? close2.lastIndex : text2.length;
-    open2.lastIndex = cursor;
-    if (!end) break;
-  }
-  return { content: content + text2.slice(cursor), reasoning: blocks.join("\n\n") };
-}
-function readAssistantThinking(message, override) {
-  const parts = readAssistantMessage(message);
-  return [override?.trim() || parts.reasoning.trim(), message?.inline_thinking, splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
 }
 
 // utils/outputLimit.ts
@@ -2514,7 +2849,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_240495f60eac34fb2edb6ed58239f3e6/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.1.1_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -3818,7 +4153,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_240495f60eac34fb2edb6ed58239f3e6/node_modules/@rei-standard/amsg-server/dist/chunk-5HOEJWE6.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.1.1_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-5HOEJWE6.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -16416,7 +16751,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-27.3";
+var AMSG_BUNDLE_VERSION = "2026-12-28";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

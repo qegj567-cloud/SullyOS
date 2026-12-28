@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import worker from './index';
-import { parseSseToCompletion, extractContent } from '../../../utils/safeApi';
+import { extractContent } from '../../../utils/safeApi';
+import { parseSseToCompletion } from '../../../utils/sseCompletion';
 
 const call = (path: string, init: RequestInit = {}, env: Record<string, string> = {}) =>
     worker.fetch(new Request(`http://fake.test${path}`, init), env);

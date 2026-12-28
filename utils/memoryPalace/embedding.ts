@@ -6,7 +6,7 @@
  */
 
 import { waitForPalaceRequest, readMaintenanceSettings } from './maintenanceMode';
-import { formatApiErrorPayload } from '../safeApi';
+import { formatApiErrorPayload } from '../sseCompletion';
 import { summarizeHtmlErrorBody } from '../networkFailureDiagnosis';
 import type { EmbeddingConfig } from './types';
 import { throwIfAborted } from '../abortSignal';
