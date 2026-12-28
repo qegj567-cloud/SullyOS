@@ -15,6 +15,8 @@ import { getProxyWorkerUrl } from './proxyWorker';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { annotateFailure } from './requestFailure';
+import { measureSpeech } from './sessionOutcomeAnalytics';
 import {
   normalizeElevenLabsModel,
   isElevenLabsV3Model,
@@ -295,6 +297,13 @@ export const friendlyElevenLabsError = (status: number, detail: string): string 
   return `ElevenLabs TTS 失败 (HTTP ${status})${cleanDetail ? `：${cleanDetail.slice(0, 240)}` : ''}`;
 };
 
+/** 合成失败的错误。状态码单独标上供归因；额度用尽时服务商也会回 401，按余额不足（402）标。 */
+export function elevenLabsError(status: number, detail: string): Error {
+  const error = new Error(friendlyElevenLabsError(status, detail));
+  annotateFailure(error, { httpStatus: /quota|credits/i.test(detail) ? 402 : status });
+  return error;
+}
+
 const elevenLabsFetchAudio = async (
   voiceId: string,
   apiKey: string,
@@ -310,7 +319,7 @@ const elevenLabsFetchAudio = async (
       responseType: 'blob',
     });
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(friendlyElevenLabsError(response.status, decodeCapacitorErrorData(response.data)));
+      throw elevenLabsError(response.status, decodeCapacitorErrorData(response.data));
     }
     const blob = base64ToBlob(String(response.data || ''));
     if (!blob.size) throw new Error('ElevenLabs 返回了空音频');
@@ -328,7 +337,7 @@ const elevenLabsFetchAudio = async (
   if (!response.ok) {
     let detail = '';
     try { detail = await response.text(); } catch { /* ignore */ }
-    throw new Error(friendlyElevenLabsError(response.status, detail));
+    throw elevenLabsError(response.status, detail);
   }
   const blob = await response.blob();
   if (!blob.size) throw new Error('ElevenLabs 返回了空音频');
@@ -368,7 +377,7 @@ export async function synthesizeSpeechElevenLabsDetailed(
     text_length: payload.text.length,
     language_code: payload.language_code || 'auto',
   });
-  const blob = await elevenLabsFetchAudio(voiceId, apiKey, payload);
+  const blob = await measureSpeech('elevenlabs', () => elevenLabsFetchAudio(voiceId, apiKey, payload), options?.signal);
   if (!options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* cache failure must not block playback */ });
   return { url: URL.createObjectURL(blob), blob };
 }

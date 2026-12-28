@@ -23,6 +23,7 @@ import type { TtsResult, TtsSynthesisOptions } from './minimaxTts';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { measureSpeech } from './sessionOutcomeAnalytics';
 import { FISH_CUE_SYNONYMS, FISH_SCOPED_TAG_RE, FISH_SUPPORTED_CUES, isVoiceCuePhrase } from './voiceCues';
 
 export { stripFishCuesForDisplay } from './voiceCues';
@@ -473,7 +474,7 @@ export async function synthesizeSpeechFishDetailed(
   if (normalizeFishAudioModelId(model) !== model || (catalog && !catalog.includes(model))) {
     throw new Error('鱼声模型无效或未在本次官方清单中。为避免按付费模型计费，请到语音设置或角色页重新选择。');
   }
-  const blob = await fishFetchAudio(payload, apiKey, model, options?.signal);
+  const blob = await measureSpeech('fishaudio', () => fishFetchAudio(payload, apiKey, model, options?.signal), options?.signal);
   options?.signal?.throwIfAborted();
   if (!options?.skipCache && !options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* ignore */ });
   return { url: URL.createObjectURL(blob), blob };

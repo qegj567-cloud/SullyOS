@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const trackEvent = vi.hoisted(() => vi.fn());
 vi.mock('./analytics', async importOriginal => ({ ...await importOriginal<typeof import('./analytics')>(), trackEvent }));
 
+// 三家合成都先查缓存，这里一律当没有命中。
+vi.mock('./ttsCache', () => ({ hashTtsParams: () => 'key', getCachedTts: async () => null, saveCachedTts: async () => undefined }));
+
 const SECRET = 'PRIVATE_小明';
 const load = async () => { vi.resetModules(); return import('./sessionOutcomeAnalytics'); };
 let hide: () => void;
@@ -53,4 +56,57 @@ describe('本次会话回复结果', () => {
         hide();
         expect(trackEvent.mock.calls[0][1].最近失败原因).toBe(reason);
     });
+});
+
+describe('本次会话语音合成', () => {
+    it('成功和失败都计数，失败原样抛给调用方', async () => {
+        const { measureSpeech } = await load();
+        await expect(measureSpeech('fishaudio', async () => 'audio')).resolves.toBe('audio');
+        const error = new Error(`鱼声 TTS 失败 (HTTP 402)：${SECRET}`);
+        await expect(measureSpeech('fishaudio', async () => { throw error; })).rejects.toBe(error);
+        hide();
+        expect(trackEvent.mock.calls).toEqual([
+            ['本次会话语音合成', { 服务商: 'fishaudio', 次数: '1-10', 失败次数: '1', 最近失败原因: '余额', 构建日期: '1970-01-01' }],
+        ]);
+    });
+
+    it('三家服务商的合成入口都会计数', async () => {
+        await load();
+        const { synthesizeSpeechDetailed } = await import('./ttsRouter');
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ message: SECRET }), { status: 401, headers: { 'Content-Type': 'application/json' } })));
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const char = { id: 'c', name: SECRET, voiceProfile: { voiceId: 'v', fishReferenceId: 'a'.repeat(32), elevenLabsVoiceId: 'EXAVITQu4vr4xnSDxMaL' } } as any;
+        const config = { minimaxApiKey: 'k', fishAudioApiKey: 'k', elevenLabsApiKey: 'k' } as any;
+        for (const ttsProvider of ['minimax', 'fishaudio', 'elevenlabs']) {
+            await expect(synthesizeSpeechDetailed('你好', char, { ...config, ttsProvider })).rejects.toThrow();
+        }
+        hide();
+        expect(trackEvent.mock.calls.map(([, props]) => [props.服务商, props.失败次数, props.最近失败原因]))
+            .toEqual([['minimax', '1', '密钥或权限'], ['fishaudio', '1', '密钥或权限'], ['elevenlabs', '1', '密钥或权限']]);
+        expect(JSON.stringify(trackEvent.mock.calls)).not.toContain('PRIVATE');
+        vi.mocked(console.log).mockRestore();
+    });
+
+    it('中途取消的不计', async () => {
+        const { measureSpeech } = await load();
+        await expect(measureSpeech('minimax', async () => { throw new DOMException('', 'AbortError'); })).rejects.toThrow();
+        const stopped = new AbortController();
+        stopped.abort(new Error('换了一句'));
+        await expect(measureSpeech('minimax', async () => { throw stopped.signal.reason; }, stopped.signal)).rejects.toThrow();
+        hide();
+        expect(trackEvent).not.toHaveBeenCalled();
+    });
+});
+
+it('MiniMax 用 HTTP 200 回的业务错误换成对应的状态码', async () => {
+    const { minimaxHttpStatus } = await import('./minimaxTts');
+    expect([1004, 2049, 1008, 1002, 1039, 1000, 2013, 0, undefined].map(code => minimaxHttpStatus(200, code)))
+        .toEqual([401, 401, 402, 429, 429, 500, 400, undefined, undefined]);
+    expect(minimaxHttpStatus(502)).toBe(502);
+});
+
+it('ElevenLabs 额度用尽回的是 401，归为余额而不是密钥', async () => {
+    const { elevenLabsError } = await import('./elevenLabsTts');
+    expect(elevenLabsError(401, '{"detail":{"status":"quota_exceeded"}}')).toMatchObject({ httpStatus: 402 });
+    expect(elevenLabsError(401, '{"detail":{"status":"invalid_api_key"}}')).toMatchObject({ httpStatus: 401 });
 });

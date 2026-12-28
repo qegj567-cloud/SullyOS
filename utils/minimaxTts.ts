@@ -10,6 +10,8 @@ import { normalizeVoiceTags } from './sanitize';
 import { VALID_INTERJECTION_TAGS } from './voiceCues';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { annotateFailure } from './requestFailure';
+import { measureSpeech } from './sessionOutcomeAnalytics';
 
 const DEFAULT_MODEL = 'speech-2.8-hd';
 export type MiniMaxParamVersion = 'legacy' | 'natural-v2';
@@ -475,6 +477,58 @@ export interface TtsResult {
 }
 
 /**
+ * MiniMax 失败时常回 HTTP 200，真正的原因在 base_resp.status_code 里。换成意思相同的 HTTP 状态码，供失败归因用。
+ * 编号见 https://platform.minimax.io/docs/api-reference/errorcode
+ */
+export function minimaxHttpStatus(httpStatus: number, businessCode?: number): number | undefined {
+  switch (businessCode) {
+    case 1004: case 2049: return 401;
+    case 1008: case 2053: return 402;
+    case 1002: case 1039: case 1041: case 1045: case 2045: case 2046: case 2047: return 429;
+    case 1001: return 408;
+    case 1000: case 1024: case 1033: return 500;
+  }
+  if (httpStatus >= 400) return httpStatus;
+  return businessCode ? 400 : undefined;
+}
+
+/** 发一次合成请求，返回 MiniMax 给的音频（十六进制或下载地址）。 */
+async function requestMiniMaxAudio(headers: Record<string, string>, payload: unknown): Promise<string> {
+  const res = await minimaxFetch('/api/minimax/t2a', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  const baseResp = data?.base_resp;
+  const fail = (message: string) => {
+    const error = new Error(message);
+    annotateFailure(error, { httpStatus: minimaxHttpStatus(res.status, baseResp?.status_code) });
+    return error;
+  };
+  if (!res.ok) {
+    const rawStr = typeof data === 'string' ? data : (typeof data?.error === 'string' ? data.error : '');
+    const errMsg = /^\s*<(?:!doctype|html|head|body)\b/i.test(rawStr)
+      ? summarizeHtmlErrorBody(rawStr).headline
+      : formatUnknownError(data, '');
+    throw fail(errMsg || `TTS 失败 (HTTP ${res.status})`);
+  }
+
+  // Check MiniMax business-level error (can return HTTP 200 with status_code != 0)
+  if (baseResp && baseResp.status_code !== 0 && baseResp.status_code !== undefined) {
+    throw fail(`TTS 业务错误: ${baseResp.status_msg || `status_code=${baseResp.status_code}`}`);
+  }
+
+  const audio = data?.data?.audio;
+  if (typeof audio !== 'string' || !audio.trim()) {
+    // Log full response for debugging
+    console.error('[TTS] No audio in response:', JSON.stringify(data).slice(0, 500));
+    throw new Error('TTS 返回无音频数据');
+  }
+  return audio;
+}
+
+/**
  * Call MiniMax TTS and return both the raw blob (if available) and a playable URL.
  * Prefer this variant when you need to persist audio to storage — the blob can be
  * written to IndexedDB so the audio survives page/component reloads.
@@ -514,32 +568,7 @@ export async function synthesizeSpeechDetailed(
   };
   if (options?.groupId) headers['X-MiniMax-Group-Id'] = options.groupId;
 
-  const res = await minimaxFetch('/api/minimax/t2a', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    const rawStr = typeof data === 'string' ? data : (typeof data?.error === 'string' ? data.error : '');
-    const errMsg = /^\s*<(?:!doctype|html|head|body)\b/i.test(rawStr)
-      ? summarizeHtmlErrorBody(rawStr).headline
-      : formatUnknownError(data, '');
-    throw new Error(errMsg || `TTS 失败 (HTTP ${res.status})`);
-  }
-
-  // Check MiniMax business-level error (can return HTTP 200 with status_code != 0)
-  const baseResp = data?.base_resp;
-  if (baseResp && baseResp.status_code !== 0 && baseResp.status_code !== undefined) {
-    throw new Error(`TTS 业务错误: ${baseResp.status_msg || `status_code=${baseResp.status_code}`}`);
-  }
-
-  const audio = data?.data?.audio;
-  if (typeof audio !== 'string' || !audio.trim()) {
-    // Log full response for debugging
-    console.error('[TTS] No audio in response:', JSON.stringify(data).slice(0, 500));
-    throw new Error('TTS 返回无音频数据');
-  }
+  const audio = await measureSpeech('minimax', () => requestMiniMaxAudio(headers, payload), options?.signal);
 
   let blob: Blob;
   if (/^https?:\/\//i.test(audio.trim())) {

@@ -2,7 +2,7 @@ import GenerationStatus from '../components/os/GenerationStatus';
 import { describeGenerationError } from '../utils/generationRuns';
 import { bindLlmRetryNotice } from '../utils/llmRetryNotice';
 import { throwIfAborted } from '../utils/abortSignal';
-import { logShownInPlace } from '../utils/requestFailure';
+import { annotateFailure, logShownInPlace } from '../utils/requestFailure';
 import { STOP_TAP_GRACE_MS } from '../utils/groupChat/roundRegistry';
 import type { ErrorAdvice } from '../utils/errorSelfCheck';
 import { RoleCameraSelect, useRoleCamera } from '../components/call/RoleCameraSelect';
@@ -29,7 +29,7 @@ import { formatUnknownError } from '../utils/errorSelfCheck';
 import { minimaxFetch } from '../utils/minimaxEndpoint';
 import { resolveMiniMaxApiKey } from '../utils/minimaxApiKey';
 import { getCachedTts, saveCachedTts } from '../utils/ttsCache';
-import { buildMiniMaxTtsCacheKey, buildMiniMaxTtsPayload, cleanTextForTts, convertHexAudioToBlob, fetchRemoteAudioBlob, getMiniMaxParamVersion, prepareMiniMaxSpeechText, stripEmotionTags, VOICE_ACTING_GUIDE } from '../utils/minimaxTts';
+import { buildMiniMaxTtsCacheKey, buildMiniMaxTtsPayload, cleanTextForTts, convertHexAudioToBlob, fetchRemoteAudioBlob, getMiniMaxParamVersion, minimaxHttpStatus, prepareMiniMaxSpeechText, stripEmotionTags, VOICE_ACTING_GUIDE } from '../utils/minimaxTts';
 import { callVoiceTranslationPrompt, extractVoiceTag } from '../utils/callVoiceTranslation';
 import { VIDEO_CONVERSATION_GUIDE } from '../utils/videoConversationPrompt';
 import { getFishVoiceActingGuide, stripFishMarkupForDisplay } from '../utils/fishAudioTts';
@@ -134,7 +134,7 @@ import {
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { syncCloudAwayTaskFromRecent } from '../utils/awayMessage';
 import { trackEvent } from '../utils/analytics';
-import { noteReplyOutcome } from '../utils/sessionOutcomeAnalytics';
+import { measureSpeech, noteReplyOutcome } from '../utils/sessionOutcomeAnalytics';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
 import { getPendingReplyText } from '../utils/pendingReply';
 import { setOngoingCall } from '../utils/callLiveActivity';
@@ -1174,24 +1174,28 @@ const CallApp: React.FC = () => {
         return { blob: cachedChunk, traceId: 'cache' };
       }
 
-      const response = await minimaxFetch('/api/minimax/t2a', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${minimaxApiKey}`,
-          'X-MiniMax-API-Key': minimaxApiKey,
-          ...(groupId ? { 'X-MiniMax-Group-Id': groupId } : {}),
-        },
-        body: JSON.stringify(ttsPayload),
+      const { data, rawAudio } = await measureSpeech('minimax', async () => {
+        const response = await minimaxFetch('/api/minimax/t2a', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${minimaxApiKey}`,
+            'X-MiniMax-API-Key': minimaxApiKey,
+            ...(groupId ? { 'X-MiniMax-Group-Id': groupId } : {}),
+          },
+          body: JSON.stringify(ttsPayload),
+        });
+        const data = await response.json();
+        const statusCode = data?.base_resp?.status_code;
+        if (!response.ok || (typeof statusCode === 'number' && statusCode !== 0)) {
+          const error = new Error(buildMiniMaxErrorMessage(formatUnknownError(data, '') || `调用失败（HTTP ${response.status}）`, data?.trace_id));
+          annotateFailure(error, { httpStatus: minimaxHttpStatus(response.status, statusCode) });
+          throw error;
+        }
+        const rawAudio = data?.data?.audio;
+        if (!rawAudio || typeof rawAudio !== 'string') throw new Error('接口未返回音频数据');
+        return { data, rawAudio };
       });
-      const data = await response.json();
-      const statusCode = data?.base_resp?.status_code;
-      if (!response.ok || (typeof statusCode === 'number' && statusCode !== 0)) {
-        throw new Error(buildMiniMaxErrorMessage(formatUnknownError(data, '') || `调用失败（HTTP ${response.status}）`, data?.trace_id));
-      }
-
-      const rawAudio = data?.data?.audio;
-      if (!rawAudio || typeof rawAudio !== 'string') throw new Error('接口未返回音频数据');
       const normalizedAudio = rawAudio.trim();
       const traceId = data?.trace_id || '';
       console.log('[call] tts chunk response', {
