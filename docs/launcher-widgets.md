@@ -297,7 +297,7 @@
 - 放进属性的占位符必须带引号，比如 `src="{{char.avatar}}"`。
 - html 的 `style` 属性里只允许 `url({{char.avatar}})` 这一种占位符写法。要按数据换样式，把占位符放进 class 或 `data-` 属性，再在 css 里写选择器。
 - html 里只能用词表里的占位符，不认识的会在报错里列出名字。
-- css 里不能出现 `</style`、占位符、`@import`、`expression(`、`image-set(`、`javascript:`。这几项和 `url()` 的检查由 `findUnsafeCss` 做，桌面组件样式共用它：先解开 CSS 转义、去掉插在名字中间的注释（`@im/**/port`）再查，两种先后顺序各查一遍。
+- css 里不能出现 `</style`、占位符、`@import`、`expression(`、`image-set(`、`src(`、`image(`、`javascript:`。这几项和 `url()` 的检查由 `findUnsafeCss` 做，桌面组件样式共用它：先用 `utils/cssLiterals.ts` 按浏览器的方式分词，把字符串和 `url()` 的内容取出来，再解开转义逐个查地址；去掉注释后再查一遍，`@im/**/port` 这类拆开的写法也拒绝。分词要在解转义之前：`url(\'data:x), url(https://…)` 解开转义后，第二个地址看起来还在引号里。组件样式挂在主页面上，没有 CSP 兜底，这一步漏掉就会真的联网。
 - 校验的正则都是线性耗时的：桌面每次拿到模板都要重新校验，`url(` 后面跟一长串空白这类输入不能拖慢渲染。`utils/launcherWidgetTemplate.test.ts` 用 2 万字符的几种输入计时。
 
 每条不通过都返回一句能照着改的中文报错，给用户和协同里的角色看。这些规则在 `features/collaboration/makers.ts` 的 `LAUNCHER_WIDGET_BRIEF` 里也写了一份给模型看，改规则时两边一起改。
@@ -361,7 +361,7 @@
 - **覆盖内联样式要加 `!important`**：内置组件的底色、边框大多写在内联样式里。
 - **选择元素**：编辑器上的「选择元素」可以在桌面上点选组件和部件，见 [`beauty-element-picker.md`](./beauty-element-picker.md)。系统样式的作用域也包含 `.sully-widget*`，两处写了同一项时按 `!important` 和选择器权重决定，见 [`system-style.md`](./system-style.md)。
 - **改不到模板组件**：模板的内容在隔离 iframe 里，只有外框 `.sully-widget-template` 能定位。模板的样式写在模板自己的 css 字段里。
-- **不联网**：不能用 `@import`、`image-set()`、`expression()`，不能出现 `javascript:`；`url()` 里只能放 `data:` 地址或 `#id` 片段，外链图片和字体都会被拒。检查在解开 CSS 转义、去掉注释之后做，和模板的 css 共用 `findUnsafeCss`。理由：样式插在主页面上，属性选择器配外链背景图能把元素属性里的文字逐字探测出去，而桌面组件的可访问名称这类属性可能带用户内容，所以这里不放行任何外链。这道闸只加在组件样式自己的校验里，共用的 `utils/scopedCss.ts` 不动：聊天、日程的自定义 CSS 也在用它，收紧会让用户已经写好的样式失效。
+- **不联网**：不能用 `@import`、`image-set()`、`src()`、`image()`、`expression()`，不能出现 `javascript:`；`url()` 里只能放 `data:` 地址或 `#id` 片段，外链图片和字体都会被拒。检查和模板的 css 共用 `findUnsafeCss`。理由：样式插在主页面上，属性选择器配外链背景图能把元素属性里的文字逐字探测出去，而桌面组件的可访问名称这类属性可能带用户内容，所以这里不放行任何外链。这道闸只加在组件样式自己的校验里，共用的 `utils/scopedCss.ts` 不动：聊天、日程的自定义 CSS 也在用它，收紧会让用户已经写好的样式失效。
 - **不支持嵌套规则和 `&` 选择器**：按 CSS Nesting 规范，`.sully-widget{ :has(&){…} }` 等于 `:has(.sully-widget)`，能选中 html、body，作用域检查只看最外层的选择器管不住。每条规则单独写；`@media`、`@supports`、`@container`、`@layer` 里放普通规则仍然可以，`@keyframes` 里的关键帧块不受影响。
 - **挂载**：样式挂在普通桌面和特殊主题的组件页上（`LauncherWidgetCssStyle`），每次挂之前都校验一遍，因为它也会随别人的外观预设进来；校验不过就不挂。编辑器保存、桌面挂载和协同安装走的都是 `validateLauncherWidgetCss` 这一个函数。
 

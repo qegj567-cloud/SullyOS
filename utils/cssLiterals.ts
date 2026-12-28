@@ -1,6 +1,6 @@
 /**
  * 按浏览器的分词方式把字符串、url()、注释和转义换成不影响结构的占位，再交给 postcss 时两边看到的规则才是同一份：
- * postcss 允许字符串跨行，也只认小写的 url(。导入检查（importedCssCheck.ts）和系统样式校验（systemCustomCss.ts）共用。
+ * postcss 允许字符串跨行，也只认小写的 url(。导入检查（importedCssCheck.ts）、系统样式校验（systemCustomCss.ts）和外链检查（launcherWidgetTemplate.ts 的 findUnsafeCss）共用。
  */
 const IDENT = /(?:[\w-]|[^\x00-\x7f]|\\(?:[\da-f]{1,6}[ \t\n]?|[^\n]))+/iy;
 /** 解开转义。解出来的符号换成私用区字符：它是名字的一部分，不能当成语法，报错时再换回来（showEscapes）。字符串里反斜杠接换行是续行，两个都去掉。 */
