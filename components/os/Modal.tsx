@@ -3,7 +3,6 @@ import React from 'react';
 import { FloatingSettingsContext } from '../../utils/settingsNavigation';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
-import { isSoftKeyboardOpen, onSoftKeyboardChange } from '../../utils/iosStandalone';
 import type { ChatDialogId } from '../../utils/chatWhitebox';
 
 // 内容区底部还有没露出来的内容时，用这一截渐隐提示还能往下滚
@@ -50,14 +49,10 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
         if (el.firstElementChild) observer.observe(el.firstElementChild);
         return () => observer.disconnect();
     }, [isOpen, scrollFade, updateMoreBelow]);
-    // 键盘弹出后弹窗才变矮，正在输入的框会被挤到可见范围外：等新高度排好版再滚回来
-    React.useEffect(() => isOpen ? onSoftKeyboardChange(() => requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (isSoftKeyboardOpen() && bodyRef.current?.contains(active)) active?.scrollIntoView({ block: 'nearest' });
-    })) : undefined, [isOpen]);
     if (!isOpen) return null;
     const named = (name: string) => chatDialog ? ` ${name}` : '';
 
+    // 限高不是避让键盘：iPhone 主屏幕版的外壳比屏幕多出底部安全区一截，不限高弹窗会偏低，贴底的会伸到屏幕外
     return (
         <div role="dialog" aria-modal="true" className={`fixed inset-0 z-[100] flex justify-center ${darkSheet ? 'items-end' : 'items-center p-6 pl-[max(1.5rem,var(--safe-left,0px))] pr-[max(1.5rem,var(--safe-right,0px))] animate-fade-in'} ${className}`} style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1rem)', paddingBottom: darkSheet ? 0 : 'calc(var(--safe-bottom, 0px) + 1rem)', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
             <div data-chat-dialog={chatDialog} className={`absolute inset-0 bg-black/40${named('sully-chat-dialog-backdrop')}`} onClick={onClose} />

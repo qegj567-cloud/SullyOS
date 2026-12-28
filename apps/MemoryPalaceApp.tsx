@@ -4436,7 +4436,6 @@ export default function MemoryPalaceApp() {
 
                     return (
                         <div
-                            className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]"
                             style={{
                                 position: 'fixed', inset: 0, zIndex: 210,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -4450,7 +4449,7 @@ export default function MemoryPalaceApp() {
                                 onClick={e => e.stopPropagation()}
                                 className="short:!h-[calc(var(--visual-viewport-height,100dvh)_-_24px)]"
                                 style={{
-                                    width: '100%', maxWidth: 420, height: 'min(82dvh, 720px)', maxHeight: 'calc(100dvh - 24px)',
+                                    width: '100%', maxWidth: 420, height: 'min(calc(var(--visual-viewport-height, 100dvh) * .82), 720px)', maxHeight: '100%',
                                     minHeight: 0,
                                     display: 'flex', flexDirection: 'column',
                                     borderRadius: 24, overflow: 'hidden',
@@ -4643,7 +4642,7 @@ export default function MemoryPalaceApp() {
                             onClick={e => e.stopPropagation()}
                             className="short:!max-h-full"
                             style={{
-                                width: '100%', maxWidth: 380, maxHeight: '82vh',
+                                width: '100%', maxWidth: 380, maxHeight: 'calc(var(--visual-viewport-height, 100dvh) * .82)',
                                 display: 'flex', flexDirection: 'column', overflow: 'hidden',
                                 background: 'linear-gradient(160deg, #ffffff 0%, #f8fafc 100%)',
                                 borderRadius: 28, border: '1px solid rgba(148,163,184,0.18)',
@@ -5591,7 +5590,6 @@ export default function MemoryPalaceApp() {
                                 setAnticipationDraft('');
                             }
                         }}
-                        className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]"
                         style={{
                             position: 'fixed', inset: 0, zIndex: 120,
                             background: 'rgba(15,23,42,0.42)', backdropFilter: 'blur(4px)',

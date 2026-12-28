@@ -527,7 +527,7 @@ const CouponPicker: React.FC<{
         <div className="fixed inset-0 z-[60] bg-black/40 flex items-end justify-center" style={{ paddingBottom: 'var(--safe-bottom)' }} onClick={onClose}>
             <div
                 className="bg-gradient-to-b from-yellow-50 to-amber-50 w-full sm:max-w-md rounded-t-2xl shadow-2xl flex flex-col"
-                style={{ maxHeight: '70vh' }}
+                style={{ maxHeight: 'calc(var(--visual-viewport-height, 100dvh) * .7)' }}
                 onClick={(e: any) => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between gap-2 px-4 py-3 bg-gradient-to-r from-yellow-400 to-amber-400 rounded-t-2xl shrink-0">
@@ -1307,7 +1307,7 @@ const McdMiniApp: React.FC<McdMiniAppProps> = ({ open, onClose, char, userProfil
             `}</style>
             <div
                 className="bg-gradient-to-b from-yellow-50 to-amber-50 text-slate-800 w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl shadow-2xl overflow-hidden flex flex-col"
-                style={{ height: '85vh', maxHeight: '85vh' }}
+                style={{ height: 'calc(var(--visual-viewport-height, 100dvh) * .85)' }}
                 onClick={(e: any) => e.stopPropagation()}
             >
                 {/* 顶栏 */}

@@ -156,7 +156,7 @@ describe('iOS 全屏 PWA 键盘态', () => {
         expect(outside.defaultPrevented).toBe(true);
     });
 
-    it('横屏键盘态按实际能不能滚放行，竖屏仍只认可滚区的类名', async () => {
+    it('键盘态按实际能不能滚放行，不要求带可滚区的类名', async () => {
         await install();
         const sheet = document.createElement('div');
         sheet.style.overflowY = 'auto';
@@ -169,12 +169,57 @@ describe('iOS 全屏 PWA 键盘态', () => {
             return move.defaultPrevented;
         };
         emitViewportResize(SCREEN_H - KEYBOARD_H);
-        expect(blocked()).toBe(true);
-        rotate(true);
-        emitViewportResize(LANDSCAPE_KEYBOARD_VISIBLE_H);
-        expect(document.body.classList.contains('ios-keyboard-open')).toBe(true);
+        expect(inKeyboardMode()).toBe(true);
         expect(blocked()).toBe(false);
+        sheet.style.overflowY = 'hidden';
+        expect(blocked()).toBe(true);
         sheet.remove();
+    });
+
+    // Safari 标签页弹键盘时会把整页往上推，小幅度的推动 scrollTo 拉不回来
+    it('整页没拉回顶部时，页面按实际偏移往下让，收起键盘后归零', async () => {
+        const pageTop = () => document.documentElement.style.getPropertyValue('--visible-page-top');
+        await install();
+        focusTextarea().focus();
+        Object.assign(visualViewport, { offsetTop: 22, pageTop: 22 });
+        emitViewportResize(SCREEN_H - KEYBOARD_H);
+        expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+        expect(pageTop()).toBe('22px');
+        // 位置被写回时只有 window 上的 scroll，跟随即可，不再拉一次
+        vi.mocked(window.scrollTo).mockClear();
+        Object.assign(visualViewport, { pageTop: 40 });
+        window.dispatchEvent(new Event('scroll'));
+        expect(pageTop()).toBe('40px');
+        expect(window.scrollTo).not.toHaveBeenCalled();
+        Object.assign(visualViewport, { offsetTop: 0, pageTop: 0 });
+        emitViewportResize(SCREEN_H);
+        expect(pageTop()).toBe('0px');
+    });
+
+    it('双指放大时可视区变小，不当成页面变矮；恢复后照常计算', async () => {
+        await install();
+        const before = appHeight();
+        Object.assign(visualViewport, { scale: 2 });
+        emitViewportResize(SCREEN_H / 2);
+        expect(appHeight()).toBe(before);
+        expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe(`${SCREEN_H}px`);
+        Object.assign(visualViewport, { scale: 1 });
+        focusTextarea().focus();
+        emitViewportResize(SCREEN_H - KEYBOARD_H);
+        expect(appHeight()).toBe(`${SCREEN_H - KEYBOARD_H}px`);
+    });
+
+    it('可见范围变矮后，把正在输入的框滚回可见范围', async () => {
+        await install();
+        const textarea = focusTextarea();
+        textarea.focus();
+        textarea.scrollIntoView = vi.fn();
+        const frames: FrameRequestCallback[] = [];
+        vi.mocked(window.requestAnimationFrame).mockImplementation(callback => frames.push(callback));
+        emitViewportResize(SCREEN_H - KEYBOARD_H);
+        expect(textarea.scrollIntoView).not.toHaveBeenCalled(); // 等新高度排好版
+        frames.forEach(callback => callback(0));
+        expect(textarea.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
     });
 
     it('无键盘时 app 高度 = 可视高度 + 底部安全区（那段溢出区留给 home 条）', async () => {
@@ -584,6 +629,27 @@ describe('iOS 全屏 PWA 键盘态', () => {
             emitViewportResize(SCREEN_H);
             expect(inKeyboardMode()).toBe(false);
             expect(appHeight()).toBe('100dvh');
+        } finally {
+            vi.doUnmock('@capacitor/core');
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('安卓安装包的高度一直写着 100dvh，弹出键盘后照样把正在输入的框滚回来', async () => {
+        Object.defineProperty(navigator, 'userAgent', { value: 'Android', configurable: true });
+        vi.doMock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: () => false }, registerPlugin: () => ({}) }));
+        vi.stubGlobal('CSS', { supports: () => true });
+        try {
+            await install();
+            const textarea = focusTextarea();
+            textarea.focus();
+            textarea.scrollIntoView = vi.fn();
+            vi.mocked(window.requestAnimationFrame).mockImplementation(callback => { callback(0); return 1; });
+            window.innerHeight = SCREEN_H - KEYBOARD_H;
+            emitViewportResize(SCREEN_H - KEYBOARD_H);
+            expect(inKeyboardMode()).toBe(true);
+            expect(appHeight()).toBe('100dvh');
+            expect(textarea.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
         } finally {
             vi.doUnmock('@capacitor/core');
             vi.unstubAllGlobals();

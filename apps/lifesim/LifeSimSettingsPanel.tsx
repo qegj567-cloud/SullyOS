@@ -53,9 +53,9 @@ const LifeSimSettingsPanel: React.FC<{
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >
             <div
-                className="retro-window w-full mx-2 mb-2 short:!max-h-[calc(100%-var(--chrome-top,0px)-0.5rem)]"
+                className="retro-window w-full mx-2 mb-2"
                 style={{
-                    maxHeight: '82vh',
+                    maxHeight: 'min(82vh, calc(100% - var(--chrome-top, 0px) - 0.5rem))', // 弹出键盘时外层会缩短，vh 不会
                     display: 'flex',
                     flexDirection: 'column',
                     boxShadow: '4px 4px 0 rgba(0,0,0,0.2), inset 0 0 0 1px rgba(255,255,255,0.5)',
