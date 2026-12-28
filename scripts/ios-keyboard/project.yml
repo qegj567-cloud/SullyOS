@@ -1,0 +1,10 @@
+# 只在运行检查时由 xcodegen 生成到临时目录，不进仓库。
+name: KeyboardCheck
+options: { bundleIdPrefix: com.friedsully.keyboardcheck }
+targets:
+  Host:
+    { type: application, platform: iOS, deploymentTarget: "18.0", sources: [Host.swift], settings: { GENERATE_INFOPLIST_FILE: YES } }
+  KeyboardCheck:
+    { type: bundle.ui-testing, platform: iOS, deploymentTarget: "18.0", sources: [KeyboardCheck.swift], dependencies: [{ target: Host }], settings: { GENERATE_INFOPLIST_FILE: YES } }
+schemes:
+  KeyboardCheck: { build: { targets: { Host: all, KeyboardCheck: all } }, test: { targets: [KeyboardCheck] } }

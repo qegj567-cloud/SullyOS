@@ -6,35 +6,20 @@ export default function DateExtraEditor({ value, onChange, onClose }: {
     value: string; onChange: (value: string) => void; onClose: () => void;
 }) {
     const { registerBackHandler } = useOS();
-    const overlay = useRef<HTMLDivElement>(null);
     const input = useRef<HTMLTextAreaElement>(null);
     const done = useRef<HTMLButtonElement>(null);
     const close = useRef(onClose);
     close.current = onClose;
     useEffect(() => {
         const previous = document.activeElement as HTMLElement | null;
-        const viewport = window.visualViewport;
-        const sync = () => {
-            if (!overlay.current) return;
-            overlay.current.style.top = `${viewport?.offsetTop || 0}px`;
-            overlay.current.style.height = `${viewport?.height || window.innerHeight}px`;
-        };
-        sync();
         input.current?.focus({ preventScroll: true });
-        viewport?.addEventListener('resize', sync);
-        viewport?.addEventListener('scroll', sync);
-        window.addEventListener('resize', sync);
         const unregister = registerBackHandler(() => { close.current(); return true; });
         return () => {
             unregister();
-            viewport?.removeEventListener('resize', sync);
-            viewport?.removeEventListener('scroll', sync);
-            window.removeEventListener('resize', sync);
             previous?.focus({ preventScroll: true });
         };
     }, [registerBackHandler]);
-    return createPortal(<div ref={overlay} className="fixed left-0 right-0 top-0 z-[1000] bg-black/40 flex items-center justify-center p-3"
-        style={{ height: '100dvh' }} onClick={() => close.current()}>
+    return createPortal(<div className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-3" onClick={() => close.current()}>
         <div role="dialog" aria-modal="true" aria-label="编辑自定义补充"
             className="flex flex-col w-full max-w-xl h-full max-h-[640px] min-h-0 bg-white rounded-2xl shadow-2xl overflow-hidden"
             onClick={event => event.stopPropagation()} onKeyDown={event => {

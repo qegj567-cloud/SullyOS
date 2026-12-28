@@ -1,4 +1,5 @@
 dialog.k-photo {
+    --dialog-top-gap: 0px;
     --pine: #275246; --ink: #473c30; --rail: #a24034;
     background: #f5ecdc; color: var(--ink); color-scheme: light;
     position: fixed; inset: 0; margin: auto; padding: 0; width: min(100%, 488px);
