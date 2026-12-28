@@ -28,7 +28,7 @@ const AnalyticsNoticePopup: React.FC<{ onAnswer: (participate: boolean) => void 
         <p className="text-[13px] text-slate-600 leading-relaxed">
           仅统计页面打开与功能使用的次数、各项设置的开关状态与所选选项，
           以及记忆条数、角色数等数字所在的区间。随请求一并记录的还有系统与设备类型、
-          屏幕尺寸、语言和国家级的地区。网页版还会记录此设备打开页面的耗时。
+          网页内核所在的版本区间、屏幕尺寸、语言和国家级的地区。网页版还会记录此设备打开页面的耗时。
         </p>
         <p className="text-[13px] text-slate-600 leading-relaxed">
           <strong className="text-slate-800">不收集你和角色的任何对话、记忆、设定</strong>，不收集你输入的任何文字，也不收集 API 和 MCP 的配置内容。
