@@ -45,7 +45,7 @@
  */
 
 import { Capacitor } from '@capacitor/core';
-import { APP_VERSION_TAG } from './buildInfo';
+import { APP_VERSION_TAG, buildDate } from './buildInfo';
 import { getDeploymentSource } from './deploymentSource';
 import { RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
 
@@ -656,6 +656,8 @@ export function trackDataScaleOnce(params: {
     全屏运行: params.standalone ? '是' : '否',
     // 版本档位，由 utils/browserEngine.ts 收敛成写死的取值。
     浏览器内核: params.browserEngine,
+    // 版本号标签在小版本之间不变，靠它看某一次发布铺开了多少。
+    构建日期: buildDate(),
   });
 }
 

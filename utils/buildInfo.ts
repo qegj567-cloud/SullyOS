@@ -14,5 +14,11 @@ export const BUILD_LABEL = `${__BUILD_BRANCH__}@${__BUILD_COMMIT__}`;
 /** 构建时间标签，固定由 Vite 按 UTC+8 注入，避免受用户本机时区影响。 */
 export const BUILD_TIME_LABEL = __BUILD_TIME__;
 
+/**
+ * 构建当天的日期（UTC+8），统计用它区分同一个版本号下的不同次发布。
+ * 写成函数：utils/analytics.ts 也会被 Worker 打包，那边没有 `__BUILD_TIME__`，模块加载时取值会直接报错。
+ */
+export const buildDate = (): string => String(__BUILD_TIME__).slice(0, 10);
+
 /** 产品版本名和它的版本号那半截，在 appVersion.ts 里维护。 */
 export { APP_VERSION, APP_VERSION_TAG } from './appVersion';

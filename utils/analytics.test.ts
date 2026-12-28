@@ -687,6 +687,13 @@ describe('规模档位', () => {
         expect((tracked[0][1] as any)['全屏运行']).toBe('否');
     });
 
+    it('带上构建日期，只到天', async () => {
+        installFakeDom({ withUmami: true });
+        const a = await loadModule(true);
+        a.trackDataScaleOnce({ ...SCALE });
+        expect((tracked[0][1] as any)['构建日期']).toBe('1970-01-01');
+    });
+
     it('带上浏览器内核的版本档位', async () => {
         installFakeDom({ withUmami: true });
         const a = await loadModule(true);
