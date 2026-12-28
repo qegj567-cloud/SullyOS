@@ -8,7 +8,7 @@
 .api-log-pagination button:disabled { opacity: .4; cursor: default; }
 .api-log-detail-button { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; min-height: 32px; padding: 4px 0; font-size: 12px; font-weight: 700; color: var(--primary-text); }
 .api-log-page:focus-visible, .api-log-pagination button:focus-visible, .api-log-detail-button:focus-visible { outline: 2px solid #64748b; outline-offset: 2px; }
-.api-log-breakdown-dialog { position: fixed; inset: 0; margin: 0; padding: 20px; width: 100%; max-width: none; height: var(--visual-viewport-height, 100dvh); max-height: 100dvh; border: 0; background: transparent; }
+.api-log-breakdown-dialog { --dialog-top-gap: 0px; position: fixed; inset: 0; margin: 0; padding: 20px; width: 100%; max-width: none; height: var(--visual-viewport-height, 100dvh); max-height: 100dvh; border: 0; background: transparent; }
 .api-log-breakdown-dialog[open] { display: flex; align-items: center; justify-content: center; }
 .api-log-breakdown-dialog::backdrop { background: #0f172a66; }
 .api-log-breakdown-panel { display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100% - var(--safe-top, 0px) - var(--safe-bottom, 0px)); min-height: 0; background: #fff; color: #334155; border-radius: 20px; box-shadow: 0 16px 48px #0f172a26; }

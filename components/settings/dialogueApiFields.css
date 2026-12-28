@@ -20,7 +20,7 @@
 /* 弹窗铺满可视区、卡片居中，与预设弹窗同一结构。卡片不靠 fit-content 自适应高度：
    iOS 26 PWA 上居中的自适应高度弹窗会被算成只剩一行，iOS 27 与预设弹窗不受影响。
    min-height 兜底，任何高度异常下都至少露出输入框和一段列表。 */
-.api-model-dialog { position: fixed; inset: 0; margin: 0; padding: 0; width: 100%; max-width: none; height: var(--visual-viewport-height, 100dvh); max-height: 100dvh; border: 0; background: transparent; color-scheme: light; overflow: hidden; }
+.api-model-dialog { --dialog-top-gap: 0px; position: fixed; inset: 0; margin: 0; padding: 0; width: 100%; max-width: none; height: var(--visual-viewport-height, 100dvh); max-height: 100dvh; border: 0; background: transparent; color-scheme: light; overflow: hidden; }
 .api-model-dialog[open] { display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 1.5rem; }
 .api-model-dialog::backdrop { background: rgb(0 0 0 / 40%); }
 .api-model-sheet { box-sizing: border-box; width: min(24rem, 100%); max-height: 100%; min-height: min(20rem, 100%); overflow-y: auto; overscroll-behavior: contain; border-radius: 2.5rem; background: white; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 25%); }

@@ -266,7 +266,7 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                 style={{ paddingBottom: 'max(22px, env(safe-area-inset-bottom))' }}
                 onMouseDown={event => event.stopPropagation()}
             >
-                <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-stone-200/80 bg-[#fbfaf8]/95 px-5 py-4 backdrop-blur">
+                <div className="sticky top-0 z-10 flex short-kb:hidden items-center justify-between gap-3 border-b border-stone-200/80 bg-[#fbfaf8]/95 px-5 py-4 backdrop-blur">
                     <div>
                         <div className="text-[10px] font-bold uppercase tracking-[.22em] text-amber-600/70">Exchange diary skin</div>
                         <h2 className="mt-0.5 text-base font-black">交换日记美化</h2><button className="relative before:absolute before:-inset-x-2 before:-top-1.5 before:-bottom-3.5 before:content-[''] text-xs text-violet-600 mt-2" onClick={()=>{onClose();requestBeautyLibrary('journal');openApp(AppID.Appearance);}}>前往外观 App 收藏与分享 ›</button>

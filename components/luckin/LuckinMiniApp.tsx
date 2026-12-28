@@ -1049,7 +1049,7 @@ const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, mess
             `}</style>
             <div
                 className="bg-gradient-to-b from-[#FAF7F0] to-[#F2EEE3] text-[#1c1917] w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl shadow-2xl overflow-hidden flex flex-col"
-                style={{ height: '85vh', maxHeight: '85vh' }}
+                style={{ height: 'calc(var(--visual-viewport-height, 100dvh) * .85)' }}
                 onClick={(e: any) => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C] shrink-0">

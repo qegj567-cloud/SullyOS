@@ -168,10 +168,16 @@ const isTextEntryElement = (target: EventTarget | null): target is HTMLElement =
     return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 };
 
-/** 焦点是不是在能打字的地方。CSS 编辑器的浮层在 Shadow DOM 里，要一层层找进去；内嵌页看不到里面，算是在打字。 */
-const isTyping = () => {
+/** 拿着焦点的元素。CSS 编辑器的浮层在 Shadow DOM 里，要一层层找进去。 */
+const focusedElement = () => {
     let active = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return active;
+};
+
+/** 焦点是不是在能打字的地方。内嵌页看不到里面，算是在打字。 */
+const isTyping = () => {
+    const active = focusedElement();
     return active?.tagName === 'IFRAME' || isTextEntryElement(active);
 };
 
@@ -203,6 +209,32 @@ const SHORT_SCREEN_MAX_HEIGHT = 500;
 const setRootLength = (key: string, value: string) => {
     const style = document.documentElement.style;
     if (style.getPropertyValue(key) !== value) style.setProperty(key, value);
+};
+
+// 安卓聊天输入栏随外壳高度一起移动，消息区由 useChatViewportAnchor 保持位置。
+// 此时强行滚动祖先会和键盘避让争抢位置，也会在动画中途触发同步布局。
+const movesWithShell = (field: Element) => isAndroidDevice() && field.matches('.sully-chat-inputbar .sully-chat-textarea');
+
+let revealFrame = 0;
+/** 可见范围变矮后，正在输入的框可能被挤到滚动区外面：等新高度排好版，再滚回可见范围。 */
+const revealFocusedField = () => {
+    cancelAnimationFrame(revealFrame);
+    const field = focusedElement();
+    if (!isTextEntryElement(field) || movesWithShell(field)) return;
+    revealFrame = requestAnimationFrame(() => {
+        if (isSoftKeyboardOpen() && focusedElement() === field) field.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    });
+};
+
+/**
+ * 整页被顶上去多少，页面就往下让多少（index.html 用它定位 body 和原生弹窗）。
+ * 上顶不到八十几像素时 Safari 不理会 scrollTo，或者几十毫秒后又写回原来的位置（iOS 26.4 模拟器），
+ * 只靠拉回顶部，页面顶上会缺一条、键盘上方会空一条。
+ */
+const followVisibleTop = () => {
+    const viewport = window.visualViewport;
+    // 写回之后 window.scrollY 也跟着变，但 fixed 元素仍差着整整 pageTop，不能再减
+    setRootLength('--visible-page-top', `${isSoftKeyboardOpen() && viewport ? Math.max(0, Math.round(viewport.pageTop || 0)) : 0}px`);
 };
 
 /** keepBaseline：由键盘事件触发、窗口尺寸还没跟上时用，不把键盘上方那一截当成整屏高度记下来。 */
@@ -271,6 +303,7 @@ const setViewportVars = (keepBaseline = false) => {
         fullAppHeight = nativeKeyboardHeight && viewportHeight >= baseline && heightBaselines.has(window.innerWidth) ? baseline - nativeKeyboardHeight : viewportHeight;
         // iOS 26 和部分安卓浏览器弹键盘会把整页顶上去，拉回顶部对齐可视区；
         // 配合 ios-keyboard-open 下的 touchmove 拦截（见 installIOSStandaloneWorkaround），把外层滚动锁死。
+        // 没拉回去的部分由 followVisibleTop 补上。
         if (viewportOffsetTop > 0) window.scrollTo(0, 0);
     } else {
         // 全屏网页版的基线之外再加底部安全区，给 home 条留位。
@@ -289,7 +322,9 @@ const setViewportVars = (keepBaseline = false) => {
     // 浏览器平移、只缩可视区或高度异常时仍按实际像素避让。
     const followWindow = nativeAndroidDvh && !invalidViewport && viewportOffsetTop === 0 && viewportHeight === innerHeight
         && fullAppHeight === innerHeight;
-    setRootLength('--app-height', followWindow ? '100dvh' : `${fullAppHeight}px`);
+    const appHeight = followWindow ? '100dvh' : `${fullAppHeight}px`;
+    if (keyboardOpen && document.documentElement.style.getPropertyValue('--app-height') !== appHeight) revealFocusedField();
+    setRootLength('--app-height', appHeight);
     // 根页面只占可见高度；body 的额外 home 安全区仍可供外壳绘制，但不得撑出根滚动条。
     // 使用经过脏值保护的高度，不能把动画期 visualViewport 的 80px 直接拿来裁根页面。
     const visibleAppHeight = shouldStabilizeHeight && !keyboardOpen ? fullAppHeight - bottomSafeInset : fullAppHeight;
@@ -300,6 +335,7 @@ const setViewportVars = (keepBaseline = false) => {
         ? viewportHeight
         : (shouldStabilizeHeight && baseline > minUsableHeight ? baseline : innerHeight);
     setRootLength('--visual-viewport-height', followWindow ? '100dvh' : `${usableViewportHeight}px`);
+    followVisibleTop();
     // 键盘避让统一由「app 高度跟随可视区」处理，置 0，避免各 App 再叠一层 padding。
     setRootLength('--keyboard-inset', '0px');
     setRootLength('--standalone-safe-area-bottom', `${bottomSafeInset}px`);
@@ -375,9 +411,7 @@ export const installIOSStandaloneWorkaround = () => {
         }
         setViewportVars();
 
-        // 安卓聊天输入栏随外壳高度一起移动，消息区由 useChatViewportAnchor 保持位置。
-        // 此时强行滚动祖先会和键盘避让争抢位置，也会在动画中途触发同步布局。
-        if (android && event.target.matches('.sully-chat-inputbar .sully-chat-textarea')) return;
+        if (movesWithShell(event.target)) return;
         const target = event.target;
         window.requestAnimationFrame(() => {
             window.requestAnimationFrame(() => {
@@ -398,18 +432,16 @@ export const installIOSStandaloneWorkaround = () => {
         window.setTimeout(handleViewportChange, 180);
     };
 
-    // 键盘弹出时锁死外层滚动：只放行可滚区（消息列表等 .overflow-y-auto）内部滚动，其余 touchmove 一律拦掉。
+    // 键盘弹出时锁死外层滚动：只放行可滚区内部滚动，其余 touchmove 一律拦掉。
     // 不锁的话 iOS 会在输入框聚焦时随手势把整页顶飞（visualViewport.offsetTop 漂移、露出底层色块、闪烁）。
     const handleTouchMove = (event: TouchEvent) => {
         if (!document.body.classList.contains('ios-keyboard-open')) return;
         const target = event.target as Element | null;
         // textarea 有自己的原生滚动与选区手势，不能按外层背景拦截。
         if (target?.closest('textarea, input, [contenteditable="true"], .overflow-y-auto')) return;
-        // 横过来的手机上，不少弹层只在这时才变成可滚的（样式写在 short: 或 CSS 里，没有上面那个类名），按实际能不能滚放行。
-        if (document.documentElement.hasAttribute('data-sully-short')) {
-            for (let node = target; node; node = node.parentElement) {
-                if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
-            }
+        // 不少弹层的滚动写在 short: 或 CSS 里，没有上面那个类名，有的变矮后才滚得动，按实际能不能滚放行。
+        for (let node = target; node; node = node.parentElement) {
+            if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
         }
         event.preventDefault();
     };
@@ -418,6 +450,8 @@ export const installIOSStandaloneWorkaround = () => {
     window.addEventListener('orientationchange', handleSafeAreaChange);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
     window.visualViewport?.addEventListener('scroll', handleViewportChange);
+    // 位置被写回时只在 window 上派发 scroll。这里只跟随，不再拉一次，免得和浏览器来回抢
+    window.addEventListener('scroll', followVisibleTop, { passive: true });
     if (android) {
         window.addEventListener('pageshow', handleViewportChange);
         document.addEventListener('visibilitychange', () => {

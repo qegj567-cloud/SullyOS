@@ -11,7 +11,7 @@ vi.mock('../components/date/MeetingAppearanceControl', () => ({ default: () => n
 vi.mock('../components/date/ObserveSettings', () => ({ default: () => null }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-it.each(['完成', '返回'])('expands outside clipping ancestors, follows the keyboard and saves via %s', async (exit) => {
+it.each(['完成', '返回'])('expands outside clipping ancestors and saves via %s', async (exit) => {
     state.update.mockClear(); state.unregister.mockClear();
     const viewport = Object.assign(new EventTarget(), { scale: 1, offsetTop: 0, height: 800 });
     vi.stubGlobal('visualViewport', viewport);
@@ -26,10 +26,8 @@ it.each(['完成', '返回'])('expands outside clipping ancestors, follows the k
         const input = dialog.querySelector('textarea')!;
         expect(document.activeElement).toBe(input);
         expect(input.value).toBe('旧内容');
-        viewport.height = 340; viewport.offsetTop = 42;
-        await act(async () => viewport.dispatchEvent(new Event('resize')));
-        expect((dialog.parentElement as HTMLElement).style.height).toBe('340px');
-        expect((dialog.parentElement as HTMLElement).style.top).toBe('42px');
+        // 键盘避让由 index.html 按这两个类统一处理
+        expect(dialog.parentElement!.matches('.fixed.inset-0')).toBe(true);
         await act(async () => {
             Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '新的文风补充');
             input.dispatchEvent(new Event('input', { bubbles: true }));

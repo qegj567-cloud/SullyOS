@@ -130,7 +130,8 @@ export const installIOSStatusBarEdge = (): (() => void) => {
     }
 
     const edge = createIOSStatusBarEdge();
-    document.body.appendChild(edge);
+    // 挂在 html 上：键盘弹出时 body 是 fixed 后代的定位范围（index.html），挂在里面就不再贴着窗口顶边，系统取不到色。
+    document.documentElement.appendChild(edge);
     const imageColors = new Map<string, Promise<Color | null>>();
     let timer: number | undefined;
     let revision = 0;

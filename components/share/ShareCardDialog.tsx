@@ -76,7 +76,6 @@ function ShareCardDialog({ options, card, onDone }: Props) {
             // Let pinch zoom behave normally instead of resizing the editor around it.
             if (viewport.scale !== 1) return;
             dialog.current?.style.setProperty('--sully-share-vh', `${viewport.height}px`);
-            dialog.current?.style.setProperty('--sully-share-top', `${viewport.offsetTop}px`);
             if (dialog.current) dialog.current.dataset.compactViewport = String(viewport.height <= 500);
             cancelAnimationFrame(frame);
             frame = requestAnimationFrame(() => {

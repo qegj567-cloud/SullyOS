@@ -65,7 +65,7 @@ describe('status bar edge lifecycle', () => {
         cleanup = installIOSStatusBarEdge();
         await vi.advanceTimersByTimeAsync(160);
         const edge = document.getElementById('sully-ios-status-bar-edge')!;
-        expect(edge.parentElement).toBe(document.body);
+        expect(edge.parentElement).toBe(document.documentElement);
         expect(edge.style.backgroundColor).toBe('rgb(24, 44, 64)');
         expect(document.documentElement.style.paddingTop).toBe('');
         expect(document.querySelector('meta[name="viewport"]')!.getAttribute('content')).toContain('viewport-fit=cover');
