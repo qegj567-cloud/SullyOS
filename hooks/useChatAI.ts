@@ -86,7 +86,7 @@ import { buildEmotionEvalPrompt } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
 import { buildClaudeProxyCompatibilityBody, claudeProxyCompatibilityRetries, isClaudeProxyCompatibilityCandidate } from '../utils/claudeProxyCompat';
 import { LLM_RETRY_LIMIT } from '../utils/llmRetry';
-import type { RequestFailure } from '../utils/requestFailure';
+import { logShownInPlace, readFailureAdvice, type RequestFailure } from '../utils/requestFailure';
 import { routeMiniAppToolCall } from '../utils/miniAppToolRoute';
 import { applyEmotionEvalRaw, extractAssistantText } from '../utils/emotionApply';
 import { announceChatGen, CHAT_GEN_EVENTS } from '../utils/chatGenEvents';
@@ -2621,6 +2621,9 @@ export const useChatAI = ({
             replyOutcome = { failed: true, error: e };
             if (showError && ((e as any)?.__sullyUpstreamStreamError || isOutputLimitError(e) || /API Error\b|Failed to fetch|Load failed|NetworkError|API返回了|API流式响应|输出被截断|模型.*格式不正确/i.test(errMsg))) {
                 showError('聊天回复失败', errMsg, effectiveApi);
+            } else if (!readFailureAdvice(e)) {
+                // 聊天里会落一条失败说明，这里把原始错误记进「查看报错」。弹窗和请求拦截器各自会记，不重复
+                logShownInPlace('[Chat] 私聊回复失败', e);
             }
             // 瑞一杯模式下报错: 大概率是聊天模型/中转不支持 function calling(tools) → 带 tools 一发就 400。
             // 在 APK 里看不到控制台, 这里把完整原因 + 解法存成可读消息, 方便排查。
