@@ -6,6 +6,8 @@ import { openLegacyMessageRows, prepareMessageBatches } from './backupMessageRow
 import { PAGE_BYTE_BUDGET } from './backupPageReader';
 import { restoreAssetFilesInPlace } from './backupBlobs';
 import { writeV2Backup } from '../test/fixtures/legacyBackupWriter';
+import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
+import { getXhsCardDisplay } from './xhsCardDisplay';
 
 it('rewrites only changed numeric message IDs after expanding old image references', async () => {
     const expected = [
@@ -101,4 +103,35 @@ it('gives an oversized restored photo its own write and releases processed input
     expect(counts).toEqual([1,1,1]);
     expect(input.every(x => x === undefined)).toBe(true);
     expect(hydrate).toHaveBeenCalledTimes(1);
+});
+
+it.each(['text_only', 'full'] as const)('%s 备份恢复后，小红书分享仍区分未知赞数、真实零赞和旧卡', async mode => {
+    const charId = 'xhs-backup';
+    const noteId = 'a'.repeat(24);
+    const originalShareUrl = `https://www.xiaohongshu.com/explore/${noteId}`;
+    const originalShareText = `今天想聊这篇 ${originalShareUrl}`;
+    const notes = [
+        { title: '旧基础卡', likes: 0 },
+        { title: '旧完整卡', desc: '笔记正文', likes: 77 },
+        { title: '详情未读到', likes: 0, likesKnown: false, detailStatus: 'unavailable' },
+        { title: '仅分享链接', likes: 0, likesKnown: false, detailStatus: 'not_requested' },
+        { title: '确实零赞', desc: '笔记正文', likes: 0, likesKnown: true, detailStatus: 'loaded' },
+    ];
+    const ids = [];
+    for (const note of notes) {
+        ids.push(await DB.saveMessage({
+            charId, role: 'user', type: 'xhs_card', content: note.title,
+            metadata: { originalShareUrl, originalShareText, xhsNote: { noteId, ...note } },
+        }));
+    }
+    const before = await DB.getMessagesByIds(ids);
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, 'current')).arrayBuffer());
+    await DB.clearMessages(charId);
+    expect(await DB.getMessagesByIds(ids)).toEqual([]);
+    await importUserSpaces(zip);
+
+    const restored = await DB.getMessagesByIds(ids);
+    expect(restored).toEqual(before);
+    expect(restored.map(row => getXhsCardDisplay(row.metadata!.xhsNote, true).likes))
+        .toEqual([undefined, 77, undefined, undefined, 0]);
 });

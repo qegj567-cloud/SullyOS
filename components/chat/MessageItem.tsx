@@ -36,6 +36,7 @@ import { cleanVoiceMarkupForDisplay } from '../../utils/minimaxTts';
 import { stripFishCuesForDisplay } from '../../utils/voiceCues';
 import { formatStatCount } from '../../utils/videoParser';
 import { buildXhsNoteLink } from '../../utils/xhsNoteLink';
+import { getXhsCardDisplay } from '../../utils/xhsCardDisplay';
 import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
 import { formatChatTimeDivider, formatChatTimestamp } from '../../utils/chatMessageGrouping';
@@ -2117,6 +2118,7 @@ const MessageItem = React.memo(({
     // --- XHS Card Rendering (小红书笔记卡片) ---
     if (m.type === 'xhs_card' && m.metadata?.xhsNote) {
         const note = m.metadata.xhsNote;
+        const { detailHint, likes } = getXhsCardDisplay(note, isUser);
         const noteUrl = buildXhsNoteLink(note, /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
             || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         return commonLayout(
@@ -2169,16 +2171,17 @@ const MessageItem = React.memo(({
                     {/* Description */}
                     {note.desc && <p className="text-xs text-slate-500 line-clamp-3 leading-relaxed mb-2 sully-chat-card-desc">{note.desc}</p>}
                     {/* Author + Likes */}
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-50">
+                    {detailHint && <div className="text-xs text-slate-500 sully-chat-card-desc">{detailHint}</div>}
+                    {(!detailHint || note.author) && <div className="flex items-center justify-between pt-2 border-t border-slate-50">
                         <div className="flex items-center gap-1.5">
                             <div className="w-4 h-4 rounded-full bg-gradient-to-br from-red-400 to-pink-400 flex items-center justify-center text-[8px] text-white font-bold sully-chat-card-avatar">{(note.author || '?')[0]}</div>
                             <span className="text-[10px] text-slate-500 truncate max-w-[100px] sully-chat-card-subtitle">{note.author || '小红书用户'}</span>
                         </div>
-                        <div className="flex items-center gap-1 text-[10px] text-slate-400 sully-chat-card-value">
+                        {likes !== undefined && <div className="flex items-center gap-1 text-[10px] text-slate-400 sully-chat-card-value">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3 text-red-300"><path d="m9.653 16.915-.005-.003-.019-.01a20.759 20.759 0 0 1-1.162-.682 22.045 22.045 0 0 1-2.582-1.9C4.045 12.733 2 10.352 2 7.5a4.5 4.5 0 0 1 8-2.828A4.5 4.5 0 0 1 18 7.5c0 2.852-2.044 5.233-3.885 6.82a22.049 22.049 0 0 1-3.744 2.582l-.019.01-.005.003h-.002a.723.723 0 0 1-.692 0l-.003-.002Z" /></svg>
-                            <span>{note.likes || 0}</span>
-                        </div>
-                    </div>
+                            <span>{likes}</span>
+                        </div>}
+                    </div>}
                     {/* Footer label */}
                     <div className="mt-2 pt-1.5 flex items-center gap-1 text-[9px] text-slate-300 sully-chat-card-footer">
                         <span className="text-red-400 font-bold sully-chat-card-source">小红书</span> <span>·</span> <span>{note.type === 'video' ? '视频' : '笔记'}{isUser ? '分享' : '推荐'}</span>
