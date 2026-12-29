@@ -21,6 +21,8 @@ export type AutoArchiveFragment = NonNullable<PipelineResult['autoArchive']>['fr
 export interface MemoryAutoArchiveSyncDetail {
     charId: string;
     fragments: AutoArchiveFragment[];
+    /** The caller committed the character and its receipt together. Only refresh React state. */
+    alreadyPersisted?: true;
     hideBeforeMessageId?: number;
 }
 

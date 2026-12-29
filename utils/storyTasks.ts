@@ -4,8 +4,8 @@
  * 界面怎么询问用户见 hooks/useStoryTaskGuard.tsx。状态只在内存里，刷新后清空。
  */
 export interface StoryTask {
-    /** archive 和 floors 会改楼层的归档状态，期间不能续写；regenerate 只换归档内容，不影响续写。 */
-    kind: 'archive' | 'regenerate' | 'floors';
+    /** archive、floors 会改楼层；regenerate、roleMemory 只改档案内容或回执，期间可以续写。 */
+    kind: 'archive' | 'regenerate' | 'floors' | 'roleMemory';
     /** 接在「正在」后面，如「归档剧情」。 */
     label: string;
     /** 同一个信号代表同一轮操作：一轮里分几步做时，里层再占一次算同一件。 */

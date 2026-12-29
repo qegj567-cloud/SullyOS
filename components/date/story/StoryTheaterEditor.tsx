@@ -188,7 +188,7 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
                         </div>
                         <p className="mt-2 text-xs leading-5 text-slate-700">{draft.carryCharacterMemory
                             ? '续写时将角色已有记忆和选定的聊天原文作为人物背景发送给模型。'
-                            : '开启后，角色可带着已有记忆和最近的聊天原文进入故事。'}剧情不会自动写回聊天或记忆宫殿。</p>
+                            : '开启后，角色可带着已有记忆和最近的聊天原文进入故事。'}剧情不会自动写回聊天或记忆宫殿。想把某段往事留给角色，可在「剧情档案」勾选后转为角色记忆。</p>
                         {draft.carryCharacterMemory && memoryParticipants.length > 0 && <div className="mt-3 space-y-2 border-t border-violet-200 pt-3">
                             {memoryParticipants.map(char => <label key={char.id} className="flex items-center gap-[8px] text-sm">
                                 <span className="min-w-0 flex-1 break-words">{char.name}{draft.mask?.type === 'character' && draft.mask.id === char.id ? '（当前身份）' : ''} <span className="block text-xs leading-5 text-slate-500">最近原文</span></span>

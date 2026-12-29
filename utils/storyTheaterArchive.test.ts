@@ -255,6 +255,24 @@ describe('atomic automatic archive commit (regression guard)', () => {
 });
 
 describe('unpacking latest story archive and rewinding floors', () => {
+ it('逐条校对的事件盒不能覆盖重做，整批拆开时能看到两类回执的接收者', async () => {
+  const batch = entry.archives[0];
+  const memory = batch.memoryConversions!.actor;
+  const reviewed = { ...batch, memoryConversions: undefined, reviewItems: [
+   { id: 'first', content: '车站等雨。', storyDate: '', memoryConversions: { actor: memory } },
+   { id: 'second', content: '一起回家。', storyDate: '', creationNotes: {
+    author: { ...memory, creationNote: true as const, destination: 'palace' as const, memoryIds: ['note'] },
+   } },
+  ] };
+  await DB.saveStoryTheater({ ...entry, archives: [reviewed] });
+  await expect(regenerate()).rejects.toThrow('已逐条校对');
+  expect(fetchMock).not.toHaveBeenCalled();
+  const notice = buildUnpackStoryArchiveConfirmMessage(entry, reviewed, [{ id: 'actor', name: '阿泽' }, { id: 'author', name: '小雨' }]);
+  expect(notice).toContain('2 个校对后的事件盒');
+  expect(notice).toContain('阿泽、小雨');
+  expect((await unpackLatestStoryArchive(entry.id, reviewed.id)).restoredCount).toBe(2);
+  expect((await fresh()).archives).toEqual([]);
+ });
  it('unpacks the latest summary box, restores message flags while keeping custom metadata, and rejects regenerating the removed box', async () => {
   const orphanId = await DB.saveMessage({
    charId: storyTheaterThreadId(entry.id),
