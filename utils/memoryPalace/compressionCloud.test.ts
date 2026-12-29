@@ -581,6 +581,28 @@ describe('落库', () => {
 
 describe('二次压缩', () => {
     const long = '海'.repeat(1000);
+    it.each([
+        [undefined, 8000, 4000], [17001, 17001, 17001], [1, 1, 1],
+    ])('本机和云端的两次压缩均按实际记忆 API 发送额度 %s', async (maxTokens, first, second) => {
+        const api = { ...llm, maxTokens };
+        localStorage.setItem('os_memory_palace_config', JSON.stringify({ embedding, lightLLM: api }));
+        const [cloudBox, localBox] = [await seedBox('cloud'), await seedBox('local')];
+        await maybeCompressEventBoxes([cloudBox.id], api, embedding, '小梨', '小明', { automatic: true });
+        await land(reply(summaryOf(long)));
+        await vi.waitFor(() => expect(h.submit).toHaveBeenCalledTimes(2));
+        expect([submitted(0).params.max_tokens, submitted(1).params.max_tokens]).toEqual([first, second]);
+        await land(reply('云端精简'));
+
+        const budgets: number[] = [];
+        const ordinaryFetch = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (url, init) => {
+            if (!String(url).endsWith('/chat/completions')) return ordinaryFetch(url, init);
+            budgets.push(JSON.parse(String(init!.body)).max_tokens);
+            return Response.json(reply(budgets.length === 1 ? summaryOf(long) : '本机精简'));
+        });
+        await maybeCompressEventBoxes([localBox.id], api, embedding, '小梨', '小明');
+        expect(budgets).toEqual([first, second]);
+    });
     const start = async () => {
         const box = await seedBox('a');
         await auto(box);

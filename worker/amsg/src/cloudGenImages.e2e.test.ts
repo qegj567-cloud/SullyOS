@@ -23,11 +23,74 @@ vi.mock('../../../utils/amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () 
 vi.mock('../../../utils/analytics', () => ({ trackEvent: vi.fn() }));
 
 import { startAmsgWorker } from '../../../test/helpers/amsgWorkerE2e';
+import bundledWorker, { InstantTickDO as BundledTick } from '../worker.bundle.js';
+import { buildCompressionRequest, buildRecompressionRequest } from '../../../utils/memoryPalace/eventBoxCompression';
+import { submitMemoryRequest } from '../../../utils/memoryPalace/cloudWork';
+import { resolveMemoryApi } from '../../../utils/apiSlots';
+import type { EventBox } from '../../../utils/memoryPalace/types';
 import { trySubmitCloudGeneration } from '../../../utils/cloudGen/submit';
-import { getCloudGenJobById, closeCloudGenJob } from '../../../utils/cloudGen/registry';
+import { dialogueMaxTokens, resolveDialogueApi } from '../../../utils/characterApi';
+import { getCloudGenJob, getCloudGenJobById, closeCloudGenJob } from '../../../utils/cloudGen/registry';
 import { CHAT_BLOB_NAMESPACE } from '../../../utils/amsgChatBlobs';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('打包后的 Worker 将记忆 API 的额度发到模型，留空时两次压缩分别用 8000 与 4000', async () => {
+  localStorage.clear();
+  const received: number[] = [];
+  const { db, fire } = await startAmsgWorker(h.config as never, body => {
+    received.push(JSON.parse(body).max_tokens);
+    return '模型返回的精简正文';
+  }, { worker: bundledWorker, InstantTickDO: BundledTick });
+  const main = { baseUrl: 'https://llm.test/v1', apiKey: 'test', model: 'main', maxTokens: 45001 };
+  const char = { id: 'memory-budget-test', name: '测试角色' };
+  const box: EventBox = {
+    id: 'box', charId: char.id, name: '海边', tags: [], summaryNodeId: null, liveMemoryIds: [],
+    archivedMemoryIds: [], compressionCount: 0, createdAt: 1, updatedAt: 1, lastCompressedAt: null,
+  };
+  try {
+    for (const maxTokens of [16001, undefined, 1]) {
+      const api = resolveMemoryApi({ ...main, model: 'memory', maxTokens }, main);
+      const requests = [buildCompressionRequest(box, null, [], char.name, '测试用户'), buildRecompressionRequest('第一份总结', char.name)];
+      for (const request of requests) {
+        const input = { ...request, api, char, purpose: 'memory-compress' as const, context: {}, apiMeta: { appName: '记忆宫殿' } };
+        expect(await submitMemoryRequest(input)).toBe('cloud');
+        const job = getCloudGenJob(char.id, input.purpose)!;
+        await fire(job.uuid);
+        closeCloudGenJob(job.jobId);
+      }
+    }
+    expect(received).toEqual([16001, 16001, 8000, 4000, 1, 1]);
+  } finally {
+    db.close();
+  }
+});
+
+it('见面代跑提交至 Worker 后，模型实际收到角色配置或默认的输出上限', async () => {
+  localStorage.clear();
+  const received: number[] = [];
+  const { db, fire } = await startAmsgWorker(h.config as never, body => {
+    received.push(JSON.parse(body).max_tokens);
+    return '见面了';
+  }, { worker: bundledWorker, InstantTickDO: BundledTick });
+  const globalApi = { baseUrl: 'https://llm.test/v1', apiKey: 'test-only', model: 'global-model' };
+  const char = { id: 'date-budget-test', name: '见面测试' };
+  try {
+    for (const maxTokens of [24001, undefined]) {
+      const api = resolveDialogueApi(globalApi, { dialogueApi: { ...globalApi, model: 'role-model', maxTokens } });
+      const outcome = await trySubmitCloudGeneration({
+        purpose: 'date', char, api, messages: [{ role: 'user', content: '你好' }],
+        params: { max_tokens: dialogueMaxTokens(api) }, context: {}, apiMeta: { appName: '见面', purpose: '见面对话' },
+      });
+      if (outcome.route !== 'cloud') throw new Error('测试任务未交给云端');
+      await fire(getCloudGenJobById(outcome.jobId)!.uuid);
+      closeCloudGenJob(outcome.jobId);
+    }
+    expect(received).toEqual([24001, 8000]);
+  } finally {
+    db.close();
+  }
+});
 
 it('提交 → 查缺补传 → 到点填回；第二次一段不传；图没了回 input-missing', async () => {
   localStorage.clear();

@@ -63,7 +63,7 @@ describe('群聊：回复被截断的标记', () => {
         expect(src).toContain('if (truncated) truncatedIds.add(member.id);');
         expect(src).toContain('outputLimitTruncated: !!action.truncated');
         expect(src).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : '模型返回的内容格式有误。请重新生成。'");
-        expect(src).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '模型返回的内容格式有误。请重新整理。'");
+        expect(src).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : '模型返回的内容格式有误。请重新整理。'");
         expect(src).toContain('temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS');
         // 群消息经 MessageItem 画（docs/group-chat.md），小字和私聊同一处
         expect(src).toContain('<MessageItem');

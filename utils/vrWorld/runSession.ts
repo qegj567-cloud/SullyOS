@@ -1,4 +1,4 @@
-import { resolveAuxiliaryApi } from '../apiSlots';
+import { resolveMemoryApi } from '../apiSlots';
 import { resolveCharTimeZone } from '../timezone';
 import { resolveAppDialogueApi } from '../characterApi';
 import { withReasoningEffort } from '../reasoningEffort';
@@ -918,7 +918,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         // 记忆管线（fire-and-forget）
         try {
             const mpEmb = memoryPalaceConfig?.embedding;
-            const mpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+            const mpLLM = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
             if (char.memoryPalaceEnabled && mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM.baseUrl) {
                 const recentMsgs = await DB.getRecentMessagesByCharId(char.id, 50);
                 void processNewMessagesWithAutoArchive(recentMsgs, char.id, char.name, mpEmb as any, mpLLM as any, userProfile?.name || '', false).catch(() => {});

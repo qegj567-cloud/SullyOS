@@ -17,7 +17,7 @@ import { extractDateActionChoices } from '../../dateActionChoices';
 import type { DateCloudContext } from '../../dateCloudGen';
 import { findDateReplySlot } from '../../dateSessionHistory';
 import { DB } from '../../db';
-import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isTruncatedCompletionAtOutputLimit } from '../../outputLimit';
+import { isEmptyCompletionAtOutputLimit, isTruncatedCompletionAtOutputLimit, outputLimitMessage } from '../../outputLimit';
 import { extractContent } from '../../safeApi';
 import { parseAmsgSarSnapshot, settleMeetingSarAfterCloudReply } from '../../sarModuleCloudSettle';
 import { createSARModuleSurfaceMeta, parseSARModuleReply, planFromSARModuleSnapshot } from '../../vrWorld/sarEnvelopeCore';
@@ -76,8 +76,7 @@ const land = async (
   if (!char || !slot) return 'discarded';
 
   const failed = (message: string) => ({ failed: { code: 'invalid-output', message } });
-  // 8000 与 DateApp 请求里写死的 max_tokens 一致，和本机声明 __sullyFixedOutputLimit 时报的是同一句
-  if (isEmptyCompletionAtOutputLimit(response)) return failed(createOutputLimitError({ fixed: true, maxTokens: 8000 }).message);
+  if (isEmptyCompletionAtOutputLimit(response)) return failed(outputLimitMessage());
   const content = extractContent(response);
   if (!content) return failed('模型返回了空回复，请重试或检查渠道/模型设置');
   const { body, choices } = extractDateActionChoices(content);

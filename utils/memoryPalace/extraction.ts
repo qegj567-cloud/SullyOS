@@ -23,6 +23,7 @@ import { readRecallRuntimeSnapshot } from './trace';
 import { hasRelativeTime, hasMatchingRelativeSource, relativeTimeEnabled } from './relativeTime';
 import { getLocalDateKey } from '../localDate';
 import { withReasoningEffort } from '../reasoningEffort';
+import { withMemoryLlmParams } from './requestParams';
 
 function generateId(): string {
     return `mn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -728,6 +729,7 @@ export async function extractMemoriesFromBuffer(
 
     const request = buildExtractionRequest(messages, charId, charName, charContext, userName, relatedMemories, pinnedMemories, storyTimes, storyMemory);
     const requireComplete = request.parse.fictional || !!llmConfig.requireCompleteExtraction;
+    const applyParams = request.parse.fictional ? withReasoningEffort : withMemoryLlmParams;
 
     const responseInfo: LlmResponseInfo = {};
     try {
@@ -744,7 +746,7 @@ export async function extractMemoriesFromBuffer(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({
+                body: JSON.stringify(applyParams({
                     model: llmConfig.model,
                     messages: request.messages,
                     ...request.params,

@@ -151,11 +151,12 @@ describe('交任务', () => {
     });
 
     it.each([
-        ['m', { temperature: 0.4, max_tokens: 12000, reasoning_effort: 'high' }],
-        ['gpt-5.1', { max_tokens: 12000, reasoning_effort: 'high' }], // 思考时不收 temperature
-    ])('副 API 设了推理强度：云端和本机带同一份字段（%s）', async (model, params) => {
+        ['m', undefined, { temperature: 0.4, max_tokens: 12000, reasoning_effort: 'high' }],
+        ['m', 16001, { temperature: 0.4, max_tokens: 16001, reasoning_effort: 'high' }],
+        ['gpt-5.1', 1, { max_tokens: 1, reasoning_effort: 'high' }], // 思考时不收 temperature
+    ] as const)('副 API 的额度和推理强度在云端和本机一致（%s, %s）', async (model, maxTokens, params) => {
         const localRequest = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(chatReply([memory('一起看海')]));
-        const run = () => processNewMessagesWithAutoArchive([], charId, '小梨', embedding, { ...llm, model, reasoningEffort: 'high' }, '小明', false, undefined, { waterline });
+        const run = () => processNewMessagesWithAutoArchive([], charId, '小梨', embedding, { ...llm, model, maxTokens, reasoningEffort: 'high' }, '小明', false, undefined, { waterline });
         await run();
         closeCloudGenJob(job()!.jobId);
         h.submit.mockResolvedValue({ route: 'local', reason: 'amsg2-off' });
