@@ -258,9 +258,9 @@ describe('useChatAI 的接线', () => {
     expect(src).not.toMatch(/if \(amsg2ToolMode === 'text'\) \{\s*const cleanedLeadIns/);
   });
 
-  it('点单类原生工具轮里写的排程也代为执行（三个原生循环都接上）', () => {
+  it('点单类原生工具轮里写的排程也代为执行（两个原生循环都接上）', () => {
     const hits = src.match(/await runScheduleTextInToolRound\(data\.choices\?\.\[0\]\?\.message\?\.content, loopMessages, it\)/g) ?? [];
-    expect(hits).toHaveLength(3);
+    expect(hits).toHaveLength(2);
   });
 
   it('正文模式由一个循环同时认 MCP 与排程的正文调用（续写里冒出的 MCP 调用也执行）', () => {
@@ -417,10 +417,10 @@ describe('最后一轮不前后矛盾', () => {
     expect(src).toContain("buildFakedToolResultsMessage(results, textWrapUp.kind !== 'none')");
     expect(src.match(/withoutMcpCompatTeaching\(/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     const mini = src.slice(src.indexOf('// 3.4 麦当劳小程序'), src.indexOf('// 3.6 客户端工具循环'));
-    expect(mini.match(/withAmsg2TaskContext\(loopMessages, true\)/g) ?? []).toHaveLength(2);
-    expect(mini.match(/content: TOOL_LOOP_FINAL_ROUND_PROMPT/g) ?? []).toHaveLength(2);
-    expect(mini.match(/toolPhaseClosed = true;/g) ?? []).toHaveLength(2);
-    expect(mini.match(/await rescueEmptyMiniAppReply\(loopMessages\)/g) ?? []).toHaveLength(2);
+    expect(mini.match(/withAmsg2TaskContext\(loopMessages, true\)/g) ?? []).toHaveLength(1);
+    expect(mini.match(/content: TOOL_LOOP_FINAL_ROUND_PROMPT/g) ?? []).toHaveLength(1);
+    expect(mini.match(/toolPhaseClosed = true;/g) ?? []).toHaveLength(1);
+    expect(mini.match(/await rescueEmptyMiniAppReply\(loopMessages\)/g) ?? []).toHaveLength(1);
   });
 
   it('接线：最后一轮把 finalRound 传给排程现状块', () => {
@@ -431,7 +431,7 @@ describe('最后一轮不前后矛盾', () => {
 describe('最后一轮的执行器结果', () => {
   it('接线：原生循环收尾、点单小程序续写时把本轮排程结果换成最后一轮版本；正文循环同样挑版本', () => {
     const mini = src.slice(src.indexOf('// 3.4 麦当劳小程序'), src.indexOf('// 3.6 客户端工具循环'));
-    expect(mini.match(/switchAmsg2ResultsToFinalRound\(\);/g) ?? []).toHaveLength(2);
+    expect(mini.match(/switchAmsg2ResultsToFinalRound\(\);/g) ?? []).toHaveLength(1);
     const native = src.slice(src.indexOf('// 3.6 客户端工具循环'), src.indexOf('// 3.6b MCP 掉格式容错'));
     expect(native).toContain('if (forceWrapUp) switchAmsg2ResultsToFinalRound();');
     expect(native).toContain('amsg2RoundResults.length = 0;');
