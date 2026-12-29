@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { applyChoice, cardAt, chapters, clues, endings, hasClue, leader, meterHints, meterNames, metersFor, ordinary, type ChristmasJourney, type Ending, type Side } from '../../../utils/christmas2026/journey';
+import { applyChoice, cardAt, chapters, clues, endings, hasClue, meterHints, meterNames, metersFor, ordinary, type ChristmasJourney, type Ending, type Side } from '../../../utils/christmas2026/journey';
 import { WinterPrint } from './WinterPrint';
 import './NightCards.css';
 
@@ -36,12 +36,11 @@ function Stamp({kind, active}:{kind:number;active:boolean}) {
 }
 
 export function NightCardView({path, line, name, onPick, replay}: {
-    path: Side[]; line?: string; name: string; onPick: (s: Side, text: string) => void; replay?: Side;
+    path: Side[]; line?: string; name: string; onPick: (s: Side) => void; replay: Side;
 }) {
     const meters = metersFor(path);
     const card = cardAt(path, meters);
-    // 牌亮相后，背景任务不能改动玩家正在看的那句话。
-    const [voice] = useState(line || card.voice);
+    const voice = line || card.voice;
     const [offset, move] = useState(0);
     const [flying, fly] = useState<Side>();
     const [hover, setHover] = useState<Side>();
@@ -52,10 +51,10 @@ export function NightCardView({path, line, name, onPick, replay}: {
     const side = flying ?? (Math.abs(offset) > 12 ? (offset > 0 ? 1 : 0) : hover);
     const after = side === undefined ? meters : applyChoice(meters, card.choices[side]);
     const choose = (s: Side) => {
-        if (lock.current || (replay !== undefined && s !== replay)) return;
+        if (lock.current || s !== replay) return;
         lock.current = true;
         fly(s);
-        timer.current = window.setTimeout(() => onPick(s,voice), window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 215);
+        timer.current = window.setTimeout(() => onPick(s), window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 215);
     };
     useEffect(() => {
         const key = (e: KeyboardEvent) => {
@@ -106,13 +105,13 @@ export function NightCardView({path, line, name, onPick, replay}: {
             </article>
         </div>
         <div className="xn-actions">{card.choices.map(([label],i) =>
-            <button type="button" data-pick={i} key={i} disabled={replay !== undefined && replay!==i}
+            <button type="button" data-pick={i} key={i} disabled={replay!==i}
                 className={side===i?'is-active':''}
                 onFocus={()=>setHover(i as Side)} onBlur={()=>setHover(undefined)}
                 onPointerEnter={e=>{if(e.pointerType==='mouse')setHover(i as Side)}} onPointerLeave={()=>setHover(undefined)}
                 onClick={()=>choose(i as Side)}>{i===0?'← ':''}{label}{i===1?' →':''}</button>
         )}</div>
-        <small>{replay !== undefined ? '重温那晚的选择' : path.length===8 ? meterNames[leader(meters,path)]+'主导了这段邮路' : path.length===9 ? '想想那三枚邮戳' : '左右划卡或点选 · 最高的一项决定故事走向'}</small>
+        <small>重温那晚的选择</small>
     </section>;
 }
 
@@ -135,8 +134,8 @@ export function Postmarks({found, close}: {found: Ending[]; close: () => void}) 
     </div>;
 }
 
-export function NightEnding({run, onNext, onAgain, onBook}: {
-    run: ChristmasJourney; onNext: () => void; onAgain?: () => void; onBook: () => void;
+export function NightEnding({run, onNext, onBook}: {
+    run: ChristmasJourney; onNext: () => void; onBook: () => void;
 }) {
     const index = ordinary.findIndex(v=>v===run.ending);
     const clue = Math.floor(index/2);
@@ -151,7 +150,6 @@ export function NightEnding({run, onNext, onAgain, onBook}: {
         <button type="button" data-night="finish" className="xmas-vigil__primary-btn" onClick={onNext}>带着信回到窗边</button>
         <div className="xn-actions">
             <button type="button" onClick={onBook}>邮戳册 {run.found.length} / 7</button>
-            {onAgain && <button type="button" data-night="again" onClick={onAgain}>再走一条路 · 离线</button>}
         </div>
     </section>;
 }

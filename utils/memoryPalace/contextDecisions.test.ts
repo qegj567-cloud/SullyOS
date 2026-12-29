@@ -103,7 +103,6 @@ describe('语境承接 · 三个提示条件', () => {
         const decided = analyzeLocalContext(selfContained, undefined, undefined, false, { continuation: true, ambiguity: true });
         expect(plain.shouldGuide).toBe(false);
         expect(decided.shouldGuide).toBe(true);
-        expect(decided.shouldRoute).toBe(plain.shouldRoute);
         expect(decided.score).toBe(plain.score);
         expect(decided.signals).toEqual(plain.signals);
         expect(decided.gateContributions).toEqual(plain.gateContributions);

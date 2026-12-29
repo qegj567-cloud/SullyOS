@@ -42,7 +42,7 @@ describe('私聊：达到输出上限没写出正文', () => {
     });
 
     it('后面有空回补救的续写轮放行，补救那一跳不放行', () => {
-        for (const purpose of ["'麦当劳点餐回复'", "'瑞幸点单回复'", 'loopPurpose', 'textLoopPurpose', "'MCP 工具续写'", "'MCP 工具收尾回复'"]) {
+        for (const purpose of ["'麦当劳点餐回复'", 'loopPurpose', 'textLoopPurpose', "'MCP 工具续写'", "'MCP 工具收尾回复'"]) {
             expect(callFor(purpose), purpose).toContain('__sullyAllowEmptyOutput: true');
         }
         for (const purpose of ["'排程后补充回复'", "'点单后补充回复'"]) {

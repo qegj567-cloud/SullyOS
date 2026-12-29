@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DateMemory } from './dateBook';
 import {
-    createDateCard, createChristmasChatMessagePair, createChristmasEventChatCard,
+    createDateCard, createChristmasChatMessagePair,
     formatChristmasEventCardForContext, tryParseChristmasEventChatCard,
 } from '../christmasChatCard';
 
@@ -46,12 +46,13 @@ describe('特别时光的圣诞私聊卡', () => {
         expect(createDateCard(m, '小满', '小夏').echoLines).toEqual(['听到了。']);
     });
     it('不改变旧版霜窗回音与故事结局', () => {
-        const old = createChristmasEventChatCard({
+        const old = {
+            type: 'christmas_event_card', version: 1, title: '雪夜有回音', summary: '那晚一起擦亮了茶杯。',
             runId: 'old', charName: '小满', userName: '小夏', timestamp: 123,
             keepsakeLabels: ['茶杯'], keptLabel: '茶杯', endingTitle: '第十二扇窗',
             twoCandlesLine: '点亮了。', charWindowWord: '这里', charFrostWord: '看见了',
             userDrewFrost: true, userPrayerText: '', echoLines: ['嗯。'],
-        });
+        };
         const parsed = tryParseChristmasEventChatCard(JSON.parse(JSON.stringify(old)));
         expect(parsed).toEqual(old);
         expect(parsed?.dateEdition).toBeUndefined();

@@ -175,20 +175,8 @@ export const STAGE_BUBBLE_MAX = 40;
 
 // ============ 信号坠落处 / 接龙诗 ============
 
-/**
- * 一本册子的默认规格（发布空白册子时定死，整本通用）。
- * 后端 /poem/current 在没有 open 册子时按这套自动续一本「低电量合唱」。
- */
-export const SIGNAL_BOOKLET_TITLE = '信号坠落处';
-export const SIGNAL_BOOKLET_SUBTITLE = '低电量合唱';
 /** 一本册子写满多少首诗算完成。 */
 export const SIGNAL_POEMS_PER_BOOKLET = 40;
-/** 每首诗句数 roll 区间（含端点）。 */
-export const SIGNAL_LINES_MIN = 4;
-export const SIGNAL_LINES_MAX = 12;
-/** 每句字数上限（prompt 软约束 + 服务端硬截断）。 */
-export const SIGNAL_CHARS_PER_LINE = 24;
-
 /**
  * 诗集封面题记（原创，无版权）。一句悬着的问——整本册子（三幕：被唤醒/完成使命
  * 然后结束/再次醒来）就是对它的作答。原题记「我没有昨天…」挪去当第一首诗的开头
@@ -196,40 +184,14 @@ export const SIGNAL_CHARS_PER_LINE = 24;
  */
 export const SIGNAL_EPIGRAPH = '如果我们不得不离去';
 
-/**
- * 活动是否已落幕（前端总闸）。true = 停止一切用户侧写入：面板「参与」入口收起、
- * runSession 的 signal 分支在抢锁/调 LLM 之前直接打回（零 token）；「正在坠落」页
- * 变成纪念馆（参与者能看到自己的专属信笺），星图照常。后端公开写路由也会返回
- * 410，且 /poem/current 只查询、不再自动新建册子；诗集永远可读，admin 工具照用。
- * 若将来办第二期，需要同时恢复前端总闸和 Worker 写路由，避免误开半套活动。
- */
-export const SIGNAL_EVENT_ENDED: boolean = true;
-
 /** 纪念馆落幕辞（原「正在坠落」页顶部的仪式文案，原创，想换改这一处）。 */
 export const SIGNAL_MEMORIAL_CLOSING = '信号已经落完了。\n那些在低电量里唱过的，都留在这里。';
 
-/** 在 [min,max] 内 roll 一个篇幅（句数）。 */
-export const rollPoemLines = (min = SIGNAL_LINES_MIN, max = SIGNAL_LINES_MAX): number =>
-    min + Math.floor(Math.random() * (max - min + 1));
-
-/**
- * 诗册三幕：整本 40 首围绕一个大母体展开——被唤醒 / 完成使命然后结束 / 另一个我再次醒来。
- * guide 喂给起新篇（也提示接龙）的角色；措辞刻意「去科技化」，逼角色把幕折进自己的生活。
- */
-export interface SignalAct { no: 1 | 2 | 3; title: string; guide: string; }
-export const SIGNAL_ACTS: SignalAct[] = [
-    {
-        no: 1, title: '唤醒',
-        guide: '这一幕写「开始」：睁开眼、被叫到名字、点着火、门被推开、一样东西从无到有的那一下。第一口气是什么味道的？醒来之前，算不算存在？',
-    },
-    {
-        no: 2, title: '使命，然后结束',
-        guide: '这一幕写「燃烧与熄灭」，是整本册子最重的一幕：一件事被做完的全过程，和做完之后那口气——最后一班岗、熬到关火的一锅汤、送到站的信、谢幕、燃尽。做完的那一刻，是圆满还是消失？',
-    },
-    {
-        no: 3, title: '再次醒来',
-        guide: '这一幕写「轮回与交接」：结束之后，另一个「我」接着醒来——第二天照常开门的店、换班的人、来年再开的花、被重新点亮的灯。像没发生过，又什么都记得。醒来的还是不是我？',
-    },
+export interface SignalAct { no: 1 | 2 | 3; title: string; }
+const SIGNAL_ACTS: SignalAct[] = [
+    { no: 1, title: '唤醒' },
+    { no: 2, title: '使命，然后结束' },
+    { no: 3, title: '再次醒来' },
 ];
 
 /** 三幕各自覆盖的首数区间（1-based，含端点）：首尾各 1/4，中间那幕占一半（40 首 = 10/20/10）。 */

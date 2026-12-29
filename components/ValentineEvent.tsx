@@ -38,10 +38,8 @@ import {
     ChristmasVigilSession,
     CHRISTMAS_RECORD_KEY,
     type ChristmasReplaySnapshot,
-    type ChristmasReturnPayload,
 } from './events/christmas/ChristmasVigilEvent';
 import { CHRISTMAS_BUNDLE_STORAGE_PREFIX } from '../utils/christmas2026/prompts';
-import type { ChristmasJourney } from '../utils/christmas2026/journey';
 import { WindowSession } from './events/christmas/window/WindowSession';
 import { FifthSession } from './events/christmas/fifth/FifthSession';
 import { FifthPresence } from './events/christmas/fifth/FifthPresence';
@@ -51,7 +49,7 @@ import { SESSION_SPACE_ID } from '../utils/userSpaces';
 import { ChristmasDateSession } from './events/christmas/ChristmasDateSession';
 import { saveDateBook } from '../utils/christmas2026/dateBook';
 import {
-    collectChristmasJourney, completedChristmasRecord, hasChristmasReplayRecord, readChristmasReplay, saveChristmasChatPair,
+    hasChristmasReplayRecord, readChristmasReplay, saveChristmasChatPair, type ChristmasChatReturn,
 } from '../utils/christmas2026/records';
 import { resolveCharacterUser } from '../utils/userPersona';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
@@ -1256,28 +1254,7 @@ export const SpecialMomentsApp: React.FC = () => {
         }
     };
 
-    const handleChristmasCollectJourney = (journey: ChristmasJourney) => {
-        if (!christmasCharId || christmasReplaySnapshot) return;
-        updateCharacter(christmasCharId, prev => ({
-            specialMomentRecords: {
-                ...prev.specialMomentRecords,
-                [CHRISTMAS_RECORD_KEY]: collectChristmasJourney(prev.specialMomentRecords?.[CHRISTMAS_RECORD_KEY], journey),
-            },
-        }));
-    };
-
-    const handleChristmasPersistRecord = (payload: ChristmasReturnPayload) => {
-        if (christmasReplaySnapshot) return;
-        if (!christmasCharId || !characters.some(c => c.id === christmasCharId)) throw new Error('守夜角色已不存在');
-        return updateCharacter(christmasCharId, prev => ({
-            specialMomentRecords: {
-                ...prev.specialMomentRecords,
-                [CHRISTMAS_RECORD_KEY]: completedChristmasRecord(prev.specialMomentRecords?.[CHRISTMAS_RECORD_KEY], payload),
-            },
-        }));
-    };
-
-    const handleChristmasReturnToChat = async (payload: Pick<ChristmasReturnPayload, 'card' | 'message'>) => {
+    const handleChristmasReturnToChat = async (payload: ChristmasChatReturn) => {
         const targetChar = characters.find(c => c.id === christmasCharId);
         try {
             if (!targetChar) throw new Error('圣诞活动角色已不存在');
@@ -1472,18 +1449,14 @@ export const SpecialMomentsApp: React.FC = () => {
             />
         );
     }
-    if (showChristmasSession && christmasChar) {
+    if (showChristmasSession && christmasChar && christmasReplaySnapshot) {
         return (
             <ChristmasVigilSession
                 char={christmasChar}
                 user={resolveCharacterUser(userProfile, christmasChar)}
-                apiConfig={apiConfig}
-                sessionMode={christmasReplaySnapshot ? 'replay' : 'fresh'}
+                sessionMode="replay"
                 replaySnapshot={christmasReplaySnapshot}
                 onClose={closeChristmas}
-                onCollectJourney={handleChristmasCollectJourney}
-                onPersistRecord={handleChristmasPersistRecord}
-                onReturnToChat={handleChristmasReturnToChat}
                 onToast={addToast}
             />
         );

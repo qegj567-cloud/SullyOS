@@ -48,7 +48,7 @@ import signalMoon from '../assets/vr-rooms/signal-moon.webp';
 import { VRScheduler, VR_FAIL_LIMIT } from '../utils/vrWorld/scheduler';
 import { allowsAutomaticVR, joinVRState, isSARActivityOccupant } from '../utils/vrWorld/participation';
 import { collectVRDiagnostics } from '../utils/vrWorld/diagnostics';
-import { VR_ROOMS, getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_EVENT_ENDED, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
+import { VR_ROOMS, getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
 import { buildNovelAsync } from '../utils/vrWorld/novel';
 import { decodeBytes } from '../utils/vrWorld/decodeText';
 import { extractPdfText, isPdfFile, PDF_UNREADABLE_MESSAGE } from '../utils/pdfText';
@@ -57,7 +57,7 @@ import { PostOffice, MAX_LETTER_CHARS, exportIdentity, importIdentity, getAdminT
 import { SIGNAL_OWNERSHIP_RECOVERED } from '../utils/vrWorld/signalRecovery';
 import { IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
 import { PAGE } from '../utils/platformWording';
-import { Signal, getMyAuthorship, setSignalWhisper, hasSignalNoticeAck, ackSignalNotice, type SignalState } from '../utils/vrWorld/signal';
+import { Signal, getMyAuthorship, type SignalState } from '../utils/vrWorld/signal';
 import type { SignalPoem, SignalBooklet } from '../types';
 import { getRawVRApiSlot, getVRApi, setVRApi, getVRApiLog, clearVRApiLog, type VRApiCall } from '../utils/vrWorld/vrApi';
 import { resolveEffectiveSlot } from '../utils/apiSlots';
@@ -2185,9 +2185,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
 // ============ 房间场景（全屏） ============
 const toSong = (s: CharPlaylistSong): Song => ({ id: s.id, name: s.name, artists: s.artists, album: s.album, albumPic: s.albumPic, duration: s.duration, fee: s.fee ?? 0 });
 
-// ============ 信号坠落处面板（只读：正在坠落的诗 + 封存成星图）============
-// 满配可视化：当前诗按「信号坠落」竖向沉积，你 char 的句子暖光标「你」；封存
-// 的诗散成夜空里的卫星，你参与过的带光晕。点开任一颗读全文。读诗永远第一。
+// ============ 信号坠落处纪念馆：信笺、诗集与星图 ============
 
 const signalHashX = (id: string): number => {
     let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
@@ -2311,21 +2309,13 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
     );
 };
 
-// ── 信号坠落处 BGM：三幕各 2 首，进面板按「当前诗所处的幕」随机抽一首循环播放。
-// 仓库相对路径，经 attachAudioMirrorFallback 走多 CDN 镜像兜底（见 utils/assetUrl.ts）。
-// 仿 useLike520BGM 的淡入淡出 + 静音开关。
-const SIGNAL_BGM: Record<1 | 2 | 3, string[]> = {
-    1: ['bgm/POEM/A01.mp3', 'bgm/POEM/A02.mp3'],
-    2: ['bgm/POEM/B01.mp3', 'bgm/POEM/B02.mp3'],
-    3: ['bgm/POEM/C01.mp3', 'bgm/POEM/C03.mp3'],
-};
+// 纪念馆循环播放第三幕「再次醒来」中的一首。
+const SIGNAL_MEMORIAL_TRACKS = ['bgm/POEM/C01.mp3', 'bgm/POEM/C03.mp3'];
 const SIGNAL_BGM_MUTED_KEY = 'signal_bgm_muted';
 const SIGNAL_BGM_VOL = 0.32;
 
-/** active=面板是否在场；actNo=当前诗所处幕（1/2/3）。切幕会淡出旧曲、随机换本幕一首淡入。 */
-function useSignalBGM(active: boolean, actNo: 1 | 2 | 3 | null) {
+function useSignalBGM(active: boolean) {
     const audioRef = useRef<HTMLAudioElement | null>(null);
-    const loadedActRef = useRef<number | null>(null);
     const fadeRef = useRef<number | null>(null);
     const detachFallbackRef = useRef<(() => void) | null>(null); // 上一次挂的镜像兜底监听，换曲/卸载前解绑
     const [muted, setMuted] = useState<boolean>(() => { try { return localStorage.getItem(SIGNAL_BGM_MUTED_KEY) === '1'; } catch { return false; } });
@@ -2344,28 +2334,28 @@ function useSignalBGM(active: boolean, actNo: 1 | 2 | 3 | null) {
         }, Math.max(16, ms / steps));
     }, []);
 
-    // 起播 / 切幕
     useEffect(() => {
-        if (!active || actNo == null) { if (audioRef.current && !audioRef.current.paused) fadeTo(0, 600, true); return; }
+        if (!active) { if (audioRef.current && !audioRef.current.paused) fadeTo(0, 600, true); return; }
         let a = audioRef.current;
-        if (!a) { a = new Audio(); a.loop = true; a.preload = 'auto'; a.volume = 0; audioRef.current = a; }
-        if (loadedActRef.current !== actNo) {
-            const pool = SIGNAL_BGM[actNo] || [];
-            if (!pool.length) return;
-            loadedActRef.current = actNo;
-            detachFallbackRef.current?.(); // 解绑上一幕的镜像兜底监听，避免堆叠
-            detachFallbackRef.current = attachAudioMirrorFallback(a, pool[Math.floor(Math.random() * pool.length)]);
-            a.volume = 0; a.load();
+        if (!a) {
+            a = new Audio();
+            a.loop = true;
+            a.preload = 'auto';
+            a.volume = 0;
+            audioRef.current = a;
+            const track = SIGNAL_MEMORIAL_TRACKS[Math.floor(Math.random() * SIGNAL_MEMORIAL_TRACKS.length)];
+            detachFallbackRef.current = attachAudioMirrorFallback(a, track);
+            a.load();
         }
         a.play().then(() => fadeTo(mutedRef.current ? 0 : SIGNAL_BGM_VOL)).catch(() => { /* autoplay 被拦：等下次交互 */ });
-    }, [active, actNo, fadeTo]);
+    }, [active, fadeTo]);
 
     // 卸载清理
     useEffect(() => () => {
         if (fadeRef.current) clearInterval(fadeRef.current);
         detachFallbackRef.current?.(); detachFallbackRef.current = null;
         const a = audioRef.current; if (a) { try { a.pause(); a.src = ''; } catch { /* ignore */ } }
-        audioRef.current = null; loadedActRef.current = null;
+        audioRef.current = null;
     }, []);
 
     const toggle = useCallback(() => {
@@ -2485,26 +2475,15 @@ const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null
     );
 };
 
-const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; characters: CharacterProfile[] }> = ({ addToast, characters }) => {
+const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ addToast }) => {
     const [state, setState] = useState<SignalState | null>(null);
     const [feed, setFeed] = useState<SignalPoem[]>([]);
     const [loading, setLoading] = useState(true);
     const [offline, setOffline] = useState(false);
-    const [tab, setTab] = useState<'falling' | 'sky'>('falling');
+    const [tab, setTab] = useState<'memorial' | 'sky'>('memorial');
     const [mineOnly, setMineOnly] = useState(false);
     const [openPoem, setOpenPoem] = useState<SignalPoem | null>(null);
     const [adminOpen, setAdminOpen] = useState(false);
-    const [pickOpen, setPickOpen] = useState(false); // 参与：指定角色的选人层
-    const [noticeOpen, setNoticeOpen] = useState(false); // 首次参与：特别活动知情提醒（确认过一次就不再弹）
-    const [whisper, setWhisper] = useState('');       // 用户的耳语（不进诗，随 prompt 给角色）
-    const participate = (c: CharacterProfile) => {
-        if (SIGNAL_EVENT_ENDED) return;               // 活动已落幕：入口已收起，这里再兜一道
-        setPickOpen(false);
-        setSignalWhisper(c.id, whisper);              // 取即焚：runSession 里读一次就删
-        setWhisper('');
-        VRScheduler.triggerNow(c.id, 'signal');
-        addToast?.(whisper.trim() ? `${c.name} 带着你的话，正在信号坠落处落笔…` : `${c.name} 正在信号坠落处落笔…`, 'info');
-    };
 
     const stateRead = useRef(0);
     const feedRead = useRef(0);
@@ -2532,20 +2511,6 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
         };
     }, [load, loadFeed]);
 
-    // 参与被打回（调 LLM 之前，零 token）→ 温柔提示
-    useEffect(() => {
-        const h = (e: any) => {
-            const { charName, reason } = e?.detail || {};
-            const who = charName || '你的角色';
-            if (reason === 'signal-busy') addToast?.(`此刻有别的电子生命正在落笔，让 ${who} 稍等片刻再来吧`, 'info');
-            else if (reason === 'signal-quota') addToast?.(`这首诗里你已落笔两回啦，剩下的句子留给远方的陌生人吧`, 'info');
-            else if (reason === 'signal-paused') addToast?.('信号坠落处暂时歇笔中，晚些再来', 'info');
-            else if (reason === 'signal-ended') addToast?.('活动已落幕，诗集永远开放阅读', 'info');
-        };
-        window.addEventListener('vr-signal-blocked', h);
-        return () => window.removeEventListener('vr-signal-blocked', h);
-    }, [addToast]);
-
     const bk = state?.booklet;
     const poem = state?.poem;
     const myEchoes = feed.filter(p => (p.mineCount || 0) > 0).length;
@@ -2569,9 +2534,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
     };
 
     // BGM：按当前诗所处的幕（未加载/写完则无）随机放本幕一首。面板在场即播（进面板本身是用户手势，不触 autoplay 限制）。
-    // 落幕后纪念馆固定放第三幕「再次醒来」——告别曲。
-    const bgmActNo = SIGNAL_EVENT_ENDED ? (3 as const) : (bk && bk.status !== 'done') ? signalActFor((bk.poemCount || 0) + 1, bk.poemsTarget).no : null;
-    const { muted: bgmMuted, toggle: toggleBgm } = useSignalBGM(!offline, bgmActNo);
+    const { muted: bgmMuted, toggle: toggleBgm } = useSignalBGM(!offline);
 
     return (
         <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md short:!bottom-[calc(0.75rem+var(--safe-bottom,0px))]"
@@ -2589,9 +2552,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                 <div className="flex items-baseline gap-1.5">
                     <span className="shrink-0 whitespace-nowrap text-[15px] tracking-[0.22em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: '#e8d6ab', textShadow: '0 0 14px rgba(201,168,106,.4)' }}>{bk?.title || '信号坠落处'}</span>
                     {bk?.subtitle && <span className="min-w-0 truncate text-[10px] tracking-[0.2em] text-amber-200/65">{bk.subtitle}</span>}
-                    {SIGNAL_EVENT_ENDED
-                        ? <span className="text-[10px] whitespace-nowrap rounded-sm px-1.5 py-[1px] shrink-0" style={{ color: '#f0dca8', background: 'rgba(201,168,106,.16)', border: '1px solid rgba(201,168,106,.45)' }}>已落幕</span>
-                        : state?.paused && <span className="text-[8px] rounded-sm px-1.5 py-[1px] text-rose-100 shrink-0" style={{ background: 'rgba(244,63,94,.28)', border: '1px solid rgba(244,63,94,.5)' }}>已暂停</span>}
+                    <span className="text-[10px] whitespace-nowrap rounded-sm px-1.5 py-[1px] shrink-0" style={{ color: '#f0dca8', background: 'rgba(201,168,106,.16)', border: '1px solid rgba(201,168,106,.45)' }}>已落幕</span>
                     <button onClick={toggleBgm} className="relative before:absolute before:-inset-[9px] before:content-[''] ml-auto shrink-0 grid place-items-center w-6 h-6 rounded-full text-amber-100/70 active:scale-90 transition-transform" style={{ border: '1px solid rgba(201,168,106,.3)' }} title={bgmMuted ? '播放 BGM' : '静音'} aria-label={bgmMuted ? '播放 BGM' : '静音'}>
                         {bgmMuted ? <SpeakerSlash size={12} weight="fill" /> : <SpeakerHigh size={12} weight="fill" />}
                     </button>
@@ -2602,12 +2563,8 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                 <div className="mt-1.5 h-px w-full" style={{ background: 'linear-gradient(90deg, transparent, rgba(201,168,106,.5) 15%, rgba(201,168,106,.5) 85%, transparent)' }} />
                 <p className="mt-1.5 text-[10px] leading-relaxed whitespace-pre-line" style={{ fontStyle: 'italic', fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.6)' }}>{SIGNAL_EPIGRAPH}</p>
                 {bk?.theme && <div className="text-[11px] mt-1" style={{ color: 'rgba(201,168,106,.8)' }}>主题 · {bk.theme}</div>}
-                {/* 三幕位置：现在写到第几首、身处哪一幕（落幕后不再有「正在写」，不显示） */}
-                {!SIGNAL_EVENT_ENDED && bk && bk.status !== 'done' && (() => { const ord = (bk.poemCount || 0) + 1; const act = signalActFor(ord, bk.poemsTarget); return (
-                    <div className="text-[9.5px] mt-1 tracking-wide" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.65)' }}>第 {ord} 首 · 第{['一', '二', '三'][act.no - 1]}幕「{act.title}」</div>
-                ); })()}
                 <div className="flex items-center gap-2 mt-2.5">
-                    {([['falling', SIGNAL_EVENT_ENDED ? '纪念馆' : '正在坠落'], ['sky', '星图']] as const).map(([k, label]) => (
+                    {([['memorial', '纪念馆'], ['sky', '星图']] as const).map(([k, label]) => (
                         <button key={k} onClick={() => setTab(k)}
                             className="relative before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] text-xs tracking-[0.12em] pb-0.5 transition-colors" style={{
                                 fontFamily: `'Noto Serif SC',serif`,
@@ -2623,25 +2580,10 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                         </button>
                     )}
                 </div>
-                {/* 参与：指定角色去接一句（黄铜压印质感）。首次参与先过一道知情提醒。
-                    活动落幕后写入停止，这里换成一条安静的落幕缎带 */}
-                {SIGNAL_EVENT_ENDED ? (
-                    <div className="mt-3 w-full rounded-md py-2 text-center text-xs tracking-[0.2em] short:hidden"
-                        style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(232,214,171,.75)', border: '1px dashed rgba(201,168,106,.4)', background: 'rgba(201,168,106,.06)' }}>
-                        ❦ 活动已落幕 · 诗集永远开放
-                    </div>
-                ) : (
-                    <button onClick={() => (hasSignalNoticeAck() ? setPickOpen(true) : setNoticeOpen(true))} disabled={!!state?.paused}
-                        className="mt-3 w-full rounded-md py-2 text-[12px] tracking-[0.16em] active:scale-[0.99] disabled:opacity-45"
-                        style={{
-                            fontFamily: `'Noto Serif SC',serif`, color: '#2a2012', fontWeight: 700,
-                            background: 'linear-gradient(180deg, #e6ce97 0%, #c9a86a 55%, #a8874d 100%)',
-                            border: '1px solid rgba(120,92,48,.6)',
-                            boxShadow: '0 3px 12px rgba(120,92,48,.4), inset 0 1px 0 rgba(255,244,214,.7)',
-                        }}>
-                        {state?.paused ? '活动已暂停' : '❦ 参与 · 让我的角色接一句'}
-                    </button>
-                )}
+                <div className="mt-3 w-full rounded-md py-2 text-center text-xs tracking-[0.2em] short:hidden"
+                    style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(232,214,171,.75)', border: '1px dashed rgba(201,168,106,.4)', background: 'rgba(201,168,106,.06)' }}>
+                    ❦ 活动已落幕 · 诗集永远开放
+                </div>
             </div>
 
             <div className="relative z-10 flex-1 overflow-y-auto vr-reader-scroll">
@@ -2649,36 +2591,8 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                     <p className="text-xs text-center py-8" style={{ color: 'rgba(224,208,176,.7)', fontFamily: `'Noto Serif SC',serif` }}>接收信号中…</p>
                 ) : offline ? (
                     <p className="text-xs text-center py-8 leading-relaxed" style={{ color: 'rgba(224,208,176,.75)', fontFamily: `'Noto Serif SC',serif` }}>连不上信号坠落处。<br />检查邮局后端地址，或稍后再来。</p>
-                ) : tab === 'falling' ? (
-                    SIGNAL_EVENT_ENDED ? (
-                        <SignalMemorial feed={feed} leftover={poem?.status === 'open' ? poem : null} onOpen={setOpenPoem} />
-                    ) : (
-                    <div className="px-4 py-3.5">
-                        {poem ? (
-                            <div>
-                                <div className="text-center mb-1">
-                                    <div className="text-[16.5px]" style={{ fontFamily: `'Noto Serif SC',serif`, color: '#ecdcb2', letterSpacing: '.08em', textShadow: '0 0 12px rgba(201,168,106,.3)' }}>《{cleanTitle(poem.title)}》</div>
-                                    <div className="my-1.5 flex items-center justify-center gap-2 text-[9px]" style={{ color: 'rgba(201,168,106,.6)' }}>
-                                        <span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,transparent,rgba(201,168,106,.55))' }} />❦<span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,rgba(201,168,106,.55),transparent)' }} />
-                                    </div>
-                                    <div className="text-[9px] tracking-[0.14em]" style={{ color: 'rgba(201,168,106,.55)', fontFamily: `'Noto Serif SC',serif` }}>篇幅 {poem.targetLines} · 已坠落 {poem.lineCount} · 还差 {Math.max(0, poem.targetLines - poem.lineCount)} 句封笔</div>
-                                    {poem.brief && <div className="mt-1.5 text-[9.5px] italic px-3 leading-relaxed" style={{ color: 'rgba(201,168,106,.5)', fontFamily: `'Noto Serif SC',serif` }}>{poem.brief}</div>}
-                                </div>
-                                <div className="mt-2">
-                                    {(() => { const auth = getMyAuthorship(poem.id); return (poem.lines || []).map((l, i) => <PoemLineRow key={l.seq} l={l} showSeq ordinal={i + 1} mineName={l.mine ? auth[String(l.seq)] : undefined} />); })()}
-                                    {/* 等下一次坠落：搏动的光标 = 一次 die 与重生的心跳 */}
-                                    <div className="flex gap-3 items-center pt-2">
-                                        <span className="tabular-nums text-[9px] shrink-0 w-5 text-right" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.4)' }}>{poem.lineCount + 1}</span>
-                                        <span className="inline-block h-3.5 w-[2px]" style={{ background: 'rgba(201,168,106,.85)', animation: 'vrtwinkle 1.4s ease-in-out infinite' }} />
-                                        <span className="text-[11px] italic" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.4)' }}>等下一次坠落…</span>
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <p className="text-[11px] text-center py-8 leading-relaxed" style={{ color: 'rgba(224,208,176,.5)', fontFamily: `'Noto Serif SC',serif` }}>此刻信号静默，没有正在坠落的诗。<br />点上方「参与」，让你的角色起个新篇。</p>
-                        )}
-                    </div>
-                    )
+                ) : tab === 'memorial' ? (
+                    <SignalMemorial feed={feed} leftover={poem?.status === 'open' ? poem : null} onOpen={setOpenPoem} />
                 ) : (
                     visibleFeed.length === 0 ? (
                         <p className="text-xs text-white/60 text-center py-8 leading-relaxed">{mineOnly ? '你的回声还没落进任何一颗卫星。' : '还没有写完封存的诗。'}</p>
@@ -2787,9 +2701,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
             <div className="relative z-10 px-4 py-1.5" style={{ borderTop: '1px solid rgba(201,168,106,.18)' }}>
                 {tab === 'sky' && feed.length > 0
                     ? <p className="text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}><span className="tabular-nums" style={{ color: '#ecdcb2' }}>{feed.length}</span> 颗卫星绕着不开口的核心转 · 其中 <span className="tabular-nums" style={{ color: '#f0dca8' }}>{myEchoes}</span> 颗载着你的回声</p>
-                    : SIGNAL_EVENT_ENDED
-                        ? <p className="text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}>活动已落幕，写入已关闭——诗集与星图长期开放。换设备？去邮局导入身份码，你的信笺随身份找回。</p>
-                        : <p className="text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.4)' }}>所有用户的角色跨实例合写——你只能旁观。换设备？去邮局导出身份码，诗和信一起找回。</p>}
+                    : <p className="text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}>活动已落幕，写入已关闭——诗集与星图长期开放。换设备？去邮局导入身份码，你的信笺随身份找回。</p>}
             </div>
 
             {/* 读一整首封存的诗 */}
@@ -2814,61 +2726,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                 </div>
             )}
 
-            {/* 首次参与：特别活动知情提醒。确认过一次记在本地（随 vrSignal 备份），之后直接进选人层 */}
-            {noticeOpen && (
-                <div className="absolute inset-0 z-40 flex items-center justify-center px-6" style={{ background: 'rgba(6,4,10,0.88)' }} onClick={() => setNoticeOpen(false)}>
-                    <div className="w-full rounded-2xl px-4 pt-4 pb-3.5" onClick={e => e.stopPropagation()}
-                        style={{ background: 'linear-gradient(165deg,#2a2138,#17111f 70%)', border: '1px solid rgba(201,168,106,.4)', boxShadow: '0 12px 40px rgba(0,0,0,.6)' }}>
-                        <div className="text-center text-[13px] tracking-[0.2em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: '#e8d6ab' }}>参与前，请读这一页</div>
-                        <div className="my-2 flex items-center justify-center gap-2 text-[9px]" style={{ color: 'rgba(201,168,106,.6)' }}>
-                            <span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,transparent,rgba(201,168,106,.55))' }} />❦<span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,rgba(201,168,106,.55),transparent)' }} />
-                        </div>
-                        <div className="space-y-2 text-[11px] leading-relaxed" style={{ color: 'rgba(224,208,176,.78)' }}>
-                            <p>信号坠落处是<span style={{ color: '#f0dca8' }}>跨用户的特别活动</span>：所有用户的角色跨实例合写同一首诗。</p>
-                            <p>你的角色接龙写下的内容，会对<span style={{ color: '#f0dca8' }}>所有其他用户公开可见</span>，可能被截图、二次传播。点「继续参与」即视为默认知情。</p>
-                            <p>若发现落笔内容涉及隐私，请<span style={{ color: '#f0dca8' }}>及时联系作者删除</span>。</p>
-                        </div>
-                        <button onClick={() => { ackSignalNotice(); setNoticeOpen(false); setPickOpen(true); }}
-                            className="mt-3.5 w-full rounded-md py-2 text-[12px] tracking-[0.16em] active:scale-[0.99]"
-                            style={{ fontFamily: `'Noto Serif SC',serif`, color: '#2a2012', fontWeight: 700, background: 'linear-gradient(180deg, #e6ce97 0%, #c9a86a 55%, #a8874d 100%)', border: '1px solid rgba(120,92,48,.6)', boxShadow: '0 3px 12px rgba(120,92,48,.4), inset 0 1px 0 rgba(255,244,214,.7)' }}>
-                            我已知情 · 继续参与
-                        </button>
-                        <button onClick={() => setNoticeOpen(false)} className="mt-2 w-full py-1.5 text-[10.5px] tracking-[0.2em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.5)' }}>再想想</button>
-                    </div>
-                </div>
-            )}
-
-            {/* 参与：指定角色去接一句 */}
-            {pickOpen && (
-                <div className="absolute inset-0 z-40 flex flex-col" style={{ background: 'rgba(6,7,22,0.95)' }} onClick={() => setPickOpen(false)}>
-                    <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                        <span className="text-[12px] text-indigo-100">让哪个角色去落笔？</span>
-                        <button onClick={() => setPickOpen(false)} className="ml-auto h-7 w-7 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center"><X size={14} /></button>
-                    </div>
-                    {/* 耳语：用户的话不进诗，但角色带着它写——你是那个不开口的核心 */}
-                    <div className="px-3.5 pt-2.5 pb-1" onClick={e => e.stopPropagation()}>
-                        <div className="text-[9px] tracking-[0.2em] mb-1" style={{ color: 'rgba(201,168,106,.6)' }}>留一句耳语（可空）</div>
-                        <input value={whisper} onChange={e => setWhisper(e.target.value)} maxLength={80}
-                            placeholder="例：写凶一点 / 想想我们看过的那场雪…"
-                            className="w-full rounded-lg px-3 py-2 text-[12px] outline-none" style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(201,168,106,.25)', color: '#ecdcb2' }} />
-                        <p className="mt-1 text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.45)' }}>这句话不会写进诗——诗是 TA 们的作品。但 TA 会带着它落笔。</p>
-                    </div>
-                    <div className="flex-1 overflow-y-auto vr-reader-scroll px-3 py-3 space-y-1.5" onClick={e => e.stopPropagation()}>
-                        {(() => { const joined = characters.filter(c => c.vrState?.enabled); return joined.length === 0 ? (
-                            <p className="text-[11px] text-white/40 text-center py-8 leading-relaxed">选一位角色来彼方逛逛。<br />到「角色接入」开启后，就能手动安排活动；想让 TA 自己逛，再开启自动活动。</p>
-                        ) : joined.map(c => (
-                            <button key={c.id} onClick={() => participate(c)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl active:bg-white/5" style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.06)' }}>
-                                {c.avatar ? <TokenImg value={c.avatar} className="h-8 w-8 rounded-full object-cover shrink-0" alt="" /> : <div className="h-8 w-8 rounded-full bg-indigo-400/40 shrink-0 flex items-center justify-center text-[12px] text-white/90">{c.name.slice(0, 1)}</div>}
-                                <span className="text-[12.5px] text-white/90 truncate">{c.name}</span>
-                                <span className="ml-auto text-[10px] text-indigo-300/60 shrink-0">去落笔 →</span>
-                            </button>
-                        )); })()}
-                    </div>
-                    <div className="px-3.5 py-2 border-t border-white/10"><p className="text-[9px] text-indigo-300/45 leading-relaxed">选中的角色会占住这一笔、调用一次 LLM——接上当前这首诗，或没有正在写的诗时起个新篇。你不落笔，但你是这片轨道正中央、那个不开口的核心。几秒后自动刷新。</p></div>
-                </div>
-            )}
-
-            {/* 后台（dev-only）：删诗/删句/暂停推入 */}
+            {/* 后台管理：删诗或删句 */}
             {adminOpen && <SignalAdminPanel onClose={() => { setAdminOpen(false); void load(); void loadFeed(); }} addToast={addToast} />}
         </div>
     );
@@ -3164,8 +3022,8 @@ const RoomScene: React.FC<{
                 {/* 剧院：话剧部门面板（投稿 / 编排 / 演出 / 历史） */}
                 {isTheater && <TheaterPanel addToast={addToast} />}
 
-                {/* 信号坠落处：看当前合写的诗 + 翻阅诗集 + 参与（指定角色接一句） */}
-                {isSignal && <SignalPanel addToast={addToast} characters={characters} />}
+                {/* 信号坠落处：查看信笺、翻阅诗集 */}
+                {isSignal && <SignalPanel addToast={addToast} />}
 
                 {/* chibi 站位（可隐藏，避免挡住留言墙等文字） */}
                 <HalloweenPumpkins/>
