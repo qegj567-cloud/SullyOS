@@ -15,7 +15,6 @@ vi.mock('./activeMsgClient', () => ({
 import {
   collectCloudInventory,
   formatCloudSize,
-  isEmptyEntry,
   parseCharNamespace,
 } from './amsgCloudInventory';
 import { ActiveMsgClient } from './activeMsgClient';
@@ -57,11 +56,10 @@ describe('云端清点', () => {
     expect(live[0]).toMatchObject({
       charId: 'char-1',
       local: { name: '小明' },
+      // 即时对话那行不是残留，是用户此刻正等着的一轮，不算进任务数
       taskCount: 2,
-      // 即时对话那行不是残留，是用户此刻正等着的一轮，单独数
-      instantCount: 1,
       credPurposes: ['chat', 'instant'],
-      state: { entryCount: 3, byteSize: 40960, updatedAt: 111 },
+      state: { byteSize: 40960 },
     });
   });
 
@@ -162,15 +160,6 @@ describe('小工具', () => {
     expect(parseCharNamespace('amsg:char:char-1')).toBe('char-1');
     expect(parseCharNamespace('amsg:global')).toBeNull();
     expect(parseCharNamespace('amsg:char:')).toBeNull();
-  });
-
-  it('isEmptyEntry：四样都没有才算空', () => {
-    const base = { charId: 'c', local: null, taskCount: 0, instantCount: 0, credPurposes: [], state: null };
-    expect(isEmptyEntry(base)).toBe(true);
-    expect(isEmptyEntry({ ...base, taskCount: 1 })).toBe(false);
-    expect(isEmptyEntry({ ...base, state: { entryCount: 1, byteSize: 10, updatedAt: null } })).toBe(false);
-    // 问不到大小（state 为 null）不等于有东西
-    expect(isEmptyEntry({ ...base, state: { entryCount: 0, byteSize: 0, updatedAt: null } })).toBe(true);
   });
 
   it('formatCloudSize 换单位', () => {

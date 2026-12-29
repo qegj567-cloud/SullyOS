@@ -37,7 +37,7 @@ export async function installPersonalStickers(samples:readonly {label:string;pos
             const name=names.get(hash)||'我·'+label;
             signal.throwIfAborted();
             const saved=await importSticker({name,group:group.name,read:async()=>blob},group,newGroup,
-                new Map(),undefined,{project,pose,sully:false});
+                new Map(),{project,pose});
             newGroup=false;
             names.set(hash,saved.name);
             if(!saved.duplicate)added++;

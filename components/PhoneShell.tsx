@@ -83,7 +83,6 @@ const HandbookApp = lazyApp(() => import('../apps/HandbookApp'));
 const QQBridge = lazyApp(() => import('../apps/QQBridge'));
 const HotNewsApp = lazyApp(() => import('../apps/HotNewsApp'));
 const VRWorldApp = lazyApp(() => import('../apps/VRWorldApp'));
-const WorldHomeApp = lazyApp(() => import('../apps/WorldHomeApp'));
 const CharCreatorDevApp = lazyApp(() => import('../apps/CharCreatorDevApp'));
 const CustomAppRunner = lazyApp(() => import('../apps/CustomAppRunner'));
 const AppManagerApp = lazyApp(() => import('../apps/AppManagerApp'));
@@ -96,7 +95,7 @@ const APP_IDLE_PRELOAD_ORDER: PreloadableLazy[] = [
   Chat, Character, Settings, Appearance, GroupChat, RoomApp, CheckPhone,
   JournalApp, ScheduleApp, SocialApp, MusicApp, CallApp, Gallery, DateApp, UserApp, LifeRecordApp,
   StudyApp, GameApp, NovelApp, BankApp, WorldbookApp, MemoryPalaceApp, HandbookApp,
-  VRWorldApp, WorldHomeApp, LifeSimApp, SongwritingApp, GuidebookApp, FAQApp, HotNewsApp,
+  VRWorldApp, LifeSimApp, SongwritingApp, GuidebookApp, FAQApp, HotNewsApp,
   XhsStockApp, XhsFreeRoamApp, BrowserApp, VoiceDesignerApp, ThemeMaker, QQBridge,
   SpecialMomentsApp, CharCreatorDevApp,
 ];
@@ -124,7 +123,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.Guidebook]: GuidebookApp, [AppID.LifeSim]: LifeSimApp, [AppID.MemoryPalace]: MemoryPalaceApp,
   [AppID.Handbook]: HandbookApp, [AppID.QQBridge]: QQBridge, [AppID.HotNews]: HotNewsApp,
   [AppID.VRWorld]: VRWorldApp, [AppID.CharCreatorDev]: CharCreatorDevApp, [AppID.SpecialMoments]: SpecialMomentsApp,
-  [AppID.WorldHome]: WorldHomeApp, [AppID.CustomApp]: CustomAppRunner, [AppID.AppManager]: AppManagerApp, [AppID.AppMarket]: AppMarketApp,
+  [AppID.CustomApp]: CustomAppRunner, [AppID.AppManager]: AppManagerApp, [AppID.AppMarket]: AppMarketApp,
 };
 // AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
 setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
@@ -190,7 +189,6 @@ import CloudGenSheet from './os/CloudGenSheet';
 import ErrorDialog from './os/ErrorDialog';
 import BootSequence from './os/BootSequence';
 import { setAppPayloadWarmer, shouldUseIdleAppPreload } from './os/appPreload';
-import { errorDetails } from '../utils/errorSelfCheck';
 import { isDateLostOnReload } from '../utils/dateCloudScene';
 import { isBrowserBackGuardState, listenForAppBrowserBack } from '../utils/browserBackGuard';
 
@@ -1160,7 +1158,6 @@ const PhoneShell: React.FC = () => {
       case AppID.HotNews: return <HotNewsApp />;
       case AppID.SpecialMoments: return null; // The stable slot below keeps a pending night alive across switches.
       case AppID.VRWorld: return <VRWorldApp />;
-      case AppID.WorldHome: return <WorldHomeApp />;
       case AppID.CharCreatorDev: return <CharCreatorDevApp />;
       case AppID.CustomApp: return <CustomAppRunner />;
       case AppID.AppManager: return <AppManagerApp />;
@@ -1279,7 +1276,7 @@ const PhoneShell: React.FC = () => {
             </CompanionSessionSlot>
           </div>
 
-          {/* Overlays: Status Bar (Top) —— 常驻渲染：时钟/电量条由开关+平台默认决定显隐（StatusBar 内部 isStatusBarHidden），
+          {/* Overlays: Status Bar (Top) —— 常驻渲染：时钟/电量条由开关+平台默认决定显隐（StatusBar 内部 resolveStatusBarMode），
               错误指示器、系统调试终端与开关无关、始终在。 */}
           <StatusBar />
           {fifth.visible && <FifthRibbon state={fifth.state} foreground={inFifthApp} retryRef={fifth.retryRef}
@@ -1314,12 +1311,12 @@ const PhoneShell: React.FC = () => {
           <OptionalOverlayBoundary><ElementPickerSlot /></OptionalOverlayBoundary>
           <ScheduleAppearanceHost />
           {petLayer}
-          {isDataLoaded && !isLocked && !disabledApps.has(AppID.FriendFeed) && (
+          {!disabledApps.has(AppID.FriendFeed) && (
             <OptionalOverlayBoundary>
               <FriendFeedNotification />
             </OptionalOverlayBoundary>
           )}
-          {!isLocked && !disabledApps.has(AppID.VRWorld) && <SARModuleMonitor />}
+          {!disabledApps.has(AppID.VRWorld) && <SARModuleMonitor />}
 
           {/* Overlays: 人格模拟生成全局指示条 */}
           <PersonaSimIndicator />
@@ -1387,12 +1384,12 @@ const PhoneShell: React.FC = () => {
        )}
 
        <FeedbackInvitation
-         ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
+         ready
          blocked={activeApp !== AppID.Launcher || !!suspendedCall || isDateLostOnReload(suspendedDate) || !!errorDialog || !sysIdle || invitationBlocked}
        />
 
        <BeautyRepoInvitation
-         ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
+         ready
          blocked={activeApp !== AppID.Launcher || !!suspendedCall || isDateLostOnReload(suspendedDate) || !!errorDialog || !sysIdle || invitationBlocked}
        />
        {!beforeYearReviewBlocked && showYearReviewIntro && (

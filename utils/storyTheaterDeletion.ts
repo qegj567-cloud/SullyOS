@@ -6,8 +6,6 @@ import { collectStoryRelatedMessageIds, usesStoryMirrors } from './storyTheaterM
 import { deleteStoryVectorMemory, listStoryVectorMemories } from './storyTheaterVectorMemory';
 
 export interface DeleteStoryTheaterResult {
-    deletedMessageCount: number;
-    deletedVectorCount: number;
     remoteVectorDeleteFailures: number;
 }
 
@@ -41,8 +39,6 @@ export async function deleteStoryTheaterData(
     try { localStorage.removeItem(`mp_lastMsgId_${threadId}`); } catch { /* storage unavailable */ }
 
     return {
-        deletedMessageCount: messageIds.size,
-        deletedVectorCount: vectorNodes.length,
         remoteVectorDeleteFailures,
     };
 }

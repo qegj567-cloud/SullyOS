@@ -16,7 +16,7 @@ import { isChatDraft } from './localDocumentBackup';
 import { isPrivateLocationKey } from './userLocationPrivacy';
 import { CHAT_UNREAD_KEY } from './chatUnread';
 
-// 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
+// 「迁入为新用户」改编号规则的唯一一份。
 export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLocalId().replace(/-/g, '')}`;
 
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
@@ -31,8 +31,6 @@ const opaque = (value: unknown) => value instanceof Blob || value instanceof Dat
 const proseFields = new Set(['name', 'title', 'description', 'systemPrompt', 'prompt', 'instructions', 'text', 'content', 'summary', 'capsuleNote', 'witnessNote', 'body', 'reason', 'thought', 'storyDate', 'openingDate', 'theaterStoryDate', 'theaterFollowingAnchor',
     'novelTitle', 'readingSummary', 'readingExcerpt', 'segmentExcerpt', 'sourceQuote', 'annotationExcerpts']);
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-export type IndependentUserRemap = ReturnType<typeof createIndependentUserRemap>;
 
 /**
  * 「迁入为新用户」的逐页改编号，分两遍：

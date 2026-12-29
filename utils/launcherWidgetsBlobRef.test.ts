@@ -85,7 +85,7 @@ describe('桌面小组件图的 blobref 读写路径', () => {
     expect(osContextSource).not.toContain("if (val && val.startsWith('data:'))");
     const block = osContextSource.slice(
       osContextSource.indexOf('// Save widget images to IndexedDB'),
-      osContextSource.indexOf("await DB.deleteAsset('widget_bl');"),
+      osContextSource.indexOf('// Save desktop decoration images to IndexedDB'),
     );
     expect(block).toContain('if (val) {');
     expect(block).not.toContain("startsWith('data:')");

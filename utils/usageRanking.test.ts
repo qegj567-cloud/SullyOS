@@ -5,7 +5,7 @@ import { buildUsageRanking, DELETED_CHARACTER_LABEL, DELETED_GROUP_LABEL } from 
 import type { UsageObjectSummary } from './usageStats';
 
 const object = (patch: Partial<UsageObjectSummary> & Pick<UsageObjectSummary, 'kind' | 'id' | 'messages'>): UsageObjectSummary => ({
-    userMessages: 0, chars: 0, chatDays: 0, encounters: 0, calls: 0, callSeconds: 0, firstPrivateAt: null, ...patch,
+    chars: 0, chatDays: 0, encounters: 0, calls: 0, callSeconds: 0, firstPrivateAt: null, ...patch,
 });
 
 describe('使用情况页的角色排行', () => {

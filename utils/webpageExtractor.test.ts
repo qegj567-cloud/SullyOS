@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { detectFirstUrl, detectXhsShortUrl, extractXhsShareTitle, isXhsUrl, extractXhsNoteId, extractXhsNoteLink, expandShortUrl, parseWebpageHtml, extractWebpageContent } from './webpageExtractor';
+import { detectFirstUrl, detectXhsShortUrl, extractXhsShareTitle, isXhsUrl, extractXhsNoteLink, expandShortUrl, parseWebpageHtml, extractWebpageContent } from './webpageExtractor';
 
 describe('detectFirstUrl', () => {
   it('从一句话里揪出 http(s) 链接', () => {
@@ -69,27 +69,27 @@ describe('extractXhsShareTitle', () => {
   });
 });
 
-describe('extractXhsNoteId', () => {
+describe('extractXhsNoteLink', () => {
   const NOTE_ID = '6858ccaa0000000013013c94';
 
   it('从国内和新版 RedNote 完整链接中提取笔记 ID', () => {
-    expect(extractXhsNoteId(`看看这个 https://www.xiaohongshu.com/explore/${NOTE_ID}?xsec_token=abc`))
+    expect(extractXhsNoteLink(`看看这个 https://www.xiaohongshu.com/explore/${NOTE_ID}?xsec_token=abc`)?.noteId)
       .toBe(NOTE_ID);
-    expect(extractXhsNoteId(`分享给你 https://www.rednote.com/explore/${NOTE_ID}?xsec_token=abc`))
+    expect(extractXhsNoteLink(`分享给你 https://www.rednote.com/explore/${NOTE_ID}?xsec_token=abc`)?.noteId)
       .toBe(NOTE_ID);
-    expect(extractXhsNoteId(`www.rednote.com/discovery/item/${NOTE_ID}`))
+    expect(extractXhsNoteLink(`www.rednote.com/discovery/item/${NOTE_ID}`)?.noteId)
       .toBe(NOTE_ID);
   });
 
   it('支持短链展开后落到 rednote.com 的最终链接', () => {
-    expect(extractXhsNoteId(`https://rednote.com/item/${NOTE_ID}?xsec_source=app_share`))
+    expect(extractXhsNoteLink(`https://rednote.com/item/${NOTE_ID}?xsec_source=app_share`)?.noteId)
       .toBe(NOTE_ID);
   });
 
   it('不把相似恶意域名或非笔记页面误判成小红书笔记', () => {
-    expect(extractXhsNoteId(`https://rednote.com.example.com/explore/${NOTE_ID}`)).toBeNull();
-    expect(extractXhsNoteId(`https://fake-rednote.com/explore/${NOTE_ID}`)).toBeNull();
-    expect(extractXhsNoteId('https://www.rednote.com/explore')).toBeNull();
+    expect(extractXhsNoteLink(`https://rednote.com.example.com/explore/${NOTE_ID}`)).toBeNull();
+    expect(extractXhsNoteLink(`https://fake-rednote.com/explore/${NOTE_ID}`)).toBeNull();
+    expect(extractXhsNoteLink('https://www.rednote.com/explore')).toBeNull();
   });
 });
 
@@ -115,7 +115,6 @@ describe('手机小红书分享回归', () => {
     }))));
     const expanded = await expandShortUrl(shortUrl);
     expect(extractXhsNoteLink(expanded)).toMatchObject({ noteId, xsecToken: 'test+token=', xsecSource:'app_share', url:noteUrl });
-    expect(extractXhsNoteId(expanded)).toBe(noteId);
   });
 
   it('兼容直接笔记 URL 和电脑版文案，token 仅解码一次', () => {

@@ -51,7 +51,7 @@ const tap=async(target:Element)=>{await act(async()=>{for(const type of ['pointe
 const type=async(area:HTMLTextAreaElement,text:string)=>act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,text);area.dispatchEvent(new Event('input',{bubbles:true}));});
 const area=(label:string)=>document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
 
-const whitebox=()=>React.createElement(DecorationDraftEditor,{preset:makeWorkshopPreset('whitebox'),origin:{kind:'self'},theme:{} as any,sources:[],maker:'whitebox',onOpenWorkshop:()=>{},onClose:()=>{},onSaved:()=>{}});
+const whitebox=()=>React.createElement(DecorationDraftEditor,{preset:makeWorkshopPreset('whitebox'),origin:{kind:'self'},theme:{} as any,sources:[],maker:'whitebox',onClose:()=>{},onSaved:()=>{}});
 
 it('leaves the editor, picks across the app and returns with the unsaved draft plus a new rule',async()=>{
   await render(whitebox());
@@ -192,7 +192,7 @@ it('restores the bubble maker with its tab, dirty state and undo history',async(
   expect(css().value).toBe('');
 });
 it('reopens the psyche maker above the outfit page it was opened from',async()=>{
-  await render(React.createElement(DecorationDraftEditor,{preset:{...makeWorkshopPreset('whitebox'),parts:{}},origin:{kind:'self'},theme:{} as any,sources:[],onOpenWorkshop:()=>{},onClose:()=>{},onSaved:()=>{}}));
+  await render(React.createElement(DecorationDraftEditor,{preset:{...makeWorkshopPreset('whitebox'),parts:{}},origin:{kind:'self'},theme:{} as any,sources:[],onClose:()=>{},onSaved:()=>{}}));
   await act(async()=>document.querySelector<HTMLElement>('.decoration-side-toggle')!.click());
   await act(async()=>[...document.querySelectorAll<HTMLElement>('.decoration-draft button')].find(item=>item.textContent?.endsWith('心象'))!.click());
   await press(document,'编辑并另存当前心象');
@@ -224,26 +224,30 @@ it('moves into the topmost modal dialog and back out when it closes',async()=>{
   await act(async()=>outer.removeAttribute('open'));expect(overlay()!.parentNode).toBe(document.documentElement);
   matches.mockRestore();
 });
-/** 软键盘：可视范围变矮；iOS Safari 还会把整页往上推，fixed 元素的上半截在屏幕外。 */
+/** 软键盘：可视范围变矮；iOS Safari 还会把整页往上推，fixed 元素的上半截在屏幕外。标记和两个变量由 utils/iosStandalone.ts 写，这里照样模拟。 */
 const stubKeyboard=(full:number)=>{
   const page={top:0,height:full};
   const viewport=Object.assign(new EventTarget(),{height:full,pageTop:0});
   vi.stubGlobal('visualViewport',viewport);
   const rect=vi.spyOn(Element.prototype,'getBoundingClientRect').mockImplementation(function(this:Element){
     const host=overlay(),style=(this as HTMLElement).style;
-    const hostTop=page.top+(parseFloat(host?.style.top||'')||0);
-    if(this===host)return new DOMRect(0,hostTop,400,parseFloat(style.height)||page.height);
+    const px=(value='')=>parseFloat(value.replace(/^var\((--[\w-]+).*/,(_,name)=>document.documentElement.style.getPropertyValue(name)))||0;
+    const hostTop=page.top+px(host?.style.top);
+    if(this===host)return new DOMRect(0,hostTop,400,px(style.height)||page.height);
     if(this.classList.contains('bar'))return new DOMRect(parseFloat(style.left)||0,hostTop+(parseFloat(style.top)||0),220,54);
     return new DOMRect();
   });
   return {
     async resize(height:number,layout:{top?:number;height?:number}={}){
       Object.assign(viewport,{height});Object.assign(page,{top:0,height:full},layout);
-      // 键盘是否弹着由 utils/iosStandalone.ts 判断并挂标记，错误读数不挂
-      document.body.classList.toggle('ios-keyboard-open',height===360);
+      const open=height<full;
+      document.documentElement.style.setProperty('--visual-viewport-height',height+'px');
+      document.documentElement.style.setProperty('--visible-page-top',(open?-page.top:0)+'px');
+      document.body.classList.toggle('ios-keyboard-open',open);
+      window.dispatchEvent(new Event('sully-soft-keyboard-change'));
       await act(async()=>{viewport.dispatchEvent(new Event('resize'));});
     },
-    restore:()=>{document.body.classList.remove('ios-keyboard-open');rect.mockRestore();},
+    restore:()=>{document.body.classList.remove('ios-keyboard-open');document.documentElement.removeAttribute('style');rect.mockRestore();},
   };
 };
 it('keeps the dragged bar above the keyboard and puts it back afterwards',async()=>{
@@ -265,25 +269,7 @@ it('keeps the dragged bar above the keyboard and puts it back afterwards',async(
       expect(overlay()!.getBoundingClientRect()).toMatchObject({top:0,height:700});
       expect(top()).toBe(600);
     }
-    // 下边距写死的话，网页随后变矮时会被扣两遍
-    await keyboard.resize(360);
-    expect(overlay()!.style.height).toBe('360px');
-    // 键盘动画期间的错误读数不采用
-    await keyboard.resize(80);
-    expect(overlay()!.style.height).toBe('');
   }finally{keyboard.restore();delete (HTMLElement.prototype as any).setPointerCapture;}
-});
-it('scrolls the new rule into view again once the keyboard has opened',async()=>{
-  const viewport=Object.assign(new EventTarget(),{height:700,pageTop:0});vi.stubGlobal('visualViewport',viewport);
-  const scrolled:Element[]=[];(Element.prototype as any).scrollIntoView=function(this:Element){scrolled.push(this);};
-  try{
-    await render(whitebox());await start();
-    await press(picker(),'选择');await tap(document.querySelector('#name')!);await press(picker(),'使用');
-    const target=document.activeElement!;expect(target.tagName).toBe('TEXTAREA');
-    scrolled.length=0;
-    await act(async()=>{viewport.dispatchEvent(new Event('resize'));});await settle();
-    expect(scrolled).toEqual([target]);
-  }finally{delete (Element.prototype as any).scrollIntoView;}
 });
 it('says so when the starting chat was deleted instead of silently dropping the draft',async()=>{
   const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});

@@ -4,7 +4,7 @@ import {ROOM_HALF} from './dimensions.js';
 import {findWalkPath} from './navigation.js';
 
 import {PET_CAPACITY,PET_TRAITS,PET_NEEDS,PET_ACTIONS,normalizePetLife} from './petState.js';
-export {PET_TRAITS,PET_NEEDS,PET_ACTIONS,normalizePetLife} from './petState.js';
+export {PET_NEEDS,PET_ACTIONS} from './petState.js';
 const clamp=v=>Math.max(0,Math.min(100,v));
 const copy=v=>structuredClone(v);
 
@@ -82,7 +82,7 @@ export function createPetLife({home,catalog,changed=()=>{},random=Math.random,ac
   result.push(...petSleepCandidates(roomFor(p),catalog,p,map,actors().filter(a=>a.roomId===p.roomId),new Set([...runtime.values()].map(r=>r.itemId))));
   return result;
  }
- function start(p,action){const target=action.itemId&&roomFor(p).items.find(i=>i.id===action.itemId);runtime.set(p.id,{...action,targetPosition:target?[target.x,target.z]:null,targetRotation:target?.rotation,path:action.path?.slice(1)||[],phase:0,duration:action.kind==='sleep'||action.kind==='rest'?18:action.kind==='idle'?4:6,started:clock});}
+ function start(p,action){const target=action.itemId&&roomFor(p).items.find(i=>i.id===action.itemId);runtime.set(p.id,{...action,targetPosition:target?[target.x,target.z]:null,targetRotation:target?.rotation,path:action.path?.slice(1)||[],phase:0,duration:action.kind==='sleep'||action.kind==='rest'?18:action.kind==='idle'?4:6});}
  function interact(id,kind){
   const p=data.pets.find(p=>p.id===id);if(!p)throw Error('未找到宠物');if(p.roomId!==home().activeRoomId&&kind!=='approach')throw Error('先到它所在的房间');
   if(!['pet','feed','play','approach','rest'].includes(kind))throw Error('未知互动');

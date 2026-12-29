@@ -3,7 +3,7 @@ export const DINO_ACTIONS = ['睡觉','吃饭','发呆','散步','观察','躲�
 export type DinoAction = typeof DINO_ACTIONS[number];
 export interface DinoPose { x:number; z:number; rotation:number; slotId?:string }
 export interface DinoPaint { body:string; accent:string }
-export interface DinoStage { action:DinoAction; text:string; targetId?:string; byId:string; byName:string; at:number }
+export interface DinoStage { action:DinoAction; text:string; byId:string; byName:string; at:number }
 export interface DinoOrigin { kind:'fished'|'gift'|'unknown'; actorId?:string; actorName?:string; at:number }
 export interface DinoToy {
   catchId:string; speciesId:string; name:string; paint:DinoPaint; pose:DinoPose|null; mapId:string|null; fixed:boolean;
@@ -21,7 +21,7 @@ export interface DinosaurGarden {
   version:2; gridVersion:1; activeMapId:string; maps:GardenMap[]; toys:Record<string,DinoToy>;
   events:GardenEvent[]; visitsEnabled:boolean; revision:number; seenEventId?:string;
 }
-export interface GardenMap { id:string; name:string; theme:GardenTheme; props:GardenProp[]; artVersion?:number }
+export interface GardenMap { id:string; name:string; theme:GardenTheme; props:GardenProp[] }
 export const activeGardenMap = (g: DinosaurGarden): GardenMap => {
   const map = g.maps.find(m => m.id === g.activeMapId);
   if (!map) throw new Error('未找到该箱庭地图，请先导出备份');

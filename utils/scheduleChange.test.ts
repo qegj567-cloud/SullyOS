@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DailySchedule } from '../types';
-import { applyAssistantScheduleChanges, applyScheduleChanges, extractScheduleChangeDirectives } from './scheduleChange';
+import { applyAssistantScheduleChanges, applyScheduleChanges } from './scheduleChange';
+import { extractScheduleChangeDirectives } from './scheduleChangeParse';
 import { DB } from './db';
 
 const schedule: DailySchedule = {

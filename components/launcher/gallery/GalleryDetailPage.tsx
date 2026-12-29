@@ -35,7 +35,7 @@ export function GalleryHeader({ title, icon, onBack, onClose }: {
     );
 }
 
-export function GalleryCloseButton({ onClose }: { onClose: () => void }) {
+function GalleryCloseButton({ onClose }: { onClose: () => void }) {
     return (
         <button type="button" aria-label="关闭组件库" onClick={onClose} className="w-11 h-11 shrink-0 flex items-center justify-center active:opacity-60">
             <span className="w-[30px] h-[30px] rounded-full flex items-center justify-center bg-[color:var(--wg-fill)] text-[color:var(--wg-muted)]">

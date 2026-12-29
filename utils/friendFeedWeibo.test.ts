@@ -3,7 +3,7 @@ import {beforeEach,afterEach,expect,it,vi} from 'vitest';
 import {DB} from './db';
 import {saveFriendCircle,readFriendFeed,publishFriendPost,saveFriendFollows,saveFriendFeedSettings,friendPostsForCharacter,mutateFriendFeed} from './friendFeed';
 import {resolveFriendFeedSettings} from './friendFeedSettings';
-import {saveWeiboBinding,syncWeibo,syncMyWeibo,syncWeiboOwnPosts,syncWeiboHome,saveWeiboHomeMode,readWeiboHomePage,weiboSyncMessage,syncWeiboComments,disconnectWeibo,readWeiboConnection,fetchWeibo,parseWeiboUid,setWeiboStream,saveWeiboSyncLimit,startWeiboLogin,pollWeiboLogin} from './friendFeedWeibo';
+import {saveWeiboBinding,syncWeibo,syncWeiboOwnPosts,syncWeiboHome,saveWeiboHomeMode,readWeiboHomePage,weiboSyncMessage,syncWeiboComments,disconnectWeibo,readWeiboConnection,fetchWeibo,parseWeiboUid,setWeiboStream,saveWeiboSyncLimit,startWeiboLogin,pollWeiboLogin} from './friendFeedWeibo';
 import {recentSourceComments} from './friendFeedSourceComments';
 import {setProxyWorkerUrlOverride} from './proxyWorker';
 import {prepareFriendFeedMainTask,consumeFriendFeedMainReply} from './friendFeedMain';
@@ -38,10 +38,10 @@ it('keeps scanned credentials only in browser session storage, sends them in POS
     disconnectWeibo();expect(sessionStorage.getItem('sully:weibo-session:v2')).toBeNull();
     expect(readWeiboConnection()).toBeUndefined();
 });
-it('retires encrypted v1 sessions and rejects old proxies without leaking old tickets',async()=>{
-    disconnectWeibo();sessionStorage.setItem('sully:weibo-session:v1',JSON.stringify({token:'old-private-ticket'}));
+it('rejects old proxies that still return tickets',async()=>{
+    disconnectWeibo();
     const fetcher=vi.fn().mockResolvedValue(Response.json({phase:'waiting',image:'https://v2.qr.weibo.cn/test',token:'old-returned-ticket'}));vi.stubGlobal('fetch',fetcher);
-    expect(readWeiboConnection()).toBeUndefined();expect(sessionStorage.getItem('sully:weibo-session:v1')).toBeNull();
+    expect(readWeiboConnection()).toBeUndefined();
     await expect(fetchWeibo('profile')).rejects.toThrow('先连接');expect(fetcher).not.toHaveBeenCalled();
     await expect(startWeiboLogin()).rejects.toThrow('更新当前代理');
     expect(fetcher.mock.calls[0][1].body).toBe(JSON.stringify({action:'start'}));
@@ -157,10 +157,14 @@ it('still reads the home timeline when profile retrieval fails, and reports the 
 it('reads the scanned profile and own posts, stores no credentials and reports deduplication and empty upstream pages',async()=>{
     const draft = resolveFriendFeedSettings((await readFriendFeed()).settings);
     let posts=[post('111111')];
-    const fetcher=vi.fn(async(_url,options)=>Response.json(JSON.parse(options.body).action==='profile'
-        ?{session:session(),profile:{uid:'123456',name:'真实微博名',avatar:'https://tvax1.sinaimg.cn/crop/avatar.jpg',description:''}}
-        :{session:session(),posts,nextPage:null}));vi.stubGlobal('fetch',fetcher);
-    expect(await syncMyWeibo(circle)).toEqual({received:1,added:1,existing:0,hidden:0});
+    const fetcher=vi.fn(async(_url,options)=>{
+        const {action}=JSON.parse(options.body);
+        return Response.json(action==='profile'
+            ?{session:session(),profile:{uid:'123456',name:'真实微博名',avatar:'https://tvax1.sinaimg.cn/crop/avatar.jpg',description:''}}
+            :action==='home'?{session:session(),posts:[],nextCursor:null}:{session:session(),posts,nextPage:null});
+    });vi.stubGlobal('fetch',fetcher);
+    await syncWeiboHome(circle);
+    expect(await syncWeiboOwnPosts(circle)).toEqual({received:1,added:1,existing:0,hidden:0});
     const feed=await readFriendFeed();
     expect(feed.settings?.weiboProfile).toEqual({uid:'123456',name:'真实微博名',avatar:'https://tvax1.sinaimg.cn/crop/avatar.jpg'});
     expect(feed.weiboBindings).toEqual([expect.objectContaining({ownerId:'user',uid:'123456',enabled:true})]);
@@ -169,23 +173,23 @@ it('reads the scanned profile and own posts, stores no credentials and reports d
     expect((await DB.getUserProfile())?.name).toBe('小雨');
     await saveFriendFeedSettings({...draft, userBio:'我的新简介'});
     expect((await readFriendFeed()).settings).toMatchObject({userBio:'我的新简介', weiboProfile:feed.settings?.weiboProfile});
-    expect(weiboSyncMessage(await syncMyWeibo(circle))).toContain('新增 0 条，已有 1 条');
-    posts=[];expect(weiboSyncMessage(await syncMyWeibo(circle))).toContain('返回 0 条');
+    expect(weiboSyncMessage(await syncWeiboOwnPosts(circle))).toContain('新增 0 条，已有 1 条');
+    posts=[];expect(weiboSyncMessage(await syncWeiboOwnPosts(circle))).toContain('返回 0 条');
     expect((await readFriendFeed()).posts).toHaveLength(1);
 });
-it('surfaces profile and posts failures without importing placeholders or losing the scanned login',async()=>{
-    const fetcher=vi.fn().mockResolvedValueOnce(Response.json({error:'微博要求重新验证'},{status:502}));vi.stubGlobal('fetch',fetcher);
-    await expect(syncMyWeibo(circle)).rejects.toThrow('微博要求重新验证');
-    expect((await readFriendFeed()).settings?.weiboProfile).toBeUndefined();
-    fetcher.mockResolvedValueOnce(Response.json({session:session(),profile:{uid:'123456',name:'真实微博名',description:''}}))
-        .mockResolvedValueOnce(Response.json({error:'微博列表暂时不可读取'},{status:502}));
-    await expect(syncMyWeibo(circle)).rejects.toThrow('微博列表暂时不可读取');
+it('surfaces posts failures without importing placeholders or losing the scanned login',async()=>{
+    const unavailable=()=>Response.json({error:'微博列表暂时不可读取'},{status:502});
+    const fetcher=vi.fn().mockResolvedValueOnce(Response.json({session:session(),profile:{uid:'123456',name:'真实微博名',description:''}}))
+        .mockResolvedValueOnce(unavailable()).mockResolvedValueOnce(unavailable());vi.stubGlobal('fetch',fetcher);
+    await expect(syncWeiboHome(circle)).rejects.toThrow('微博列表暂时不可读取');
+    await expect(syncWeiboOwnPosts(circle)).rejects.toThrow('微博列表暂时不可读取');
     expect((await readFriendFeed()).posts).toHaveLength(0);expect(readWeiboConnection()?.uid).toBe('123456');
     expect((await readFriendFeed()).settings?.weiboProfile?.name).toBe('真实微博名');
 });
 it('rejects another account profile instead of overwriting my identity',async()=>{
-    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json({session:session(),profile:{uid:'999999',name:'另一人'}})));
-    await expect(syncMyWeibo(circle)).rejects.toThrow('个人资料不完整');
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json({session:session(),profile:{uid:'999999',name:'另一人'}}))
+        .mockResolvedValueOnce(Response.json({session:session(),posts:[],nextCursor:null})));
+    expect((await syncWeiboHome(circle)).profileError).toContain('个人资料不完整');
     expect((await readFriendFeed()).settings?.weiboProfile).toBeUndefined();
     expect((await readFriendFeed()).posts).toHaveLength(0);
 });

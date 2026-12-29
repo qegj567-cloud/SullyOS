@@ -6,7 +6,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import JSZip from 'jszip';
 import { canonicalPackage } from './canonical';
-import { handleRequest, stagePackage, type Database, type Env, type PackageBucket, type Statement } from './index';
+import type { Database, Env, PackageBucket, Statement } from './common';
+import { handleRequest, stagePackage } from './index';
 import { customAppFingerprint, parseCustomAppReviewList } from '../../../utils/customApps/review';
 
 // 仓库里的 @types/node 还没有 node:sqlite，只声明用到的部分

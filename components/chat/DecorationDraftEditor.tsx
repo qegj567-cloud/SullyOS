@@ -28,7 +28,6 @@ import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import type {WardrobeEntry} from '../appearance/BeautyWardrobe';
 import ChatLayoutSettings from './ChatLayoutSettings';
 import {ChatAvatarControls} from './ChatFineTunePanel';
-import {WHITEBOX_AI_PROMPT} from '../../utils/chatWhitebox';
 import {PRESET_THEMES} from './ChatConstants';
 import WhiteboxSoundEditor from './WhiteboxSoundEditor';
 import DecorationPresetThumb,{DecorationMiniPreview} from './DecorationPresetThumb';
@@ -37,12 +36,12 @@ import './DecorationDraftEditor.css';
 import {DECORATION_WORKSHOPS,workshopCss,replaceWorkshopCss,projectWorkshopPreset,checkWorkshopCss,workshopPrompt,type DecorationWorkshop} from '../../utils/decorationWorkshop';
 type Shelf=DecorationWorkshop;
 const shelves=DECORATION_WORKSHOPS;
-interface Props {getUsage?:WardrobeUsageReader;outfits?:WardrobeEntry[];onOutfitsChange?:()=>Promise<void>;preset:DecorationPreset;origin:DecorationOrigin;initialOrigins?:Record<string,DecorationOrigin>;originalKey?:string;theme:OSTheme;sources:WardrobeEntry[];onOpenWorkshop:()=>void;onClose:()=>void;onSaved:(preset:LibraryDecoration,list:LibraryDecoration[])=>void;onShareSaved?:(id:string)=>Promise<void>;maker?:Shelf;characterName?:string;onApply?:(preset:DecorationPreset,origin:DecorationOrigin)=>void|Promise<void>
+interface Props {getUsage?:WardrobeUsageReader;outfits?:WardrobeEntry[];onOutfitsChange?:()=>Promise<void>;preset:DecorationPreset;origin:DecorationOrigin;initialOrigins?:Record<string,DecorationOrigin>;originalKey?:string;theme:OSTheme;sources:WardrobeEntry[];onClose:()=>void;onSaved:(preset:LibraryDecoration,list:LibraryDecoration[])=>void;onShareSaved?:(id:string)=>Promise<void>;maker?:Shelf;characterName?:string;onApply?:(preset:DecorationPreset,origin:DecorationOrigin)=>void|Promise<void>
  onPersonalAvatarChange?:(choice:ChatAvatarChoice)=>void;
 }
 /** 去选元素期间留存的编辑状态。 */
 interface PickedDraft {draft:DecorationPreset;extraCss:string;origins:Record<string,DecorationOrigin>;labels:Partial<Record<Shelf,string>>;avatarSideLabels:{user?:string;ai?:string};personalAvatar?:ChatAvatarChoice;editCurrentPsyche:boolean;shelf:Shelf|null;update:boolean;loadedOutfit:{id:string;canUpdate:boolean}|null;updateOutfit:boolean}
-export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChange,preset,origin,initialOrigins,originalKey,theme,sources,onOpenWorkshop,onClose,onSaved,onShareSaved,maker,characterName,onApply,onPersonalAvatarChange}:Props){
+export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChange,preset,origin,initialOrigins,originalKey,theme,sources,onClose,onSaved,onShareSaved,maker,characterName,onApply,onPersonalAvatarChange}:Props){
  // 去选元素时编辑器会卸载，回来从这份草稿恢复；「我的搭配」里再打开心象制作器时两层各存各的
  const pickKey='draft-editor:'+(maker||'outfit');
  const picked=usePickDraft(pickKey,():PickedDraft=>({draft,extraCss,origins,labels,avatarSideLabels,personalAvatar,editCurrentPsyche,shelf,update,loadedOutfit,updateOutfit}));
@@ -59,7 +58,7 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
  const [editCurrentPsyche,setEditCurrentPsyche]=useState(false);
  // 两层都挂在 body 下、按先后叠放。同一次渲染里恢复的话内层先进 DOM，会被这一层盖住，所以等这一层挂好再打开
  useLayoutEffect(()=>{if(picked?.editCurrentPsyche)setEditCurrentPsyche(true);},[]);
- const [category,setCategory]=useState<Shelf>(maker||'whitebox');
+ const category:Shelf=maker||'whitebox';
  const [shelf,setShelf]=useState<Shelf|null>(picked?.shelf??null);
  const [query,setQuery]=useState('');const [page,setPage]=useState(0);
  const canOverwriteOriginal=Boolean(originalKey&&canUpdateDecorationOriginal(origin));
@@ -275,7 +274,7 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
   {!maker&&outfitOpen&&<OutfitCollection getUsage={getUsage} entries={outfits} busy={busy} error={error} onClose={()=>setOutfitOpen(false)} onChoose={entry=>void loadOutfit(entry)} onDelete={setDeleteOutfit} onSave={()=>setSaveOpen(true)}/> }
   {deleteOutfit&&<BeautyConfirmDialog title="删除此搭配？" confirm="删除" danger onClose={()=>setDeleteOutfit(null)} onConfirm={async()=>{await deleteLibraryDecoration(deleteOutfit.id);await onOutfitsChange?.();}}><p>仅移除搭配收藏，已应用的效果和各部件原件会保留。</p></BeautyConfirmDialog>}
   {saveOpen&&<BeautyConfirmDialog title="保存当前搭配" confirm="保存到搭配栏" onClose={()=>setSaveOpen(false)} onConfirm={async()=>{if(!canEditDecoration(combinedOrigin))throw Error("作者禁止二改");if(!draft.name.trim())throw Error("请填写搭配名称");const result={...preview,name:draft.name.trim()};await saveLibraryDecoration(result,remixOrigin(combinedOrigin),loadedOutfit?.canUpdate&&updateOutfit?loadedOutfit.id:undefined,'outfit');trackBeauty('save','outfit');await onOutfitsChange?.();setNotice(loadedOutfit?.canUpdate&&updateOutfit?'已更新原搭配':'已保存到搭配栏');}}><p>保存当前组合，之后可整套应用。</p><label>搭配名称<input aria-label="搭配名称" maxLength={60} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>{loadedOutfit?.canUpdate&&<label className="flex items-center gap-2 mt-2"><Switch size="sm" disabled={busy} checked={updateOutfit} onChange={setUpdateOutfit}/>更新原搭配，否则另存一份</label>}</BeautyConfirmDialog>}
-  {editCurrentPsyche&&<DecorationDraftEditor preset={projectWorkshopPreset({...draft,name:'当前心象'},'psyche')} origin={combinedOrigin} theme={theme} sources={sources} maker="psyche" onOpenWorkshop={onOpenWorkshop} onClose={()=>setEditCurrentPsyche(false)} onSaved={next=>{setDraft(old=>({...old,parts:{...old.parts,...(old.parts.css?{css:withdrawWhiteboxParts(old.parts.css,['psyche'])}:{}),psyche:next.parts.psyche}}));setEditCurrentPsyche(false);setShelf(null);void onOutfitsChange?.().catch(()=>setError('心象已保存，预设库刷新失败，请重新打开。'));setNotice('心象已保存到预设库；应用搭配后更新角色。');}}/>}
+  {editCurrentPsyche&&<DecorationDraftEditor preset={projectWorkshopPreset({...draft,name:'当前心象'},'psyche')} origin={combinedOrigin} theme={theme} sources={sources} maker="psyche" onClose={()=>setEditCurrentPsyche(false)} onSaved={next=>{setDraft(old=>({...old,parts:{...old.parts,...(old.parts.css?{css:withdrawWhiteboxParts(old.parts.css,['psyche'])}:{}),psyche:next.parts.psyche}}));setEditCurrentPsyche(false);setShelf(null);void onOutfitsChange?.().catch(()=>setError('心象已保存，预设库刷新失败，请重新打开。'));setNotice('心象已保存到预设库；应用搭配后更新角色。');}}/>}
   {shelf&&<div className="decoration-shelf-overlay"><section role="dialog" aria-modal="true" aria-label="选择搭配预设"><header><strong>{shelves.find(([id])=>id===shelf)?.[1]}</strong><button disabled={busy} onClick={()=>setShelf(null)}>关闭</button></header>{!maker&&shelf==='avatar'&&<div className="decoration-avatar-target" role="group" aria-label="头像框应用对象">{AVATAR_FRAME_TARGETS.map(([id,label])=><button key={id} type="button" disabled={busy} aria-pressed={avatarShelfTarget===id} onClick={()=>setAvatarShelfTarget(id)}>{label}</button>)}</div>}{!maker&&shelf==='psyche'&&<button disabled={busy||locked} onClick={()=>setEditCurrentPsyche(true)}>编辑并另存当前心象</button>}<SearchField inputClassName="" aria-label="搜索搭配预设" placeholder="搜索预设名称" value={query} onChange={next=>{setQuery(next);setPage(0);}}/><div className="decoration-shelf-results decoration-shelf-grid">{matches.slice(currentPage*8,currentPage*8+8).map(entry=><DecorationPresetThumb getUsage={getUsage} key={entry.id} entry={entry} category={shelf} disabled={busy} onChoose={()=>{void choose(entry);}}/>)}{!matches.length&&<p>{query.trim()?'未找到匹配的预设':'暂无对应预设，请先在装扮库导入或保存。'}</p>}</div>{error&&<p role="alert">{error}</p>}<footer><button disabled={busy||currentPage===0} onClick={()=>setPage(currentPage-1)}>上一页</button><span>{currentPage+1} / {pageCount}</span><button disabled={busy||currentPage+1>=pageCount} onClick={()=>setPage(currentPage+1)}>下一页</button></footer></section></div>}
  </div>,document.body);
 }

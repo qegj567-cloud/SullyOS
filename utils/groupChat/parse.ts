@@ -252,25 +252,3 @@ export function parseGroupTopicBox(raw: string): GroupTopicBoxParsed | null {
     }
     return null;
 }
-
-/**
- * 解析群总结输出里的 summary 字段。
- * 第一层（严格）：剥围栏后匹配 `summary:` + 引号闭合配对（或裸值取到文末）。
- * 第二层（宽松）：剥 `summary:` 前缀、剥首尾引号，取全文 trim——
- * 模型没按 YAML 输出时，整段就当总结正文用。
- */
-export function parseSummaryYaml(raw: string): string {
-    const text = stripFences(raw);
-    if (!text) return '';
-
-    const quoted = text.match(/(?:^|\n)\s*summary\s*[:：]\s*(["'])([\s\S]*?)\1\s*(?:\n|$)/i);
-    if (quoted && quoted[2].trim()) return quoted[2].trim();
-
-    const bare = text.match(/(?:^|\n)\s*summary\s*[:：]\s*([\s\S]+)$/i);
-    const candidate = bare ? bare[1] : text;
-    return candidate
-        .replace(/^summary\s*[:：]\s*/i, '')
-        .trim()
-        .replace(/^["'“”]+|["'“”]+$/g, '')
-        .trim();
-}

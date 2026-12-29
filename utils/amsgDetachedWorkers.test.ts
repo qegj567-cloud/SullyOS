@@ -4,7 +4,6 @@
 // 该填哪个地址都不知道。
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
-  forgetDetachedWorker,
   readDetachedWorkers,
   rememberDetachedWorker,
 } from './amsgDetachedWorkers';
@@ -59,14 +58,6 @@ describe('断开过的 Worker 备忘', () => {
     const records = readDetachedWorkers();
     expect(records).toHaveLength(5);
     expect(records[0].url).toBe('https://w7.example.dev');
-  });
-
-  it('清干净之后能划掉，划完不留空壳', () => {
-    rememberDetachedWorker(A);
-    forgetDetachedWorker(A);
-
-    expect(readDetachedWorkers()).toEqual([]);
-    expect(localStorage.getItem('amsg2_detached_workers_v1')).toBeNull();
   });
 
   it('存的内容坏了当没有，不往外抛', () => {

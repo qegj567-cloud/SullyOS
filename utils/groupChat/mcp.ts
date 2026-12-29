@@ -25,7 +25,7 @@ interface GroupMcpCompletionOptions {
     userName: string;
     signal?: AbortSignal;
     onStatus?: (status: string) => void;
-    meta?: ApiCallMeta;
+    meta: ApiCallMeta;
     /** 流式预览的增量回调。只在本群没有 MCP 工具时挂上：私聊的工具模式同样整包处理、不预览。 */
     streamHooks?: StreamHooks;
 }
@@ -47,13 +47,8 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
 
     const request = async (body: Record<string, any>, isContinuation = false, streamHooks?: StreamHooks): Promise<any> => {
         const callMeta: ApiCallMeta = isContinuation
-            ? {
-                appId: 'groupchat',
-                appName: '群聊',
-                ...options.meta,
-                purpose: options.meta?.purpose ? `${options.meta.purpose}（工具续写）` : '群聊工具续写',
-            }
-            : { appId: 'groupchat', appName: '群聊', ...options.meta };
+            ? { ...options.meta, purpose: `${options.meta.purpose}（工具续写）` }
+            : options.meta;
         // 和私聊同一个出口：错误格式化、调用记录、流式增量都在 safeFetchJson 里。服务繁忙时的自动重试也在那里。
         const data = await safeFetchJson(options.url, {
             method: 'POST',
@@ -79,8 +74,8 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
     };
     const nativeBody: Record<string, any> = {
         ...baseBody,
-        tools: [...(baseBody.tools || []), ...tools],
-        tool_choice: baseBody.tool_choice || 'auto',
+        tools,
+        tool_choice: 'auto',
     };
     let requestBody: Record<string, any> = getMcpUseNativeTools()
         ? nativeBody

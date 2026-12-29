@@ -1,9 +1,16 @@
 // Retired presentation poses retained ONLY for clothing stress regressions.
 import * as T from 'three';
-import {aimTwist,constrainForearmTwist,extractTwist} from '../../experiments/chibi/forearmTwist';
+import {constrainForearmTwist,extractTwist} from '../../experiments/chibi/forearmTwist';
 import {BLANK_SCALE} from '../../apps/room3d/chibi/blankBody';
 import type {bindBlankBody} from '../../apps/room3d/chibi/blankRig';
 import approvedStandingPose from '../../apps/room3d/chibi/approvedStandingPose.json';
+
+/** Signed rotation about axis that brings a direction nearest to target. */
+function aimTwist(direction:T.Vector3,axis:T.Vector3,target:T.Vector3){
+ const from=direction.clone().addScaledVector(axis,-direction.dot(axis)).normalize();
+ const to=target.clone().addScaledVector(axis,-target.dot(axis)).normalize();
+ return Math.atan2(axis.dot(from.clone().cross(to)),from.dot(to));
+}
 
 // The fitting workbench's default-pose.json is the user's cardigan-pose (2).json.
 // Its controls store [arm drop, twist, forward], in degrees, mirrored per side.
@@ -123,32 +130,4 @@ export function createWardrobePose(rig:ReturnType<typeof bindBlankBody>,style:Wa
  }
  return new T.AnimationClip(style==='boy'?'WardrobeStandBoy':style==='normal'?'WardrobeStandNeutral':'WardrobeStand',duration,Object.entries(values).map(([name,v])=>
   new T.QuaternionKeyframeTrack(`${name}.quaternion`,times,v)));
-}
-
-/** Ease from relaxed standing into the moving idle, matching its pose and velocity. */
-export function createWardrobeEntrance(rig:ReturnType<typeof bindBlankBody>,idle=createWardrobePose(rig)){
- const duration=1.4,frames=42,times=Array.from({length:frames+1},(_,i)=>i/30);
- const neutral=Object.fromEntries(Object.keys(rig.bones).map(name=>[name,new T.Quaternion()]));
- const set=(name:string,x=0,y=0,z=0)=>neutral[name].setFromEuler(new T.Euler(x,y,z));
- for(const [side,prefix] of [[1,'L'],[-1,'R']] as const){
-  set(`${prefix}_upperArm`,.025,0,-side*1.43);set(`${prefix}_forearm`,-.035,0,-side*.015);
-  set(`${prefix}_hand`,0,0,side*.05);set(`${prefix}_thigh`,0,-side*.055);set(`${prefix}_foot`,0,-side*.19);
-  rig.setHandCurl(prefix,.16,neutral);
- }
- if(idle.name==='WardrobeStandBoy'){
-  set('L_thigh');set('L_foot');set('R_thigh',0,-.07);set('R_foot',0,-.42);
- }
- // Outfit changes rebuild the preview; keep normal at the approved pose throughout.
- if(idle.name==='WardrobeStandNeutral')applyApprovedStandingPose(rig,neutral);
- const tracks=idle.tracks.map(track=>{
-  const name=track.name.replace('.quaternion',''),values:number[]=[],q=new T.Quaternion(),target=new T.Quaternion();
-  const sample=new T.QuaternionLinearInterpolant(track.times,track.values,4);
-  for(let frame=0;frame<=frames;frame++){
-   const u=frame/frames,ease=u*u*u*(u*(u*6-15)+10);
-   const idleTime=frame===frames?0:(times[frame]-duration+idle.duration)%idle.duration;
-   target.fromArray(sample.evaluate(idleTime));q.slerpQuaternions(neutral[name],target,ease).toArray(values,values.length);
-  }
-  return new T.QuaternionKeyframeTrack(track.name,times,values);
- });
- return new T.AnimationClip(idle.name==='WardrobeStandBoy'?'StandToWardrobeBoy':'StandToWardrobe',duration,tracks);
 }

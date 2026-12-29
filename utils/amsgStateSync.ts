@@ -46,6 +46,8 @@ import {
   type LlmCredentialRow,
 } from './amsgLlmCredentials';
 import { endClearedCloudGenJobs } from './cloudGen/registry';
+import { getDailyScheduleForChar } from './dailySchedule';
+import { generatingScheduleCharIds, subscribeScheduleGenerating } from './scheduleGenerating';
 import { readStoredMainApi, readStoredMemoryLightLlm, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
 import { trackEvent } from './analytics';
 import { resolveDialogueApi } from './characterApi';
@@ -156,7 +158,8 @@ const persistDirtyMark = (charId: string) => {
  */
 const prunePersistedMarks = (batch: AmsgSyncSnapshot[]) => {
   // 自定义 App 冷却里又变过的同样不清：那次改动还没进快照，底账是它唯一的记录。
-  const settled = new Set(batch.map((s) => s.char.id).filter((id) => !dirty.has(id) && !customAppPromptCooling.get(id)));
+  // 传上去的那份缺着日程（正在重新生成）的也不清：生成途中应用被关掉的话，下次启动照底账把日程补回去。
+  const settled = new Set(batch.map((s) => s.char.id).filter((id) => !dirty.has(id) && !customAppPromptCooling.get(id) && !scheduleHidden.has(id)));
   if (settled.size === 0) return;
   writePendingCharIds(readPendingCharIds().filter((id) => !settled.has(id)));
 };
@@ -320,6 +323,31 @@ const settleCustomAppPromptChanges = (): Promise<void> | null => {
   ids.forEach((id) => customAppPromptCooling.set(id, false));
   return ids.size > 0 ? markCustomAppPromptDirty(ids) : null;
 };
+/**
+ * 重新生成日程期间，角色那边等于没有日程（getScheduleKnownToChar），云端那份要跟着换：开始时拿掉，结束时放回。
+ * 当天本来就没有日程的（自动生成多半如此）没东西可拿，不重传；成功后由写入日程的那一处打脏。
+ */
+const scheduleHidden = new Set<string>();
+let generatingSchedules = new Set<string>();
+const onScheduleGateChanged = async () => {
+  const before = generatingSchedules;
+  generatingSchedules = generatingScheduleCharIds();
+  const started = [...generatingSchedules].filter((id) => !before.has(id));
+  const changed = new Set([...before].filter((id) => !generatingSchedules.has(id) && scheduleHidden.delete(id)));
+  for (const id of started) {
+    try {
+      const char = await DB.getCharacter(id);
+      if (!char || !(await getDailyScheduleForChar(char))?.generatedAt || !generatingSchedules.has(id)) continue;
+      scheduleHidden.add(id);
+      changed.add(id);
+    } catch (error) {
+      console.warn(`${HEADER} 日程开始生成时没能确认云端快照要不要换`, id, error);
+    }
+  }
+  if (changed.size > 0) await markStoredCharactersDirty('日程生成状态', (char) => changed.has(char.id));
+};
+subscribeScheduleGenerating(() => { void onScheduleGateChanged(); });
+
 // 只听本页的写入，不听 storage 事件：改动的那个标签页自己会打脏（同其他打脏点，不跨标签页转发）。
 if (typeof window !== 'undefined') {
   window.addEventListener(APP_LOCKS_CHANGED_EVENT, () => { void onAppLocksChanged(); });
@@ -392,7 +420,6 @@ export const flushAmsgState = async (reason: string): Promise<void> => {
     await ActiveMsgClient.syncCharFirePacks(currentBatch.map((snapshot) => ({
       char: snapshot.char,
       isCurrent: () => isCurrentSnapshot(snapshot),
-      config: snapshot.char.activeMsg2Config!,
       userProfile: snapshot.userProfile,
       groups: snapshot.groups,
       realtimeConfig: snapshot.realtimeConfig,
@@ -456,6 +483,9 @@ export const resumePendingAmsgStateSync = (scope: {
   /** 启动时那份聊天 API 配置；缺了就补不了 LLM 凭据行的欠账（其余照常补）。 */
   apiConfig?: APIConfig;
 }) => {
+  // 上次打开时交了云端、现在还在生成的日程：补记一遍，它停止或失败时才知道要把旧日程放回去。
+  void onScheduleGateChanged();
+
   // 工具凭据的欠账也在这儿补。底账只记「欠着一次」，凭据本体不落 localStorage
   // （那等于把 token 又抄一份到别的地方），补传用启动时这份最新配置——它本来就是
   // 云端此刻该有的那一份。重试沿用原保存版本，已冲突的版本等待用户核对后新保存。
@@ -727,7 +757,7 @@ export const buildCredentialRowsToResync = async (
     const char = byId.get(charId);
     if (!char) continue;
     const row = purpose === 'chat'
-      ? buildCharChatCredRow(char, char.activeMsg2Config, resolvedMain)
+      ? buildCharChatCredRow(char, resolvedMain)
       : buildCharEmotionCredRow(charId, resolvedMain.emotionApi, resolvedMain);
     if (!row) continue;
     // 后台补传只跳过、不弹卡：用户没在发东西，等他发起请求时再问，同意后会触发一次补传。

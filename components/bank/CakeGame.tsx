@@ -20,19 +20,6 @@ export const CAKE_PRESET_STYLES = [
     { name: '柠檬凝乳', parts: ['p01', 'p02', null, null, 'p03', null, 'p02', 'p02', 'p05'], colors: { plate: '#a5c6bd', cream: '#ffedcb' } },
 ] as const;
 
-export const CAKE_SLOT_ORDER = [
-    'cake_s01',
-    'cake_s06',
-    'cake_s07',
-    'cake_s08',
-    'cake_s04',
-    'cake_s03',
-    'cake_s02',
-    'cake_s05',
-    'cake_s09',
-    'cake_s00',
-] as const;
-
 export const CAKE_SLOT_LABELS: Record<string, string> = {
     cake_s00: '瓷盘',
     cake_s01: '蛋糕胚',
@@ -46,12 +33,12 @@ export const CAKE_SLOT_LABELS: Record<string, string> = {
     cake_s09: '底边',
 };
 
-export const CAKE_COLOR_CHANNELS: Record<string, [keyof CakeColors, string]> = {
-    cake_s00: ['plate', '#aacbb9'],
-    cake_s01: ['sponge', '#ffedbd'],
-    cake_s06: ['glaze', '#ff9ea6'],
-    cake_s07: ['cream', '#fff0d9'],
-    cake_s09: ['cream', '#fff0d9'],
+export const CAKE_FALLBACK_COLORS: Record<string, string> = {
+    cake_s00: '#aacbb9',
+    cake_s01: '#ffedbd',
+    cake_s06: '#ff9ea6',
+    cake_s07: '#fff0d9',
+    cake_s09: '#fff0d9',
 };
 
 export function buildCakePresetLayers(

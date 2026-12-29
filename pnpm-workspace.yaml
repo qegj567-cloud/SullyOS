@@ -5,4 +5,6 @@ packages:
 allowBuilds:
   # 原生画布，只有 pdfjs 的服务端渲染路径会用；本仓库跑不到，构建脚本一直是跳过的
   canvas: false
+  # 安装脚本只打印一段募捐文字
+  core-js: false
   esbuild: true

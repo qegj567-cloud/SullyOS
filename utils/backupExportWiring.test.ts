@@ -123,7 +123,7 @@ describe('backup package reading', () => {
         expect(callsIn(importSystem, 'loadJSZip')).toEqual([]);
         const opens = callsIn(importSystem, 'openBackupZip');
         expect(opens).toHaveLength(1);
-        expect(opens[0].arguments.map(arg => arg.getText(sourceFile))).toEqual(['fileOrJson']);
+        expect(opens[0].arguments.map(arg => arg.getText(sourceFile))).toEqual(['file']);
         // 多空间包和旧格式包读的都是这一个读取器。
         for (const entry of ['importUserSpaces', 'openLegacyBackup']) {
             expect(callsIn(importSystem, entry)[0].arguments[0].getText(sourceFile), entry).toBe('loadedZip');
@@ -149,7 +149,7 @@ describe('backup package reading', () => {
     });
 
     it('judges the format by the file header, not by the file name', () => {
-        expect(callsIn(importSystem, 'detectBackupFileKind').map(call => call.arguments[0].getText(sourceFile))).toEqual(['fileOrJson']);
+        expect(callsIn(importSystem, 'detectBackupFileKind').map(call => call.arguments[0].getText(sourceFile))).toEqual(['file']);
         expect(callsIn(importSystem, 'endsWith')).toEqual([]);
         expect(callsIn(findVariable('importAppearancePreset'), 'isZipFile')).toHaveLength(1);
         // 云端下载落盘的文件原样交给恢复入口，不先读进内存。
@@ -320,7 +320,7 @@ describe('local export', () => {
         if (scope === 'all') await act(async () => button('所有用户').click());
         await act(async () => (mode === 'full' ? exportButton() : button(label)).click());
         await confirmExport();
-        expect(track.mock.calls.filter(call => call[0] === '导出备份失败')).toEqual([['导出备份失败', { mode }]]);
+        expect(track.mock.calls.filter(call => call[0] === '导出备份失败')).toEqual([['导出备份失败', { mode, 阶段: '打包', 原因: '大块数据无法读取', 构建日期: '1970-01-01' }]]);
         const dialog = button('生成抢救备份包').closest('[role=dialog]')!;
         expect(dialog.textContent).toContain(scope === 'all' ? '所有用户' : '当前用户');
         expect(dialog.textContent).toContain(includeApiKeys ? '含明文 API 密钥' : '不含 API 密钥');

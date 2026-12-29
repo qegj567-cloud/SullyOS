@@ -1,5 +1,3 @@
-import { SimAction } from '../types';
-
 export interface LifeSimResetCardData {
     type: 'lifesim_reset_card';
     title: string;
@@ -57,13 +55,5 @@ export function tryParseLifeSimResetCard(raw: any): LifeSimResetCardData | null 
         charAvatar: raw.charAvatar ? String(raw.charAvatar) : undefined,
         mainPlotCount: Number(raw.mainPlotCount || 0),
         turnCount: Number(raw.turnCount || 0),
-    };
-}
-
-export function summarizeMainPlots(actions: SimAction[]): { headline?: string; beats: string[] } {
-    const mainPlots = actions.filter(action => action.storyKind === 'main_plot');
-    return {
-        headline: mainPlots[0]?.headline,
-        beats: mainPlots.slice(0, 6).map(action => action.headline || action.description),
     };
 }

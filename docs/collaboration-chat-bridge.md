@@ -10,7 +10,7 @@
 
 ## 私聊输入
 
-`features/collaboration/chatBridge.ts` 在每次生成前从 DB 读取当前角色与最新上下文范围。不能使用 Chat 页面传入的 `recentChatMessages` 作为生成数据源：它只是 UI 当前分页，可能陈旧或缺少消息。
+`features/collaboration/chatBridge.ts` 在每次生成前从 DB 读取当前角色与最新上下文范围。不能用 Chat 页面当前显示的消息作为生成数据源：那只是 UI 当前分页，可能陈旧或缺少消息。
 
 「用户设定范围」沿用 `loadCharacterContextRange` 的手动断点、自适应记忆水位和最大范围。「最近 10／20 条」在相同范围内再取末尾 N 条；「不读取」不读聊天记录。范围为空时保持为空，不回退全库，不越过用户边界。只选择当前角色的私聊，不带其他角色或群聊。
 

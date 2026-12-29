@@ -97,10 +97,13 @@ it.each(['create', 'edit'] as const)('selects an existing group from the menu in
     const root = createRoot(host);
     try {
         await act(async () => root.render(createElement(ApiPresetEditorModal, {
-            isOpen: true, mode, initialName: '新预设', initialConfig: source.config,
+            isOpen: true, mode, initialConfig: source.config,
             preset: mode === 'edit' ? { ...source, group: '其他' } : undefined,
             onClose: () => {},
         })));
+        if (mode === 'create') await act(async () => {
+            editApiText(host.querySelector<HTMLInputElement>('[aria-label="预设名称"]')!, '新预设');
+        });
         const input = host.querySelector<HTMLInputElement>('[aria-label="预设分组"]')!;
         const picker = host.querySelector<HTMLSelectElement>('select[aria-label="选择已有分组"]')!;
         await act(async () => {

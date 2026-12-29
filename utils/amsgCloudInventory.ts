@@ -38,11 +38,9 @@ import { parseCharCredId, type LlmCredentialPurpose } from './amsgLlmCredentials
 export interface CloudCharEntry {
   charId: string;
   /** 本地还认得这个角色吗。null = 孤儿（本地已经没有了）。 */
-  local: { name: string; avatar?: string } | null;
+  local: { name: string } | null;
   /** 定时任务条数（即时对话那种当场用完的行不算）。 */
   taskCount: number;
-  /** 正在进行的即时对话行数，单独数——它不是残留，是用户此刻正等着的一轮回复。 */
-  instantCount: number;
   /** 云端登记着的凭据用途。 */
   credPurposes: LlmCredentialPurpose[];
   /** 角色上下文的占用；worker 还给不出命名空间清单时是 null（= 问不到，不是没有）。 */
@@ -50,10 +48,8 @@ export interface CloudCharEntry {
 }
 
 export interface CloudNamespaceUsage {
-  entryCount: number;
   /** 存储字节数（值是加密后落库的，比原文大一截）。 */
   byteSize: number;
-  updatedAt: number | null;
 }
 
 /** 不属于任何角色的那些。 */
@@ -105,7 +101,7 @@ export const collectCloudInventory = async (
   const entryFor = (charId: string): CloudCharEntry => {
     let entry = byId.get(charId);
     if (!entry) {
-      entry = { charId, local: null, taskCount: 0, instantCount: 0, credPurposes: [], state: null };
+      entry = { charId, local: null, taskCount: 0, credPurposes: [], state: null };
       byId.set(charId, entry);
     }
     return entry;
@@ -119,8 +115,8 @@ export const collectCloudInventory = async (
       // 应用自己发的提醒不属于任何角色，别列成孤儿。
       if (!charId || parseLifeReminderTarget(charId)) continue;
       const entry = entryFor(charId);
-      if (classifyTaskRow(task) === 'instant-chat') entry.instantCount += 1;
-      else entry.taskCount += 1;
+      // 正在进行的即时对话不是残留，是用户此刻正等着的一轮回复。
+      if (classifyTaskRow(task) !== 'instant-chat') entry.taskCount += 1;
     }
   } catch (error) {
     gaps.push({ kind: 'tasks', message: describeError(error) });
@@ -145,7 +141,7 @@ export const collectCloudInventory = async (
     for (const row of namespaces) {
       const charId = parseCharNamespace(row.namespace);
       if (charId) {
-        entryFor(charId).state = { entryCount: row.entryCount, byteSize: row.byteSize, updatedAt: row.updatedAt };
+        entryFor(charId).state = { byteSize: row.byteSize };
       } else {
         globals.push({ namespace: row.namespace, usage: row });
       }
@@ -157,7 +153,7 @@ export const collectCloudInventory = async (
   const localById = new Map(localChars.map((char) => [char.id, char]));
   for (const entry of byId.values()) {
     const char = localById.get(entry.charId);
-    if (char) entry.local = { name: char.name, avatar: char.avatar };
+    if (char) entry.local = { name: char.name };
   }
 
   const all = [...byId.values()].sort(compareByWeight);
@@ -183,13 +179,6 @@ export const parseCharNamespace = (namespace: string): string | null => {
   if (!namespace?.startsWith(AMSG_STATE_NAMESPACE_PREFIX)) return null;
   return namespace.slice(AMSG_STATE_NAMESPACE_PREFIX.length) || null;
 };
-
-/** 这一条在云端到底占了多少东西——界面拿它决定「空的」还是「有货」。 */
-export const isEmptyEntry = (entry: CloudCharEntry): boolean =>
-  entry.taskCount === 0
-  && entry.instantCount === 0
-  && entry.credPurposes.length === 0
-  && (entry.state?.entryCount ?? 0) === 0;
 
 /** 把字节数说成人话。云端存的是密文，所以这个数比聊天原文大一截。 */
 export const formatCloudSize = (bytes: number): string => {

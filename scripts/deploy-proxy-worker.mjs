@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const CF_API = 'https://api.cloudflare.com/client/v4';
-const TARGET_DOMAIN = (process.env.PROXY_CUSTOM_DOMAIN || 'proxy.friedsully.com').trim().toLowerCase();
+const TARGET_DOMAIN = 'proxy.friedsully.com';
 const DEFAULT_KNOWN_ACCOUNT_ID = '2cd975a0e2a9d667b85119c456d9478f';
 
 const token = (process.env.PROXY_CF_API_TOKEN || process.env.CLOUDFLARE_API_TOKEN || '').trim();

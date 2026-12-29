@@ -16,7 +16,7 @@ const character=(records:HomeRecord[]):CharacterProfile=>({id:'segment-integrati
 const user:any={name:'U'},scene:any={roomId:'r',roomName:'客厅',present:true,busy:false,actions:[]};
 const args=(char:CharacterProfile,records=char.home3D!.records)=>({char,user,api:{} as any,scene,records,signal:new AbortController().signal,context:{groups:[],emojis:[],categories:[],realtimeConfig:{weatherEnabled:false,newsEnabled:false} as any}});
 const range=(char:CharacterProfile)=>loadCharacterContextRange(char);
-const body=(rows:Message[],char:CharacterProfile)=>ChatPrompts.buildMessageHistory(rows,rows.length,char,user,[],undefined,{contextHighWaterMark:0}).apiMessages;
+const body=(rows:Message[],char:CharacterProfile)=>ChatPrompts.buildMessageHistory(rows,rows.length,char,user,[],{contextHighWaterMark:0}).apiMessages;
 beforeEach(()=>{localStorage.clear();inbox.mockReset();inbox.mockResolvedValue('completed');});
 afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
 

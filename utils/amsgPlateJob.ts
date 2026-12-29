@@ -54,11 +54,6 @@ export interface PlateJobInput {
   materials: PlateMaterial[];
 }
 
-/** 组一份 job 输入（版本号只有这一处写，别在调用点手抄）。 */
-export function buildPlateJobInput(args: Omit<PlateJobInput, 'v'>): PlateJobInput {
-  return { v: 1, ...args };
-}
-
 const isPlateRoomValue = (v: unknown): v is PlateRoom => (PLATE_ROOMS as readonly string[]).includes(v as string);
 
 const asStringArray = (v: unknown): string[] | null =>

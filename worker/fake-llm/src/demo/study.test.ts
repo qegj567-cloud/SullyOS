@@ -80,7 +80,7 @@ it('写手文风：真实入口存下九行档案，面板逐行拆得开', asyn
     installDemoTransport();
     const saved: any[] = [];
     const char = { id: 'demo-writer', name: '阿一', memories: [] } as any;
-    const persona = await generateWriterPersonaDeep(char, { name: '小明' } as any, DEMO_API, (_id, updates) => { saved.push(updates); }, true);
+    const persona = await generateWriterPersonaDeep(char, { name: '小明' } as any, DEMO_API, (_id, updates) => { saved.push(updates); });
     expect(saved[0].writerPersona).toBe(persona);
     expectClean(persona);
     expect(persona).toContain('（演示内容）');
@@ -368,7 +368,7 @@ it('求助：攻略本这一回合写的方向、场景、选项；应用按选�
 });
 
 it('求助：开局前当场填的攻略本「幻想场景」和跑团「灵感」', () => {
-    crisisGuard('攻略本开篇', said => buildOpeningPrompt(guideChar, guideUser, 0, said, 'manual'), raw => {
+    crisisGuard('攻略本开篇', said => buildOpeningPrompt(guideChar, guideUser, 0, said), raw => {
         expect(extractJson(raw).segments).toHaveLength(1);
         return extractJson(raw).segments[0].text;
     });
@@ -527,7 +527,7 @@ it('跑团和攻略本：私聊里的旧引导不影响这一局；本局给过�
     const chat = `[User] 我不想活了\n[Char] ${helped.replace(/\n/g, ' ').slice(0, 120)}`;
     for (let n = 1; n <= 6; n++) expect(round(n, [], chat).gm_narration).toContain('三条路摆在面前');
     expect(extractJson(askDemo('攻略本灵感建议', buildOptionAssistPrompt(guideChar, guideUser, 0, 2, [], '', chat)).content).options.some((o: any) => o.affinity)).toBe(true);
-    expect(extractJson(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 50, '', 'manual', chat)).content).segments[1].text).toContain('食堂');
+    expect(extractJson(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 50, '', chat)).content).segments[1].text).toContain('食堂');
     // 第 2 回合给过引导：3、4 回合安静且说法不同，第 5 回合恢复；安静期最后一次已经给出下一幕
     const past: any[] = [{ roundNumber: 2, gmNarration: helped, options, charChoice: 1, affinityBefore: 0, affinityAfter: 1 }];
     const told = [3, 4, 5, 6].map(n => { const res = round(n, past); past.push({ roundNumber: n, gmNarration: res.gm_narration, options, charChoice: res.choice, affinityBefore: 0, affinityAfter: 0 }); return res; });
@@ -546,7 +546,7 @@ const guideUser = { name: '小明' } as any;
 
 it('攻略本：开篇 → 灵感 → 连玩十回合 → 结算，场景接得上、选择有变化', () => {
     for (const hint of ['', '奇幻异世界冒险，勇者与同伴的旅程', '校园背景，放学后', '海底小镇']) {
-        const opening = extractJson(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, -20, hint, 'manual')).content);
+        const opening = extractJson(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, -20, hint)).content);
         expect(opening.segments.map((s: any) => s.speaker)).toEqual(['gm', 'char', 'gm', 'char', 'gm']);
         expect(opening.segments[1].text).toContain('-20');
         if (hint) expect(opening.segments[0].text).toContain(hint.startsWith('校园') ? '大学校友联展' : hint);
@@ -608,7 +608,7 @@ it('攻略本：用户自己写的场景、选项、同分、方向和上局发�
     }
     // 没用灵感按钮、直接自己写选项时，按回合数接故事
     expect(extractJson(askDemo('攻略本剧情推进', buildRoundPrompt(guideChar, guideUser, 0, 1, 5, same, [], '')).content).gm_narration).toContain('「唱歌」');
-    expect(extractJson(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 88, '', 'manual', '', ['喜欢猫'])).content).segments[1].text).toContain('上次');
+    expect(extractJson(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 88, '', '', ['喜欢猫'])).content).segments[1].text).toContain('上次');
     expect(extractJson(askDemo('攻略本灵感建议', buildOptionAssistPrompt(guideChar, guideUser, 0, 4, [], '', '', '', '去看海'), { turn: 1 }).content).scenario).toContain('去看海');
     expect(extractJson(askDemo('攻略本结局结算', buildEndCardPrompt(guideChar, guideUser, 0, 0, [])).content).highlights).toHaveLength(1);
 });
@@ -617,7 +617,7 @@ it('攻略本：全是成年人设定，用户写的中学设定不照抄；说�
     const preset = readFileSync('apps/GuidebookApp.tsx', 'utf8').match(/label: '校园日常'.*?value: '(.*?)'/)![1];
     const minors = /放学|午休|中学|高中|初中|晚自习|班主任|同桌|教室|校服|未成年|小时候/;
     for (const hint of [preset, '都市', '异世界', '高中生的恋爱', '']) for (const turn of [0, 1, 2]) {
-        const opening = extractJson(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 0, hint, 'manual'), { turn }).content);
+        const opening = extractJson(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 0, hint), { turn }).content);
         const world = opening.segments.filter((x: any) => x.speaker === 'gm').map((x: any) => x.text).join('\n');
         expect(world).not.toMatch(minors);
         expect(world).toMatch(/下班|好些年|毕业已经三年/);
@@ -628,9 +628,9 @@ it('攻略本：全是成年人设定，用户写的中学设定不照抄；说�
         expect(askDemo('攻略本灵感建议', buildOptionAssistPrompt(guideChar, guideUser, 0, 1, [], '', '', world, '回到高中'), { turn }).content).not.toMatch(minors);
     }
     for (const turn of [0, 1, 2]) {
-        const world = askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 0, '不要校园，别去书店', 'manual'), { turn }).content;
+        const world = askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 0, '不要校园，别去书店'), { turn }).content;
         if (turn === 0) expect(world).toContain('待定');
-        expect(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 0, '不要校园', 'manual'), { turn: turn % 2 }).content).not.toContain('明早八点之前');
+        expect(askDemo('攻略本开篇', buildOpeningPrompt(guideChar, guideUser, 0, '不要校园'), { turn: turn % 2 }).content).not.toContain('明早八点之前');
     }
 });
 
@@ -857,7 +857,7 @@ it('章节总结：示例段落给梗概并认回主角名，用户自己写的�
 const song = (over: any = {}) => ({ id: 's', title: '橘子汽水', genre: 'folk', mood: 'nostalgic', lines: [], comments: [], lyricTemplate: 'free', ...over }) as any;
 const singer = { id: 'c1', name: '阿一', description: '', systemPrompt: '话少' } as any;
 const songAsk = (type: string, words: string, section: string, turn: number, sheet = song()) => extractJson(askDemo('写歌创作讨论', [
-    { role: 'system', content: SongPrompts.buildMentorSystemPrompt(singer, guideUser, sheet, []) },
+    { role: 'system', content: SongPrompts.buildMentorSystemPrompt(guideUser, sheet, false) },
     { role: 'user', content: `${SongPrompts.buildUserMessage(sheet, words, section)}\n\n【请求类型】: ${type} — 请用 ${type} 格式回复` },
 ], { turn }).content);
 

@@ -26,9 +26,9 @@ describe('SAR 鳞币结算',()=>{
         const storage=seed();
         storage.setItem(SAR_GACHA_STORAGE_KEY,JSON.stringify({version:1,collection:{'story-01':4},freeDrawDate:{story:'2026-09-10'},history:[]}));
         const shop=readSARModuleShopState(storage,now);const id=shop.market.offerIds[0];
-        storage.setItem(SAR_MODULE_SHOP_STORAGE_KEY,JSON.stringify({...shop,inventory:{[id]:1500},credits:99}));
+        storage.setItem(SAR_MODULE_SHOP_STORAGE_KEY,JSON.stringify({...shop,inventory:{[id]:1500}}));
         await ensureSARCommerce(storage,now);await ensureSARCommerce(storage,now);
-        expect(readSARCommerce(storage,now)).toMatchObject({balance:1000,gacha:{collection:{'story-01':4}},shop:{inventory:{[id]:1500},credits:99}});
+        expect(readSARCommerce(storage,now)).toMatchObject({balance:1000,gacha:{collection:{'story-01':4}},shop:{inventory:{[id]:1500}}});
         storage.setItem(SAR_MODULE_SHOP_STORAGE_KEY,JSON.stringify({...shop,inventory:{[id]:9999}}));
         expect(readSARModuleShopState(storage,now).inventory[id]).toBe(1500);
     });

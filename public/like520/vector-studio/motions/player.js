@@ -481,7 +481,7 @@ export function singlePlayer(host,model,legacy){
         legacy.play(name,dir);return false;
       }
     },setTalking(value){talking=value;active?.classList.toggle('pet-speaking',value);legacy.setTalking(value);},
-    setExpression:legacy.setExpression,dispose(){stop();cancelExit();rigs.clear();legacy.dispose();host.replaceChildren();}};
+    dispose(){stop();cancelExit();rigs.clear();legacy.dispose();host.replaceChildren();}};
 }
 
 // A full-length portrait needs planted feet instead of the ensemble's tabletop crop.

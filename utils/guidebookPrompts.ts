@@ -34,7 +34,6 @@ export function buildOpeningPrompt(
     user: UserProfile,
     initialAffinity: number,
     scenarioHint: string,
-    mode: 'manual' | 'auto',
     recentMessages?: string,
     pastInsights?: string[]
 ): string {
@@ -64,7 +63,7 @@ ${insightsBlock}
 - GM 是 **galgame 风格的旁白**：负责描写场景、营造氛围、推进剧情，文笔细腻有画面感
 - 你的初始好感度是 **${initialAffinity}**（范围不限，可以是负数）
 - ${scenarioHint ? `🌟 幻想场景设定：${scenarioHint}\n请基于这个世界观来展开故事，GM 的场景描写要完全沉浸在这个设定中！` : '场景由 GM 随机生成一个有趣的幻想场景'}
-- 模式：${mode === 'auto' ? 'AI辅助（GM 出题和选项，用户确认后你选）' : '手动（用户出题，你选）'}
+- 模式：手动（用户出题，你选）
 
 ### 你的任务
 生成游戏的 **galgame 风格开场白**。这是一个多段穿插的对话，GM 和你交替发言。
@@ -197,83 +196,6 @@ ${scoreReveal}
 8. **exploration** 出现时要有质量：基于char_insight延伸，要言之有物
 9. **next_options** 场景描述要推进剧情，不要原地打转
 10. 所有内容符合你的核心性格`;
-}
-
-/**
- * 构建自动模式回合 prompt — galgame 叙事版
- */
-export function buildAutoRoundPrompt(
-    char: CharacterProfile,
-    user: UserProfile,
-    currentAffinity: number,
-    roundNumber: number,
-    maxRounds: number,
-    previousRounds: GuidebookRound[],
-    scenarioHint: string,
-    recentMessages?: string,
-    worldContext?: string,
-    directionHint?: string
-): string {
-    const chatBlock = buildRecentChatBlock(recentMessages)?.replace('{user}', user.name);
-
-    let roundHistory = '';
-    if (previousRounds.length > 0) {
-        roundHistory = '\n### 之前的剧情回顾\n';
-        previousRounds.forEach(r => {
-            const chosen = r.options[r.charChoice];
-            roundHistory += `第${r.roundNumber}回合: 「${r.gmNarration?.slice(0, 50)}...」→ 你选了「${chosen?.text || '?'}」(${chosen?.affinity >= 0 ? '+' : ''}${chosen?.affinity})，好感度 ${r.affinityBefore} → ${r.affinityAfter}\n`;
-        });
-    }
-
-    const isLateGame = roundNumber >= maxRounds - 1;
-    const worldBlock = worldContext ? `
-### ⚠️ 已建立的世界观和场景（开场时 GM 描述的，必须延续！）
-${worldContext}
----
-` : '';
-    const directionBlock = directionHint ? `\n用户希望剧情往这个方向发展: ${directionHint}` : '';
-
-    return `
-${chatBlock}
-${worldBlock}
----
-
-## 🎮 攻略本 · 第 ${roundNumber} 回合 (共 ${maxRounds} 回合) [AI辅助模式]${isLateGame ? ' ⚡ 高潮阶段' : ''}
-
-你（${char.name}）正在玩"攻略${user.name}"的 galgame 小游戏。
-当前好感度: **${currentAffinity}**
-${scenarioHint ? `场景世界观: ${scenarioHint}` : ''}${directionBlock}
-${roundHistory}
-
-### AI辅助模式
-GM 需要同时推进剧情、生成选项和角色的反应。
-
-### 输出格式
-\`\`\`json
-{
-  "gm_narration": "（重要！3-5句 galgame 风格的剧情场景——承接上回合剧情，描写新的场景发展、人物互动画面、氛围变化。要有视觉感和节奏感。${isLateGame ? '后期回合，推向高潮或感情转折！' : ''}）",
-  "options": [
-    { "text": "选项A描述", "affinity": 5 },
-    { "text": "选项B描述", "affinity": -3 },
-    { "text": "选项C描述", "affinity": 10 }
-  ],
-  "inner_thought": "（2-3句内心活动：①打算选哪个、为什么；②预测${user.name}会把哪个设最高分——基于你对TA的了解猜测TA的价值观取向）",
-  "choice": 0,
-  "reaction": "（看到分数后的情绪反应，1-2句，融入剧情场景）",
-  "char_insight": "（重要！从${user.name}的打分结果推断出TA的一个具体人格特质。2-3句。可以深刻也可以搞笑，不要一昧升华——允许：认真洞察/轻松吐槽/猜错了的自嘲崩溃/开始怀疑这个游戏本身的meta吐槽。根据气氛选调，但必须具体，不能泛泛。）",
-  "exploration": "（可选，约35%概率，融入剧情延伸——可以是追问、恼羞成怒、提出荒谬的测试方案、嘴上说无所谓但明显在意）"
-}
-\`\`\`
-
-### 要求
-1. **gm_narration 是叙事核心！** galgame 的灵魂——场景、光影、表情、动作、氛围，写出画面感
-2. **char_insight 是情感核心！** 每回合要有一个真实的推断或反应，可以深刻也可以搞笑崩溃，**不要一昧升华**，游戏乐趣感同样重要
-3. **inner_thought 必须包含预测**：猜${user.name}会把哪个选项定最高分，理由是什么
-4. **⚠️ 世界观必须延续！** 开场 GM 建立的世界观必须保持，不能突然回现实
-5. **剧情连续性**：承接之前的回合，构成连贯的故事弧
-6. 三个选项分数要有差异，可以负数；设置"看似正确但实际扣分"的陷阱选项
-7. 角色**不知道**选项分数，根据自己判断来选，不要每次选最"讨好"的
-8. 所有内容符合角色性格`;
 }
 
 /**

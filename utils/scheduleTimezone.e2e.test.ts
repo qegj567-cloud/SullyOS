@@ -4,8 +4,7 @@
 // 当前时段就会从「晨间画草稿」跳到「睡前刷画集」，下面的断言会挂。
 // 这正是用户反馈的现象：角色那边明明是早上 9 点，卡片却把晚上 21 点标成进行中。
 import { afterAll, describe, expect, it } from 'vitest';
-import { ContextBuilder } from '../utils/context';
-import { getFlowNarrativeKey } from '../utils/scheduleInjection';
+import { buildScheduleInjection, getFlowNarrativeKey } from '../utils/scheduleInjection';
 import { getCurrentScheduleSlotIndex, getScheduleDateKey, getScheduleWallClock } from '../utils/scheduleTime';
 import type { CharacterProfile, DailySchedule, ScheduleSlot } from '../types';
 
@@ -67,7 +66,7 @@ describe('日程跟随角色时区（用户在中国 / 角色在纽约）', () =
     it('喂给模型的日程注入说的是「晨间画草稿」，不是「睡前刷画集」', () => {
         process.env.TZ = 'Asia/Shanghai';
         const charNow = getScheduleWallClock(nyChar, INSTANT);
-        const injected = ContextBuilder.buildScheduleInjection(schedule, undefined, charNow);
+        const injected = buildScheduleInjection(schedule, charNow);
 
         expect(injected).toContain('晨间画草稿');
         expect(injected).not.toContain('睡前刷画集');
@@ -78,7 +77,7 @@ describe('日程跟随角色时区（用户在中国 / 角色在纽约）', () =
         const charNow = getScheduleWallClock(nyChar, INSTANT);
 
         expect(getFlowNarrativeKey(charNow.getHours())).toBe('morning');
-        expect(ContextBuilder.buildScheduleInjection(schedule, undefined, charNow)).toContain('咖啡还没喝完');
+        expect(buildScheduleInjection(schedule, charNow)).toContain('咖啡还没喝完');
     });
 
     it('没开自定义时区的角色仍跟随设备时间', () => {

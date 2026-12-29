@@ -10,6 +10,8 @@ import { normalizeVoiceTags } from './sanitize';
 import { VALID_INTERJECTION_TAGS } from './voiceCues';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { annotateFailure } from './requestFailure';
+import { measureSpeech } from './sessionOutcomeAnalytics';
 
 const DEFAULT_MODEL = 'speech-2.8-hd';
 export type MiniMaxParamVersion = 'legacy' | 'natural-v2';
@@ -47,9 +49,6 @@ export const normalizeMiniMaxLanguageBoost = (languageBoost?: string): string | 
   if (!value) return undefined;
   return MINIMAX_LANGUAGE_BOOST_ALIASES[value.toLowerCase()] || value;
 };
-
-// MiniMax 支持的语气标签 — 这些在 TTS 中会被正确演绎，必须保留
-export { VALID_INTERJECTION_TAGS };
 
 // MiniMax voice_setting.emotion 合法取值（整条一个值）。其余/未知一律丢弃不传。
 export const VALID_EMOTIONS = new Set([
@@ -122,7 +121,7 @@ export const cleanVoiceMarkupForDisplay = (text?: string | null): string => {
 
 // 设计：不再做「中文舞台指示 → 语气标签」的猜测式映射（体验差、不可预测、有损）。
 // 改为「教 LLM 直接写官方 sound tag」+「客户端只做白名单消毒」。
-// 因此这里只保留一个合法标签白名单（上方 VALID_INTERJECTION_TAGS），不保留任何中→英映射表。
+// 因此这里只保留一个合法标签白名单（voiceCues.ts 的 VALID_INTERJECTION_TAGS），不保留任何中→英映射表。
 
 /**
  * 消毒括号内容（不做任何映射，只做白名单）：
@@ -371,7 +370,7 @@ export interface MiniMaxTtsPayloadOptions {
   model?: string;
   groupId?: string;
   /** 电话经典模式保留 32k/128k 单声道音频设置。传输格式统一使用 HEX。 */
-  legacyTransport?: 'shared' | 'call';
+  legacyTransport?: 'call';
   /** 电话先处理整段再切块；切块后不能二次插入停顿。 */
   textAlreadyPrepared?: boolean;
 }
@@ -475,6 +474,59 @@ export interface TtsResult {
 }
 
 /**
+ * MiniMax 失败时常回 HTTP 200，真正的原因在 base_resp.status_code 里。换成意思相同的 HTTP 状态码，供失败归因用。
+ * 编号见 https://platform.minimax.io/docs/api-reference/errorcode
+ */
+export function minimaxHttpStatus(httpStatus: number, businessCode?: number): number | undefined {
+  switch (businessCode) {
+    case 1004: case 2049: return 401;
+    case 1008: case 2053: case 2067: return 402;
+    case 1002: case 1039: case 1041: case 1045: case 2045: case 2046: case 2047: case 2056: case 2062: return 429;
+    case 1001: case 2066: return 408;
+    case 1000: case 1024: case 1033: return 500;
+    case 2064: return 503;
+  }
+  if (httpStatus >= 400) return httpStatus;
+  return businessCode ? 400 : undefined;
+}
+
+/** 发一次合成请求，返回 MiniMax 给的音频（十六进制或下载地址）。 */
+async function requestMiniMaxAudio(headers: Record<string, string>, payload: unknown): Promise<string> {
+  const res = await minimaxFetch('/api/minimax/t2a', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  const baseResp = data?.base_resp;
+  const fail = (message: string) => {
+    const error = new Error(message);
+    annotateFailure(error, { httpStatus: minimaxHttpStatus(res.status, baseResp?.status_code) });
+    return error;
+  };
+  if (!res.ok) {
+    const rawStr = typeof data === 'string' ? data : (typeof data?.error === 'string' ? data.error : '');
+    const errMsg = /^\s*<(?:!doctype|html|head|body)\b/i.test(rawStr)
+      ? summarizeHtmlErrorBody(rawStr).headline
+      : formatUnknownError(data, '');
+    throw fail(errMsg || `TTS 失败 (HTTP ${res.status})`);
+  }
+
+  // Check MiniMax business-level error (can return HTTP 200 with status_code != 0)
+  if (baseResp && baseResp.status_code !== 0 && baseResp.status_code !== undefined) {
+    throw fail(`TTS 业务错误: ${baseResp.status_msg || `status_code=${baseResp.status_code}`}`);
+  }
+
+  const audio = data?.data?.audio;
+  if (typeof audio !== 'string' || !audio.trim()) {
+    // Log full response for debugging
+    console.error('[TTS] No audio in response:', JSON.stringify(data).slice(0, 500));
+    throw new Error('TTS 返回无音频数据');
+  }
+  return audio;
+}
+
+/**
  * Call MiniMax TTS and return both the raw blob (if available) and a playable URL.
  * Prefer this variant when you need to persist audio to storage — the blob can be
  * written to IndexedDB so the audio survives page/component reloads.
@@ -514,32 +566,7 @@ export async function synthesizeSpeechDetailed(
   };
   if (options?.groupId) headers['X-MiniMax-Group-Id'] = options.groupId;
 
-  const res = await minimaxFetch('/api/minimax/t2a', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    const rawStr = typeof data === 'string' ? data : (typeof data?.error === 'string' ? data.error : '');
-    const errMsg = /^\s*<(?:!doctype|html|head|body)\b/i.test(rawStr)
-      ? summarizeHtmlErrorBody(rawStr).headline
-      : formatUnknownError(data, '');
-    throw new Error(errMsg || `TTS 失败 (HTTP ${res.status})`);
-  }
-
-  // Check MiniMax business-level error (can return HTTP 200 with status_code != 0)
-  const baseResp = data?.base_resp;
-  if (baseResp && baseResp.status_code !== 0 && baseResp.status_code !== undefined) {
-    throw new Error(`TTS 业务错误: ${baseResp.status_msg || `status_code=${baseResp.status_code}`}`);
-  }
-
-  const audio = data?.data?.audio;
-  if (typeof audio !== 'string' || !audio.trim()) {
-    // Log full response for debugging
-    console.error('[TTS] No audio in response:', JSON.stringify(data).slice(0, 500));
-    throw new Error('TTS 返回无音频数据');
-  }
+  const audio = await measureSpeech('minimax', () => requestMiniMaxAudio(headers, payload), options?.signal);
 
   let blob: Blob;
   if (/^https?:\/\//i.test(audio.trim())) {
@@ -558,18 +585,4 @@ export async function synthesizeSpeechDetailed(
   // (same text + voice settings) will be served locally.
   if (!options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* ignore */ });
   return { url: URL.createObjectURL(blob), blob };
-}
-
-/**
- * Call MiniMax TTS and return a playable URL. Thin wrapper around
- * `synthesizeSpeechDetailed` — use that variant when you also need the raw blob.
- */
-export async function synthesizeSpeech(
-  text: string,
-  char: CharacterProfile,
-  apiConfig: APIConfig,
-  options?: { languageBoost?: string; groupId?: string; emotion?: string }
-): Promise<string> {
-  const { url } = await synthesizeSpeechDetailed(text, char, apiConfig, options);
-  return url;
 }

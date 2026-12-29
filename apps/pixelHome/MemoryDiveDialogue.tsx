@@ -17,8 +17,6 @@ interface Props {
   current: DiveDialogue | null;
   /** 本句后还有多少条在排队（仅影响 ▼/◆ 提示） */
   queueRemaining: number;
-  /** 这条说完后是否会立刻出选项（影响 ▼/◆ 提示） */
-  choicesPending: boolean;
   charName: string;
   charAvatar?: string;
   disabled: boolean;
@@ -85,7 +83,6 @@ function paginateParagraph(text: string, limit: number): string[] {
     // 若估算行数超限，继续缩短
     while (estimateLines(piece) > PAGE_MAX_LINES && piece.length > 1) {
       piece = piece.slice(0, piece.length - 1);
-      end = i + piece.length + (text.slice(i, end).length - piece.length);
     }
     // 重新定位 end（以保留字符数为准）
     end = i + piece.length;
@@ -98,7 +95,7 @@ function paginateParagraph(text: string, limit: number): string[] {
 }
 
 const MemoryDiveDialogue: React.FC<Props> = ({
-  current, queueRemaining, choicesPending, charName, charAvatar,
+  current, queueRemaining, charName, charAvatar,
   disabled, onAdvance,
 }) => {
   const pages = useMemo(
@@ -143,7 +140,7 @@ const MemoryDiveDialogue: React.FC<Props> = ({
   const advanceGlyph =
     !isLastPage ? '▼' :
     queueRemaining > 0 ? '▼' :
-    choicesPending ? '◆' : '◆';
+    '◆';
 
   return (
     <div
@@ -239,10 +236,9 @@ const AvatarFace: React.FC<{
   </div>
 );
 
-const CornerPx: React.FC<{ pos: 'tl' | 'tr' | 'bl' | 'br' }> = ({ pos }) => {
+const CornerPx: React.FC<{ pos: 'tl' | 'tr' }> = ({ pos }) => {
   const p: Record<string, string> = {
     tl: 'top-0 left-0', tr: 'top-0 right-0',
-    bl: 'bottom-0 left-0', br: 'bottom-0 right-0',
   };
   return <div className={`absolute ${p[pos]} w-1.5 h-1.5 bg-amber-400/70 pointer-events-none`} />;
 };

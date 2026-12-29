@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildQixiBridgePrompt, createQixiBridgeFallback, parseQixiBridge, prepareQixiBridge } from './qixiBridge';
+import { createQixiBridgeFallback, parseQixiBridge, prepareQixiBridge } from './qixiBridge';
 import { QixiMemoryBundle, QIXI_MEMORY_BUNDLE_VERSION } from './qixiMemoryBundle';
 
 const bundle = {
@@ -22,7 +22,7 @@ describe('qixi bridge parser', () => {
             userMagpies: [{ evidenceId: 'e1', name: '物件一', memory: '第一条可以核对的真实记忆。', visualHint: '一粒暖色文字' }],
             charMagpies: [{ evidenceId: 'e2', name: '物件二', memory: '第二条可以核对的真实记忆。', visualHint: '一缕冷色细线' }],
             finalMagpie: { name: '条条', line: '总算让我找到你了。', visualHint: '对岸亮起的名字' },
-        }), bundle, '条条');
+        }), '条条');
         expect(embedded).not.toBeNull();
 
         const prepared = await prepareQixiBridge(
@@ -42,7 +42,7 @@ describe('qixi bridge parser', () => {
                 { evidenceId: 'e2', name: '物件二', memory: '第二条真实记忆的另一侧说明。', visualHint: '一缕冷色细线' },
             ],
             finalMagpie: { name: '错误名字', line: '原来你在这里。', visualHint: '对岸亮起的名字' },
-        }), bundle, '条条');
+        }), '条条');
         expect(parsed?.userMagpies.map(node => node.evidenceId)).toEqual(['e1', 'missing']);
         expect(parsed?.charMagpies.map(node => node.evidenceId)).toEqual(['e2']);
         expect(parsed?.nodes.some(node => node.evidenceId === 'missing')).toBe(true);
@@ -58,15 +58,5 @@ describe('qixi bridge parser', () => {
         expect(fallback.nodes[0].memory).toBe(bundle.evidence[0].fact);
         expect(fallback.finalMagpie.name).toBe('条条');
         expect(createQixiBridgeFallback(bundle).finalMagpie.name).toBe('对方');
-    });
-
-    it('makes the Part 2 contract explicit about both banks and the named final magpie', () => {
-        const prompt = buildQixiBridgePrompt(bundle, [], '条条');
-        expect(prompt).toContain('userMagpies');
-        expect(prompt).toContain('charMagpies');
-        expect(prompt).toContain('finalMagpie.name 固定为“条条”');
-        expect(prompt).toContain('不重新发明事实');
-        expect(prompt).toContain('尚未亲眼确认');
-        expect(prompt).toContain('身份确认留给最终见面');
     });
 });

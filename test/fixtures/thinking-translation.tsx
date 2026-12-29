@@ -11,12 +11,11 @@ import { handleLocalBack } from '../../utils/localBackHandlers';
 import type { APIConfig, ApiPreset, Message, UserProfile } from '../../types';
 
 Object.assign(window, { thinkingQA: { DB, handleLocalBack } });
-const preset: ApiPreset = { id: 'cheap', name: '日常翻译', group: '低价模型', config: { baseUrl: 'https://translate.example.invalid/v1', apiKey: 'translation-fixture', model: 'translator-fixture' } };
+const presets: ApiPreset[] = [{ id: 'cheap', name: '日常翻译', group: '低价模型', config: { baseUrl: 'https://translate.example.invalid/v1', apiKey: 'translation-fixture', model: 'translator-fixture' } }];
 function App() {
     const [message, setMessage] = useState<Message>();
     const [open, setOpen] = useState(false);
     const [api, setApi] = useState<APIConfig>(() => JSON.parse(localStorage.getItem('os_api_config') || 'null') || { baseUrl: 'https://chat.example.invalid/v1', apiKey: 'chat-fixture', model: 'expensive-chat' });
-    const [presets, setPresets] = useState<ApiPreset[]>([preset]);
     const [character, setCharacter] = useState<ThinkingPromptCharacter>({ showThinkingChain: true });
     const [shared, setShared] = useState<UserProfile['thinkingChainPrompt']>();
     useEffect(() => { void (async () => {
@@ -40,7 +39,6 @@ function App() {
         onChangeCharacter={patch => setCharacter(previous => ({ ...previous, ...patch }))}
         onChangeSharedPrompt={patch => setShared(previous => ({ ...previous, ...patch }))}
         translationApi={api.thinkingTranslationApi} dialogueApi={api} apiPresets={presets}
-        onChangeTranslationApi={thinkingTranslationApi => { const next = { ...api, thinkingTranslationApi }; localStorage.setItem('os_api_config', JSON.stringify(next)); setApi(next); }}
-        onAddApiPreset={(name, config) => setPresets(rows => [...rows, { id: 'saved', name, config, group: '心象翻译' }])} /></>;
+        onChangeTranslationApi={thinkingTranslationApi => { const next = { ...api, thinkingTranslationApi }; localStorage.setItem('os_api_config', JSON.stringify(next)); setApi(next); }} /></>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

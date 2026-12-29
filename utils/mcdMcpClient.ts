@@ -34,27 +34,6 @@ export interface McdToolResult {
     error?: string;
 }
 
-export const normalizeMcdToolName = (toolName: string): string => {
-    const raw = (toolName || '').trim();
-    if (!raw) return raw;
-    let s = raw;
-    // 模型经常给工具名加"命名空间前缀"幻觉:
-    //   mcd_goodies.query-meal-detail  (像 OpenAI Realtime / Cursor 风格)
-    //   mcd.calculate-price
-    //   functions.query-meals
-    // 真实麦当劳 MCP 工具名都是纯 kebab-case, 不含点号, 所以遇到点直接取最后一段。
-    const lastDot = s.lastIndexOf('.');
-    if (lastDot >= 0 && lastDot < s.length - 1) {
-        s = s.slice(lastDot + 1);
-    }
-    // 旧规则: 剥 mcd_tools_ / mcd_tool_ / mcd-tools- 这种下划线 / 短横线前缀
-    s = s
-        .replace(/^mcd[_-]?tools?[_-]/i, '')
-        .replace(/^mcd[_-]?goodies[_-]/i, '') // 同义前缀, 兼容点号被换成下划线的情况
-        .trim();
-    return s || raw;
-};
-
 interface McpJsonRpcRequest {
     jsonrpc: '2.0';
     method: string;
@@ -240,126 +219,49 @@ const ensureInitialized = async (): Promise<void> => {
 // ========== 公开 API ==========
 
 /** 拉取工具清单 (会触发首次 initialize, 之后内存缓存) */
-export const listMcdTools = async (forceRefresh = false): Promise<McdToolDef[]> => {
-    if (forceRefresh) {
-        initialized = false;
-        sessionId = null;
-        cachedTools = [];
-        initPromise = null;
-    }
+export const listMcdTools = async (): Promise<McdToolDef[]> => {
     await ensureInitialized();
     return cachedTools;
-};
-
-const hasAnyCodeArg = (args: Record<string, any>, keys: string[]): boolean => {
-    return keys.some((k) => {
-        const v = args?.[k];
-        if (Array.isArray(v)) return v.length > 0;
-        if (typeof v === 'string') return v.trim().length > 0;
-        return false;
-    });
-};
-
-/**
- * 修复模型常犯的参数形态错误:
- *  - orderType 应该是整数 1 (到店) / 2 (外送), 模型经常给字符串 "1" / "delivery" / "DINE_IN"
- *  - items[].quantity 应该是整数, 模型经常给字符串 "1"
- *  - 到店 (orderType=1) 时 beCode 必须为 null/不传, 模型会顺手带上空串
- * 在客户端做一次温和的归一化, 避免上游 API 因为 1 vs "1" 类型不匹配返回空信封。
- */
-const normalizeMcdArgs = (toolName: string, args: Record<string, any>): Record<string, any> => {
-    if (!/calculate[-_]?price|create[-_]?order|submit[-_]?order/i.test(toolName)) return args;
-    const out = { ...args };
-    if (out.orderType != null) {
-        const t = out.orderType;
-        if (typeof t === 'string') {
-            const s = t.trim().toLowerCase();
-            if (s === '1' || s === 'pickup' || s === 'dine-in' || s === 'dine_in' || s === 'carryout' || s === 'in-store') out.orderType = 1;
-            else if (s === '2' || s === 'delivery' || s === '麦乐送' || s === '外送') out.orderType = 2;
-            else if (/^\d+$/.test(s)) out.orderType = parseInt(s, 10);
-        }
-    }
-    if (Array.isArray(out.items)) {
-        out.items = out.items.map((it: any) => {
-            if (!it || typeof it !== 'object') return it;
-            const ni = { ...it };
-            if (ni.quantity != null && typeof ni.quantity === 'string' && /^\d+$/.test(ni.quantity.trim())) {
-                ni.quantity = parseInt(ni.quantity.trim(), 10);
-            }
-            // 同义字段: code / sku → productCode (模型偶尔会用错字段名)
-            if (!ni.productCode) {
-                if (ni.code) ni.productCode = ni.code;
-                else if (ni.skuCode) ni.productCode = ni.skuCode;
-                else if (ni.mealCode) ni.productCode = ni.mealCode;
-            }
-            return ni;
-        });
-    }
-    // 到店模式时 beCode 必须为 null/不传, 否则上游会按外送匹配走错路径
-    if (out.orderType === 1 && out.beCode === '') delete out.beCode;
-    return out;
 };
 
 /** 调用一个工具 */
 export const callMcdTool = async (toolName: string, args: Record<string, any> = {}): Promise<McdToolResult> => {
     try {
-        const normalizedToolName = normalizeMcdToolName(toolName);
-        // 某些工具是“按 code 查详情”，空参几乎必定返回“成功但无数据”的空信封，容易误导模型和用户。
-        // 在客户端前置兜底成明确错误，引导先走 query/list 拿 code 再查详情。
-        // 注意工具名: 上游官方文档列表里只有 `query-meal-detail` 和 `mall-product-detail`,
-        //            没有泛 `product-detail`; 而 mall-product-detail 用 spuId, 不是 productCodes,
-        //            所以这里精确匹配, 不要再用宽泛的 /product[-_]?detail/。
-        // query-meal-detail 入参是单数 string `code`, 不是数组。
-        // list-nutrition-foods 按官方文档无需入参 (返回全量), 不要再拦它。
-        const codeLookupRules: Array<{ pattern: RegExp; argKeys: string[]; hint: string }> = [
-            { pattern: /^query[-_]?meal[-_]?detail$/i, argKeys: ['code', 'productCode', 'mealCode'], hint: 'code (单个餐品编码 string)' },
-        ];
-        const hit = codeLookupRules.find((r) => r.pattern.test(normalizedToolName));
-        if (hit && !hasAnyCodeArg(args, hit.argKeys)) {
-            return {
-                success: false,
-                error: `工具 ${normalizedToolName} 需要先提供餐品 code（参数: ${hit.hint}）。请先调用 query-meals 拿到 code 后再查。`,
-            };
-        }
-
         // calculate-price / create-order 的参数前置校验:
         // 文档要求 items 数组每项至少有 productCode + quantity, 没有就直接报错引导模型修正,
         // 而不是让上游静默返回空信封后用户对着空卡片发呆。
-        if (/calculate[-_]?price|create[-_]?order|submit[-_]?order/i.test(normalizedToolName)) {
+        if (/calculate[-_]?price|create[-_]?order|submit[-_]?order/i.test(toolName)) {
             const items = (args as any)?.items;
             if (!Array.isArray(items) || items.length === 0) {
                 return {
                     success: false,
-                    error: `工具 ${normalizedToolName} 需要 items 数组（每项至少有 productCode + quantity）。请先 query-meals / list-products 拿到商品 code 再调用。`,
+                    error: `工具 ${toolName} 需要 items 数组（每项至少有 productCode + quantity）。请先 query-meals / list-products 拿到商品 code 再调用。`,
                 };
             }
             const bad = items.find((it: any) => !it || !it.productCode || it.quantity == null);
             if (bad) {
                 return {
                     success: false,
-                    error: `工具 ${normalizedToolName} 的 items 形态不对。每项必须有 productCode (商品编码) 和 quantity (数量)。当前传入: ${JSON.stringify(items).slice(0, 200)}`,
+                    error: `工具 ${toolName} 的 items 形态不对。每项必须有 productCode (商品编码) 和 quantity (数量)。当前传入: ${JSON.stringify(items).slice(0, 200)}`,
                 };
             }
             if (!(args as any)?.storeCode) {
                 return {
                     success: false,
-                    error: `工具 ${normalizedToolName} 需要 storeCode (门店编码)。到店场景用 query-nearby-stores 找门店, 外送场景用 delivery-query-addresses 拿地址里的 storeCode + beCode。`,
+                    error: `工具 ${toolName} 需要 storeCode (门店编码)。到店场景用 query-nearby-stores 找门店, 外送场景用 delivery-query-addresses 拿地址里的 storeCode + beCode。`,
                 };
             }
             const ot = (args as any)?.orderType;
             if (ot == null || (typeof ot !== 'number' && !/^[12]$/.test(String(ot).trim()))) {
                 return {
                     success: false,
-                    error: `工具 ${normalizedToolName} 的 orderType 必须是整数 1 (到店) 或 2 (外送)。当前: ${JSON.stringify(ot)}`,
+                    error: `工具 ${toolName} 的 orderType 必须是整数 1 (到店) 或 2 (外送)。当前: ${JSON.stringify(ot)}`,
                 };
             }
         }
 
-        // 类型/字段归一化, 修掉 string vs int / 字段名小写差异这类坑
-        args = normalizeMcdArgs(normalizedToolName, args);
-
         await ensureInitialized();
-        const body = buildRequest('tools/call', { name: normalizedToolName, arguments: args });
+        const body = buildRequest('tools/call', { name: toolName, arguments: args });
         const { response } = await post(body);
         if (!response) return { success: false, error: '空响应' };
         if (response.error) return { success: false, error: `MCP 错误: ${formatMcdRpcErr(response.error)}` };
@@ -536,10 +438,10 @@ export const callMcdTool = async (toolName: string, args: Record<string, any> = 
                 // 一旦上游回了空数组, 几乎可以确定是 storeCode/productCode/orderType/beCode 组合不被接受,
                 // 把它显式翻成错误, 让模型在工具循环里能看到并自我纠正, 而不是闷头继续走下单流程。
                 if (Array.isArray(finalData) && finalData.length === 0
-                    && /calculate[-_]?price|query[-_]?meals/i.test(normalizedToolName)) {
+                    && /calculate[-_]?price|query[-_]?meals/i.test(toolName)) {
                     let argsEcho = '';
                     try { argsEcho = `\n你这次传的参数: ${JSON.stringify(args)}`; } catch { /* ignore */ }
-                    const isCalc = /calculate[-_]?price/i.test(normalizedToolName);
+                    const isCalc = /calculate[-_]?price/i.test(toolName);
                     // 基于 args 真实形态智能猜根因, 不要写死"到店带了 beCode"这种死结论
                     const ot = (args as any)?.orderType;
                     const beCode = (args as any)?.beCode;
@@ -595,7 +497,7 @@ export const testMcdConnection = async (): Promise<{ ok: boolean; message: strin
         sessionId = null;
         cachedTools = [];
         initPromise = null;
-        const tools = await listMcdTools(false);
+        const tools = await listMcdTools();
         if (!tools.length && lastToolsListError) {
             return { ok: false, message: `握手成功，但拉取工具清单失败: ${lastToolsListError}` };
         }

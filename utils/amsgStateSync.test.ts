@@ -814,7 +814,7 @@ describe('LLM 凭据行的后台重传', () => {
   const primeLedgerWithOldKey = () => {
     // 底账里记着这一行「传过了」，但记的是旧 Key 的指纹 → 现在算出来就是「变了」。
     rememberCredRows([buildCharChatCredRow(
-      CHAR as any, CHAR.activeMsg2Config as any, { baseUrl: API.baseUrl, apiKey: 'sk-old', model: API.model } as any,
+      CHAR as any, { baseUrl: API.baseUrl, apiKey: 'sk-old', model: API.model } as any,
     )!]);
   };
 
@@ -875,7 +875,7 @@ describe('LLM 凭据行的后台重传', () => {
   // 信底账跳过的话，云端会一直用旧模型，所以用户亲手保存一律覆盖。
   it('亲手保存时底账说没变 → 照样强制覆盖云端', async () => {
     (isLlmCredentialsReady as any).mockResolvedValue(true);
-    rememberCredRows([buildCharChatCredRow(CHAR as any, CHAR.activeMsg2Config as any, API)!]);
+    rememberCredRows([buildCharChatCredRow(CHAR as any, API)!]);
 
     syncAmsgLlmCredentials(API);
     await vi.advanceTimersByTimeAsync(0);
@@ -887,7 +887,7 @@ describe('LLM 凭据行的后台重传', () => {
 
   it('启动补传（onlyIfChanged）时值没变 → 不白发一次请求', async () => {
     (isLlmCredentialsReady as any).mockResolvedValue(true);
-    rememberCredRows([buildCharChatCredRow(CHAR as any, CHAR.activeMsg2Config as any, API)!]);
+    rememberCredRows([buildCharChatCredRow(CHAR as any, API)!]);
 
     syncAmsgLlmCredentials(API, { onlyIfChanged: true });
     await vi.advanceTimersByTimeAsync(0);

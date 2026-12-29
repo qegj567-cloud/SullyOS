@@ -13,7 +13,7 @@
 
 // 值 import 只允许环境无关叶子（realtimeFetchCore / xhsMcpClient / localDate）——这份文件会被
 // amsg worker bundle 原样打包跑在服务端工具循环里；类型统一 import type，不进 bundle。
-import type { CharacterProfile, RealtimeConfig, UserProfile } from '../types';
+import type { CharacterProfile, RealtimeConfig } from '../types';
 import type { XhsNote } from './realtimeContext';
 import {
     performSearch,
@@ -128,7 +128,6 @@ export interface AgenticToolMemory {
 export interface AgenticToolCtx {
     signal?: AbortSignal;
     char: AgenticToolChar;
-    userProfile: UserProfile;
     realtimeConfig?: AgenticToolRealtimeConfig;
     /** XHS 跨 tool 共享缓存; XHS_SEARCH/BROWSE 写, XHS_DETAIL/COMMENT/REPLY 读 */
     xhsCaches?: XhsCaches;
@@ -393,7 +392,7 @@ export async function runReadNote(
 // ─── XHS helpers (private, used by run* below) ──────────────────────────────
 
 async function xhsSearchImpl(conf: { mcpUrl: string }, keyword: string, signal?: AbortSignal): Promise<{ success: boolean; notes: XhsNote[]; message?: string }> {
-    const r = await XhsMcpClient.search(conf.mcpUrl, keyword, undefined, signal);
+    const r = await XhsMcpClient.search(conf.mcpUrl, keyword, signal);
     if (!r.success) return { success: false, notes: [], message: r.error };
     const raw = extractNotesFromMcpData(r.data);
     return { success: true, notes: raw.map(n => normalizeNote(n) as XhsNote) };

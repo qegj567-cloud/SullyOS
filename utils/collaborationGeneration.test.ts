@@ -59,10 +59,10 @@ beforeEach(async () => {
     props = {
         open: true, character, user: { name: '小明', avatar: '' }, theme: { user: {}, ai: {} },
         chatApi: api, apiPresets: [], availableModels: [], characters: [character], groups: [], emojis: [], emojiCategories: [],
-        recentChatMessages: [], chatCollaborationEnabled: false, onClose: vi.fn(), onSendToChat: vi.fn(), onInstallArtifact: vi.fn(),
+        chatCollaborationEnabled: false, onClose: vi.fn(), onSendToChat: vi.fn(), onInstallArtifact: vi.fn(),
         onArchiveToMemory: vi.fn(async () => '已存入'), onToggleChatCollaboration: vi.fn(), notify: vi.fn(),
     };
-    const profile = collaborationProfileFromApi(api, 'chat', '当前 ChatApp');
+    const profile = collaborationProfileFromApi(api, '当前 ChatApp');
     await CollaborationStore.saveSettings({ ...DEFAULT_COLLABORATION_SETTINGS, immersive: profile, focused: profile });
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });

@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { APIConfig, ApiPreset } from '../types';
 import {
-  fetchCollaborationModels,
   hydrateCollaborationApiSettings,
 } from '../features/collaboration/api';
 import type { CollaborationSettings } from '../features/collaboration/types';
@@ -71,17 +70,5 @@ describe('collaboration API selection', () => {
       temperature: 0.35,
       source: 'preset',
     });
-  });
-
-  it('fetches common OpenAI-compatible model lists with the saved key', async () => {
-    const request = vi.fn(async () => new Response(JSON.stringify({ data: { models: [{ model_name: 'alpha' }, { id: 'beta' }] } }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })) as unknown as typeof fetch;
-    const models = await fetchCollaborationModels({ baseUrl: 'https://api.example/v1/', apiKey: 'remembered-key' }, request);
-    expect(models).toEqual(['alpha', 'beta']);
-    expect(request).toHaveBeenCalledWith('https://api.example/v1/models', expect.objectContaining({
-      headers: expect.objectContaining({ Authorization: 'Bearer remembered-key' }),
-    }));
   });
 });

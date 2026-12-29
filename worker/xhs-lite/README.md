@@ -48,7 +48,7 @@ git clone https://github.com/Cloxl/xhshow /tmp/xhshow
 pip install pycryptodome
 cd worker/xhs-lite/test
 PYTHONPATH=/tmp/xhshow/src python3 oracle.py > vectors.json
-node verify.mjs   # 期望 10 passed, 0 failed —— 直接测 worker/index.js 内嵌实现
+node verify.mjs   # 期望 14 passed, 0 failed —— 直接测 worker/index.js 内嵌实现
 ```
 
 | 文件 | 作用 |

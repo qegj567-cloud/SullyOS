@@ -23,7 +23,6 @@ export interface FriendFeedSettings {
     layout: 'paper' | 'timeline' | 'compact';
     fontSize: 14 | 16 | 18;
     showCover: boolean;
-    replyMode: 'piggyback' | 'immediate';
     npcEnabled: boolean;
     realContentEnabled: boolean;
     hideRealPosts: boolean;
@@ -38,7 +37,7 @@ export const defaultFriendFeedSettings = (): FriendFeedSettings => ({
     weiboHomeMode: 'default',
     coverImages: {},
     interactionPrompt: DEFAULT_FRIEND_FEED_PROMPT, npcPrompt: DEFAULT_FRIEND_NPC_PROMPT, theme: 'moments', layout: 'paper', fontSize: 14, showCover: true,
-    replyMode: 'immediate', npcEnabled: true, realContentEnabled: false, hideRealPosts: false, shareImagesEnabled: false,
+    npcEnabled: true, realContentEnabled: false, hideRealPosts: false, shareImagesEnabled: false,
     characterWeights: {}, contentWeights: {self: 60, related: 30, stranger: 10}, identities: {},
 });
 export function connectedWeiboProfile(settings: FriendFeedSettings, uid: string | undefined) {
@@ -90,8 +89,6 @@ export function resolveFriendFeedSettings(value?: Partial<FriendFeedSettings> | 
         layout: ['paper', 'timeline', 'compact'].includes(value?.layout || '') ? value!.layout! : defaults.layout,
         fontSize: [14, 16, 18].includes(value?.fontSize || 0) ? value!.fontSize! : defaults.fontSize,
         showCover: typeof value?.showCover === 'boolean' ? value.showCover : defaults.showCover,
-        // Legacy backups may contain piggyback; user comments now always reply immediately.
-        replyMode: 'immediate',
         realContentEnabled: value?.realContentEnabled === true,
         hideRealPosts: value?.hideRealPosts === true,
         shareImagesEnabled: value?.shareImagesEnabled === true,

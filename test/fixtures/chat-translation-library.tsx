@@ -53,7 +53,7 @@ function App() {
                 {p.bubbles?.customCss && <style>{p.bubbles.customCss}</style>}
                 <style>{avatarFrameLayer(p.css || '') + '\n.sully-chat-back,.sully-chat-inputbar{visibility:visible!important;opacity:1!important;pointer-events:auto!important}.sully-chat-inputbar textarea,.sully-chat-inputbar button{pointer-events:auto!important;visibility:visible!important}'}</style>
                 <ChatHeaderShell selectionMode={false} selectedCount={0} onCancelSelection={noop} activeCharacter={{ id: 'qa-library', name: '小秋', avatar: BEAUTY_PREVIEW_AVATAR }}
-                    isTyping={false} isSummarizing={false} lastTokenUsage={1200} statusText="在线" onClose={noop} onTriggerAI={noop} onShowCharsPanel={noop}
+                    lastTokenUsage={1200} statusText="在线" onClose={noop} onTriggerAI={noop} onShowCharsPanel={noop}
                     headerStyle={l.chatHeaderStyle} avatarShape={l.chatAvatarShape} headerAlign={l.chatHeaderAlign} headerDensity={l.chatHeaderDensity} statusStyle={l.chatStatusStyle} chromeStyle={l.chatChromeStyle} />
                 <div ref={scrollRef} data-qa-scroll="" onClick={() => setPanel('none')}
                     className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain pt-6 pb-6 no-scrollbar">

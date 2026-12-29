@@ -48,7 +48,7 @@ const save = (role: Message['role'], content: string) => DB.saveMessage({ charId
 async function reroll() {
     const messages = (await all()).filter(message => !getReplacedReplyIds(char.id).includes(message.id));
     const kept = messages.indexOf(trailingModelReply(messages)[0]);
-    await hook.triggerAI(messages.slice(0, kept), undefined, {
+    await hook.triggerAI(messages.slice(0, kept), {
         skipEmotionInjection: true, rerollPrompt: '重写', replaces: messages.slice(kept).map(message => message.id),
     });
 }

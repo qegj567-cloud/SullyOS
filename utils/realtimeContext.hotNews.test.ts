@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOTNEWS_API_BASE_URL, RealtimeContextManager } from './realtimeContext';
+import { RealtimeContextManager } from './realtimeContext';
+import { HOTNEWS_API_BASE_URL, HOTNEWS_PLATFORM_LABELS } from './realtimeWorldCore';
 
 function jsonResponse(body: unknown, ok = true, status = 200) {
     return {
@@ -38,9 +39,9 @@ describe('RealtimeContextManager.fetchHotNews', () => {
         expect(requestedUrl).toBe(`${HOTNEWS_API_BASE_URL}/?platform=weibo`);
         expect(requestedUrl).not.toContain('https://orz.ai/');
         expect(items).toEqual([
-            { title: 'First headline', source: RealtimeContextManager.HOTNEWS_PLATFORM_LABELS.weibo, url: 'https://example.com/1', desc: 'Upstream summary' },
-            { title: 'Second headline', source: RealtimeContextManager.HOTNEWS_PLATFORM_LABELS.weibo, url: 'https://example.com/2', desc: 'Upstream content' },
-            { title: 'Third headline', source: RealtimeContextManager.HOTNEWS_PLATFORM_LABELS.weibo, url: 'https://example.com/3', desc: undefined },
+            { title: 'First headline', source: HOTNEWS_PLATFORM_LABELS.weibo, url: 'https://example.com/1', desc: 'Upstream summary' },
+            { title: 'Second headline', source: HOTNEWS_PLATFORM_LABELS.weibo, url: 'https://example.com/2', desc: 'Upstream content' },
+            { title: 'Third headline', source: HOTNEWS_PLATFORM_LABELS.weibo, url: 'https://example.com/3', desc: undefined },
         ]);
     });
 

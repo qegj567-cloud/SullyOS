@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {DB} from './db';
-import {prepareHomeSecretTask, landHomeSecrets as landHomeSecretsRaw, readHomeSecrets, buildHomeSecretsContext, markHomeSecretsSeen, HOME_SECRET_REQUEST_LEASE_MS} from './homeSecrets';
+import {prepareHomeSecretTask, landHomeSecrets as landHomeSecretsRaw, readHomeSecrets,markHomeSecretsSeen, HOME_SECRET_REQUEST_LEASE_MS} from './homeSecrets';
 import {applyEmotionEvalRaw as applyEmotionEvalRawRaw, parseEmotionEvalOutput} from './emotionApply';
 import {ChatPrompts} from './chatPrompts';
 import {ContextBuilder} from './context';
@@ -143,13 +143,12 @@ describe('home secrets end-to-end landing', () => {
         const context = await ContextBuilder.buildCoreContext(c, {name: '用户'} as UserProfile);
         expect(context).not.toContain(draft(task.id).text);
         const timeline = await DB.getRecentMessagesByCharId(c.id, 20);
-        const sent = ChatPrompts.buildMessageHistory(timeline,20,c,{name:'用户'} as UserProfile,[],undefined,{contextHighWaterMark:0}).apiMessages;
+        const sent = ChatPrompts.buildMessageHistory(timeline,20,c,{name:'用户'} as UserProfile,[],{contextHighWaterMark:0}).apiMessages;
         expect(JSON.stringify(sent)).toContain(draft(task.id).text);
         expect(JSON.stringify(sent)).toContain('你并不知道用户看过');
         await markHomeSecretsSeen(c.id, [task.id]);
         await applyEmotionEvalRaw(raw, c);
         expect(await readHomeSecrets(c.id)).toEqual([expect.objectContaining({seen: true})]);
-        expect(await buildHomeSecretsContext(c.id)).toBe('');
         expect(await readHomeSecrets('other')).toEqual([]);
     });
     it('preserves secrets through damaged JSON field salvage', () => {

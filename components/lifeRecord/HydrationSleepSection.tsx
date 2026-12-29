@@ -50,7 +50,6 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
         <div className="space-y-3">
             <OrnateTicketPlaque className="space-y-3">
                 <OrnateSectionTitle
-                    numeral="01"
                     title={`${dateLabel}饮水刻度`}
                     rightSlot={
                         <label className="flex items-baseline gap-1 text-xs" style={{ color: 'var(--lf-muted)' }}>
@@ -141,7 +140,7 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
 
             {records.length > 0 && (
                 <OrnateFanCard alt>
-                    <OrnateSectionTitle numeral="02" title={`${dateLabel}饮水明细（${records.length}）`} />
+                    <OrnateSectionTitle title={`${dateLabel}饮水明细（${records.length}）`} />
                     <div className="space-y-1">
                         {records.map(r => (
                             <div
@@ -241,7 +240,6 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
         <div className="space-y-3">
             <OrnateTicketPlaque className="space-y-3">
                 <OrnateSectionTitle
-                    numeral="01"
                     title={`${dateLabel}睡眠与夜休`}
                     rightSlot={
                         <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--lf-muted)' }}>
@@ -318,7 +316,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
 
             {records.length > 0 && (
                 <OrnateFanCard alt>
-                    <OrnateSectionTitle numeral="02" title={`${dateLabel}睡眠留痕`} />
+                    <OrnateSectionTitle title={`${dateLabel}睡眠留痕`} />
                     <div className="space-y-1">
                         {records.map(r => {
                             const dur = Number(r.payload?.durationMin);

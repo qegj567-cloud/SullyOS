@@ -497,6 +497,38 @@ export async function streamBackupArrayStore(zip: ZipFileWriter, storeName: stri
     return writer.finish();
 }
 
+/**
+ * 把 memory_vectors 的原始记录归一化成「Float32 原始字节拼成的一根 bin + 索引」。vector 可能是
+ * Uint8Array / Float32Array / 遗留 number[]，先过 ensureFloat32 统一：number[] 直接当字节读会写出无效数据。
+ * dimensions 用实际 f32 长度，保证 byteLength === dimensions*4（导入端据此校验）。
+ */
+export function encodeVectorsForBackup(
+    rawVectors: Array<{ memoryId?: string; charId?: string; dimensions?: number; model?: string; vector?: unknown }>,
+): { bin: Uint8Array; index: VectorIndexEntry[] } {
+    const index: VectorIndexEntry[] = [];
+    const parts: Uint8Array[] = [];
+    let offset = 0;
+    for (const v of rawVectors) {
+        if (!v || !v.vector || !v.memoryId) continue;
+        const f32 = ensureFloat32(v.vector as number[] | Float32Array | Uint8Array);
+        const bytes = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);
+        parts.push(bytes);
+        index.push({
+            memoryId: v.memoryId,
+            charId: (v.charId ?? '') as string,
+            dimensions: f32.length,
+            model: v.model,
+            byteOffset: offset,
+            byteLength: bytes.byteLength,
+        });
+        offset += bytes.byteLength;
+    }
+    const bin = new Uint8Array(offset);
+    let p = 0;
+    for (const part of parts) { bin.set(part, p); p += part.byteLength; }
+    return { bin, index };
+}
+
 /** 记忆向量：全部字节连成一个文件，另写一份索引。 */
 export async function streamBackupVectors(zip: ZipFileWriter): Promise<{ count: number; byteLength: number }> {
     const blocks: BlobPart[] = [], index: VectorIndexEntry[] = [];
@@ -521,7 +553,7 @@ export function createLegacyArchive() {
         fileBlob(name, data, options) { entries.set(name, { data, options }); options?.onWritten?.(data.size); },
     };
     return { ...zip, async generateBlob(): Promise<Blob> {
-        const writer = await openBackupArchiveWriter({ limitMemoryFallback: true });
+        const writer = await openBackupArchiveWriter();
         for (const [name, { data, options }] of entries) await writer.add(name, data, options);
         return (await writer.close()).blob;
     } };
@@ -706,7 +738,7 @@ export async function exportLegacyBackup(os: LegacyApp, mode: Mode, options: { i
             sarLocalState: collectSARLocalBackup({ getItem: key => key === 'vr_fishing_market_v1' ? market : localStorage.getItem(key), setItem: () => undefined, removeItem: () => undefined }),
             memoryPalaceProgress: pick(keys.filter(isMemoryProgressKey)) ?? {},
             memoryPalaceHighWaterMarks: byCharacter('mp_lastMsgId_', Number),
-            memoryPalaceFlags: pick(keys.filter(key => /^mp_(?:personality_tried|first_archive_notice)_/.test(key))),
+            memoryPalaceFlags: pick(keys.filter(key => key.startsWith('mp_personality_tried_'))),
             chatTranslateSourceLang: local('chat_translate_source_lang'), chatTranslateTargetLang: local('chat_translate_lang'),
             chatTranslateEnabledByChar: byCharacter('chat_translate_enabled_', raw => raw === 'true'), chatTranslateExpandedByChar: byCharacter('chat_translate_expanded_', raw => raw === 'true'),
             chatTranslateStyleByChar: byCharacter('chat_translate_style_', String), chatTranslateSourceLangByChar: byCharacter('chat_translate_source_lang_', String),

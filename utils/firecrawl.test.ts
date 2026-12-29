@@ -39,7 +39,6 @@ describe('Firecrawl 网页抓取适配', () => {
       data: {
         remainingCredits: 876,
         planCredits: 1000,
-        billingPeriodStart: '2026-08-01T00:00:00Z',
         billingPeriodEnd: '2026-09-01T00:00:00Z',
       },
     });
@@ -81,9 +80,9 @@ describe('Firecrawl 网页抓取适配', () => {
     });
   });
 
-  it('额度耗尽与限速给出可降级识别的错误类型', async () => {
+  it('额度耗尽时给出对应提示和状态码', async () => {
     mockJsonFetch({ success: false, error: 'Payment required' }, 402);
     await expect(scrapeWebpageWithFirecrawl('https://example.com', 'fc-user-key'))
-      .rejects.toMatchObject({ kind: 'quota', status: 402 } satisfies Partial<FirecrawlApiError>);
+      .rejects.toMatchObject({ message: 'Firecrawl 本期额度已用完', status: 402 } satisfies Partial<FirecrawlApiError>);
   });
 });

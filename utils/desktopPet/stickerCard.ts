@@ -30,7 +30,6 @@ export interface StickerCard {
     charName: string;
     items: PetSticker[];
     projectRef: string;
-    sully: boolean;
     received?: boolean;
     cloudTurn?: string;
 }

@@ -33,14 +33,14 @@ it('世界书底层处理只允许 ContextBuilder 调用；旧文本调用点不
         const name = relative(root, path).replace(/\\/g, '/');
         if (name === 'utils/context.ts' || name === 'utils/worldbook.ts') continue;
         const source = readFileSync(path, 'utf8');
-        if (!/buildCoreContext|resolveWorldbookEntries|resolveWorldbookDepthEntries|injectWorldbookDepthEntries|splitWorldbookSections/.test(source)) continue;
+        if (!/buildCoreContext|resolveWorldbookEntries|injectWorldbookDepthEntries|splitWorldbookSections/.test(source)) continue;
         const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
         const visit = (node: ts.Node) => {
             if (ts.isCallExpression(node) && node.expression.getText(file) === 'ContextBuilder.buildCoreContext') {
                 actual[name] = (actual[name] || 0) + 1;
             }
             if (ts.isImportDeclaration(node) && /worldbook['"]$/.test(node.moduleSpecifier.getText(file))
-                && /resolveWorldbookEntries|resolveWorldbookDepthEntries|injectWorldbookDepthEntries|splitWorldbookSections/.test(node.getText(file))) {
+                && /resolveWorldbookEntries|injectWorldbookDepthEntries|splitWorldbookSections/.test(node.getText(file))) {
                 violations.push(name);
             }
             ts.forEachChild(node, visit);
@@ -108,7 +108,7 @@ const sceneArgs: Record<string, { index: number; key?: string }> = {
     buildGroupWorldbookRequest: { index: 0, key: 'scene' },
     buildChatRequestPayload: { index: 0, key: 'scene' },
     buildCoreContext: { index: 5, key: 'worldbookScene' },
-    buildSystemPrompt: { index: 11, key: 'scene' },
+    buildSystemPrompt: { index: 7, key: 'scene' },
     buildSystemPromptParts: { index: 12, key: 'scene' },
     inspectWorldbooks: { index: 3 },
     buildGroupSharedScene: { index: 3 },

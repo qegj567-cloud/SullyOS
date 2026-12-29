@@ -442,7 +442,7 @@ it('文本入口误传 history 时仍保留深度世界书，不丢弃移交后�
     input.char.mountedWorldbooks = [{ id: 'text-depth', title: '单串深度', content: 'TEXT_ONLY_DEPTH_BOOK', constant: true, position: 4 }];
     const result = await ChatPrompts.buildSystemPrompt(
         input.char, input.userProfile, [], [], [], input.historyMsgs,
-        undefined, undefined, undefined, undefined, undefined, { history: [] },
+        undefined, { history: [] },
     );
     expect(result.split('TEXT_ONLY_DEPTH_BOOK')).toHaveLength(2);
 });

@@ -1,6 +1,6 @@
 /** MiniMax 音乐沿用语音的凭据与地区路由。录制权限由音乐接口单独判断。 */
 
-import { APIConfig, SongLine, SongSheet } from '../types';
+import { APIConfig, SongLine } from '../types';
 import { resolveMusicKey } from './songRecording';
 import { minimaxFetch } from './minimaxEndpoint';
 import { convertHexAudioToBlob, fetchRemoteAudioBlob } from './minimaxTts';
@@ -16,9 +16,6 @@ export interface MinimaxMusicInput {
   model: MinimaxMusicModel;
   prompt: string;          // 1-2000 chars, comma-separated style description
   lyrics: string;          // 1-3500 chars, with [Verse]/[Chorus] markers
-  isInstrumental?: boolean;
-  /** When true and lyrics is empty, MiniMax auto-writes lyrics from prompt. */
-  lyricsOptimizer?: boolean;
 }
 
 export interface MinimaxMusicResult {
@@ -26,8 +23,6 @@ export interface MinimaxMusicResult {
   blob: Blob;
   mimeType: string;
   assetKey: string;
-  cached: boolean;
-  durationMs?: number;
 }
 
 // ── Cache (mirrors aceStepApi / ttsCache structure) ──
@@ -61,52 +56,11 @@ export function hashMinimaxMusicInputs(input: MinimaxMusicInput): string {
 
 interface CacheEntry { blob: Blob; mimeType: string; createdAt: number; lastUsedAt: number; }
 
-async function getCached(key: string): Promise<CacheEntry | null> {
-  try {
-    const entry = (await DB.getAssetRaw(key)) as CacheEntry | null;
-    if (!entry || !(entry.blob instanceof Blob)) return null;
-    DB.saveAssetRaw(key, { ...entry, lastUsedAt: Date.now() }).catch(() => { /* ignore */ });
-    return entry;
-  } catch { return null; }
-}
-
 async function saveCached(key: string, blob: Blob, mimeType: string): Promise<void> {
   try {
     const now = Date.now();
     await DB.saveAssetRaw(key, { blob, mimeType, createdAt: now, lastUsedAt: now } as CacheEntry);
   } catch (e) { console.warn('[MiniMax music cache] save failed', e); }
-}
-
-/** Read previously-saved blob (used by Songwriting App on app reload). */
-export async function loadMinimaxMusicBlob(assetKey: string): Promise<{ blob: Blob; mimeType: string } | null> {
-  const entry = await getCached(assetKey);
-  if (!entry) return null;
-  return { blob: entry.blob, mimeType: entry.mimeType };
-}
-
-// ── Lyric / prompt formatting ──
-
-const GENRE_HINTS: Record<string, string> = {
-  pop: 'pop', rock: 'rock', ballad: 'ballad, soft, emotional',
-  rap: 'rap, hip-hop', folk: 'folk, acoustic',
-  electronic: 'electronic, edm, synth', jazz: 'jazz, smooth',
-  rnb: 'r&b, soul', free: '',
-};
-const MOOD_HINTS: Record<string, string> = {
-  happy: 'upbeat, bright', sad: 'melancholy, sad',
-  romantic: 'romantic, tender', angry: 'intense, aggressive',
-  chill: 'chill, lo-fi, relaxed', epic: 'epic, cinematic',
-  nostalgic: 'nostalgic, vintage', dreamy: 'dreamy, ambient',
-};
-
-/** Build a default prompt string from a song's genre/mood/bpm/key. */
-export function buildMinimaxMusicPrompt(song: SongSheet): string {
-  const parts: string[] = [];
-  const g = GENRE_HINTS[song.genre]; if (g) parts.push(g);
-  const m = MOOD_HINTS[song.mood]; if (m) parts.push(m);
-  if (song.bpm && song.bpm > 0) parts.push(`${song.bpm} bpm`);
-  if (song.key) parts.push(song.key.toLowerCase());
-  return parts.join(', ');
 }
 
 // MiniMax expects capitalized section markers, slightly different from ACE-Step.
@@ -148,8 +102,6 @@ export function buildMinimaxMusicLyrics(lines: SongLine[]): string {
 export interface SynthesizeOptions {
   signal?: AbortSignal;
   onStatus?: (status: string) => void;
-  /** When true, skip the cache lookup and always make a fresh API call. */
-  forceRegenerate?: boolean;
   /** 写歌页由调用方在同一事务里保存录音和歌曲引用。 */
   deferSave?: boolean;
 }
@@ -212,20 +164,6 @@ export async function synthesizeSongMinimax(
   if (!input.prompt && !input.lyrics) throw new Error('请至少填写风格描述或歌词');
 
   const cacheKey = hashMinimaxMusicInputs(input);
-  if (!options.forceRegenerate) {
-    const cached = await getCached(cacheKey);
-    if (cached) {
-      onStatus?.('cached');
-      return {
-        url: URL.createObjectURL(cached.blob),
-        blob: cached.blob,
-        mimeType: cached.mimeType,
-        assetKey: cacheKey,
-        cached: true,
-      };
-    }
-  }
-
   onStatus?.('starting');
   checkAbort(signal);
 
@@ -235,8 +173,6 @@ export async function synthesizeSongMinimax(
     lyrics: input.lyrics,
     audio_setting: { sample_rate: 44100, bitrate: 256000, format: 'mp3' },
   };
-  if (input.isInstrumental) payload.is_instrumental = true;
-  if (input.lyricsOptimizer) payload.lyrics_optimizer = true;
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -292,14 +228,10 @@ export async function synthesizeSongMinimax(
   if (!options.deferSave) await saveCached(cacheKey, blob, mimeType);
   onStatus?.('done');
 
-  const durationMs: number | undefined = data?.extra_info?.music_duration;
-
   return {
     url: URL.createObjectURL(blob),
     blob,
     mimeType,
     assetKey: cacheKey,
-    cached: false,
-    durationMs,
   };
 }

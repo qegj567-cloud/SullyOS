@@ -101,22 +101,24 @@ it('keeps commerce in the migrated save while accepting partial updates from old
     const gacha = DEFAULT_SAR_GACHA_STATE;
     const fishingMarket = { ...createFishingMarketState(34), sarCommerce: { gacha, moduleShop } };
     await restoreSARBackup({ version: 1, fishingMarket, moduleShop, gacha }, { replaceMissing: true });
-    await restoreSARBackup({ version: 1, moduleShop: { ...moduleShop, credits: 33 } }, { replaceMissing: false });
-    expect(readFishingMarketState().sarCommerce).toEqual({ gacha, moduleShop: { ...moduleShop, credits: 33 } });
+    const partial = { ...moduleShop, inventory: { [moduleShop.market.offerIds[0]]: 33 } };
+    await restoreSARBackup({ version: 1, moduleShop: partial }, { replaceMissing: false });
+    expect(readFishingMarketState().sarCommerce).toEqual({ gacha, moduleShop: partial });
     for (const key of [SAR_GACHA_STORAGE_KEY, SAR_MODULE_SHOP_STORAGE_KEY]) expect(localStorage.getItem(key)).toBeNull();
 });
 
 it('recovers legacy mirror saves and respects explicit market rows and partial imports', async () => {
     const { importSystem } = settings();
+    const backupFile = (data: unknown) => new File([JSON.stringify(data)], 'backup.json');
     const full = { characters: [], messages: [], mediaAssets: [] };
     const assets = [{ id: 'ls_mirror_v1', data: { data: { [FISHING_MARKET_STORAGE_KEY]: 'damaged' } } }];
-    await importSystem(JSON.stringify({ ...full, assets }));
+    await importSystem(backupFile({ ...full, assets }));
     expect(await readMarketRaw()).toBe('damaged');
     const vrSettings = [{ id: MARKET_RECORD_ID, raw: JSON.stringify(createFishingMarketState(38)) }];
-    await importSystem(JSON.stringify({ ...full, assets, vrSettings }));
+    await importSystem(backupFile({ ...full, assets, vrSettings }));
     expect(readFishingMarketState().seed).toBe(38);
-    await importSystem(JSON.stringify({ ...full, vrSettings, sarLocalState: { version: 1, fishingMarket: createFishingMarketState(39) } }));
-    await importSystem(JSON.stringify({ sarLocalState: { version: 1, preferences: { vr_fishing_simple_mode: 'true' } } }));
+    await importSystem(backupFile({ ...full, vrSettings, sarLocalState: { version: 1, fishingMarket: createFishingMarketState(39) } }));
+    await importSystem(backupFile({ sarLocalState: { version: 1, preferences: { vr_fishing_simple_mode: 'true' } } }));
     expect(readFishingMarketState().seed).toBe(39);
     expect(localStorage.getItem('vr_fishing_simple_mode')).toBe('true');
     expect(localStorage.getItem(FISHING_MARKET_STORAGE_KEY)).toBeNull();

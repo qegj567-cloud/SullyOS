@@ -171,8 +171,7 @@ const Gallery: React.FC = () => {
     };
 
     const handleBack = () => {
-        if (view === 'detail') { setView('grid'); setShowChatContext(false); }
-        else if (view === 'grid') { setView('albums'); setActiveCharId(null); }
+        if (view === 'grid') { setView('albums'); setActiveCharId(null); }
         else closeApp();
     };
 

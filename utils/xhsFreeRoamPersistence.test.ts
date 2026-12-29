@@ -67,7 +67,7 @@ it('回复评论后下一步出错：已发出的回复有记录，也写进聊�
 
 it('顺利完成时每条活动只存一次、只写一条聊天记录', async () => {
     replies({ action: 'browse', thinking: '随便看看' }, { thinking: '想去', savedTopics: [{ title: '咖啡店', desc: '', noteId: 'n1' }] });
-    expect((await run()).endedAt).toBeDefined();
+    expect(await run()).toBe(true);
     expect(await saved()).toEqual(['browse']);
     expect(await messages()).toEqual([expect.stringMatching(/保存的话题[\s\S]*想去/), '咖啡店']);
 });
@@ -85,7 +85,7 @@ it('看反应那一步达到输出上限、正文为空：只是不互动，整�
     vi.spyOn(globalThis, 'fetch')
         .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify({ action: 'browse', thinking: '随便看看' }) } }] }))
         .mockResolvedValueOnce(Response.json(empty));
-    expect((await run()).endedAt).toBeDefined();
+    expect(await run()).toBe(true);
     expect(await saved()).toEqual(['browse']);
 });
 

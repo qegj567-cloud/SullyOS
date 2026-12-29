@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 28, 2026
+Last updated: December 29, 2026
 
 This document is an English translation of the Chinese-language Privacy Policy (隐私政策). In the event of any discrepancy between the two versions, the Chinese version prevails to the extent permitted by applicable law.
 
@@ -93,7 +93,7 @@ The data collected by usage analytics is limited to:
 - The page paths visited (with URL query parameters and fragments removed) and the referring domain.
 - Predefined feature interaction events and fixed enumerated properties (for example, that a feature was turned on, or which category of error cause an operation falls under).
 - An overview of configuration and scale at app launch, including the options selected for appearance and feature switches and the statistical range into which the amount of local data falls (such as a range for the number of memories or for storage used).
-- App version, screen size, system language, and browser and operating system type.
+- App version and build date, screen size, system language, browser and operating system type, and the version range of the browser engine (not the full version number).
 - The country or region inferred from the truncated IP address (accurate only to the level of country or region, such as mainland China, Hong Kong (China) or Japan).
 - Page load performance timings for the web version.
 

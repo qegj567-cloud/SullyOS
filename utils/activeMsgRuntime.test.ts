@@ -54,7 +54,6 @@ import { MULTIPART_FAILURE_REASON } from '@rei-standard/amsg-shared';
 import * as Analytics from './analytics';
 import {
   AMSG_INSTANT_CHAT_PENDING_LS_KEY,
-  AMSG_OUTBOX_ADOPTED_LS_KEY,
   INSTANT_CHAT_STATUS_CHECK_INTERVAL_MS,
   getInstantChatPending,
   getStagedInstantChatExpiredNotices,
@@ -68,8 +67,8 @@ import { amsgStateNamespace } from './amsgFirePack';
 import { CHAT_GEN_EVENTS } from './chatGenEvents';
 import { DB } from './db';
 import type { ActiveMsg2TaskRecord } from '../types';
-import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_STALE_MS, getCloudGenJobById, putCloudGenJob } from './cloudGen/registry';
-import type { CloudGenJobRecord } from './cloudGen/types';
+import { CLOUD_GEN_STALE_MS, getCloudGenJobById, putCloudGenJob } from './cloudGen/registry';
+import { CLOUD_GEN_JOBS_KEY, type CloudGenJobRecord } from './cloudGen/types';
 import { readAllInstantTraces } from './instantTraceLog';
 import {
   createSARModuleEventMeta,
@@ -1479,7 +1478,7 @@ describe('refreshPushSubscriptionIfMarked', () => {
       const tx = db.transaction('kv', 'readwrite');
       tx.objectStore('kv').put({
         id: PUSH_SUBSCRIPTION_CHANGED_KV_ID,
-        value: { changedAt: Date.now(), resubscribed: false },
+        value: { changedAt: Date.now() },
       });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
@@ -2039,14 +2038,9 @@ describe('即时对话的待收记录（走真库）', () => {
 
   /** 服务端账本上的一条：`push` 就是推送信封本身，跟 SW 收到的那份逐字一致。 */
   const outboxEntries = (charId: string, messageId: string, taskUuid: string) => [{
-    id: 1,
     messageId,
     taskUuid,
-    sessionId: 'sess-instant',
-    messageIndex: 1,
-    totalMessages: 1,
     createdAt: Date.now(),
-    deliveredAt: null,
     push: {
       messageKind: 'content',
       messageType: 'instant',
@@ -2096,7 +2090,7 @@ describe('即时对话的待收记录（走真库）', () => {
     await DB.saveCharacter(owner as any);
     const blob = new Blob([Uint8Array.from(Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGM8kRfFgA0wYRUdtBIAPOUBoN377ToAAAAASUVORK5CYII=', 'base64'))], { type: 'image/png' });
-    await deliverStickerPack(owner, [{ pose: 'reaction-heart', label: '画爱心', blob }], { project: new Blob(['{}']), sully: false });
+    await deliverStickerPack(owner, [{ pose: 'reaction-heart', label: '画爱心', blob }], { project: new Blob(['{}']) });
     const { packIds } = (await prepareStickerDelivery(charId))!;
     setInstantChatPending(charId, uuid);
     await stageStickerDelivery(charId, packIds, uuid);
@@ -2305,7 +2299,7 @@ describe('即时对话的待收记录（走真库）', () => {
     vi.spyOn(ActiveMsgClient, 'readClientStateValue').mockResolvedValue(null);
     const status = vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus')
       // nextSendAt 已经过去是重试中的常态（云端只往前推 retry_after），不是放弃的信号。
-      .mockResolvedValue({ state: 'pending', retryCount: 2, nextSendAt: new Date(Date.now() - 60_000).toISOString() });
+      .mockResolvedValue({ state: 'pending', retryCount: 2 });
     const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask')
       .mockResolvedValue({ uuid: 'uuid-still-running', alreadyGone: false });
 
@@ -2987,9 +2981,6 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
 
   beforeEach(async () => {
     localStorage.removeItem(AMSG_INSTANT_CHAT_PENDING_LS_KEY);
-    // 这一组测的都是「已经接上账本之后」的常规补收；首次接管那条路（存量整批销账、
-    // 不上屏）有自己的一组，见 amsgInstantChat.test.ts。
-    localStorage.setItem(AMSG_OUTBOX_ADOPTED_LS_KEY, JSON.stringify({ at: Date.now() }));
     resetOutboxCatchUpThrottleForTesting();
     await ActiveMsgStore.saveGlobalConfig({ workerUrl: WORKER_URL });
     vi.spyOn(ActiveMsgClient, 'ackOutboxMessages').mockResolvedValue(undefined);
@@ -3002,14 +2993,9 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
 
   /** 账本上的一条定时主动消息（`push` 就是推送信封本身，跟 SW 收到的那份逐字一致）。 */
   const scheduledEntry = (charId: string, messageId: string) => ({
-    id: 1,
     messageId,
     taskUuid: 'uuid-scheduled',
-    sessionId: 'sess-scheduled',
-    messageIndex: 1,
-    totalMessages: 1,
     createdAt: Date.now(),
-    deliveredAt: Date.now(),
     push: {
       messageKind: 'content',
       messageType: 'scheduled',
@@ -3220,7 +3206,6 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
     expect(isNearScheduledSend([localTask(now + 2 * minute)], now)).toBe(false);
     expect(isNearScheduledSend([localTask(now - THIRD_PARTY_DUE_TAIL_MS + 1000)], now)).toBe(true);
     expect(isNearScheduledSend([localTask(now - THIRD_PARTY_DUE_TAIL_MS - 1000)], now)).toBe(false);
-    expect(isNearScheduledSend([localTask(now + 30_000, { status: 'cancelled' })], now)).toBe(false);
     // 本机记录还停在三天前：每天一次的按周期推到今天这一次。
     expect(isNearScheduledSend([localTask(now - 3 * day + 30_000, { recurrenceType: 'daily' })], now)).toBe(true);
     expect(isNearScheduledSend([localTask(now - 3 * day + 2 * 60 * minute, { recurrenceType: 'daily' })], now)).toBe(false);
@@ -3381,7 +3366,6 @@ describe('手动补收报的是真上了屏的条数（走真库）', () => {
   });
 
   beforeEach(async () => {
-    localStorage.setItem(AMSG_OUTBOX_ADOPTED_LS_KEY, JSON.stringify({ at: Date.now() }));
     resetOutboxCatchUpThrottleForTesting();
     await ActiveMsgStore.saveGlobalConfig({ workerUrl: WORKER_URL });
     vi.spyOn(ActiveMsgClient, 'ackOutboxMessages').mockResolvedValue(undefined);
@@ -3397,14 +3381,9 @@ describe('手动补收报的是真上了屏的条数（走真库）', () => {
 
   /** 账本上的一条定时主动消息。messageType 用 'scheduled'，走原稿落库那条最短的路。 */
   const scheduledEntry = (charId: string, messageId: string, occurrenceMs: number) => ({
-    id: 1,
     messageId,
     taskUuid: null,
-    sessionId: null,
-    messageIndex: 1,
-    totalMessages: 1,
     createdAt: Date.now(),
-    deliveredAt: null,
     push: {
       messageKind: 'content',
       messageType: 'scheduled',
@@ -3443,10 +3422,9 @@ describe('手动补收报的是真上了屏的条数（走真库）', () => {
       scheduledEntry(landedChar, 'msg-manual-landed', occurrenceMs),
     ] as any);
 
-    const { written, scanned, stale } = await catchUpMissedPushesManually();
+    const { written, scanned } = await catchUpMissedPushesManually();
 
     expect(scanned, '账本上翻过两条').toBe(2);
-    expect(stale, '都是刚落账的，没有超窗的').toBe(0);
     expect(written, '两条已发出的正文都补回了').toBe(2);
 
     // 数字要与真正落进聊天记录的消息一致。
@@ -3511,7 +3489,6 @@ describe('即时对话 SAR 临时模块收尾（走真库）', () => {
     const charSurfaceMeta = (surface: string) => ({
       version: 1, runId: charModule.runId, moduleId: charModule.moduleId, moduleTitle: charModule.moduleTitle,
       target: 'character', phase: 'active', surface,
-      canonicalField: 'content', surfaceField: 'metadata.sarModuleSurface.surface',
     });
     const segment = (index: number, body: string, extra: Record<string, unknown>) =>
       ActiveMsgStore.saveInboxMessage({
@@ -3615,7 +3592,6 @@ describe('即时对话 SAR 临时模块收尾（走真库）', () => {
     const surfaceMeta = {
       version: 1, runId: charModule.runId, moduleId: charModule.moduleId, moduleTitle: charModule.moduleTitle,
       target: 'character', phase: 'active', surface: '海有什么好看的',
-      canonicalField: 'content', surfaceField: 'metadata.sarModuleSurface.surface',
     };
     const keys = {
       surface1: 'sar_surface:client-task-sar:1',

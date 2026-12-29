@@ -9,7 +9,6 @@ import { Starlight } from './Starlight';
 import { AsideLine, Company } from './CompanyScene';
 import './finale.css';
 
-export { isDrawing, type Drawing } from './marks';
 export { WindowPrint };
 export type Phase = 'draw' | 'count' | 'black' | 'return' | 'fireworks';
 type Props = {

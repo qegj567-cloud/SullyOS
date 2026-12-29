@@ -43,7 +43,7 @@ export default function ChristmasPhotoStudio(props: Props) {
     return <ChristmasCamera {...props} outfits={christmas?.costumes} saved={christmas?.photo} onCollect={saveChristmasPhoto}/>;
 }
 
-export function ChristmasCamera({user, characters, onClose, onEdit, paused, backRef, outfits, saved, onCollect}: Props & {
+function ChristmasCamera({user, characters, onClose, onEdit, paused, backRef, outfits, saved, onCollect}: Props & {
     outfits?: KanataChristmasState['costumes'];
     saved?: string | Blob;
     onCollect: (image: Blob) => Promise<unknown>;

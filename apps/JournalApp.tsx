@@ -5,7 +5,6 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, DiaryEntry, StickerData, DiaryPage, MemoryFragment, type JournalAppearance } from '../types';
 import { ContextBuilder } from '../utils/context';
-import { processImage } from '../utils/file';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { isImageValue } from '../utils/blobRef';
@@ -22,7 +21,6 @@ import JournalAppearanceButton, { JournalAppearanceStyle } from '../components/j
 import JournalThemeArtwork from '../components/journal/JournalThemeArtwork';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { warnOnSaveFailure } from '../utils/saveFailureNotice';
-import { throwIfAborted } from '../utils/abortSignal';
 import { runGeneration } from '../utils/generationRuns';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
 import { useGeneration, useGenerationsSettled } from '../hooks/useGeneration';
@@ -123,7 +121,6 @@ const JournalApp: React.FC = () => {
     const diariesRef = useRef(diaries);
     diariesRef.current = diaries;
     const [currentEntry, setCurrentEntry] = useState<DiaryEntry | null>(null);
-    const [selectedDate, setSelectedDate] = useState<string>(getLocalDateStr());
     // 生成要等很久，期间用户可能换了角色或翻到别的日记；结果回来时按这两个值判断界面还在不在原处
     const selectedCharIdRef = useRef<string | null>(null);
     selectedCharIdRef.current = selectedChar?.id ?? null;
@@ -246,7 +243,6 @@ const JournalApp: React.FC = () => {
             setActiveTab('user');
         }
         setMode('write');
-        setSelectedDate(date);
         setSelectedStickerId(null); // Reset selection
         trackEvent('进入日记书写页');
     };
@@ -344,9 +340,7 @@ const JournalApp: React.FC = () => {
             userName: userProfile.name,
             userText: entry.userPage.text,
             charText: entry.charPage?.text || '',
-            userPaperStyle: entry.userPage.paperStyle,
             userPaperName,
-            charPaperStyle: entry.charPage?.paperStyle || '',
             charPaperName,
             userStickerCount: entry.userPage.stickers?.length || 0,
             charStickerCount: entry.charPage?.stickers?.length || 0,
@@ -560,7 +554,6 @@ const JournalApp: React.FC = () => {
             let systemPrompt = '';
 
             const styleOptions = PAPER_STYLES.map(p => p.id).join(', ');
-            const defaultStickers = DEFAULT_STICKERS.join(' ');
             const customStickerContext = customStickers.length > 0 
                 ? `Custom Stickers (Name: URL): \n${customStickers.map(s => `- ${s.name}: ${s.url}`).join('\n')}`
                 : '';
@@ -767,7 +760,7 @@ ${charPart}
                         userProfile.name,
                     );
                 } catch (e: any) {
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     if (isProviderConsentDeclined(e)) throw e;
                     console.warn('🏰 [Journal] 入宫失败:', e);
                     palaceResult = null;
@@ -831,16 +824,15 @@ ${charPart}
 
     const renderPage = (page: DiaryPage, side: 'user' | 'char') => {
         const style = PAPER_STYLES.find(s => s.id === page.paperStyle) || PAPER_STYLES[0];
-        const isInteractive = true; // Always interactive now for editing
 
         return (
             <div 
                 ref={side === activeTab ? paperRef : undefined}
                 className={`sully-journal-paper sully-journal-paper-${side} relative w-full h-full shadow-md transition-all duration-300 overflow-hidden ${style.css} flex flex-col rounded-3xl touch-none`}
                 style={{ ...style.style }}
-                onPointerMove={isInteractive && side === activeTab ? handlePointerMove : undefined}
-                onPointerUp={isInteractive && side === activeTab ? handlePointerUp : undefined}
-                onPointerLeave={isInteractive && side === activeTab ? handlePointerUp : undefined}
+                onPointerMove={side === activeTab ? handlePointerMove : undefined}
+                onPointerUp={side === activeTab ? handlePointerUp : undefined}
+                onPointerLeave={side === activeTab ? handlePointerUp : undefined}
                 onClick={handleBackgroundClick}
             >
                 {/* Content Container */}
@@ -959,8 +951,6 @@ ${charPart}
             palaceStatus = { tone: 'warn', title: '记忆宫殿 · 副 API 未配置', detail: '记忆宫殿的后台模型尚未配置，本次已按基础方式存入神经链接。如需完整功能，请前往「设置」配置。' };
         } else if (p.status === 'embedding_missing') {
             palaceStatus = { tone: 'warn', title: '记忆宫殿 · 嵌入模型未配置', detail: '嵌入模型尚未配置，本次已按基础方式存入神经链接。如需完整功能，请前往「设置」配置。' };
-        } else if (p.status === 'empty_input') {
-            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 内容为空', detail: '日记两页均无正文，没有可写入的内容。' };
         } else if (p.status === 'extracted_none') {
             palaceStatus = { tone: 'warn', title: '记忆宫殿 · 副 API 未提取到内容', detail: '此日记中未找到需要单独记录的内容，日记本身已存入神经链接。' };
         } else {
@@ -1062,7 +1052,7 @@ ${charPart}
                     <div className="h-12 px-6 flex items-center justify-between">
                         <BackButton onClick={closeApp} aria-label="返回桌面" className="sully-journal-back text-amber-900" />
                         <span className="sully-journal-header-title font-bold text-amber-900 text-lg tracking-wide">选择日记本</span>
-                        <JournalAppearanceButton compact {...journalAppearanceButtonProps} />
+                        <JournalAppearanceButton {...journalAppearanceButtonProps} />
                     </div>
                 </div>
                 
@@ -1095,7 +1085,7 @@ ${charPart}
                 <div className="sully-journal-calendar-hero sully-side-bleed pb-6 px-6 bg-amber-500 shadow-lg shrink-0 rounded-b-[2rem] z-20" data-statusbar-tone={['original', 'letterpress', 'sakura'].includes(effectiveJournalPreset) ? 'light' : undefined} style={{ paddingTop: 'max(3rem, var(--chrome-top))' }}>
                     <div className="flex justify-between items-start mb-4">
                          <BackButton onClick={() => setMode('select')} aria-label="返回日记本选择" className="sully-journal-back text-white/80 hover:text-white" />
-                         <JournalAppearanceButton tone="dark" compact {...journalAppearanceButtonProps} />
+                         <JournalAppearanceButton tone="dark" {...journalAppearanceButtonProps} />
                     </div>
                     <div className="sully-journal-calendar-heading text-white">
                         <div className="sully-journal-calendar-kicker text-xs opacity-70 uppercase tracking-widest font-bold mb-1">Exchange Diary</div>
@@ -1182,7 +1172,7 @@ ${charPart}
                 <div className="h-12 short:h-10 px-4 flex items-center justify-between">
                     <BackButton onClick={() => setMode('calendar')} aria-label="返回日记列表" className="sully-journal-back text-white/60 hover:text-white" />
                     <div className="flex gap-3">
-                        <JournalAppearanceButton tone="dark" compact {...journalAppearanceButtonProps} />
+                        <JournalAppearanceButton tone="dark" {...journalAppearanceButtonProps} />
                         {/* Toggle Char Sticker Visibility Button */}
                         {activeTab === 'char' && (
                             <button

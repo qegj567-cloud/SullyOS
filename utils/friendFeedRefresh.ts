@@ -5,7 +5,6 @@ import {DB} from './db';
 import {createLocalId} from './localId.js';
 import {mutateFriendFeed, readFriendFeed, PUBLIC_FRIEND_FEED, friendPostsForCharacter} from './friendFeed';
 import {friendCommentPool, weightedFriendPick} from './friendFeedCommunity';
-export {weightedFriendPick} from './friendFeedCommunity';
 import {resolveFriendFeedSettings, type FriendRefreshKind} from './friendFeedSettings';
 import {syncWeibo,syncWeiboHome,readWeiboConnection,weiboSyncMessage,type WeiboSyncResult} from './friendFeedWeibo';
 import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction, releaseFriendFeedEmotionTask} from './friendFeedEmotion';
@@ -14,7 +13,6 @@ import {resolveFriendFeedApi} from './friendFeedApi';
 import {withReasoningEffort} from './reasoningEffort';
 import {safeFetchJson} from './safeApi';
 import {packageHas} from './iosPackage';
-import {throwIfAborted} from './abortSignal';
 import {GenerationTurn} from './generationRuns';
 import {reuseCloudGeneration, runCloudGeneration} from './cloudGen/run';
 import {listCloudGenJobs} from './cloudGen/registry';
@@ -92,7 +90,7 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
     const lease = createLocalId(), warnings: string[] = [];
     const weibo=commentPostId?undefined:await refreshFriendWeibo(onStatus);
     if(weibo)warnings.push(...weibo.warnings);
-    throwIfAborted(gen.signal);
+    gen.signal.throwIfAborted();
     /** 微博已经同步的，角色那一步没成也照常返回微博结果。 */
     const failed=(error:unknown)=>{
         if(!weibo?.attempted||gen.signal.aborted)throw error;

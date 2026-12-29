@@ -51,7 +51,6 @@ export interface NetworkRequestIdentity {
         | 'beauty'
         | 'replicate'
         | 'webpage'
-        | 'engine'
         | 'local-asset'
         | 'external-media'
         | 'other';
@@ -155,8 +154,6 @@ let runtimeAmsgWorkerUrl = '';
 export const setDiagnosticAmsgWorkerUrl = (workerUrl: string | null | undefined): void => {
     runtimeAmsgWorkerUrl = typeof workerUrl === 'string' ? workerUrl.trim() : '';
 };
-
-export const getDiagnosticAmsgWorkerUrl = (): string => runtimeAmsgWorkerUrl;
 
 const safeParseUrl = (rawUrl: string, baseOrigin?: string): URL | null => {
     if (!rawUrl || typeof rawUrl !== 'string') return null;
@@ -325,10 +322,8 @@ export const readConfiguredEndpointsSnapshot = (
     if (Array.isArray(presets)) {
         snap.apiPresets = presets
             .map((p: any) => {
-                // 真实持久化结构为 { id, name, config: { baseUrl } }，同时兼容扁平测试桩 { name, baseUrl }
-                const rawUrl = typeof p?.config?.baseUrl === 'string'
-                    ? p.config.baseUrl
-                    : (typeof p?.baseUrl === 'string' ? p.baseUrl : '');
+                // 持久化结构为 { id, name, config: { baseUrl } }
+                const rawUrl = typeof p?.config?.baseUrl === 'string' ? p.config.baseUrl : '';
                 return {
                     name: typeof p?.name === 'string' ? p.name.trim() : undefined,
                     baseUrl: rawUrl.trim(),
@@ -375,8 +370,8 @@ export const readConfiguredEndpointsSnapshot = (
         if (poBase && poBase.trim()) snap.postOfficeBaseUrl = poBase.trim();
     } catch { /* ignore */ }
 
-    // 与 utils/mcpClient.ts 的真实存储键对齐，旧实验键仅作后备兼容
-    const mcpServers = readJson('aetheros.mcp.servers') ?? readJson('sully_mcp_servers_v1');
+    // 与 utils/mcpClient.ts 的真实存储键对齐
+    const mcpServers = readJson('aetheros.mcp.servers');
     if (Array.isArray(mcpServers)) {
         snap.mcpServers = mcpServers
             .filter((s: any) => s && (typeof s.url === 'string' || typeof s.proxyUrl === 'string'))
@@ -916,8 +911,8 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
-    if (pathname.startsWith('/xhs/') || /^\/api\/xhs-/i.test(pathname) || hasHeader(input.headers, 'x-xhs-cookie')) {
-        const sub = pathname.replace(/^\/(?:xhs|api)\//, '') || 'request';
+    if (/^\/api\/xhs-/i.test(pathname) || hasHeader(input.headers, 'x-xhs-cookie')) {
+        const sub = pathname.replace(/^\/api\//, '') || 'request';
         return {
             source: `小红书 · 桥接/代理 (${sub})`,
             category: 'xhs',
@@ -950,7 +945,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
-    if (isProxyWorkerHost && (pathname === '/search' || pathname === '/news' || pathname === '/videos' || hasHeader(input.headers, 'X-Brave-API-Key'))) {
+    if (isProxyWorkerHost && (pathname === '/search' || pathname === '/news' || hasHeader(input.headers, 'X-Brave-API-Key'))) {
         return {
             source: `实时感知 · 联网搜索代理 (${pathname.slice(1) || 'search'})`,
             category: 'realtime',
@@ -1054,7 +1049,6 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
     // 9. 彼方（虚拟邮局 & 信号坠落处）
     const isBifang = hostLower === 'bifang.friedsully.com'
         || hostLower === 'bifang.qegj567.workers.dev'
-        || hostLower === 'noir2.cc.cd'
         || (endpoints.postOfficeBaseUrl && matchesEndpointPrefix(hrefLower, originLower, endpoints.postOfficeBaseUrl));
     if (isBifang || pathname.startsWith('/po/poem/') || pathname.startsWith('/poem/')) {
         const isPoem = pathname.includes('/poem');
@@ -1193,7 +1187,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             impactHint: '仅影响热榜话题背景更新，不影响正常聊天。',
         };
     }
-    if (hostLower.includes('timor.tech') || pathname.includes('/holiday')) {
+    if (pathname.includes('/holiday')) {
         return {
             source: '实时感知 · 节假日日历查询',
             category: 'realtime',
@@ -1211,23 +1205,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
-    // 13. 外部独立引擎 / 本地桥接
-    if (pathname.includes('/brain/execute')) {
-        return {
-            source: '外部引擎 · BrainAgent',
-            category: 'engine',
-            via: 'direct',
-            operation: `${method} ${pathname}`,
-        };
-    }
-    if (pathname.startsWith('/toolbox/')) {
-        return {
-            source: `外部工具箱 · Toolbox (${pathname.slice('/toolbox/'.length)})`,
-            category: 'engine',
-            via: 'direct',
-            operation: `${method} ${pathname}`,
-        };
-    }
+    // 13. 本地桥接探活
     if (pathname === '/api/health') {
         return {
             source: `本地/桥接服务 · 连通性探活 (${parsed.host})`,
@@ -1403,7 +1381,7 @@ export const identifyApplicationErrorSource = (
     ambientMeta?: ApiCallMeta,
     caller?: string,
 ): string => {
-    // 优先提取消息开头的 `[模块标签]`（如 `❌ [Embedding] ...`、`[MemoryPalace]`、`[AMSG:ActiveMsgRuntime]`），
+    // 优先提取消息开头的 `[模块标签]`（如 `❌ [Embedding] ...`、`[MemoryPalace]`），
     // 避开正文中间的 `[redacted]`、`[object Object]` 或状态码 `[401]`。
     const tagMatch = String(message || '').match(/^\s*(?:[^\w\u4e00-\u9fa5[\]]+\s*)?\[([A-Za-z0-9_.:/\u4e00-\u9fa5 -]{2,32})\]/);
     if (tagMatch?.[1] && !/^(?:object\s+\w+|\d+|redacted|err|ok)$/i.test(tagMatch[1].trim())) {
@@ -1415,7 +1393,6 @@ export const identifyApplicationErrorSource = (
             extractJson: '模型响应 JSON 解析',
             'chat-stop': '消息 · 回复收尾',
             ActiveMsg: '主动消息 2.0',
-            'AMSG:ActiveMsgRuntime': '主动消息 2.0 · 运行时',
             AmsgInstantChat: '主动消息 2.0 · 即时对话',
         };
         return `应用报错 · ${friendlyMap[rawTag] || rawTag}`;

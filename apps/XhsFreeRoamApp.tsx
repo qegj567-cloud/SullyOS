@@ -12,7 +12,7 @@ import { collectOwnedPostsFromActivities } from '../utils/xhsFreeRoamOwnership';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import BackButton from '../components/os/BackButton';
 import { trackEvent } from '../utils/analytics';
-import { Book, PencilSimple, MagnifyingGlass, DeviceMobileCamera, ChatCircleDots, PushPin, Moon, House } from '@phosphor-icons/react';
+import { Book, PencilSimple, House } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import TokenImg from '../components/os/TokenImg';
 
@@ -25,7 +25,6 @@ const ACTION_LABELS: Record<string, string> = {
     browse: '刷首页',
     search: '搜索',
     comment: '评论',
-    save_topic: '收藏话题',
     idle: '休息',
 };
 
@@ -34,7 +33,6 @@ const ACTION_ICON_CODES: Record<string, string> = {
     browse: '1f4f1',
     search: '1f50d',
     comment: '1f4ac',
-    save_topic: '1f4cc',
     idle: '1f634',
 };
 
@@ -46,7 +44,6 @@ const ActionIcon: React.FC<{ type: string; className?: string }> = ({ type, clas
 const RESULT_COLORS: Record<string, string> = {
     success: 'text-emerald-700 bg-emerald-50',
     failed: 'text-red-700 bg-red-50',
-    skipped: 'text-slate-500 bg-slate-50',
 };
 
 const XhsFreeRoamApp: React.FC = () => {
@@ -127,9 +124,9 @@ const XhsFreeRoamApp: React.FC = () => {
     const handleStart = async () => {
         if (!char || isRunning) return;
         trackEvent('开始角色自由活动');
-        const session = await generation.run('正在自由活动', gen =>
+        const finished = await generation.run('正在自由活动', gen =>
             XhsFreeRoamEngine.run(char, userProfile, apiConfig, realtimeConfig || {} as any, trackFreeRoam(char.id, gen.signal), gen.signal));
-        if (session) addToast(`${char.name}的自由活动已结束`, 'success');
+        if (finished) addToast(`${char.name}的自由活动已结束`, 'success');
     };
 
     const handleClearHistory = () => {
@@ -497,7 +494,7 @@ const XhsFreeRoamApp: React.FC = () => {
                             <ActionIcon type={a.actionType} className="w-4 h-4 inline-block" />
                             <span className="text-xs font-bold text-slate-700">{ACTION_LABELS[a.actionType]}</span>
                         </div>
-                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${RESULT_COLORS[a.result]}`}>{a.result === 'success' ? '完成' : a.result === 'failed' ? '失败' : '跳过'}</span>
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${RESULT_COLORS[a.result]}`}>{a.result === 'success' ? '完成' : '失败'}</span>
                     </div>
                     {a.content.title && <p className="text-xs text-slate-600">{a.content.title}</p>}
                     {a.content.keyword && <p className="text-xs text-slate-500">搜索: {a.content.keyword}</p>}

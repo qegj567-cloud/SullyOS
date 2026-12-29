@@ -15,7 +15,7 @@ describe('生活记录 (phoneState.simLogs) 导出/导入 round-trip', () => {
         records: [],
         simLogs: [
           // 新版：带完整脚本快照（可重播），导出导入须把 script.beats 一起带走
-          { id: 'sim-1', mode: 'daily', theme: '雨天', title: '一个雨天', summary: '', ending: 'soft', beatsCount: 12, memoryText: '下了一天的雨。', timestamp: 1718900000000,
+          { id: 'sim-1', mode: 'daily', theme: '雨天', title: '一个雨天', summary: '', ending: 'soft', memoryText: '下了一天的雨。', timestamp: 1718900000000,
             playback: { beatIndex: 1, status: 'playing' },
             script: { title: '一个雨天', summary: '', ending: 'soft', beats: [
               { kind: 'lock', time: '07:00', monologue: '不想起床。' },
@@ -23,7 +23,7 @@ describe('生活记录 (phoneState.simLogs) 导出/导入 round-trip', () => {
               { kind: 'end' },
             ] } },
           // 旧版：没有 script 快照，导入后仍应保持「没有」（只能发送、不能重播）
-          { id: 'sim-2', mode: 'event', theme: '搬家', title: '搬家那天', summary: '', ending: 'open', beatsCount: 20, memoryText: '箱子堆满了客厅。', timestamp: 1718990000000 },
+          { id: 'sim-2', mode: 'event', theme: '搬家', title: '搬家那天', summary: '', ending: 'open', memoryText: '箱子堆满了客厅。', timestamp: 1718990000000 },
         ],
       },
     } as unknown as CharacterProfile;

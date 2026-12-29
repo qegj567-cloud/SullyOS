@@ -3,6 +3,7 @@ import { listUserSpaces } from './userSpaces';
 import { amsgStateNamespace } from './amsgFirePack';
 import { stoppedReplyKey } from './amsgStoppedReply';
 import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, deleteReplacedReplies, holdReplacedReplies, parseReplacesMessageIds, releaseReplacedReplies } from './chatReplyReplacement';
+import { isChatReplyActive } from './chatReplyLock';
 import { getReplyDisplayIds, isReplyStopped, markReplyStopped, replyAbortError } from './chatReplyCancellation';
 /**
  * 即时对话（instant chat）的客户端这一半。
@@ -151,6 +152,9 @@ const announcePendingChanged = (charId: string) => {
 /** 这个角色此刻还欠着一条云端回复吗（没有 = null）。 */
 export const getInstantChatPending = (charId: string): AmsgInstantChatPending | null =>
   readPendingMap()[charId] ?? null;
+
+/** 这个角色的私聊回复还没落库：本机正在生成，或云端那条还没到。离开聊天页也算。 */
+export const isCharReplying = (charId: string): boolean => isChatReplyActive(charId) || !!getInstantChatPending(charId);
 
 export const listInstantChatPendings = (): AmsgInstantChatPending[] => Object.values(readPendingMap());
 
@@ -884,18 +888,7 @@ export interface OutboxDrainResult {
   ackNow: string[];
   /** 这一趟从账本上读到的全部条目。调用方按轮次下结论时要看它。 */
   entries: AmsgOutboxEntry[];
-  /** 保留调用方的返回结构；补收不再按年龄丢弃正文，恒为 0。 */
-  staleDropped: number;
 }
-
-/** 旧版的接管标记只保留作升级记录，不再决定消息是否补收。 */
-export const AMSG_OUTBOX_ADOPTED_LS_KEY = 'amsg2_outbox_adopted_v1';
-
-const markOutboxAdopted = (): void => {
-  try {
-    localStorage.setItem(AMSG_OUTBOX_ADOPTED_LS_KEY, JSON.stringify({ at: Date.now() }));
-  } catch { /* 补收不依赖这份标记，localStorage 不可用也继续落库。 */ }
-};
 
 /**
  * 把账本条目写回收件箱走原路入库。
@@ -996,7 +989,7 @@ const backfillOutboxEntries = async (
   }
 
   if (written > 0) console.log(`${HEADER} 从云端账本补收 ${written} 条（推送多半是丢了）`);
-  return { written, writtenIds, ackNow, staleDropped: 0 };
+  return { written, writtenIds, ackNow };
 };
 
 /**
@@ -1013,15 +1006,9 @@ const backfillOutboxEntries = async (
  * 是为了避免和 activeMsgRuntime 成环）。要跟用户报「补回了几条」的，还得拿 writtenIds
  * 跟冲刷返回的落库名单对一次——写进收件箱不等于上了屏。
  */
-export const drainOutbox = async (
-  options?: {
-    /** 兼容原调用方；首次补收如今默认恢复存量，此选项不再改变行为。 */
-    treatBacklogAsMissed?: boolean;
-  },
-): Promise<OutboxDrainResult> => {
+export const drainOutbox = async (): Promise<OutboxDrainResult> => {
   const entries = await ActiveMsgClient.listOutboxEntries();
   const result = await backfillOutboxEntries(entries);
-  markOutboxAdopted();
   return { ...result, entries };
 };
 

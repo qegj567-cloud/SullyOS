@@ -78,7 +78,6 @@ import { ActiveMsgClient } from './activeMsgClient';
 import {
   AMSG_INSTANT_CHAT_PENDING_LS_KEY,
   AMSG_INSTANT_CHAT_STAGED_NOTICES_LS_KEY,
-  AMSG_OUTBOX_ADOPTED_LS_KEY,
   clearInstantChatPending,
   discardInstantChatExpiredNotices,
   drainOutbox,
@@ -140,7 +139,6 @@ const mockInstantChatFetch = (status: number, body: unknown) => {
 beforeEach(() => {
   localStorage.removeItem(AMSG_INSTANT_CHAT_PENDING_LS_KEY);
   localStorage.removeItem(AMSG_INSTANT_CHAT_STAGED_NOTICES_LS_KEY);
-  localStorage.removeItem(AMSG_OUTBOX_ADOPTED_LS_KEY);
   storeState.inbox = [];
   storeState.saved = [];
   storeState.markedNotices = [];
@@ -1437,8 +1435,7 @@ describe('推送丢了的补收（服务端账本）', () => {
   });
 
   const entry = (messageId: string, push: Record<string, any>, createdAt = Date.now()) => ({
-    id: 1, messageId, taskUuid: 'uuid-round-1', sessionId: 'sess-1',
-    messageIndex: 1, totalMessages: 1, createdAt, deliveredAt: null, push,
+    messageId, taskUuid: 'uuid-round-1', createdAt, push,
   });
 
   const stubOutbox = (entries: any[]) => {
@@ -1456,11 +1453,6 @@ describe('推送丢了的补收（服务端账本）', () => {
     expect(result.written).toBe(1); expect(result.ackNow).toEqual([]);
     expect(storeState.saved[0].charId).toBe('other-char');
     localStorage.removeItem('sully_user_spaces_v1');
-  });
-
-  // 有旧接管标记时也走同一条补收和去重链。
-  beforeEach(() => {
-    localStorage.setItem(AMSG_OUTBOX_ADOPTED_LS_KEY, JSON.stringify({ at: Date.now() }));
   });
 
   it('账本上的那条写进收件箱，字段跟 SW 收真推送时写的一份对得上', async () => {
@@ -1507,11 +1499,10 @@ describe('推送丢了的补收（服务端账本）', () => {
   it.each([47, 49, 21 * 24])('%i 小时前仍在云端的消息也写入收件箱，不能提前销账', async (hours) => {
     const messageId = `msg-retained-${hours}`;
     stubOutbox([entry(messageId, outboxPush(messageId), Date.now() - hours * 3_600_000)]);
-    const { written, ackNow, staleDropped } = await drainOutbox();
+    const { written, ackNow } = await drainOutbox();
     expect(written).toBe(1);
     expect(storeState.saved.map((m: any) => m.messageId)).toEqual([messageId]);
     expect(ackNow).toEqual([]);
-    expect(staleDropped).toBe(0);
   });
 
   it('完整历史里已有同 ID 的消息，只补销账，不重复上屏', async () => {
@@ -1519,10 +1510,9 @@ describe('推送丢了的补收（服务端账本）', () => {
     stubOutbox([entry(messageId, outboxPush(messageId), Date.now() - 49 * 3_600_000)]);
     await DB.saveMessage({ charId: CHAR.id, role: 'assistant', type: 'text', content: '已收下',
       metadata: { activeMsg2: { messageId } } } as any);
-    const { written, ackNow, staleDropped } = await drainOutbox();
+    const { written, ackNow } = await drainOutbox();
     expect(written).toBe(0);
     expect(ackNow).toEqual([messageId]);
-    expect(staleDropped).toBe(0);
   });
 
   it('本地历史核对失败时保留云端账目，不把未知当作未收到', async () => {
@@ -1663,14 +1653,9 @@ describe('推送丢了的补收（服务端账本）', () => {
 // 首次接管与之后补收一致：按实际落库情况去重，不能整批销掉存量。
 describe('第一次接上服务端账本', () => {
   const entry = (messageId: string, taskUuid: string) => ({
-    id: 1,
     messageId,
     taskUuid,
-    sessionId: 'sess-x',
-    messageIndex: 1,
-    totalMessages: 1,
     createdAt: Date.now(),
-    deliveredAt: null,
     push: {
       messageKind: 'content',
       message: '这是账本上的存量',
@@ -1741,7 +1726,7 @@ describe('第一次接上服务端账本', () => {
   it('手动补收与自动补收遵循同一条落库前不 ACK 的规则', async () => {
     stubOutboxOnce([entry('m-missed', 'uuid-missed')]);
     const ack = vi.spyOn(ActiveMsgClient, 'ackOutboxMessages').mockResolvedValue(undefined);
-    const { written, ackNow } = await drainOutbox({ treatBacklogAsMissed: true });
+    const { written, ackNow } = await drainOutbox();
     expect(written).toBe(1);
     expect(storeState.saved.map((m: any) => m.messageId)).toEqual(['m-missed']);
     expect(ackNow).toEqual([]);

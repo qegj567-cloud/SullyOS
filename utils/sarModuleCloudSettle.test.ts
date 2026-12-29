@@ -92,7 +92,7 @@ describe('settleSarModuleAfterCloudReply（走真库）', () => {
         const result = await settleSarModuleAfterCloudReply({
             charId: ctx.charId, snapshot: ctx.snapshot, userSurfaceRaw: userSurfaceRaw(ctx.userMsgA, ctx.userMsgB),
         });
-        expect(result.userSurfaceIds.sort()).toEqual([ctx.userMsgA, ctx.userMsgB].sort());
+        expect(result.messagesTouched).toBe(true);
         const a = await DB.getMessageById(ctx.userMsgA);
         const b = await DB.getMessageById(ctx.userMsgB);
         expect(a?.metadata?.sarModuleSurface).toMatchObject({
@@ -106,10 +106,9 @@ describe('settleSarModuleAfterCloudReply（走真库）', () => {
     it('目标消息丢了就跳过那一条，其余照写', async () => {
         const ctx = await setup();
         await DB.deleteMessage(ctx.userMsgA);
-        const result = await settleSarModuleAfterCloudReply({
+        await settleSarModuleAfterCloudReply({
             charId: ctx.charId, snapshot: ctx.snapshot, userSurfaceRaw: userSurfaceRaw(ctx.userMsgA, ctx.userMsgB),
         });
-        expect(result.userSurfaceIds).toEqual([ctx.userMsgB]);
         expect(await DB.getMessageById(ctx.userMsgA)).toBeNull();
         expect((await DB.getMessageById(ctx.userMsgB))?.metadata?.sarModuleSurface?.surface).toBe('想吃沙拉');
     });
@@ -125,8 +124,7 @@ describe('settleSarModuleAfterCloudReply（走真库）', () => {
 
     it('角色 / 用户各推进一回合，写进 DB，vrState 其它字段不动', async () => {
         const ctx = await setup();
-        const result = await settleSarModuleAfterCloudReply({ charId: ctx.charId, snapshot: ctx.snapshot });
-        expect(result.advanced).toEqual({ character: true, user: true });
+        await settleSarModuleAfterCloudReply({ charId: ctx.charId, snapshot: ctx.snapshot });
         expect((await readCharModule(ctx.charId))?.remainingTurns).toBe(ctx.charModule!.remainingTurns - 1);
         expect((await readUserModule())?.remainingTurns).toBe(ctx.userModule!.remainingTurns - 1);
         const char = (await DB.getAllCharacters()).find(c => c.id === ctx.charId)!;
@@ -139,11 +137,10 @@ describe('settleSarModuleAfterCloudReply（走真库）', () => {
         const last: SARModuleRuntimeState = { ...ctx.charModule!, phase: 'afterglow', remainingTurns: 0, afterglowTurns: 1 };
         const char = (await DB.getAllCharacters()).find(c => c.id === ctx.charId)!;
         await DB.saveCharacter({ ...char, vrState: { ...char.vrState!, sarModule: last } });
-        const result = await settleSarModuleAfterCloudReply({
+        await settleSarModuleAfterCloudReply({
             charId: ctx.charId,
             snapshot: { ...ctx.snapshot, character: toSARModuleSurfaceSource(last) },
         });
-        expect(result.advanced.character).toBe(true);
         const after = (await DB.getAllCharacters()).find(c => c.id === ctx.charId)!;
         expect('sarModule' in (after.vrState || {})).toBe(false);
         expect(after.vrState?.enabled).toBe(true);
@@ -156,9 +153,11 @@ describe('settleSarModuleAfterCloudReply（走真库）', () => {
             snapshot: { ...ctx.snapshot, reroll: true },
             userSurfaceRaw: userSurfaceRaw(ctx.userMsgA, ctx.userMsgB),
         });
-        expect(result.advanced).toEqual({ character: false, user: false });
-        expect(result.userSurfaceIds.length).toBe(2);
-        expect(result.eventsWritten).toBe(true);
+        expect(result.messagesTouched).toBe(true);
+        const b = await DB.getMessageById(ctx.userMsgB);
+        expect((await DB.getMessageById(ctx.userMsgA))?.metadata?.sarModuleSurface?.surface).toBe('今天元气满满');
+        expect(b?.metadata?.sarModuleSurface?.surface).toBe('想吃沙拉');
+        expect(b?.metadata?.sarModuleEvents).toEqual(ctx.snapshot.events);
         expect((await readCharModule(ctx.charId))?.remainingTurns).toBe(ctx.charModule!.remainingTurns);
         expect((await readUserModule())?.remainingTurns).toBe(ctx.userModule!.remainingTurns);
     });
@@ -170,8 +169,7 @@ describe('settleSarModuleAfterCloudReply（走真库）', () => {
         await DB.saveCharacter({ ...char, vrState: { ...char.vrState!, sarModule: replacement } });
         expect(replacement.runId).not.toBe(ctx.charModule!.runId);
 
-        const result = await settleSarModuleAfterCloudReply({ charId: ctx.charId, snapshot: ctx.snapshot });
-        expect(result.advanced.character).toBe(false);
+        await settleSarModuleAfterCloudReply({ charId: ctx.charId, snapshot: ctx.snapshot });
         expect(await readCharModule(ctx.charId)).toEqual(replacement);
     });
 
@@ -181,11 +179,11 @@ describe('settleSarModuleAfterCloudReply（走真库）', () => {
             ...ctx.snapshot,
             user: { ...ctx.snapshot.user!, phase: 'afterglow' },
         };
-        const result = await settleSarModuleAfterCloudReply({
+        await settleSarModuleAfterCloudReply({
             charId: ctx.charId, snapshot, userSurfaceRaw: userSurfaceRaw(ctx.userMsgA, ctx.userMsgB),
         });
-        expect(result.userSurfaceIds).toEqual([]);
         expect((await DB.getMessageById(ctx.userMsgA))?.metadata?.sarModuleSurface).toBeUndefined();
+        expect((await DB.getMessageById(ctx.userMsgB))?.metadata?.sarModuleSurface).toBeUndefined();
     });
 
     it('每次调用都按快照里有的那几侧派发回灌事件（没推进也派，让内存对齐 DB）', async () => {

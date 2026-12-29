@@ -10,7 +10,6 @@
 .fm-setting{position:relative;isolation:isolate;height:clamp(170px,32vh,315px);overflow:hidden}
 .fm-setting .fm-vista{position:absolute;width:100%;height:100%;inset:0;z-index:-1}
 .fm-setting .fm-actor{position:absolute;inset:2% 2% -6%}
-.fm-dialogue[data-demo] .fm-actor[data-mood="盯"]{justify-content:flex-end;right:-2%}
 .fm-setting .fm-avatar img{width:32%;max-width:122px}
 .fm-dialogue-line{position:relative;padding:23px 18px 4px;color:#fff8e5;scroll-margin:32px 0 14px;overflow-wrap:anywhere}
 .fm-dialogue-line strong{position:absolute;left:16px;top:-17px;border-radius:12px 12px 12px 2px;background:#ffddaa;color:#6b3a2d;font:700 15px/1.4 var(--fm-round);padding:5px 20px;max-width:80%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}

@@ -2,7 +2,7 @@ import {describe,it,expect,vi} from 'vitest';
 import {AppID,type CharacterProfile,type APIConfig,type CharacterGroup} from '../../types';
 import {
     emptyPets,feed,pat,petImage,record,replacePetSlot,resolvePetScalePx,resolvePetTheme,stagePet,setStillPet,
-    resolveRoamMode,setPetScalePx,setPetSizePreset,settle,startTask,togglePet,touchRecentPet,parsePets,
+    resolveRoamMode,setPetScalePx,settle,togglePet,touchRecentPet,parsePets,
 } from './state';
 import {filterPetRoster,sliceVirtualRoster} from './rosterFilter';
 import {localReaction,cleanCorpus,recentExperiences} from './localReactions';
@@ -41,7 +41,8 @@ describe('随行桌宠',()=>{
 
     it('替换背景与状态同时提交，旧媒体补图不会切到旧图',async()=>{
         const {DB}=await import('../db');
-        const {readPets,savePetBackdrop}=await import('./store');
+        const {savePetBackdrop}=await import('./store');
+        const {readPets}=await import('./petSubscription');
         const {saveUserSpaces}=await import('../userSpaces');
         const {exportUserSpaces,importUserSpaces}=await import('../userSpaceBackup');
         const {default:JSZip}=await import('jszip');
@@ -108,7 +109,7 @@ describe('随行桌宠',()=>{
         setPetScalePx(legacy,40);
         expect(legacy.scalePx).toBe(52);
         expect(legacy.size).toBe('sm');
-        setPetSizePreset(legacy,'md');
+        setPetScalePx(legacy,82);
         expect(resolvePetScalePx(legacy)).toBe(82);
 
         const dirty=parsePets(JSON.stringify({...legacy,scalePx:999,roamMode:'flying',theme:'neon'}));
@@ -163,7 +164,7 @@ describe('随行桌宠',()=>{
     it('零食扣币和任务只结算一次，三围有保底，投喂触发吃东西动作',()=>{
         const s=emptyPets();togglePet(s,'a',0);feed(s,'a',0,'阿梨');expect(s.coins).toBe(26);
         expect(s.journal.at(-1)?.lines[0].motion).toBe('eat');
-        startTask(s,char,'work',0);expect(()=>startTask(s,char,'work',1)).toThrow();
+        s.pets.a.task={kind:'work',name:char.name,ends:900000};
         settle(s,360000000);settle(s,360000000);
         expect(s.coins).toBe(44);expect(s.journal).toHaveLength(2);expect(s.pets.a.satiety).toBe(20);
         pat(s.pets.a,360000001);pat(s.pets.a,360000002);expect(s.pets.a.mood).toBe(22);
@@ -177,12 +178,14 @@ describe('随行桌宠',()=>{
     });
 
     it('私密页、口令、锁屏、后台和回避 App 均停止',()=>{
-        const doc=(match='',hidden=false)=>({hidden,querySelector:(s:string)=>match.length>0&&s.includes(match)?{}:null}) as Document;
-        for(const marker of ['dialog[open]','input[type=password]:focus','[data-app-lock-screen]','[data-pet-private]'])expect(blocked(AppID.Chat,{muted:[]},false,doc(marker))).toBe(true);
-        expect(blocked(AppID.Settings,{muted:[AppID.Settings]},false,doc())).toBe(true);
-        expect(blocked(AppID.Chat,{muted:[]},true,doc())).toBe(true);
-        expect(blocked(AppID.Chat,{muted:[]},false,doc('',true))).toBe(true);
-        expect(blocked(AppID.Chat,{muted:[]},false,doc())).toBe(false);
+        const stopped=(app:AppID,muted:AppID[]=[],match='',hidden=false)=>{
+            vi.stubGlobal('document',{hidden,querySelector:(s:string)=>match.length>0&&s.includes(match)?{}:null});
+            try{return blocked(app,{muted});}finally{vi.unstubAllGlobals();}
+        };
+        for(const marker of ['dialog[open]','input[type=password]:focus','[data-app-lock-screen]','[data-pet-private]'])expect(stopped(AppID.Chat,[],marker)).toBe(true);
+        expect(stopped(AppID.Settings,[AppID.Settings])).toBe(true);
+        expect(stopped(AppID.Chat,[],'',true)).toBe(true);
+        expect(stopped(AppID.Chat)).toBe(false);
         expect(cleanSummary('hello https://private.test a@example.com sk-private AIzaSECRET eyJSECRET ghp_token 123456789012345678901')).toBe('hello … … … … … … …');
     });
 

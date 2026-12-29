@@ -33,7 +33,7 @@ export default async function handler(req: any, res: any) {
     }
 
     try {
-        const apiKey = req.headers['xi-api-key'] || req.query?.apiKey;
+        const apiKey = req.headers['xi-api-key'];
         if (!apiKey) {
             return res.status(401).json({ error: 'Missing xi-api-key' });
         }

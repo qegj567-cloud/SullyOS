@@ -132,8 +132,6 @@ export type SarEnvelopePiece = SARModuleRoundPiece;
 export interface SarEnvelopeParse {
   /** 真意全文：各轮真意按顺序换行拼接（跨轮重抄段已去重）。directives / 分段 / self_log 都只认它。 */
   canonical: string;
-  /** 至少有一轮守了信封。全都没守时 canonical 就是各轮原文（只剥掉散落的信封标签）。 */
-  enveloped: boolean;
   /** 每一轮各自的真意与外显，外显按轮对齐时用；不要求信封时为空。 */
   pieces: SarEnvelopePiece[];
   /** 用户本轮输入的外显（USER_SURFACE 原文，只在用户模块 active 时有）。 */
@@ -153,7 +151,6 @@ export const parseSarEnvelopeRounds = (
   const parsed = parseSARModuleReplyRounds(rounds, plan);
   return {
     canonical: parsed.canonical,
-    enveloped: parsed.enveloped,
     pieces: parsed.pieces,
     ...(parsed.userSurface ? { userSurface: parsed.userSurface } : {}),
   };

@@ -1,5 +1,6 @@
 import {expect,it} from 'vitest';
-import {assignHomeTurns,homeTurnMessages} from './homeTurns';
+import {assignHomeTurns} from './homeTurns';
+import {homeSegmentMessages} from './homeContextSegments';
 import {DB,openDB} from './db';
 import {loadCharacterContextMessages} from './chatContextRange';
 import {buildHomeConversationPayload} from './homeConversation';
@@ -10,16 +11,15 @@ const example=[event('e1','U摸了C'),event('e2','U坐下了'),event('e3','U看�
 let sequence=0;const character=()=>({id:'home-turns-'+(++sequence),name:'C',contextRangePolicyVersion:1,contextRangeMode:'manual',contextLimit:50,home3D:{records:example}} as CharacterProfile);
 const scene={roomId:'r',roomName:'客厅',present:true,busy:false,activity:'站着',actions:[]} as HomeScene;
 const user={name:'U'} as UserProfile,api={baseUrl:'test',model:'test'} as APIConfig;
-it('the full example occupies one row, next user action opens the second',()=>{
- const records=assignHomeTurns([...example,event('e7','U去拿水')]);const rows=homeTurnMessages('c',records);
- expect(rows).toHaveLength(2);for(const e of example)expect(rows[0].content).toContain(e.text);
- expect(rows[1].content).toContain('U去拿水');expect(rows[0].metadata.homeRecordIds).toHaveLength(6);
- expect(homeTurnMessages('c',records.filter(e=>e.id!=='e1'))[0].metadata.homeTurnId).toBe('e1');
+it('the full example occupies one turn, next user action opens the second',()=>{
+ const records=assignHomeTurns([...example,event('e7','U去拿水')]);
+ expect(records.map(e=>e.turnId)).toEqual(['e1','e1','e1','e1','e1','e1','e7']);
+ expect(assignHomeTurns(records.filter(e=>e.id!=='e1'))[0].turnId).toBe('e1');
 });
 it('a late model reply/action stays in its original turn after the user starts another',()=>{
  const records=[...example.slice(0,4),event('e7','U去拿水'),...example.slice(4)];
- const rows=homeTurnMessages('c',records);expect(rows).toHaveLength(2);
- expect(rows[0].content).toContain('我在睡觉');expect(rows[0].content).toContain('C走到U身边');expect(rows[1].metadata.homeRecordIds).toEqual(['e7']);
+ expect(assignHomeTurns(records).filter(e=>e.turnId==='e1').map(e=>e.id)).toEqual(example.map(e=>e.id));
+ expect(assignHomeTurns(records).filter(e=>e.turnId!=='e1').map(e=>e.id)).toEqual(['e7']);
 });
 it('stored replies and action segments get new IDs while earlier messages retain theirs',async()=>{
  const char=character();char.home3D!.records=example.slice(0,4);await DB.saveCharacter(char);const before=await loadCharacterContextMessages(char);
@@ -50,5 +50,5 @@ it('home requests use all shared sources once, no parallel home summary, and reg
 
 it('omits routine footsteps but retains approaching a person and spoken words',()=>{
  const records=[event('walk','C在房间里走了几步','character'),event('move','U在房间里走动'),event('near','C走到U身边','character'),event('say','我走了几步','user','message')];
- const rows=homeTurnMessages('c',records);expect(rows).toHaveLength(1);expect(rows[0].content).not.toContain('C在房间里走了几步');expect(rows[0].content).not.toContain('U在房间里走动');expect(rows[0].content).toContain('C走到U身边');expect(rows[0].content).toContain('我走了几步');
+ const rows=homeSegmentMessages('c',records);expect(rows.map(r=>r.metadata.homeRecordIds)).toEqual([['near'],['say']]);expect(rows[0].content).toContain('C走到U身边');expect(rows[1].content).toContain('我走了几步');
 });

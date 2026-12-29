@@ -206,7 +206,6 @@ export interface AmsgDebugReport {
    */
   tick: 'unknown' | 'idle' | 'healthy' | 'failing' | 'stalled';
   server: { version: string | null; featureCount: number } | null;
-  vapidPublicKey: string | null;
 }
 
 /**
@@ -238,7 +237,6 @@ export const parseAmsgDebugReport = (body: unknown): AmsgDebugReport | null => {
     server: data.server && typeof data.server === 'object'
       ? { version: data.server.version ?? null, featureCount: Number(data.server.featureCount) || 0 }
       : null,
-    vapidPublicKey: typeof data.vapidPublicKey === 'string' ? data.vapidPublicKey : null,
   };
 };
 
@@ -910,7 +908,7 @@ export interface InstantChatGateInput {
   connected: boolean;
   /** 这台设备订阅了推送。 */
   pushSubscribed: boolean;
-  /** 这台 Worker 认 `POST /instant-chat`（GET /config-check 的 instantChat 标志）。 */
+  /** 这台 Worker 认 `POST /instant-chat`（GET /config-check 的 instantTick 与 instantBackground 标志）。 */
   workerSupportsInstantChat: boolean;
 }
 

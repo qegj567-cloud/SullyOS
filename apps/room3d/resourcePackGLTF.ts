@@ -6,7 +6,7 @@ import {readPackAsset,resourcePath} from './resourcePacks';
 /** Only this model and its texture dependencies are materialized, never the entire pack. */
 export async function loadHomeGLTF(url:string,signal?:AbortSignal){
  const local=await readPackAsset(url);
- if(signal?.aborted)throw signal.reason;
+ signal?.throwIfAborted();
  const absolute=new URL(url,location.href),base=new URL('.',absolute).href;
  const manager=new LoadingManager(),urls:string[]=[];
  try{
@@ -19,7 +19,7 @@ export async function loadHomeGLTF(url:string,signal?:AbortSignal){
   let bytes:ArrayBuffer;
   if(local)bytes=await local.blob.arrayBuffer();
   else {const response=await fetch(url,{signal});if(!response.ok)throw new Error('模型加载失败，请重试');bytes=await response.arrayBuffer();}
-  if(signal?.aborted)throw signal.reason;
+  signal?.throwIfAborted();
   return await loader.parseAsync(bytes,base);
  }finally{urls.forEach(value=>URL.revokeObjectURL(value));}
 }

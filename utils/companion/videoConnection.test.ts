@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { companionVideoRouteLabel, testCompanionVideoDirect } from './videoConnection';
-import { COMPANION_ARK_PLAN, COMPANION_VIDEO_PROVIDERS } from './videoProviders';
+import { COMPANION_VIDEO_PROVIDERS } from './videoProviders';
 import { setProxyWorkerUrlOverride } from '../proxyWorker';
+
+const ARK_PLAN = { baseUrl: 'https://ark.cn-beijing.volces.com/api/plan/v3', model: 'doubao-seed-2.1-pro' };
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setProxyWorkerUrlOverride(null); });
 const signal = () => new AbortController().signal;
@@ -10,7 +12,7 @@ const signal = () => new AbortController().signal;
 it('describes the real video route for regular Ark, GLM, the plan and a user proxy', () => {
   expect(companionVideoRouteLabel(COMPANION_VIDEO_PROVIDERS.doubao)).toContain('ark.cn-beijing.volces.com');
   expect(companionVideoRouteLabel(COMPANION_VIDEO_PROVIDERS.zhipu)).toContain('自配跨域地址');
-  expect(companionVideoRouteLabel(COMPANION_ARK_PLAN)).toContain('仅本机预览');
+  expect(companionVideoRouteLabel(ARK_PLAN)).toContain('仅本机预览');
   setProxyWorkerUrlOverride('https://custom-proxy.example/relay');
   expect(companionVideoRouteLabel({ baseUrl: 'https://my-endpoint.test/v1' })).toContain('my-endpoint.test');
 });
@@ -19,9 +21,9 @@ it('checks the official plan directly with an empty request, never the applicati
   const cancel = vi.fn(async () => {});
   const fetch = vi.fn(async () => ({ status: 401, type: 'cors', body: { cancel } }));
   vi.stubGlobal('fetch', fetch);
-  const result = await testCompanionVideoDirect({ ...COMPANION_ARK_PLAN, apiKey: 'draft-secret' }, signal());
+  const result = await testCompanionVideoDirect({ ...ARK_PLAN, apiKey: 'draft-secret' }, signal());
   expect(fetch).toHaveBeenCalledOnce();
-  expect(fetch).toHaveBeenCalledWith(`${COMPANION_ARK_PLAN.baseUrl}/chat/completions`, expect.objectContaining({
+  expect(fetch).toHaveBeenCalledWith(`${ARK_PLAN.baseUrl}/chat/completions`, expect.objectContaining({
     mode: 'cors', credentials: 'omit', redirect: 'error', method: 'POST', body: '{}',
     headers: { Authorization: 'Bearer draft-secret', 'Content-Type': 'application/json' },
     __sullyMeta: { appId: 'companion', appName: '同行', purpose: '测试连接' }, __sullyHandlesFailure: true,

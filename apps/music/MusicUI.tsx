@@ -22,7 +22,6 @@ export const C = {
   glow:     '#cdc6e9',       // 发光淡紫
   sakura:   '#f4c2cf',       // 樱花粉 (装饰)
   lavender: '#cfc3e8',       // 薰衣草 (装饰)
-  surface:  'rgba(255,255,255,0.65)',
   glass:    'rgba(255,255,255,0.35)',
   text:     '#22232a',       // 正文
   muted:    '#6b6688',       // 弱文字 (紫调)
@@ -41,11 +40,9 @@ const injectStyles = () => {
 @keyframes shizuku-float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-18px) scale(1.08)}}
 @keyframes shizuku-drift{0%{transform:translateX(0) translateY(0) rotate(0deg)}25%{transform:translateX(12px) translateY(-10px) rotate(5deg)}50%{transform:translateX(-6px) translateY(-20px) rotate(-3deg)}75%{transform:translateX(8px) translateY(-8px) rotate(4deg)}100%{transform:translateX(0) translateY(0) rotate(0deg)}}
 @keyframes shizuku-twinkle{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:.9;transform:scale(1.2)}}
-@keyframes shizuku-ripple{0%{transform:scale(0);opacity:.6}100%{transform:scale(4);opacity:0}}
 @keyframes shizuku-glow{0%,100%{box-shadow:0 0 15px ${C.glow}30,0 0 40px ${C.glow}10}50%{box-shadow:0 0 25px ${C.glow}50,0 0 60px ${C.glow}20}}
 @keyframes shizuku-vinyl{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @keyframes shizuku-shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
-@keyframes shizuku-drop{0%{transform:translateY(-30px) scale(0);opacity:0}40%{opacity:.7}100%{transform:translateY(100vh) scale(1);opacity:0}}
 .shizuku-glass{background:rgba(255,255,255,0.22);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border:1px solid rgba(255,255,255,0.35)}
 .shizuku-glass-strong{background:rgba(255,255,255,0.45);backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);border:1px solid rgba(255,255,255,0.5)}
 .shizuku-scrollbar::-webkit-scrollbar{width:3px}
@@ -502,8 +499,8 @@ export const VinylDisc: React.FC<{
 };
 
 /* ══════════ 时间 / 元数据 chip ══════════ */
-export const MetaChip: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <span className={`px-2 py-0.5 text-[10px] tracking-[0.15em] ${className}`}
+export const MetaChip: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span className="px-2 py-0.5 text-[10px] tracking-[0.15em]"
     style={{
       color: C.primary,
       background: 'rgba(255,255,255,0.55)',
@@ -514,7 +511,7 @@ export const MetaChip: React.FC<{ children: React.ReactNode; className?: string 
   </span>
 );
 
-/* ══════════ 子操作行 (Like / Sync / Loop / Add) ══════════ */
+/* ══════════ 子操作行 (Like / Sync / Loop) ══════════ */
 export type SubPlayMode = 'loop' | 'single' | 'shuffle';
 export const SubActions: React.FC<{
   onLike?: () => void;
@@ -526,8 +523,7 @@ export const SubActions: React.FC<{
   showDownload?: boolean;
   playMode?: SubPlayMode;
   onCyclePlayMode?: () => void;    // 循环模式切换
-  onAdd?: () => void;
-}> = ({ onLike, liked, likeStatus = 'ready', onSync, showSync, onDownload, showDownload, playMode = 'loop', onCyclePlayMode, onAdd }) => {
+}> = ({ onLike, liked, likeStatus = 'ready', onSync, showSync, onDownload, showDownload, playMode = 'loop', onCyclePlayMode }) => {
   const Item = ({ icon, label, onClick, active }: { icon: React.ReactNode; label: string; onClick?: () => void; active?: boolean }) => (
     <button onClick={onClick} disabled={!onClick}
       className="flex flex-col items-center gap-1 min-w-[40px] active:scale-95">
@@ -572,11 +568,6 @@ export const SubActions: React.FC<{
       <path d="M7 20l-3-3 3-3" /><path d="M4 17h12a4 4 0 0 0 4-4v0" />
     </svg>
   );
-  const addSvg = (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={C.primary} strokeWidth="1.5">
-      <path d="M3 6h13M3 12h13M3 18h9M17 15v6M14 18h6" />
-    </svg>
-  );
   const downloadSvg = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.primary} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 4v12" />
@@ -594,7 +585,6 @@ export const SubActions: React.FC<{
       {showSync && onSync && <Item onClick={onSync} active label="对轴" icon={syncSvg} />}
       {showDownload && onDownload && <Item onClick={onDownload} active label="保存" icon={downloadSvg} />}
       {onCyclePlayMode && <Item onClick={onCyclePlayMode} active={playMode !== 'loop'} label={playModeLabel[playMode]} icon={loopSvg} />}
-      {onAdd && <Item onClick={onAdd} label="添加" icon={addSvg} />}
     </div>
   );
 };

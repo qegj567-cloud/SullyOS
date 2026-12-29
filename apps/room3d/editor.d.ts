@@ -16,7 +16,7 @@ export interface HomeEditor {
  performGuestAction(id:string,action:string):boolean;
  performResidentActions(id:string,ids:string[],replyTo?:string,signal?:AbortSignal):Promise<'completed'|'cancelled'|'unavailable'>;
 }
-export interface HomeEditor {performHomeActions?(ids:string[],replyTo?:string):Promise<'completed'|'cancelled'|'unavailable'>;finishAutonomousAction?():void;getHomeScene():HomeScene;updateRecords(records:HomeRecord[]):void;performHomeAction(id:string,source?:HomeRecordSource,replyTo?:string):'started'|'pending'|'unavailable';setAutonomy(value:boolean):void;openPanel(name:string):void}
+export interface HomeEditor {performHomeActions(ids:string[],replyTo?:string):Promise<'completed'|'cancelled'|'unavailable'>;finishAutonomousAction?():void;getHomeScene():HomeScene;updateRecords(records:HomeRecord[]):void;performHomeAction(id:string,source?:HomeRecordSource,replyTo?:string):'started'|'pending'|'unavailable';setAutonomy(value:boolean):void;openPanel(name:string):void}
 export interface HomeEditor {setResidentExpression(id:string,settings:ResidentExpression):void}
 export interface HomeEditor {setResidentRoom(roomId:string|null|undefined,force?:boolean):void}
 export interface HomeEditor {setHomelyChatOpen?(open:boolean):void}
@@ -29,7 +29,7 @@ export function mountHomeEditor(host:HTMLElement,options:{assetBase:string;first
 
 export interface HomeEditor {getResidentAnchor?(id?:string):{x:number;y:number;width:number;height:number;headTopY?:number;insetLeft?:number;insetRight?:number}|null}
 
-export interface HomeEditor {greetOwner?():void;summonOwner?():boolean;getOwnerName?():string;getResidentPosture?(id:string):string;standResident?(id:string):boolean;setResidentBedMode?(id:string,mode:string):boolean;controlResident?(id:string):boolean}
+export interface HomeEditor {greetOwner?():void;summonOwner?():boolean;getResidentPosture?(id:string):string;standResident?(id:string):boolean;setResidentBedMode?(id:string,mode:string):boolean;controlResident?(id:string):boolean}
 
 export interface HomeEditor {setResidentPortraits(entries:Array<{id:string;label:string;avatar?:string}>):void}
 

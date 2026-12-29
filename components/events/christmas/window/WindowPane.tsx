@@ -17,7 +17,7 @@ export type WindowPaneProps = {
     original?:Sheet;
     onChange?:(value:Sheet,action:string)=>void;
     onBusy?:(busy:boolean)=>void;
-    onOpen?:(how:'erase'|'add'|'open'|'miss', sheet:Sheet)=>void;
+    onOpen?:(how:'erase'|'add'|'open'|'miss')=>void;
     name:string;
     motif?:string;
     paused?:boolean;
@@ -128,8 +128,7 @@ export function WindowPane({mode,value,original,onChange,onBusy,onOpen,name,moti
     const frame=useRef<number>();
     const opened=useRef(false);
     const current=useRef(value);
-    const [local,setLocal]=useState(value);
-    const sheet=onChange || readonly ? value : local;
+    const sheet=value;
     const [initial]=useState(()=>replayOnMount && !reduced ? (value[0]?.at || 0) : fog && !reduced && value.length===1 && value[0]?.source==='seed'
         ? 225 : endOf(value));
     const clock=useRef({elapsed:initial,base:performance.now(),running:!paused});
@@ -217,10 +216,7 @@ export function WindowPane({mode,value,original,onChange,onBusy,onOpen,name,moti
             return false;
         }
         current.current=next;
-        if(next!==sheet) {
-            if(onChange) onChange(next,action);
-            else setLocal(next);
-        }
+        if(next!==sheet) onChange?.(next,action);
         if(sound) onSound?.(sound);
         setConfirmClear(false);
         if(drawer && toolPanel.current?.contains(document.activeElement)) focusTray.current=true;
@@ -250,7 +246,7 @@ export function WindowPane({mode,value,original,onChange,onBusy,onOpen,name,moti
         if(!fog||opened.current||locked) return;
         opened.current=true;
         onSound?.('knock');
-        onOpen?.(openingGesture(current.current),current.current);
+        onOpen?.(openingGesture(current.current));
     }
     function finish() {
         const g=active.current;

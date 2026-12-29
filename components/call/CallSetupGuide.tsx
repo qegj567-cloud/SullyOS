@@ -7,7 +7,6 @@ export type CallSetupGuideStep = 'model' | 'camera';
 
 interface CallSetupGuideProps {
   step: CallSetupGuideStep;
-  characterName: string;
   modelName?: string;
   modelFormat?: 'live2d' | 'vrm';
   avatarSource: CompanionAvatarSource;
@@ -152,7 +151,6 @@ export function CallAvatarOptions({ modelName, modelFormat, avatarSource, static
 
 const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
   step,
-  characterName,
   modelName,
   modelFormat,
   avatarSource,

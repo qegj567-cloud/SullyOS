@@ -120,9 +120,9 @@ export function isPlainBackupValue(value: unknown, field = ''): boolean {
  */
 export function deepCloneForExport<T>(value: T): T {
     try {
-        if (typeof structuredClone === 'function') return structuredClone(value);
+        return structuredClone(value);
     } catch {
-        // 个别老 WebView 没有 structuredClone 或克隆失败，落到 JSON 兜底。
+        // 值里混进了不能克隆的东西（如函数），落到 JSON 兜底。
     }
     return JSON.parse(JSON.stringify(value));
 }

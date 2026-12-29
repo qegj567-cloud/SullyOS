@@ -3,7 +3,7 @@ import Modal, { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from 
 import type { CharacterProfile } from '../../types';
 
 export const memorySelfCheckKey = (id: string) => `memory-context-self-check:v1:${id}`;
-export const activeLegacyMonths = (char: Pick<CharacterProfile, 'memoryPalaceEnabled' | 'activeMemoryMonths'>) =>
+const activeLegacyMonths = (char: Pick<CharacterProfile, 'memoryPalaceEnabled' | 'activeMemoryMonths'>) =>
     char.memoryPalaceEnabled ? [...new Set(char.activeMemoryMonths || [])].sort() : [];
 
 export default function MemoryContextSelfCheck({ character, active, onDisable }: {

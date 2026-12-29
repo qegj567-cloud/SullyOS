@@ -120,7 +120,6 @@ const NEVER_RAN_REASONS = new Set([
   'unreachable',
   'not_enabled',
   'not_configured',
-  'not_supported',
   'no_api_key',
   'no_identity',
   'parse_error',

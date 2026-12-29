@@ -4,7 +4,6 @@
  * 纯 Canvas API，无外部依赖。
  * - pixelizeImage: 缩放 + 调色板量化 + 轮廓生成
  * - removeBackground: 四角 flood fill 背景去除
- * - autoSplit: 连通域分析，分割合并的形状
  */
 
 // ─── 像素化主函数 ────────────────────────────────────
@@ -156,64 +155,6 @@ export function removeBackground(source: ImageData, threshold = 30): ImageData {
   }
 
   return result;
-}
-
-// ─── 连通域分割 ──────────────────────────────────────
-
-/**
- * 分割合并的形状，返回每个独立形状的边界框。
- */
-export function autoSplit(source: ImageData): { x: number; y: number; w: number; h: number }[] {
-  const { width, height, data } = source;
-  const labels = new Int32Array(width * height);
-  let nextLabel = 1;
-  const boxes: Map<number, { minX: number; minY: number; maxX: number; maxY: number }> = new Map();
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const idx = y * width + x;
-      const a = data[idx * 4 + 3];
-      if (a < 20 || labels[idx] !== 0) continue;
-
-      // BFS 标记连通域
-      const label = nextLabel++;
-      const queue = [idx];
-      labels[idx] = label;
-      let minX = x, minY = y, maxX = x, maxY = y;
-
-      while (queue.length > 0) {
-        const pos = queue.shift()!;
-        const px = pos % width;
-        const py = Math.floor(pos / width);
-        minX = Math.min(minX, px);
-        minY = Math.min(minY, py);
-        maxX = Math.max(maxX, px);
-        maxY = Math.max(maxY, py);
-
-        const neighbors = [
-          [px - 1, py], [px + 1, py],
-          [px, py - 1], [px, py + 1],
-        ];
-        for (const [nx, ny] of neighbors) {
-          if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
-            const nIdx = ny * width + nx;
-            if (labels[nIdx] === 0 && data[nIdx * 4 + 3] >= 20) {
-              labels[nIdx] = label;
-              queue.push(nIdx);
-            }
-          }
-        }
-      }
-
-      boxes.set(label, { minX, minY, maxX, maxY });
-    }
-  }
-
-  // 过滤掉太小的碎片（面积 < 总面积的 1%）
-  const totalArea = width * height;
-  return Array.from(boxes.values())
-    .map(b => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX + 1, h: b.maxY - b.minY + 1 }))
-    .filter(b => b.w * b.h >= totalArea * 0.01);
 }
 
 // ─── 辅助函数 ────────────────────────────────────────

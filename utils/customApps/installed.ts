@@ -30,7 +30,6 @@ export interface CustomAppSummary {
   fingerprint?: string;
   disabled: boolean;
   installedAt: number;
-  updatedAt: number;
   /** 生效的配额：没单独调过就是默认值。 */
   storageQuotaBytes: number;
   permissions: CustomAppManifest['permissions'];
@@ -92,7 +91,6 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   ...(app.fingerprint !== undefined ? { fingerprint: app.fingerprint } : {}),
   disabled: app.disabled,
   installedAt: app.installedAt,
-  updatedAt: app.updatedAt,
   storageQuotaBytes: app.storageQuotaBytes ?? STORAGE_DEFAULT_QUOTA_BYTES,
   permissions: app.manifest.permissions,
   requiredPermissions: app.manifest.requiredPermissions ?? [],
@@ -340,8 +338,6 @@ export const resetCustomAppIcon = (id: string): Promise<void> =>
   updateInstalled(id, ({ packageIcon, ...app }) => (packageIcon === undefined ? app : { ...app, icon: packageIcon }));
 
 /** 配额夹在可调范围里，按整字节存。 */
-export { clampCustomAppQuota };
-
 export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
   updateInstalled(id, (app) => ({ ...app, storageQuotaBytes: clampCustomAppQuota(bytes) }));
 

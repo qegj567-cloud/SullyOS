@@ -96,5 +96,3 @@ dialog.k-photo {
     .k-photo-panel { min-height: 88px; max-height: 38dvh; }
     .k-photo-result { grid-column: 1/-1; width: min(70dvh, 100%); justify-self: center; }
 }
-/* 横屏键盘弹出时只铺到键盘上沿，整个弹窗滚动。 */
-html[data-sully-short] body.ios-keyboard-open dialog.k-photo { height: auto; max-height: var(--visual-viewport-height, 100dvh); margin-top: 0; }

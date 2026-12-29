@@ -1,5 +1,5 @@
 /**
- * 手账视觉原语：糖果色调色板 + 装订环 + 多种胶带 + 拍立得 + 全息渐变
+ * 手账视觉原语：糖果色调色板 + 装订环 + 多种胶带
  *
  * 全部用 Tailwind class + inline style + SVG 实现，零额外依赖。
  */
@@ -16,7 +16,6 @@ export const PAPER_TONES = {
 
     // 封面 / 强调（替换原来的牛皮）
     cover:      '#f8c7d4',     // 樱花粉封
-    coverDark:  '#e9a8bb',
     spine:      '#dcc7d5',     // 装订线/标签底
 
     // 文字：稍微偏紫的深色，不用纯黑、不用棕
@@ -33,7 +32,6 @@ export const PAPER_TONES = {
     accentLemon:  '#f5e295',  // 蜜黄
     accentLavender: '#d6c8e8', // 薰衣草
     accentSilver: '#dde5ed',  // 烫银
-    accentGold:   '#f0d27a',  // 烫金
 };
 
 // ─── 字体堆栈 ─────────────────────────────────────────
@@ -70,14 +68,8 @@ export const MONO_STACK: React.CSSProperties = {
     fontFamily: '"Courier Prime", "Courier New", "SFMono-Regular", monospace',
 };
 
-// ─── 全息 / 渐变 helper（封面、丝带、shimmer 用）─────
-export const HOLO_GRADIENT =
-    'linear-gradient(135deg, #ffe2ec 0%, #e2eaff 25%, #e2fff0 50%, #fff8d6 75%, #ffe2ec 100%)';
-export const HOLO_GRADIENT_SOFT =
-    'linear-gradient(135deg, rgba(255,226,236,0.6) 0%, rgba(226,234,255,0.6) 50%, rgba(255,248,214,0.6) 100%)';
-
 // ─── 纸张图案（每页背景）─────────────────────────────
-export type PaperKind = 'plain' | 'lined' | 'grid' | 'dot' | 'cream' | 'mint' | 'rose' | 'sky' | 'sage';
+export type PaperKind = 'plain' | 'lined' | 'grid' | 'dot' | 'cream' | 'mint' | 'rose' | 'sky';
 
 export const PAPERS: Record<PaperKind, { bg: string; style?: React.CSSProperties }> = {
     plain: { bg: PAPER_TONES.paper },
@@ -97,19 +89,11 @@ export const PAPERS: Record<PaperKind, { bg: string; style?: React.CSSProperties
     mint:  { bg: PAPER_TONES.paperMint },
     rose:  { bg: '#ffe8ee' },
     sky:   { bg: '#e6f0f7' },
-    // legacy 兼容（别处可能传 'sage'）
-    sage:  { bg: PAPER_TONES.paperMint },
 };
 
 // ─── 装订环列（左侧穿孔 + 烫银金属环）─────────────────
-export const BinderRings: React.FC<{ count?: number; tone?: 'silver' | 'gold' | 'pink' }> = ({
-    count = 7, tone = 'silver',
-}) => {
-    const c = tone === 'gold'
-        ? { ring: '#e9c97c', highlight: '#fff5d4', shadow: '#a87a3d' }
-        : tone === 'pink'
-        ? { ring: '#f0b8c8', highlight: '#ffe8ee', shadow: '#b87890' }
-        : { ring: '#c8d2dc', highlight: '#f5fafd', shadow: '#7a8694' };
+export const BinderRings: React.FC<{ count?: number }> = ({ count = 7 }) => {
+    const c = { ring: '#c8d2dc', highlight: '#f5fafd', shadow: '#7a8694' };
     const holeColor = '#3d2f3d';
     return (
         <div
@@ -132,27 +116,19 @@ export const BinderRings: React.FC<{ count?: number; tone?: 'silver' | 'gold' | 
 };
 
 // ─── Washi 胶带：多种图案变体 ─────────────────────────
-type TapeColor = 'rose' | 'blush' | 'blue' | 'sky' | 'mint' | 'lemon' | 'lavender' | 'cream' | 'silver';
-type TapePattern = 'stripe' | 'heart' | 'star' | 'dot' | 'lace' | 'plain';
+type TapeColor = 'rose' | 'lavender' | 'cream';
+type TapePattern = 'heart' | 'star' | 'dot';
 
 export const WashiTape: React.FC<{
     color?: TapeColor;
-    pattern?: TapePattern;
+    pattern: TapePattern;
     children?: React.ReactNode;
-    className?: string;
     rotate?: number;
-    style?: React.CSSProperties;
-}> = ({ color = 'rose', pattern = 'stripe', children, className = '', rotate = -1.5, style }) => {
+}> = ({ color = 'rose', pattern, children, rotate = -1.5 }) => {
     const palette: Record<TapeColor, { base: string; accent: string; text: string }> = {
         rose:     { base: '#fbb8c8', accent: 'rgba(255,255,255,0.45)', text: '#7a3845' },
-        blush:    { base: '#f29db0', accent: 'rgba(255,255,255,0.4)',  text: '#6a2535' },
-        blue:     { base: '#b9d3e0', accent: 'rgba(255,255,255,0.4)',  text: '#324651' },
-        sky:      { base: '#9dc1d5', accent: 'rgba(255,255,255,0.4)',  text: '#1f3845' },
-        mint:     { base: '#bfe1cf', accent: 'rgba(255,255,255,0.4)',  text: '#264a36' },
-        lemon:    { base: '#f5e295', accent: 'rgba(255,255,255,0.4)',  text: '#5a4818' },
         lavender: { base: '#d6c8e8', accent: 'rgba(255,255,255,0.45)', text: '#3a2c50' },
         cream:    { base: '#fbe9d0', accent: 'rgba(255,255,255,0.5)',  text: '#5a4825' },
-        silver:   { base: '#dde5ed', accent: 'rgba(255,255,255,0.6)',  text: '#3d4a55' },
     };
     const p = palette[color];
 
@@ -181,22 +157,11 @@ export const WashiTape: React.FC<{
             bg = `${p.base} radial-gradient(${p.accent} 1.5px, transparent 1.5px)`;
             bgSize = '8px 8px';
             break;
-        case 'lace':
-            bg = `${p.base} radial-gradient(circle at 50% 100%, ${p.accent} 4px, transparent 5px)`;
-            bgSize = '10px 10px';
-            break;
-        case 'plain':
-            bg = p.base;
-            break;
-        case 'stripe':
-        default:
-            bg = `repeating-linear-gradient(135deg, ${p.base} 0 8px, ${p.accent} 8px 12px, ${p.base} 12px 20px)`;
-            break;
     }
 
     return (
         <span
-            className={`inline-block px-3 py-1 text-[11px] font-bold tracking-wider relative ${className}`}
+            className="inline-block px-3 py-1 text-[11px] font-bold tracking-wider relative"
             style={{
                 background: bg,
                 backgroundSize: bgSize,
@@ -205,25 +170,11 @@ export const WashiTape: React.FC<{
                 boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
                 clipPath: 'polygon(2% 0, 100% 5%, 99% 100%, 0 95%)',
                 ...CUTE_STACK,
-                ...style,
             }}
         >
             {children}
         </span>
     );
-};
-
-// ─── 纸的边缘阴影 ─────────────────────────────────────
-export const PAPER_SHADOW: React.CSSProperties = {
-    boxShadow: '0 1px 3px rgba(122,90,114,0.1), 0 8px 18px -8px rgba(122,90,114,0.18), 0 0 0 1px rgba(220,199,213,0.4) inset',
-};
-
-// 拍立得相片白边 + 阴影（character_life 用）
-export const POLAROID_SHADOW: React.CSSProperties = {
-    boxShadow: '0 2px 4px rgba(122,90,114,0.12), 0 10px 20px -8px rgba(122,90,114,0.2)',
-    background: '#ffffff',
-    padding: '10px 10px 36px 10px', // 底边更宽留笔记位
-    borderRadius: 4,
 };
 
 // ─── 倾斜种子 ────────────────────────────────────────
@@ -264,10 +215,6 @@ export function seedCentered(seed: string, salt: number, range: number): number 
 export const dayOfWeekZh = (date: string): string => {
     const d = new Date(date.replace(/-/g, '/'));
     return ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
-};
-export const dayOfWeekEn = (date: string): string => {
-    const d = new Date(date.replace(/-/g, '/'));
-    return ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()];
 };
 export const monthEn = (date: string): string => {
     const d = new Date(date.replace(/-/g, '/'));

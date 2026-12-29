@@ -1,6 +1,6 @@
 import {beforeEach,it,expect,vi} from 'vitest';
 import {generateHomeReply,buildHomeConversationPayload} from './homeConversation';
-import {homeTurnMessages} from './homeTurns';
+import {homeSegmentMessages} from './homeContextSegments';
 import {DB} from './db';
 const m=vi.hoisted(()=>({recall:vi.fn(),plates:vi.fn(),range:vi.fn(),emotion:vi.fn()}));
 vi.mock('./homeReplyEmotion',()=>({evaluateHomeReplyEmotion:m.emotion}));
@@ -19,11 +19,11 @@ it('refreshes recall and plates before building the actual outgoing prompt witho
 });
 it('does not reread plates when the shared pipeline already loaded them',async()=>{m.recall.mockImplementation(async(c:any)=>{c.roomPlatesInjection='管线门牌';return {stages:[{name:'room_plates'}]};});expect((await buildHomeConversationPayload(args))[0].content).toContain('管线门牌');expect(m.plates).not.toHaveBeenCalled();});
 it('clears deleted plates and never injects stale fields when palace is off',async()=>{m.plates.mockResolvedValue('');m.recall.mockResolvedValue({stages:[]});expect((await buildHomeConversationPayload(args))[0].content).not.toContain('过期');m.plates.mockClear();const disabled={...args,char:{...args.char,memoryPalaceEnabled:false}};expect((await buildHomeConversationPayload(disabled))[0].content).not.toContain('过期');expect(m.plates).not.toHaveBeenCalled();});
-it('regeneration passes only the visible history through the target turn to recall',async()=>{const pending=homeTurnMessages('c',records)[0];m.range.mockResolvedValue({hwm:0,messages:[{...pending,id:2},{id:3,charId:'c',role:'user',type:'text',content:'未来消息',timestamp:3000}]});await buildHomeConversationPayload({...args,regenerating:true});expect(JSON.stringify(m.recall.mock.calls[0][1])).not.toContain('未来消息');});
+it('regeneration passes only the visible history through the target turn to recall',async()=>{const pending=homeSegmentMessages('c',records)[0];m.range.mockResolvedValue({hwm:0,messages:[{...pending,id:2},{id:3,charId:'c',role:'user',type:'text',content:'未来消息',timestamp:3000}]});await buildHomeConversationPayload({...args,regenerating:true});expect(JSON.stringify(m.recall.mock.calls[0][1])).not.toContain('未来消息');});
 it('does not continue assembling a cancelled request after recall',async()=>{const controller=new AbortController();m.recall.mockImplementation(async()=>{controller.abort();return {stages:[]};});await expect(buildHomeConversationPayload({...args,signal:controller.signal})).rejects.toMatchObject({name:'AbortError'});expect(m.plates).not.toHaveBeenCalled();});
 
 it('reports recall and prompt assembly separately and skips a redundant profile read for an in-range turn',async()=>{
- const pending=homeTurnMessages('c',records)[0];m.range.mockResolvedValue({hwm:0,messages:[{...pending,id:2}]});
+ const pending=homeSegmentMessages('c',records)[0];m.range.mockResolvedValue({hwm:0,messages:[{...pending,id:2}]});
  const read=vi.spyOn(DB,'getCharacter'),stages:string[]=[];
  try{await buildHomeConversationPayload({...args,onStage:(s:string)=>stages.push(s)});expect(read).not.toHaveBeenCalled();expect(stages.indexOf('记忆召回')).toBeGreaterThan(-1);expect(stages.indexOf('组装提示词')).toBeGreaterThan(stages.indexOf('记忆召回'));}finally{read.mockRestore();}
 });

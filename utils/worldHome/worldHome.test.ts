@@ -643,25 +643,13 @@ describe('WorldScheduler', () => {
     });
 
     it('reconcile：今天已过去的时段视为已耗尽，不补火（防止配置完瞬间连烧）', () => {
-        vi.setSystemTime(new Date('2026-06-11T15:00:00')); // 15点：凌晨/早/午已过
+        vi.setSystemTime(new Date('2026-06-11T15:00:00')); // 15点：早/午已过
         const fired: string[] = [];
         WorldScheduler.onTrigger((id) => { fired.push(id); });
-        WorldScheduler.reconcile([{ worldId: 'w1', slots: ['latenight', 'morning', 'noon', 'evening'] }]);
+        WorldScheduler.reconcile([{ worldId: 'w1', slots: ['morning', 'noon', 'evening'] }]);
         const rec = JSON.parse(localStorage.getItem('world_tick_fired')!).w1;
-        expect(rec.fired).toEqual(['latenight', 'morning', 'noon']);
+        expect(rec.fired).toEqual(['morning', 'noon']);
         expect(fired).toEqual([]); // 不立即触发
-    });
-
-    it('latenight 时段：凌晨 2 点后起火', () => {
-        vi.setSystemTime(new Date('2026-06-11T01:00:00'));
-        const fired: string[] = [];
-        WorldScheduler.onTrigger((id, trigger) => { fired.push(`${id}:${trigger}`); });
-        WorldScheduler.reconcile([{ worldId: 'w1', slots: ['latenight'] }]);
-        vi.advanceTimersByTime(61_000); // 1点多：还没到
-        expect(fired).toEqual([]);
-        vi.setSystemTime(new Date('2026-06-11T02:30:00'));
-        vi.advanceTimersByTime(61_000);
-        expect(fired).toEqual(['w1:tick']);
     });
 
     it('到点触发当天未跑的时段，且每时段一天最多一次', () => {

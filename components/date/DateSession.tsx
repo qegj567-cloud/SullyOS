@@ -1,5 +1,5 @@
 import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss} from '../../utils/meetingAppearance';
-import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CharacterProfile, Message, DateState, DialogueItem, UserProfile, DateObservation, DateExperienceConfig } from '../../types';
 import Modal from '../../components/os/Modal';
 import { useOS } from '../../context/OSContext';
@@ -18,7 +18,6 @@ import TokenImg from '../os/TokenImg';
 import { VALID_EMOTIONS } from '../../utils/minimaxTts';
 import {
     canSynthesizeSpeech,
-    characterHasVoice,
     cleanTextForTtsProvider,
     stripTtsMarkupForDisplay,
     synthesizeSpeech,
@@ -105,12 +104,6 @@ export const parseDialogue = (fullText: string, initialEmotion: string = 'normal
         if (tagMatch) {
             currentEmotion = tagMatch[1].toLowerCase();
             content = tagMatch[2];
-        } else {
-            const standaloneTag = line.match(/^\[([a-zA-Z0-9_\-]+)\]$/);
-            if (standaloneTag) {
-                currentEmotion = standaloneTag[1].toLowerCase();
-                continue;
-            }
         }
         if (content) {
             results.push({ text: content, emotion: currentEmotion, voiceEmotion });
@@ -159,7 +152,6 @@ interface DateSessionProps {
     onEditMessage: (msg: Message) => void;
     onDeleteMessage: (msg: Message) => void;
     onDeleteMessages: (ids: number[]) => Promise<void>;
-    onSettings: () => void;
     /** 按游标加载更早的 50 条记录。 */
     onLoadMoreHistory?: () => Promise<void>;
     historyLoading?: boolean;
@@ -232,8 +224,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     onExit,
     onEditMessage,
     onDeleteMessage,
-    onDeleteMessages,
-    onSettings
+    onDeleteMessages
 }) => {
     const { addToast, registerBackHandler, apiConfig, updateCharacter } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
@@ -706,29 +697,10 @@ const DateSession: React.FC<DateSessionProps> = ({
         return { key: key || stray?.[0] || '', src: (key && sprites[key]) || stray?.[1] || char.avatar || '' };
     };
 
-    // 拿立绘的「字段值」反查它是哪个情绪键，靠的是跟 sprites 表里的值逐字相等。
-    // 所以 currentSprite state 里必须一直是原始字段值（blobref 令牌 / data: / 外链），
-    // 解析成 objectURL 只能发生在渲染那一刻（交给 TokenImg），否则这里永远查不到键。
-    const inferSpriteKey = (src?: string, skinId?: string): string => {
-        if (!src) return '';
-        const sprites = dateSpritesForSkin(char, skinId);
-        return Object.entries(sprites).find(([, value]) => value === src)?.[0] || '';
-    };
-
     const resolveSpriteByKey = (key?: string, skinId?: string) => {
         const sprites = dateSpritesForSkin(char, skinId);
         if (key && sprites[key]) return { key, src: sprites[key] };
         return pickFallbackSprite(sprites);
-    };
-
-    const resolveSpriteFromState = (state: DateState) => {
-        const bySavedKey = resolveSpriteByKey(state.currentSpriteKey, state.activeSkinSetId);
-        if (state.currentSpriteKey && bySavedKey.src) return bySavedKey;
-        const legacyKey = inferSpriteKey(state.currentSprite, state.activeSkinSetId) || inferSpriteKey(state.currentSprite);
-        if (legacyKey) return resolveSpriteByKey(legacyKey, state.activeSkinSetId);
-        const fallback = resolveSpriteByKey(undefined, state.activeSkinSetId);
-        if (!state.currentSprite || state.currentSprite === char.avatar) return fallback;
-        return { key: '', src: state.currentSprite };
     };
 
     const visibleSessionMessages = historyMessages;
@@ -736,9 +708,9 @@ const DateSession: React.FC<DateSessionProps> = ({
     // Initialization
     useEffect(() => {
         if (initialState) {
-            // Resume: 新快照只保存 sprite key，不再复制 base64；旧快照的 bg/currentSprite 仍兼容读取一次。
-            const restoredSprite = resolveSpriteFromState(initialState);
-            setBgImage(char.dateBackground ?? initialState.bgImage ?? '');
+            // Resume: 快照只保存 sprite key，立绘按挂起时的皮肤重新取。
+            const restoredSprite = resolveSpriteByKey(initialState.currentSpriteKey, initialState.activeSkinSetId);
+            setBgImage(char.dateBackground ?? '');
             setCurrentSprite(restoredSprite.src);
             setCurrentSpriteKey(restoredSprite.key);
             setCurrentText(initialState.currentText || '');
@@ -784,8 +756,8 @@ const DateSession: React.FC<DateSessionProps> = ({
 
     useEffect(() => {
         if (char.spriteConfig) setSpriteConfig(char.spriteConfig);
-        setBgImage(char.dateBackground ?? initialState?.bgImage ?? '');
-    }, [char.spriteConfig, char.dateBackground, initialState?.bgImage]);
+        setBgImage(char.dateBackground ?? '');
+    }, [char.spriteConfig, char.dateBackground]);
 
     // 输入面板浮在记录上面，末尾留出它的高度，刚发的那句才看得到；有失败说明时面板更高
     const readingBottom = inputVisible && turnFailure ? '18rem'
@@ -971,7 +943,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     // 挂起：父组件卸载时从 snapshotRef 取走这一份，回来时作为 initialState 交回。
     if (snapshotRef) snapshotRef.current = {
         dialogueQueue, dialogueBatch, currentText, currentSpriteKey,
-        activeSkinSetId: char.activeSkinSetId, isNovelMode, timestamp: Date.now(), peekStatus,
+        activeSkinSetId: char.activeSkinSetId, isNovelMode,
         ...(observation ? { observation } : {}),
         lastAssistantContent, showingOpening: isShowingOpening, draftInput: input,
     };
@@ -1509,8 +1481,6 @@ const DateSession: React.FC<DateSessionProps> = ({
                 )}
             </div>
 
-            {/* Settings measures its visible height on mount. A translateY entrance
-                animation here would measure the offscreen position and lock it at 0. */}
             {showSettings && (
                 <div className="absolute inset-0 z-[200] bg-white text-slate-800">
                     <DateSettings char={char} experience={experience} onExperienceChange={onExperienceChange} onBack={() => setShowSettings(false)} />
@@ -1526,8 +1496,6 @@ const DateSession: React.FC<DateSessionProps> = ({
                 onToggle={() => void toggleDateVoiceFavorite()}
                 onClose={() => { if (!voiceFavoriteBusy) setVoiceFavoriteTarget(null); }}
             />
-
-            {/* Exit Modal */}
 
             {/* Message Options Modal */}
             <Modal isOpen={modalType === 'options'} title="操作" onClose={() => setModalType('none')}>

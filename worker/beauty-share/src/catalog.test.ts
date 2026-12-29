@@ -23,7 +23,7 @@ async function fixture(){
     return {bind(...values:unknown[]){args=values;return this;},async first<T>(){return db.prepare(query).get(...args) as T||null;},async all<T>(){return {results:db.prepare(query).all(...args) as T[]};},async run(){return {meta:{changes:Number(db.prepare(query).run(...args).changes)}};}};
   }
   const files=new Map<string,string>(),pub=new Map<string,{value:string|ArrayBuffer;options:any}>();
-  const env:Env={DB:{prepare:statement,async batch(items){db.exec('BEGIN');try{const result=[];for(const item of items)result.push(await item.run());db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}},
+  const env:Env={CATALOG_REFRESH:undefined as any,DB:{prepare:statement,async batch(items){db.exec('BEGIN');try{const result=[];for(const item of items)result.push(await item.run());db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}},
     FILES:{async put(key,value){files.set(key,value);},async get(key){const text=files.get(key);return text===undefined?null:{body:new Response(text).body!,size:text.length};},async delete(key){files.delete(key);}},
     CATALOG:{async put(key,value,options){pub.set(key,{value,options});},async head(key){const item=pub.get(key);return item?{customMetadata:item.options?.customMetadata}:null;},async delete(key){pub.delete(key);},async list(){return {objects:[...pub.keys()].filter(k=>k.startsWith('items/')).map(key=>({key})),truncated:false};}},
     ASSETS:{fetch:async()=>new Response('')},AUTH_PEPPER:'test-only-not-a-production-secret'.repeat(2),UPLOADS_ENABLED:'true'};
@@ -109,7 +109,7 @@ describe('公开装扮库：真实 SQL、审批和快照边界',()=>{
     const f=await fixture(),one=await f.submit();await f.approve(one.revision);await f.fire();
     const entry=f.snapshot().entries[0];
     await f.api('/submissions/'+one.id+'/hide-catalog','author',{});
-    vi.spyOn(f.env.CATALOG!,'delete').mockRejectedValueOnce(Error('temporary storage error'));
+    vi.spyOn(f.env.CATALOG,'delete').mockRejectedValueOnce(Error('temporary storage error'));
     await f.fire();expect(f.snapshot().entries).toHaveLength(0);
     expect(f.pub.has(entry.file)).toBe(true);expect(await f.storage.getAlarm()).not.toBeNull();
     await f.fire();expect(f.pub.has(entry.file)).toBe(false);expect(await f.storage.getAlarm()).toBeNull();
@@ -134,11 +134,11 @@ describe('公开装扮库：真实 SQL、审批和快照边界',()=>{
     vi.spyOn(f.env.FILES,'get').mockResolvedValueOnce(null);await f.fire();
     expect(f.pub.get('catalog.json')).toBe(previous);expect(await f.storage.getAlarm()).not.toBeNull();
     await f.fire();expect(await f.storage.getAlarm()).toBeNull();
-    const second=await f.submit();const binding=f.env.CATALOG_REFRESH;f.env.CATALOG_REFRESH=undefined;
+    const second=await f.submit();const binding=f.env.CATALOG_REFRESH;f.env.CATALOG_REFRESH={...binding,get(){throw Error('binding unavailable');}};
     expect((await f.api('/admin/revisions/'+second.revision+'/review','admin',{decision:'approved',note:''})).status).toBe(500);
     expect(f.db.prepare('SELECT status FROM revisions WHERE id=?').get(second.revision)?.status).toBe('pending');
     f.env.CATALOG_REFRESH=binding;
-    const stub=binding!.get(binding!.idFromName('public-catalog'));
+    const stub=binding.get(binding.idFromName('public-catalog'));
     await stub.fetch(new Request('https://internal/job',{method:'POST',body:JSON.stringify({action:'prepare',ticket:crypto.randomUUID()})}));
     await dirtyCatalog(f.env).run();await f.fire();expect(await f.storage.getAlarm()).not.toBeNull();
     const realNow=Date.now();vi.spyOn(Date,'now').mockReturnValue(realNow+121000);
@@ -232,8 +232,6 @@ describe('公开装扮库：真实 SQL、审批和快照边界',()=>{
     const f=await fixture();
     expect((await f.api('/submissions','author',{metadata,package:pack})).status).toBe(400);
     expect((await f.api('/submissions','author',{metadata,package:pack,catalogCover:'data:image/svg+xml,<svg/>'})).status).toBe(400);
-    f.env.CATALOG=undefined;
-    expect((await f.api('/submissions','author',{metadata,package:pack,catalogCover:cover})).status).toBe(503);
     expect((await f.api('/submissions','author',{metadata:{...metadata,allowPublicListing:false},package:pack})).status).toBe(201);
   });
 });

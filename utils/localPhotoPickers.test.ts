@@ -45,7 +45,7 @@ it('打卡照片压缩后存成令牌，选完清空输入框；失败时提示�
     const onSave = vi.fn(), onCancel = vi.fn(), old = 'data:image/png;base64,QUJD', small = new Blob(['small']);
     const tracker = { id: 'food', name: '饮食', color: '#abc', schema: [{ key: 'meal', label: '照片', kind: 'photo' }], createdAt: 1, updatedAt: 1 } as any;
     await render(React.createElement(TrackerEntrySheet, {
-        visible: true, tracker, date: '2026-12-23', onCancel, onSave,
+        tracker, date: '2026-12-23', onCancel, onSave,
         existingEntry: { id: 'e', trackerId: 'food', date: '2026-12-23', values: { meal: old }, createdAt: 1, updatedAt: 1 },
     }));
     expect((host.querySelector('[aria-label="查看大图"] img') as HTMLImageElement).src).toBe(old);

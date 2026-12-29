@@ -106,8 +106,6 @@ const formatMemoryBlock = (nodes: MemoryNode[], userName: string): string => {
 export interface BuildCollaborationContextInput {
   char: CharacterProfile;
   user: UserProfile;
-  mode: CollaborationMode;
-  taskText: string;
   emojis?: Emoji[];
   categories?: EmojiCategory[];
 }
@@ -115,42 +113,17 @@ export interface BuildCollaborationContextInput {
 export const buildCollaborationContextSnapshot = async ({
   char,
   user,
-  mode,
   emojis = [],
   categories = [],
 }: BuildCollaborationContextInput): Promise<string> => {
-  if (mode === 'focused') {
-    return [
-      '[System: Focused Collaboration Character Context]\n',
-      await ContextBuilder.buildRoleSettingsContext(char, { skipMemories: true }),
-      char.description?.trim() ? `### 用户对你的备注/称呼\n${char.description.trim()}\n\n` : '',
-      `### 互动对象\n- 名字: ${user.name}\n- 设定/备注: ${user.bio || '无'}\n\n`,
-      `### 当前模式\n用户选择了“中度协同”：保留完整核心人格、世界观和用户设定；不载入世界书、用户印象或其它协同窗口。任务相关记忆会在每一次发送时重新召回，最多 5 条。\n\n`,
-      COLLABORATION_PROTOCOL,
-      collaborationRichOutputPrompt(char, emojis, categories),
-    ].join('');
-  }
-
-  const staticChar: CharacterProfile = {
-    ...char,
-    // This snapshot is already inside the real collaboration window. Do not
-    // carry ChatApp's tiny “you can guide the user to collaboration” notice
-    // back into the workspace and create contradictory location instructions.
-    chatCollaborationEnabled: false,
-    memoryPalaceEnabled: false,
-    memoryPalaceInjection: '',
-    roomPlatesInjection: '',
-  };
   return [
-    await ContextBuilder.buildCoreContext(staticChar, user, true, undefined, undefined, {
-      worldbookScene: 'chat.collaboration',
-      conversational: true,
-      skipTimeAwareness: false,
-    }),
-    `### 当前模式\n用户选择了“沉浸式协同”：完整保留角色、关系、世界观、世界书、用户印象和日常记忆，同时把完成当前任务放在本会话的最前面。任务相关记忆会像 ChatApp 一样在每一次发送时重新召回；其它协同窗口的对话仍不进入这里。\n\n`,
+    '[System: Focused Collaboration Character Context]\n',
+    await ContextBuilder.buildRoleSettingsContext(char),
+    char.description?.trim() ? `### 用户对你的备注/称呼\n${char.description.trim()}\n\n` : '',
+    `### 互动对象\n- 名字: ${user.name}\n- 设定/备注: ${user.bio || '无'}\n\n`,
+    `### 当前模式\n用户选择了“中度协同”：保留完整核心人格、世界观和用户设定；不载入世界书、用户印象或其它协同窗口。任务相关记忆会在每一次发送时重新召回，最多 5 条。\n\n`,
     COLLABORATION_PROTOCOL,
     collaborationRichOutputPrompt(char, emojis, categories),
-    collaborationThinkingPrompt(char, user),
   ].join('');
 };
 
@@ -162,7 +135,6 @@ export interface BuildLiveCollaborationChatContextInput {
   categories: EmojiCategory[];
   recentChatMessages: Message[];
   mode?: CollaborationMode;
-  chatContextLimit?: number;
   realtimeConfig?: RealtimeConfig;
 }
 
@@ -178,15 +150,14 @@ export const buildLiveCollaborationChatContext = async ({
   groups,
   emojis,
   categories,
-  recentChatMessages,
+  recentChatMessages: history,
   mode = 'immersive',
-  chatContextLimit = 20,
   realtimeConfig,
 }: BuildLiveCollaborationChatContextInput): Promise<{
+  /** 仅沉浸式使用；中度协同的角色背景来自 buildCollaborationContextSnapshot。 */
   contextSnapshot: string;
   chatContextSnapshot: CollaborationContextMessage[];
 }> => {
-  const history = selectRecentCollaborationChatMessages(recentChatMessages, chatContextLimit);
   // Memory Palace is deliberately omitted here: collaboration adds a fresh
   // recall block on every turn through its own isolated entry point.
   const staticChar: CharacterProfile = {
@@ -235,9 +206,7 @@ export const buildLiveCollaborationChatContext = async ({
 
   return {
     contextSnapshot: [
-      mode === 'immersive'
-        ? `### 当前模式\n用户选择了“沉浸式协同”：上方内容直接来自 ChatApp 本人的 ContextBuilder；最近 ${history.length} 条聊天会在每次生成时重新读取而非冻结。在完整保留角色、关系和当下对话连续性的同时，把完成当前任务放在本窗口的最前面。任务相关记忆会在每次发送时重新召回；其它协同窗口的对话仍不进入这里。\n\n`
-        : `### ChatApp 实时聊天衔接\n最近 ${history.length} 条聊天会在每次生成时重新读取而非冻结。\n\n`,
+      `### 当前模式\n用户选择了“沉浸式协同”：上方内容直接来自 ChatApp 本人的 ContextBuilder；最近 ${history.length} 条聊天会在每次生成时重新读取而非冻结。在完整保留角色、关系和当下对话连续性的同时，把完成当前任务放在本窗口的最前面。任务相关记忆会在每次发送时重新召回；其它协同窗口的对话仍不进入这里。\n\n`,
       COLLABORATION_PROTOCOL,
       collaborationRichOutputPrompt(char, emojis, categories),
       collaborationThinkingPrompt(char, user),
@@ -250,14 +219,6 @@ export const buildLiveCollaborationChatContext = async ({
       { role: 'system', content: '### ChatApp 私聊记录结束\n下方进入当前协同窗口；用户提及 ChatApp 时，请先查阅上方已提供的私聊记录，而不是仅凭窗口独立就判定不可见。' },
     ],
   };
-};
-
-export const selectRecentCollaborationChatMessages = (
-  messages: Message[],
-  limit: number,
-): Message[] => {
-  if (limit <= 0) return [];
-  return messages.slice(-limit);
 };
 
 const formatAttachmentContext = (message: CollaborationMessage): string => {

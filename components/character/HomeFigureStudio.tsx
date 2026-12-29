@@ -18,7 +18,6 @@ export default function HomeFigureStudio({charId, onClose, startEditing = false}
     if (charId && !char) return null;
     const owner = char ?? userProfile, name = owner.name || '你';
     const figure = owner.chibiStudio?.home3D;
-    const baseState = char ? char.chibiStudio?.room?.state ?? char.chibiStudio?.vr?.state ?? char.vrState?.chibi?.state : userProfile.vrState?.chibi?.state;
     const record = char?.specialMomentRecords?.[LIKE520_RECORD_KEY]?.customData?.charChibi as {state?: unknown; dataUrl?: string} | undefined;
     const choices = char ? [
         {id: 'room', label: '小小窝', state: char.chibiStudio?.room?.state, img: char.sprites?.chibi},
@@ -50,7 +49,7 @@ export default function HomeFigureStudio({charId, onClose, startEditing = false}
             <p className="mt-3 text-xs text-[#627062]">只用作起点，原手办保持不变。</p>
         </div>
     </div>;
-    if (editing === 'home') return <React.Suspense fallback={<div className="fixed inset-0 z-[80] bg-[#f4f5ef] text-[#26372c] p-8 pl-[max(2rem,var(--safe-left,0px))]" style={{paddingTop: 'calc(var(--chrome-top) + 32px)'}}>正在打开 3D 捏人器…<button className="block mt-5" onClick={() => setEditing(null)}>返回</button></div>}><HomeFigureEditor paletteId={theme?.homelyPalette} name={name} ownerId={charId ?? 'user'} value={source.value} seedState={source.state} draftKey={source.draftKey} onSave={saveHome} onClose={() => setEditing('source')} /></React.Suspense>;
+    if (editing === 'home') return <React.Suspense fallback={<div className="fixed inset-0 z-[80] bg-[#f4f5ef] text-[#26372c] p-8 pl-[max(2rem,var(--safe-left,0px))]" style={{paddingTop: 'calc(var(--chrome-top) + 32px)'}}>正在打开 3D 捏人器…<button className="block mt-5" onClick={() => setEditing(null)}>返回</button></div>}><HomeFigureEditor paletteId={theme?.homelyPalette} name={name} ownerId={charId ?? 'user'} value={source.value} seedState={source.state} draftKey={source.draftKey!} onSave={saveHome} onClose={() => setEditing('source')} /></React.Suspense>;
     if (editing === 'chibi') return <div className="sully-side-inset fixed inset-0 z-[80] flex flex-col bg-white text-[#26372c]" style={{...homelyPaletteStyle(theme?.homelyPalette), paddingTop: 'var(--chrome-top)', paddingBottom: 'var(--safe-bottom)'}}><button className="min-h-[48px] text-left px-5" onClick={() => setEditing(null)}>返回手办柜</button><div className="flex-1 min-h-0"><CreatorIframe mode="user" savedState={userProfile.vrState?.chibi?.state ?? figure?.state} draftKey="studio_user_chibi" title="你的 Chibi 形象" subtitle="FIGURE STUDIO" onConfirm={saveChibi} /></div></div>;
     return <div className="sully-side-inset home-figure-studio fixed inset-0 z-[75] flex flex-col bg-[#f4f5ef] text-[#26372c]" style={{...homelyPaletteStyle(theme?.homelyPalette), paddingTop: 'var(--chrome-top)', paddingBottom: 'var(--safe-bottom)'}}>
         <header className="flex items-center gap-4 p-4"><BackButton onClick={onClose} /><h2 className="text-lg font-semibold">{name}的手办柜</h2></header>

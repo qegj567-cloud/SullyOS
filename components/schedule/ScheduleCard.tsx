@@ -22,12 +22,16 @@ interface ScheduleCardProps {
     character: CharacterProfile | null;
     contentColor?: string;
     compact?: boolean; // widget mode (no editing)
+    /** 添加普通时段；返回是否已保存，未保存时表单保持打开。 */
+    onAdd?: (slot: ScheduleSlot) => Promise<boolean>;
     onEdit?: (index: number, slot: ScheduleSlot) => void;
     onDelete?: (index: number) => void;
     onReroll?: () => void;
     onCoverImageChange?: (imageRef: string) => void | Promise<void>;
     onPlayTheater?: (index: number) => void; // 点某个「已过去/正在进行」时段的播放按钮 → 小剧场
     isGenerating?: boolean;
+    /** 暂时不能改也不能重新生成（日程生成中、角色回复中），由使用方判断；查看和小剧场不受影响。 */
+    locked?: boolean;
     /** 嵌在浅色面板里（小小窝「生活碎片」抽屉）：深色配色换成同色相的浅色，头像以圆形完整显示。别处不传，保持原样。 */
     lightSurface?: boolean;
 }
@@ -59,16 +63,19 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     character,
     contentColor: inheritedContentColor = '#ffffff',
     compact = false,
+    onAdd,
     onEdit,
     onDelete,
     onReroll,
     onCoverImageChange,
     onPlayTheater,
     isGenerating = false,
+    locked = false,
     lightSurface = false,
 }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    const [editingIdx, setEditingIdx] = useState<number | null>(null);
+    const [editingIdx, setEditingIdx] = useState<number | 'new' | null>(null);
+    const [saving, setSaving] = useState(false);
     const [editTime, setEditTime] = useState('');
     const [editActivity, setEditActivity] = useState('');
     const [editDesc, setEditDesc] = useState('');
@@ -112,7 +119,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     const charName = character?.name || '角色';
     const coverImage = schedule?.coverImage;
 
-    const startEdit = (idx: number, slot: ScheduleSlot) => {
+    const startEdit = (idx: number | 'new', slot: ScheduleSlot) => {
         setEditingIdx(idx);
         setEditTime(slot.startTime);
         setEditActivity(slot.activity);
@@ -121,18 +128,24 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         setEditEmoji(slot.emoji || '');
     };
 
-    const saveEdit = () => {
-        if (editingIdx !== null && onEdit) {
-            onEdit(editingIdx, {
-                startTime: editTime,
-                activity: editActivity,
-                description: editDesc || undefined,
-                emoji: editEmoji || undefined,
-                ...(editHomePosition !== null && {
-                    homePosition: editHomePosition === '__away' ? {kind: 'away'} : character?.home3D?.rooms.some(room => room.id === editHomePosition) ? {kind: 'home', roomId: editHomePosition} : undefined,
-                    location: editHomePosition === '__away' ? '外出' : character?.home3D?.rooms.find(room => room.id === editHomePosition)?.name,
-                }),
-            });
+    const saveEdit = async () => {
+        const slot: ScheduleSlot = {
+            startTime: editTime,
+            activity: editActivity,
+            description: editDesc || undefined,
+            emoji: editEmoji || undefined,
+            ...(editHomePosition !== null && {
+                homePosition: editHomePosition === '__away' ? {kind: 'away'} : character?.home3D?.rooms.some(room => room.id === editHomePosition) ? {kind: 'home', roomId: editHomePosition} : undefined,
+                location: editHomePosition === '__away' ? '外出' : character?.home3D?.rooms.find(room => room.id === editHomePosition)?.name,
+            }),
+        };
+        if (editingIdx === 'new') {
+            setSaving(true);
+            const added = await onAdd?.(slot);
+            setSaving(false);
+            if (!added) return;
+        } else if (editingIdx !== null) {
+            onEdit?.(editingIdx, slot);
         }
         setEditingIdx(null);
     };
@@ -183,6 +196,47 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     // 只有时光契约的固定约定、或时段删光了的，也算还没有今天的日程
     const generated = !!schedule?.generatedAt && schedule.slots.length > 0;
 
+    /** 修改时段与添加时段共用的表单；添加时没有 slot。 */
+    const renderSlotForm = (slot?: ScheduleSlot) => (
+        <div className="sully-schedule-item p-3 rounded-xl border" style={{ background: accentBg, borderColor: palette.line }}>
+            <div className="flex gap-2 mb-2">
+                <input
+                    type="time"
+                    value={editTime}
+                    onChange={e => setEditTime(e.target.value)}
+                    style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }}
+                    className="rounded-lg px-2 py-1 text-xs font-mono w-24 border focus:outline-none"
+                />
+                <input
+                    value={editEmoji}
+                    onChange={e => setEditEmoji(e.target.value)}
+                    placeholder="emoji"
+                    style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
+                    className="rounded-lg px-2 py-1 text-xs w-14 border focus:outline-none text-center placeholder:text-current placeholder:opacity-45"
+                />
+            </div>
+            <input
+                value={editActivity}
+                onChange={e => setEditActivity(e.target.value)}
+                placeholder="活动"
+                style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
+                className="w-full rounded-lg px-2 py-1 text-sm font-bold mb-1 border focus:outline-none placeholder:text-current placeholder:opacity-45"
+            />
+            <input
+                value={editDesc}
+                onChange={e => setEditDesc(e.target.value)}
+                placeholder="描述 (可选)"
+                style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
+                className="w-full rounded-lg px-2 py-1 text-xs border focus:outline-none opacity-80 placeholder:text-current placeholder:opacity-45"
+            />
+            {!!character?.home3D?.rooms.length && <select aria-label="日程所在房间" value={editHomePosition ?? (slot?.homePosition?.kind === 'away' ? '__away' : slot?.homePosition?.roomId || '')} onChange={event => setEditHomePosition(event.target.value)} style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }} className={`w-full rounded-lg border px-2 py-2 text-xs mt-2 focus:outline-none ${isDarkScheduleSurface ? '[&_option]:bg-[#161428] [&_option]:text-white' : '[&_option]:bg-white [&_option]:text-slate-800'}`}><option value="">位置待补全</option><option value="__away">外出</option>{character.home3D.rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>}
+            <div className="flex gap-2 mt-2">
+                <button onClick={saveEdit} disabled={saving || locked || !editTime || !editActivity.trim()} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border hover:opacity-90 disabled:opacity-40 transition-opacity">{tapArea('-ml-[17px] -mr-[37px] w-[54px] min-w-[54px]')}保存</button>
+                <button onClick={() => setEditingIdx(null)} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border opacity-75 hover:opacity-100 transition-opacity">{tapArea('-ml-[17px] -mr-[37px] w-[54px] min-w-[54px]')}取消</button>
+            </div>
+        </div>
+    );
+
     return (
         <div
             className="sully-schedule-root sully-schedule-card relative rounded-3xl overflow-hidden shadow-2xl"
@@ -224,7 +278,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             {formatDate(wallClock)}
                         </span>
                         {/* 浅色嵌入时卡片不跟随所选配色，在这里换配色看不到效果；入口留在聊天和桌面的日程卡上 */}
-                        {!previewNow&&!useLightSurface&&<ScheduleAppearanceButton compact />}
+                        {!previewNow&&!useLightSurface&&<ScheduleAppearanceButton />}
                     </div>
                     {charTzName && (
                         <span className="text-[9px] font-bold opacity-40 tracking-wide">
@@ -245,7 +299,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                 }
                                 onReroll();
                             }}
-                            disabled={isGenerating}
+                            disabled={isGenerating || locked}
                             className="text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all active:scale-95 disabled:opacity-30"
                             style={{ background: accentBg, borderColor: palette.line }}
                         >
@@ -314,48 +368,10 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             const isEditing = editingIdx === idx && !slot.contractSourceId;
 
                             if (isEditing && !compact) {
-                                return (
-                                    <div key={idx} className="sully-schedule-item p-3 rounded-xl border" style={{ background: accentBg, borderColor: palette.line }}>
-                                        <div className="flex gap-2 mb-2">
-                                            <input
-                                                type="time"
-                                                value={editTime}
-                                                onChange={e => setEditTime(e.target.value)}
-                                                style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }}
-                                                className="rounded-lg px-2 py-1 text-xs font-mono w-24 border focus:outline-none"
-                                            />
-                                            <input
-                                                value={editEmoji}
-                                                onChange={e => setEditEmoji(e.target.value)}
-                                                placeholder="emoji"
-                                                style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
-                                                className="rounded-lg px-2 py-1 text-xs w-14 border focus:outline-none text-center placeholder:text-current placeholder:opacity-45"
-                                            />
-                                        </div>
-                                        <input
-                                            value={editActivity}
-                                            onChange={e => setEditActivity(e.target.value)}
-                                            placeholder="活动"
-                                            style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
-                                            className="w-full rounded-lg px-2 py-1 text-sm font-bold mb-1 border focus:outline-none placeholder:text-current placeholder:opacity-45"
-                                        />
-                                        <input
-                                            value={editDesc}
-                                            onChange={e => setEditDesc(e.target.value)}
-                                            placeholder="描述 (可选)"
-                                            style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
-                                            className="w-full rounded-lg px-2 py-1 text-xs border focus:outline-none opacity-80 placeholder:text-current placeholder:opacity-45"
-                                        />
-                                        {!!character?.home3D?.rooms.length && <select aria-label="日程所在房间" value={editHomePosition ?? (slot.homePosition?.kind === 'away' ? '__away' : slot.homePosition?.roomId || '')} onChange={event => setEditHomePosition(event.target.value)} style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }} className={`w-full rounded-lg border px-2 py-2 text-xs mt-2 focus:outline-none ${isDarkScheduleSurface ? '[&_option]:bg-[#161428] [&_option]:text-white' : '[&_option]:bg-white [&_option]:text-slate-800'}`}><option value="">位置待补全</option><option value="__away">外出</option>{character.home3D.rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>}
-                                        <div className="flex gap-2 mt-2">
-                                            <button onClick={saveEdit} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border hover:opacity-90 transition-opacity">{tapArea('-ml-[17px] -mr-[37px] w-[54px] min-w-[54px]')}保存</button>
-                                            <button onClick={() => setEditingIdx(null)} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border opacity-75 hover:opacity-100 transition-opacity">{tapArea('-ml-[17px] -mr-[37px] w-[54px] min-w-[54px]')}取消</button>
-                                        </div>
-                                    </div>
-                                );
+                                return <React.Fragment key={idx}>{renderSlotForm(slot)}</React.Fragment>;
                             }
 
-                            const editable = !compact && !!onEdit && !slot.contractSourceId;
+                            const editable = !compact && !!onEdit && !locked && !slot.contractSourceId;
                             const pressHandlers = editable ? {
                                 onPointerDown: (e: React.PointerEvent) => {
                                     // 只对主指针（鼠标左键 / 触屏首指）起反应，忽略右键
@@ -449,6 +465,21 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                         </div>
                     )}
 
+                    {/* 还没有今天的日程时不能添加：只存一条手动时段会被当成当天已有日程，不再自动生成 */}
+                    {!compact && onAdd && generated && (editingIdx === 'new' ? renderSlotForm() : (
+                        <div className="py-3 text-center">
+                            <button
+                                type="button"
+                                onClick={() => startEdit('new', { startTime: formatClock(wallClock), activity: '' })}
+                                disabled={locked}
+                                className="min-h-[44px] px-5 rounded-full border text-[13px] font-bold transition-transform active:scale-95 disabled:opacity-40"
+                                style={{ background: accentBg, borderColor: palette.line }}
+                            >
+                                添加时段
+                            </button>
+                        </div>
+                    ))}
+
                     {/* OFFLINE footer */}
                     {schedule && schedule.slots.length > 0 && (
                         <div className="pt-2 pl-3">
@@ -461,7 +492,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
             </div>
 
             {/* 长按菜单：修改 / 删除。日程卡可能比弹窗高，菜单吸附在看得见的那一段里 */}
-            {actionIdx !== null && schedule && schedule.slots[actionIdx] && (
+            {actionIdx !== null && !locked && schedule && schedule.slots[actionIdx] && (
                 <div
                     data-chat-dialog="schedule-item" className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm sully-chat-dialog-backdrop"
                     onClick={() => setActionIdx(null)}

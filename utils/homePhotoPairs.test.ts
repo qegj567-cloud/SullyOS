@@ -13,7 +13,7 @@ describe('Meshy portrait pairs',()=>{
   for(const p of pairs){
    expect(selectedMotions.some(m=>m.id===p.id)).toBe(false);
    expect(homeSocialActionAllowed({romanticPairs:[['a','b']]},p.id,'a','b')).toBe(false);
-   expect(photoLibrary.find(m=>m.id===p.id)).toMatchObject({photoOnly:true,participants:2,kind:'pair',defaultTime:3.5});
+   expect(photoLibrary.find(m=>m.id===p.id)).toMatchObject({participants:2,kind:'pair',defaultTime:3.5});
   }
  });
  it('requires the explicit selected romantic pair for the back-hug, while friend poses stay available',()=>{

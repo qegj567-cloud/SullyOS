@@ -28,7 +28,6 @@ export const API_SLOT_NAMES = [
   '自习室',
   '模拟人生',
   '协同工作',
-  '节日活动',
   '测试推送',
 ] as const;
 
@@ -36,8 +35,8 @@ export type ApiSlotAnalyticsName = (typeof API_SLOT_NAMES)[number];
 
 const ALLOWED_SLOTS = new Set<string>(API_SLOT_NAMES);
 
-export type ApiSlotCommitMode = '绑定预设' | '单独填写' | '恢复跟随' | '关闭独立API';
-const ALLOWED_MODES = new Set<string>(['绑定预设', '单独填写', '恢复跟随', '关闭独立API']);
+export type ApiSlotCommitMode = '绑定预设' | '单独填写' | '恢复跟随';
+const ALLOWED_MODES = new Set<string>(['绑定预设', '单独填写', '恢复跟随']);
 
 export type ApiSlotDiscardReason = '缺地址' | '地址不合法' | '缺模型';
 const ALLOWED_DISCARD_REASONS = new Set<string>(['缺地址', '地址不合法', '缺模型']);
@@ -107,10 +106,10 @@ export function trackApiConnectionTest(params: {
 
 export function trackApiPresetAction(params: {
   source: '设置页' | '业务面板';
-  action: '新建' | '修改同步' | '复制副本' | '转为单独填写' | '删除';
+  action: '新建' | '修改同步' | '复制副本' | '删除';
 }): void {
   const allowedSources = ['设置页', '业务面板'] as const;
-  const allowedActions = ['新建', '修改同步', '复制副本', '转为单独填写', '删除'] as const;
+  const allowedActions = ['新建', '修改同步', '复制副本', '删除'] as const;
   if (!allowedSources.includes(params.source) || !allowedActions.includes(params.action)) return;
   trackEvent('管理API预设', {
     入口: params.source,

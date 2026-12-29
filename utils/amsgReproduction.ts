@@ -5,7 +5,6 @@ export const DIAGNOSTIC_KIND = 'diagnostic';
 export const DIAGNOSTIC_NAMESPACE = 'amsg:diagnostic';
 export const DIAGNOSTIC_CHAR_ID = 'amsg-diagnostic';
 export const DIAGNOSTIC_RETENTION_DAYS = 7;
-export const DIAGNOSTIC_PROTOCOL = 1;
 
 export interface DiagnosticEvent {
   runId: string;
@@ -66,7 +65,6 @@ export function buildReproductionTask(
       charId: DIAGNOSTIC_CHAR_ID,
       amsgKind: DIAGNOSTIC_KIND,
       amsgDiagnosticRunId: runId,
-      amsgDiagnosticProtocol: DIAGNOSTIC_PROTOCOL,
     },
   };
 }

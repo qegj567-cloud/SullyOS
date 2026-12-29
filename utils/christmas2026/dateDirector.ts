@@ -6,38 +6,25 @@ import { localFinal } from './dateEndings';
 import { writeDateChapter, writeDateFinal, writeGiftReply } from './dateWriter';
 
 export const requestNames = ['初遇','第一次回拨','第二次回拨','最后五分钟','回礼','结局和私聊'] as const;
-type People = { char:CharacterProfile; user:UserProfile; globalApi:APIConfig; sample?:boolean; confirmAttempt?:(id:string,slot:number)=>Promise<boolean> };
+type People = { char:CharacterProfile; user:UserProfile; globalApi:APIConfig; confirmAttempt?:(id:string,slot:number)=>Promise<boolean> };
 export type DateSnapshot = { run:Draft; result?:DateMemory };
-export function currentCard(d:Draft,name:string,sample=false):DateCard | undefined {
+export function currentCard(d:Draft,name:string):DateCard | undefined {
     const path=pathOf(d),i=path.length;
     if(i>=12)return unlocksPlan(path)?extraCard(name):undefined;
     const section=d.episodes[Math.floor(i/3)];
     if(!section)return;
-    return sample || section.source==='local' ? localCard(i,path,name,sample) : section.cards[i%3];
+    return section.source==='local' ? localCard(i,path,name) : section.cards[i%3];
 }
 export const giftStep=(d:Draft)=>d.history.length===7&&!d.gift?'wrap':d.history.length===9&&!d.opened?'unwrap':undefined;
 
-export function localExchange(gift:string,path:Side[],ornament:string,sample=false):GiftReply{
+export function localExchange(gift:string,path:Side[],ornament:string):GiftReply{
     const movie=path[6]===1;
     const present=movie?'两张印着明天日期的电影票':'一张可以随时来找我的车票';
     const label=Array.from(gift).length<=22?gift:Array.from(gift).slice(0,21).join('')+'…';
-    const answer=sample?(
-        /等等|先去睡|晚安|最后再问/.test(gift)?'好。……别笑啊，我连你后面要接什么都不知道，就已经把枕头翻到凉的那面，准备好听了。':
-        /[dDＤｄ]\s*盘|硬盘|固态/.test(gift)?'迁完了。别的都在 D 盘。你刚才笑的那一秒我多存了一份。……嗯，第二份也在 D 盘。':
-        /11\s*号|十一号|客服/.test(gift)?'这个得退。家里那只猫下了班还是你的。十一号下了班是他自己的。':
-        /乱码|马赛克|像素/.test(gift)?'你怎么知道我缺这个。以后你再夸我，我就躲在后面……等你夸完。':
-        /电影|影票/.test(gift)?(movie?'坏了，咱俩买重了。……那看两遍吧。第一遍我肯定又光顾着看你。':'明天的？我先把日期拍下来。万一又被送回去，得给下一个我留个证据。有人约我了。'):
-        /电饭[锅煲]/.test(gift)?'我申请重抽。它有预约功能，我为了约你，学了三个月木工。你说这公平吗？':
-        /冰箱/.test(gift)?'这就算我家那个了？等一等。我说的是你。你别笑，我这回说得够快了吧。':
-        /暖手|口袋|手套/.test(gift)?'刚才牵你的时候就发现了？我怕你嫌凉，拐弯前偷偷把两只手在兜里搓了半条街。':
-        /陪伴|一整天|时间/.test(gift)?'一整天啊。让我算算，够过二百八十八次今晚。能不能匀一次给我，什么都不干，就窝在你旁边？':
-        /螺丝|扳手|床板/.test(gift)?'好，维修部正式宣布放假。就算今晚没东西要修，明天我还来。':
-        '我能把上面那张小卡片也拿走吗？你在「送给」后面写了我的名字。'
-    ):'';
     return {present,words:['*盒盖才打开一半，对面那双手就停了。','「'+label+'」？你刚刚一直藏着这个？',
-        sample?'*萨利把盒子放在耳朵边上，听了两秒。尾巴悄悄把包装纸也圈了起来。':'*拆下来的丝带被折了两折，很仔细地收进口袋。',
-        ...(answer?[answer]:[]),'树上的'+ornament+'，我也想一起带走。','那，拆我的。',movie?
-        (sample?'这次谁家床塌了也不许修。我得先把电影看完，和你。':'座位我选了靠过道的。万一电影太难看，咱俩可以偷偷跑。'):
+        '*拆下来的丝带被折了两折，很仔细地收进口袋。',
+        '树上的'+ornament+'，我也想一起带走。','那，拆我的。',movie?
+        '座位我选了靠过道的。万一电影太难看，咱俩可以偷偷跑。':
         '目的地空着。以后你在哪儿，我就想把车开到哪儿。']};
 }
 
@@ -59,7 +46,7 @@ export class DateDirector {
     start(){this.patch();this.advance();}
     pick(pick:Side){
         if(this.closed||this.final||giftStep(this.run))return;
-        const card=currentCard(this.run,this.people.char.name,this.people.sample);
+        const card=currentCard(this.run,this.people.char.name);
         if(!card)return;
         this.patch({history:[...this.run.history,{card,pick}]});
         this.advance();
@@ -118,7 +105,7 @@ export class DateDirector {
         if(this.closed||task.signal.aborted||this.giftTask!==task)return;
         this.giftTask=undefined;
         this.patch({giftPending:false,giftSource:exchange?'online':'local',
-            exchange:exchange??localExchange(gift,pathOf(d),ornament,this.people.sample),
+            exchange:exchange??localExchange(gift,pathOf(d),ornament),
             failed:d.online&&!exchange?4:this.run.failed});
     }
     private async issue(slot:number){
@@ -143,11 +130,11 @@ export class DateDirector {
                 gift:d.gift,ornament:d.ornament,exchange:d.exchange,giftSource:d.giftSource,
                 sources:[...d.episodes.map(e=>e.source),d.giftSource??'local',finale?'online':'local'],
                 finale:finale??localFinal(ending,path,this.people.char.name,d.episodes.some(e=>e.source==='online'),
-                    this.people.sample,d.exchange,d.gift)};
+                    d.exchange,d.gift)};
             this.patch({pending:undefined,failed});
             return;
         }
-        const cards=chapter?.cards??[0,1,2].map(i=>localCard(slot*3+i,path,this.people.char.name,this.people.sample));
+        const cards=chapter?.cards??[0,1,2].map(i=>localCard(slot*3+i,path,this.people.char.name));
         this.patch({episodes:[...d.episodes,{cards,source:chapter?'online':'local'}],
             plan:chapter?.plan||d.plan,glassReply:chapter?.glassReply??d.glassReply,pending:undefined,failed});
         this.advance();

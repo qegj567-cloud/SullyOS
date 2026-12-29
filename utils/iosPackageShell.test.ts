@@ -81,10 +81,9 @@ describe('iOS 安装包外壳', () => {
     });
 
     it('不报 display-mode: standalone 也按全屏应用处理，应用自带状态栏默认隐藏', async () => {
-        const { isIOSStandaloneWebApp, resolveStatusBarMode, isStatusBarHidden } = await import('./iosStandalone');
+        const { isIOSStandaloneWebApp, resolveStatusBarMode } = await import('./iosStandalone');
         expect(isIOSStandaloneWebApp()).toBe(true);
         expect(resolveStatusBarMode()).toBe('hidden');
-        expect(isStatusBarHidden()).toBe(true);
         // 用户显式选过的照旧
         expect(resolveStatusBarMode('standard')).toBe('standard');
     });

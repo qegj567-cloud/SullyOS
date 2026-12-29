@@ -9,16 +9,14 @@ import {cleanAdjustment,transformFaceSide} from '../apps/room3d/chibi/faceAdjust
 describe('Authored face asset contract',()=>{
  it('restores the original preset rather than retaining a previous mixed or adjusted eye',()=>{
   for(const style of upperStyles){
-   const preset=applyEyePreset({...defaultFace,upper:'03',eye:'06',brow:'03',highlight:'05',eyeState:'half',eyeOffsetY:9,pupilSrc:'old-custom',adjustments:{iris:{y:10},upper:{size:1.3},mouth:{width:.8}}},style);
-   expect(preset).toMatchObject({upper:style,brow:'original',highlight:'original',eyeState:'open',eyeOffsetY:0,adjustments:{mouth:{width:.8}}});
+   const preset=applyEyePreset({...defaultFace,upper:'03',eye:'06',brow:'03',highlight:'05',eyeState:'half',pupilSrc:'old-custom',adjustments:{iris:{y:10},upper:{size:1.3},mouth:{width:.8}}},style);
+   expect(preset).toMatchObject({upper:style,brow:'original',highlight:'original',eyeState:'open',adjustments:{mouth:{width:.8}}});
    expect(preset.adjustments?.iris).toBeUndefined();expect(preset.pupilSrc).toBeUndefined();
   }
   for(const asset of Object.values(originals.assets))expect(createHash('sha256').update(readFileSync(`public/${asset.src}`)).digest('hex')).toBe(asset.sha256);
  });
- it('keeps the three mouth choices separate and migrates a legacy smile without changing the closed default',()=>{
-  const migrated=cleanFace({mouth:'smile-08'});
-  expect(migrated.mouths).toEqual({closed:'closed-04',open:'open-01',smile:'smile-08'});
-  const chosen=cleanFace({...migrated,mouths:{closed:'closed-03',open:'open-02',smile:'smile-02'}});
+ it('keeps the three mouth choices separate and falls back per use',()=>{
+  const chosen=cleanFace({mouths:{closed:'closed-03',open:'open-02',smile:'smile-02'}});
   expect(chosen.mouths).toEqual({closed:'closed-03',open:'open-02',smile:'smile-02'});
   expect(cleanFace({mouths:{closed:'open-01',open:'invalid',smile:'closed-01'}}).mouths).toEqual({closed:'closed-04',open:'open-01',smile:'smile-02'});
  });
@@ -75,7 +73,7 @@ describe('Authored face asset contract',()=>{
  it('never draws iris layers for squint, closed or happy-closed eyes',()=>{
   for(const upper of upperStyles)for(const eyeState of ['closed','happy'] as const)expect(faceLayerIds({...defaultFace,upper,eyeState}).closed).toBe(true);
   expect(faceLayerIds({...defaultFace,upper:'04'}).closed).toBe(true);
-  expect(cleanFace({upper:'missing',eyeOffsetY:NaN,browOffsetY:100,irisColor:'bad'})).toMatchObject({upper:'01',eyeOffsetY:0,browOffsetY:20,irisColor:defaultFace.irisColor});
+  expect(cleanFace({upper:'missing',irisColor:'bad'})).toMatchObject({upper:'01',irisColor:defaultFace.irisColor});
  });
  it('ignores detached thin lash flicks when locating the main stroke',()=>{
   const w=100,h=100,p=new Uint8ClampedArray(w*h*4);

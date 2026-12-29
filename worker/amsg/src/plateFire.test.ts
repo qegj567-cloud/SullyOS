@@ -13,7 +13,6 @@ import { packStateValue } from '../../../utils/amsgFirePack';
 import {
   PLATE_CONSOLIDATE_KIND,
   PLATE_CONSOLIDATE_RESULT_KIND,
-  buildPlateJobInput,
   plateJobKey,
 } from '../../../utils/amsgPlateJob';
 import { AMSG_JOB_ID_KEY, AMSG_JOB_NAMESPACE, AMSG_TASK_KIND_KEY } from '../../../utils/amsgTaskKinds';
@@ -23,7 +22,8 @@ const CHAR_ID = 'preset-nyah';
 const JOB_ID = 'job-0001';
 const NOW = new Date('2026-08-15T12:00:00.000Z');
 
-const jobInput = (overrides: Record<string, unknown> = {}) => buildPlateJobInput({
+const jobInput = (overrides: Record<string, unknown> = {}) => ({
+  v: 1,
   charId: CHAR_ID,
   charName: 'Nyah',
   userName: '小明',
@@ -34,7 +34,7 @@ const jobInput = (overrides: Record<string, unknown> = {}) => buildPlateJobInput
   ],
   materials: [{ room: 'user_room', lines: ['小明这周搬去和同学合租了'] }],
   ...overrides,
-} as any);
+});
 
 /**
  * 造一份跑门牌任务用的 ctx。
@@ -325,23 +325,6 @@ describe('门牌整理 handler', () => {
   it('输入被撤销（行还在但值是空的）→ 跟过期一样安静跳过', async () => {
     const { ctx } = makeCtx({ jobValue: '' });
     await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ skip: true });
-  });
-
-  it('老 worker 没有 emitResult → 说清楚原因，不静默', async () => {
-    const { ctx: fireCtx, scratch } = makeCtx({
-      jobValue: await packStateValue(JSON.stringify(jobInput())),
-    });
-    await amsgHooks.onBeforeFire(fireCtx);
-
-    const { ctx, writeState } = makeSessionCtx(scratch, REPLY);
-    delete (ctx as any).emitResult;
-    await expect(amsgHooks.onLLMOutput(ctx)).resolves.toEqual({
-      decision: 'skip-push', reason: 'plate-emit-result-unsupported',
-    });
-    // 这台 worker 永远送不回结果，留着那行也没人会来读
-    expect(writeState).toHaveBeenCalledWith(
-      AMSG_JOB_NAMESPACE, [{ key: plateJobKey(JOB_ID), value: null }],
-    );
   });
 
   // 回归守卫：方法在、调用炸了（收件箱表缺列——升级 worker 不跑 init-tenant 就这样）。

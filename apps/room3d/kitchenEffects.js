@@ -14,7 +14,7 @@ export function createKitchenEffects(resident){
   isOpen:id=>openId===id,
   toggle(obj){if(openId===obj.userData.itemId){for(const d of doors)d.target=d.rest;openId=null;return;}clearDoors();openId=obj.userData.itemId;obj.traverse(pivot=>{const role=pivot.userData.kitchenRole;if(role==='fridge-left'||role==='fridge-right')doors.push({pivot,rest:pivot.rotation.y,target:pivot.rotation.y+(role==='fridge-left'?-1:1)*1.48});});},
   updateDoors(dt,instant=false){let changed=false;for(const d of doors){const delta=d.target-d.pivot.rotation.y;if(Math.abs(delta)<.001){d.pivot.rotation.y=d.target;continue;}d.pivot.rotation.y+=Math.sign(delta)*Math.min(Math.abs(delta),instant?Infinity:dt*3.2);changed=true;}return changed;},
-  updateMeal(activity,time,hand){meal.visible=activity?.kind==='eat';if(!meal.visible)return;bowl.position.fromArray(activity.meal);bowl.position.y-=.065;spoon.position.fromArray(hand?(hand.position??hand).map(v=>v/.7):eatingHand(activity.hands[1],time,1));if(hand?.rotation)spoon.quaternion.copy(hand.rotation);else spoon.rotation.set(-.12,Math.PI,0);},
+  updateMeal(activity,time,hand){meal.visible=activity?.kind==='eat';if(!meal.visible)return;bowl.position.fromArray(activity.meal);bowl.position.y-=.065;spoon.position.fromArray(hand?hand.position.map(v=>v/.7):eatingHand(activity.hands[1],time,1));if(hand)spoon.quaternion.copy(hand.rotation);else spoon.rotation.set(-.12,Math.PI,0);},
   clear(){clearDoors();meal.visible=false;},
   inspect(){return {openId,moving:this.moving,angles:doors.map(d=>d.pivot.rotation.y),mealVisible:meal.visible};},
   dispose(){clearDoors();meal.removeFromParent();resources.forEach(r=>r.dispose());}

@@ -57,7 +57,7 @@ describe('isEmptyCompletionAtOutputLimit', () => {
 
 describe('错误与文案', () => {
     it('带标记，消息里说清原因和去哪调', () => {
-        const error = createOutputLimitError({ finishReason: 'length', maxTokens: 512 });
+        const error = createOutputLimitError({ maxTokens: 512 });
         expect(isOutputLimitError(error)).toBe(true);
         expect(isOutputLimitError(new Error(outputLimitMessage()))).toBe(false);
         expect(error.maxTokens).toBe(512);

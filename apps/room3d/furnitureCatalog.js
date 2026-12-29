@@ -37,7 +37,7 @@ export function furnitureActions(a){
  if(isMirror(a))actions.push('臭美','穿搭（同房间需衣柜）');
  if(a.seats?.length)actions.push('坐坐');if(a.beds?.length)actions.push('躺下休息');if(a.holdable)actions.push('抱抱');
  if(a.surface==='floor'&&a.waterable===true)actions.push('浇水');if(a.appliance==='fridge')actions.push('开关冰箱');
- const kind={race:'玩赛车（需配座椅）',rhythm:'玩圆环音游',computer:'玩电脑',stream:'直播'}[a.activity?.kind];if(kind)actions.push(kind);
+ const kind={race:'玩赛车（需配座椅）',rhythm:'玩圆环音游'}[a.activity?.kind];if(kind)actions.push(kind);
  if(a.id==='gaming_desk')actions.push('玩电脑 / 直播（需配设备和座椅）');
  if(a.dining)actions.push('吃饭（需配餐椅）');
  if(['show_kitchen_island','show_kitchen_bench','kitchen_ref_breakfast'].includes(a.id))actions.push('吃饭（中岛、长凳与早餐托盘组合）');

@@ -84,6 +84,8 @@ const schedule = (extra: Record<string, unknown> = {}) => ActiveMsgClient.schedu
   kind: 'plate-consolidate',
   charId: 'c-bg',
   charName: '小满',
+  namespace: 'amsg:job',
+  uuid: 'job-client-uuid',
   jobKey: 'plate:job-1',
   jobId: 'job-1',
   jobInput: { v: 1, hello: 'world' },
@@ -338,7 +340,7 @@ describe('代跑任务的额外字段', () => {
   const scheduleGen = () => schedule({
     kind: 'cloud-gen', credRow: genRow, namespace: 'amsg:cloud-gen', jobKey: 'gen:job-1',
     uuid: '6f1c2e8a-3b4d-4c5e-9f60-718293a4b5c6', metadata: { amsgCloudGenPurpose: 'dream' },
-    extraBody: { reasoning_effort: 'high' }, forceCredUpload: true,
+    extraBody: { reasoning_effort: 'high' },
   });
 
   it('思考参数进 llmExtraBody，uuid 与用途标记写上任务，输入放进代跑自己的命名空间', async () => {

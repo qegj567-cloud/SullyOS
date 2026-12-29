@@ -20,7 +20,6 @@ import { cafeRank, categoryNames } from '../../utils/bank/cafeRecipeEngine';
 import { shiftDecisionReward } from '../../utils/bank/cafeShift';
 import { guestbookPageSize, guestbookRefreshCost } from '../../utils/bank/cafeGuestbook';
 import { relationKey, relationName, weatherNames } from '../../utils/bank/cafeWeatherAndZine';
-import { composeShift } from '../../utils/bank/cafeShiftScenes';
 import type { CafeShiftStory, ShopStaff } from '../../types';
 import { DEFAULT_POSTER_THEME, RefinedRosetteSeal, StaffPortrait, themes } from './CafePosterTheme';
 import { savedMix } from '../../utils/bank/cafeDrinkMix';
@@ -171,14 +170,7 @@ const PAPER_BAG_FALLBACK: ShopStaff = {
     },
 };
 
-function splitLegacySentences(text: string): string[] {
-    // 不用后行断言切分：旧版 iOS Safari 不认 (?<=)，整个模块会解析失败
-    return (text.match(/[^。！？!”」]+[。！？!”」]*|[。！？!”」]+/gu) ?? [])
-        .map((s) => s.trim())
-        .filter(Boolean);
-}
-
-function resolveShiftPresentation(shift: CafeShiftStory, dateStr: string, shop: BankShopState) {
+function resolveShiftPresentation(shift: CafeShiftStory, shop: BankShopState) {
     const roster = shop.staff;
     const actorA =
         (shift.actorIds?.[0] && roster.find((s) => s.id === shift.actorIds![0])) ||
@@ -193,60 +185,19 @@ function resolveShiftPresentation(shift: CafeShiftStory, dateStr: string, shop: 
             name: shift.cast[1]?.name || '帮工纸袋团',
         };
 
-    const needsRichUpgrade =
-        !shift.prologue || !shift.banter || shift.banter.length < 4;
-    const synthesized = needsRichUpgrade
-        ? composeShift(dateStr, shift.mood, actorA, actorB, [])
-        : undefined;
-
-    const prologue =
-        shift.prologue && shift.prologue.length >= 55
-            ? shift.prologue
-            : synthesized?.prologue || shift.prologue || '';
-    const banter =
-        shift.banter && shift.banter.length >= 4
-            ? shift.banter
-            : synthesized?.banter || shift.banter || [];
     const chosen =
         shift.choices && shift.chosenIndex !== undefined ? shift.choices[shift.chosenIndex] : undefined;
-
-    let setupText = shift.setup || '';
-    let moveText = chosen?.actMove || '';
-    let endText = chosen?.actEnd || '';
-    const afterword =
-        (chosen?.afterword && chosen.afterword.includes('｜')
-            ? chosen.afterword
-            : synthesized?.choices?.[0]?.afterword) ||
-        chosen?.afterword ||
-        '';
-
-    if (!moveText || !endText) {
-        const rest = setupText && shift.body.startsWith(setupText)
-            ? shift.body.slice(setupText.length).trim()
-            : shift.body;
-        const sentences = splitLegacySentences(rest);
-        if (!setupText && sentences.length >= 3) {
-            setupText = sentences[0];
-            moveText = sentences[1];
-            endText = sentences.slice(2).join('');
-        } else if (sentences.length >= 2) {
-            moveText = sentences[0];
-            endText = sentences.slice(1).join('');
-        } else {
-            endText = rest;
-        }
-    }
 
     return {
         actorA,
         actorB,
-        prologue,
-        setupText: setupText || shift.body,
-        banter,
+        prologue: shift.prologue || '',
+        setupText: shift.setup || shift.body,
+        banter: shift.banter || [],
         chosen,
-        moveText,
-        endText,
-        afterword,
+        moveText: chosen?.actMove || '',
+        endText: chosen?.actEnd || '',
+        afterword: chosen?.afterword || '',
     };
 }
 
@@ -256,12 +207,10 @@ interface Props {
     currencySymbol?: string;
     onCook: (category: PatisserieCategoryKey, order?: BankPatisserieOrder) => void;
     onServe: (id: string, dish: BankPatisserieCreation, manifest: PatisserieManifest) => void;
-    onTaste?: (order: BankPatisserieOrder) => Promise<void>;
     onResolveShift?: (dateStr: string, choiceIndex: number) => Promise<void>;
     onRefreshGuestbook?: () => Promise<void>;
     guestbookGeneration?: GenerationView;
     onDeleteGuestbook?: (id: string) => Promise<void>;
-    onReadZine?: (id: string, charId: string) => Promise<string>;
     onDeleteIssue?: (id: string) => void;
     onStar?: (id: string) => void;
     serving?: { orderId: string; dishId: string };
@@ -338,7 +287,7 @@ export default function CafeLoungeView({
 
     const shift = issue?.shift;
     const shiftNeedsDecision = Boolean(shift?.choices?.length && shift.chosenIndex === undefined);
-    const shiftView = shift && issue ? resolveShiftPresentation(shift, issue.dateStr, shop) : null;
+    const shiftView = shift && issue ? resolveShiftPresentation(shift, shop) : null;
     const pastShifts = past.filter((z) => Boolean(z.shift));
     const pairRelLabel =
         shiftView && shift?.actorIds?.length === 2
@@ -429,14 +378,10 @@ export default function CafeLoungeView({
                                 onClick={() => setWhisperIdx((n) => n + 1)}
                             >
                                 <span className="cafe-bean-heart" aria-hidden="true">♡</span>
-                                {duty ? (
-                                    <StaffPortrait staff={duty} />
-                                ) : (
-                                    <StaffPortrait fallback={studio.companionPet} />
-                                )}
+                                <StaffPortrait staff={duty} />
                             </button>
                             <figcaption className="cafe-bean-badge">
-                                {duty?.name || studio.companionName || '三花团'} · 值班中
+                                {duty?.name || '三花团'} · 值班中
                             </figcaption>
                         </figure>
                     </div>

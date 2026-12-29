@@ -20,7 +20,7 @@ beforeEach(() => {
     host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
     function App() {
         const [value, onChange] = useState<UserLocationConfig>({ enabled: false, regions: [] });
-        const [page, onNavigate] = useState<UserLocationSettingsPage>('main');
+        const [page, onNavigate] = useState<UserLocationSettingsPage>('location');
         return React.createElement(UserLocationSettings, { value, onChange, onSave, page, onNavigate, userName: '小雨' });
     }
     act(() => root.render(React.createElement(App)));
@@ -30,8 +30,8 @@ const button = (label: string) => [...host.querySelectorAll('button')].find(item
 const openLocation = () => {
     const toggle = host.querySelector<HTMLButtonElement>('[aria-label="开启真实定位"]')!;
     if (toggle.getAttribute('aria-checked') !== 'true') act(() => toggle.click());
-    act(() => button('设置与预览').click());
 };
+const goBack = () => act(() => { expect(handleLocalBack()).toBe(true); });
 const selectProvider = (provider: string) => act(() => {
     const select = host.querySelector<HTMLSelectElement>('[aria-label="定位方式"]')!;
     select.value = provider;
@@ -89,7 +89,7 @@ it('does not locate on mount or toggle; captures a circle locally before saving 
     expect(host.querySelector<HTMLInputElement>('[aria-label="隐私区域 1 半径"]')!.value).toBe('3');
     expect(getUserLocationPreview).not.toHaveBeenCalled();
     expect(host.textContent).toContain('位置保存在你的设备，并随整合备份');
-    act(() => button('返回真实定位').click());
+    goBack();
     await act(async () => button('定位并预览').click());
     expect(onSave).toHaveBeenCalledOnce(); expect(getUserLocationPreview).toHaveBeenCalledWith('小雨');
     expect(host.querySelector('[role="status"]')!.textContent).toContain('小雨现在的定位在家附近');
@@ -114,7 +114,8 @@ it('does not record a hidden-place center from an imprecise fallback position', 
     await act(async () => button('将当前位置设为隐藏地点').click());
     expect(host.querySelector('[aria-label="隐私区域 1 名称"]')).toBeNull();
     expect(host.querySelector('[role="status"]')!.textContent).toContain('精度不足');
-    expect(button('返回真实定位').disabled).toBe(false);
+    goBack();
+    expect(host.querySelector('[aria-label="定位方式"]')).not.toBeNull();
     expect(getCurrentPositionSmart).toHaveBeenCalledWith({ quiet: true, retry: true });
     expect(getUserLocationPreview).not.toHaveBeenCalled();
 });
@@ -125,7 +126,7 @@ it('offers optional AMap with the correct Key guide and plain-language hiding ex
     expect(host.textContent).toContain('任何形式的 API 中转站');
     expect(host.textContent).toContain('隐藏前：你现在在 XX市XX区XX路123号附近');
     expect(host.textContent).toContain('隐藏后：你现在在家附近');
-    act(() => button('返回真实定位').click());
+    goBack();
     expect(host.querySelector('[aria-label="高德 Key"]')).toBeNull();
     const select = host.querySelector<HTMLSelectElement>('[aria-label="定位方式"]')!;
     act(() => { select.value = 'amap'; select.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -147,9 +148,7 @@ it('local back returns from subpages with edits intact and no implicit save or l
     expect(onSave).not.toHaveBeenCalled(); expect(getUserLocationPreview).not.toHaveBeenCalled();
     act(() => { expect(handleLocalBack()).toBe(true); });
     expect(host.textContent).toContain('定位并预览');
-    act(() => { expect(handleLocalBack()).toBe(true); });
-    expect(host.textContent).toContain('设置与预览');
-    expect(host.querySelector('[aria-label="定位方式"]')).toBeNull();
+    expect(handleLocalBack()).toBe(false);
 });
 it('back is blocked while recording a local point; the handler unregisters on unmount', async () => {
     let resolve!: (value: { latitude: number; longitude: number; accuracy: number }) => void;
@@ -159,7 +158,7 @@ it('back is blocked while recording a local point; the handler unregisters on un
     act(() => button('将当前位置设为隐藏地点').click());
     act(() => { expect(handleLocalBack()).toBe(true); });
     expect(host.querySelector('[aria-label="隐私区域 1 名称"]')).toBeNull();
-    expect(button('返回真实定位').disabled).toBe(true);
+    expect(host.querySelector('[aria-label="定位方式"]')).toBeNull();
     await act(async () => resolve({ latitude: 31, longitude: 121, accuracy: 10 }));
     expect(host.querySelector('[aria-label="隐私区域 1 名称"]')).not.toBeNull();
     act(() => { expect(handleLocalBack()).toBe(true); });

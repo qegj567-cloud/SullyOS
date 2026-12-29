@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useRef } from 'react';
 import type { Message } from '../../types';
 import { useImageViewer, type ViewerImage } from '../os/ImageViewer';
 import TokenImg from '../os/TokenImg';

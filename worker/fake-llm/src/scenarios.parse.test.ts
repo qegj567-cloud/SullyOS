@@ -51,7 +51,7 @@ describe('副作用场景喂给云端分类器（worker/amsg/src/classifier.ts�
         if (result.kind !== 'finish') return;
         expect(result.directives.map(d => d.type)).toContain(type);
         // 标签不能漏进给用户看的正文
-        expect(result.sanitizedBody).not.toMatch(/\[\[|schedule_message \|/);
+        expect(result.cleanedText).not.toMatch(/\[\[|schedule_message \|/);
     });
 
     it('side-effects 合集一次带出全部指令', () => {
@@ -192,7 +192,7 @@ describe('应用内锁场景：目标和「教没教」都从真实教学文字�
         expect(result.kind).toBe('finish');
         if (result.kind !== 'finish') return;
         expect(result.directives.map(d => d.type)).toEqual([type]);
-        expect(result.sanitizedBody).not.toContain('[[');
+        expect(result.cleanedText).not.toContain('[[');
     });
 
     it('教学里没教 chat 时 tag-lock-chat 不写标签，tag-lock 照常', () => {

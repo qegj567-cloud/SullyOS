@@ -584,16 +584,14 @@ export function createMemberStatusBoard(onChange: (text: string) => void): (name
 // ─── 失败提示 ───
 
 /** 配置错误：没填 API 这类，提示要说清原因。 */
-export class GroupConfigError extends Error {
-    readonly groupConfig = true;
-}
+export class GroupConfigError extends Error {}
 
 /**
  * 失败给用户看的口吻：网络、超时、服务端出错这类偶发的说得轻一点（像信号不好没接上）；
  * 没配 API、鉴权、地址错、额度和输出上限这类要用户动手的，照实说原因。
  */
 export function roundFailureTone(error: unknown): 'soft' | 'explicit' {
-    if (error instanceof GroupConfigError || (error as { groupConfig?: boolean })?.groupConfig || isOutputLimitError(error)) return 'explicit';
+    if (error instanceof GroupConfigError || isOutputLimitError(error)) return 'explicit';
     const status = Number((error as { httpStatus?: number })?.httpStatus) || Number(String((error as Error)?.message ?? '').match(/API Error (\d{3})/)?.[1]) || 0;
     return status >= 400 && status < 500 && status !== 408 ? 'explicit' : 'soft';
 }

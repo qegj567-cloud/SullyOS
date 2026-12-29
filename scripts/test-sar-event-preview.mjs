@@ -19,7 +19,7 @@ const productionGate = await compileGate(false);
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
 const page = await context.newPage(), errors = [], modelCalls = [], results = [];
-await context.addInitScript(() => ['gacha', 'water', 'garden', 'warehouse', 'shop', 'board', 'cabinet'].forEach(id => localStorage.setItem('sar-facility-guide-' + id + '-v1', 'done')));
+await context.addInitScript(() => ['gacha', 'water', 'garden', 'warehouse', 'board', 'cabinet'].forEach(id => localStorage.setItem('sar-facility-guide-' + id + '-v1', 'done')));
 await context.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.pathname.includes('/chat/completions')) modelCalls.push(url.pathname);
@@ -30,7 +30,7 @@ const button = name => page.getByRole('button', { name, exact: true });
 const view = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
 const savedMarket = () => page.evaluate(() => localStorage.getItem('vr_fishing_market_v1'));
 const waitForScene = id => page.waitForFunction(id => {
-    const state = JSON.parse(window.render_game_to_text());
+    const state = JSON.parse(window.render_game_to_text?.() || '{}');
     return state.mode === 'sar-familiarity' && state.scene === id && !state.busy;
 }, id);
 

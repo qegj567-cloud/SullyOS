@@ -120,7 +120,6 @@ describe('SAR 推演与备份状态', () => {
         const text = buildSARLongTermContext(
             char,
             { name: 'U', bio: 'USER_PROFILE_MARKER' } as any,
-            'PALACE_RECALL_MARKER',
         );
 
         expect(text).toContain('BASE_CHARACTER_MARKER');
@@ -137,8 +136,6 @@ describe('SAR 推演与备份状态', () => {
         const runtimeText = buildSARLongTermContext(
             char,
             { name: 'U', bio: 'USER_PROFILE_MARKER' } as any,
-            '',
-            '',
             false,
         );
         expect(runtimeText).not.toContain('USER_PROFILE_MARKER');
@@ -176,14 +173,13 @@ describe('SAR 推演与备份状态', () => {
         expect(text).toContain('userMaskTitle');
         expect(text).toContain('完全替代 User 的现实 bio');
         expect(text).toContain('不提供任何可调用的事件记忆');
-        expect(text).not.toContain('memoryFuse');
         expect(text).toContain('用户与角色身处同一现场');
     });
 
     it('运行提示会把完整身份卡和钢印固定注入每一轮', () => {
         const text = buildSARIdentityRuntimePrompt({
             id: 'card', charId: 'c', charName: 'C', variantId: 'variant-01', storyId: 'story-01', createdAt: 1, updatedAt: 1,
-            profile: { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', memoryStance: '记忆', steelSeal: '绝不承认需要任何人', patchCost: '代价', behaviorShift: '偏移', ...worldlineFields, openingScene: '场景', openingLine: '台词', playerPrompt: '回应' },
+            profile: { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', steelSeal: '绝不承认需要任何人', patchCost: '代价', behaviorShift: '偏移', ...worldlineFields, openingScene: '场景', openingLine: '台词', playerPrompt: '回应' },
         }, { id: 'run', cardId: 'card', createdAt: 1, updatedAt: 1, status: 'active', interactionsUsed: 7, maxInteractions: 50 });
         expect(text).toContain('人格钢印：绝不承认需要任何人');
         expect(text).toContain('当前进度 7/50');
@@ -214,7 +210,7 @@ describe('SAR 推演与备份状态', () => {
     it('旧身份卡无需重抽，自然接续原世界模块与既有事实', () => {
         const card = {
             id: 'old-card', charId: 'c', charName: 'C', variantId: 'variant-01', storyId: 'story-01', createdAt: 1, updatedAt: 1,
-            profile: { title: '旧异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', memoryStance: '记忆', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '旧场景', openingLine: '旧台词', playerPrompt: '快走' },
+            profile: { title: '旧异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '旧场景', openingLine: '旧台词', playerPrompt: '快走' },
         } as any;
         const worldline = resolveSARWorldlineProfile(card);
         expect(worldline.retrofitted).toBe(true);
@@ -227,7 +223,7 @@ describe('SAR 推演与备份状态', () => {
     it('正式推演统一为现场行动，保留旧剧情连续性与用户自主权', () => {
         const card = {
             id: 'card', charId: 'c', charName: 'C', variantId: 'variant-01', storyId: 'story-01', createdAt: 1, updatedAt: 1,
-            profile: { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', memoryStance: '记忆', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '场景', openingLine: '台词', playerPrompt: '回应' },
+            profile: { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '场景', openingLine: '台词', playerPrompt: '回应' },
         } as any;
         const run = { id: 'run', cardId: 'card', createdAt: 1, updatedAt: 1, status: 'active', interactionsUsed: 3, maxInteractions: 50 } as any;
         const prompt = buildSARSimulationTurnPrompt(card, run);
@@ -280,7 +276,7 @@ describe('SAR 推演与备份状态', () => {
 
     it('只有完成回应才推进一轮，50/50 自动完成并封存', () => {
         const storage = memoryStorage();
-        const profile = { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', memoryStance: '记忆', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '场景', openingLine: '台词', playerPrompt: '回应' };
+        const profile = { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '场景', openingLine: '台词', playerPrompt: '回应' };
         storage.setItem(SAR_SIMULATION_STORAGE_KEY, JSON.stringify({ version: 2, cards: [{ id: 'card', charId: 'c', charName: 'C', variantId: 'variant-01', storyId: 'story-01', createdAt: 1, updatedAt: 1, profile }], runs: [{ id: 'run', cardId: 'card', createdAt: 1, updatedAt: 1, status: 'active', interactionsUsed: 48, maxInteractions: 50 }] }));
         const fortyNine = completeSARSimulationTurn('run', 48, storage);
         expect(fortyNine).toMatchObject({ interactionsUsed: 49, status: 'active' });
@@ -292,7 +288,7 @@ describe('SAR 推演与备份状态', () => {
 
     it('紧急封存保留当前进度且实例线程与原角色私聊隔离', () => {
         const storage = memoryStorage();
-        const profile = { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', memoryStance: '记忆', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '场景', openingLine: '台词', playerPrompt: '回应' };
+        const profile = { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '场景', openingLine: '台词', playerPrompt: '回应' };
         storage.setItem(SAR_SIMULATION_STORAGE_KEY, JSON.stringify({ version: 2, cards: [{ id: 'card', charId: 'c', charName: 'C', variantId: 'variant-01', storyId: 'story-01', createdAt: 1, updatedAt: 1, profile }], runs: [{ id: 'run', cardId: 'card', createdAt: 1, updatedAt: 1, status: 'active', interactionsUsed: 17, maxInteractions: 50 }] }));
         const archived = archiveSARSimulationRun('run', storage);
         expect(archived).toMatchObject({ interactionsUsed: 17, status: 'archived', archiveReason: 'emergency' });
@@ -310,13 +306,12 @@ describe('SAR 推演与备份状态', () => {
         const state = readSARSimulationState(storage);
         expect(state.version).toBe(2);
         expect(state.cards).toHaveLength(1);
-        expect(state.cards[0].legacy).toBe(true);
         expect(state.runs[0]).toMatchObject({ id: 'old-run', interactionsUsed: 3, cardId: state.cards[0].id });
     });
 
     it('身份卡收藏与五十轮实例彼此独立，启动不会复制卡片', () => {
         const storage = memoryStorage();
-        const profile = { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', memoryStance: '记忆', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '场景', openingLine: '台词', playerPrompt: '回应' };
+        const profile = { title: '异格', logline: '钩子', identity: '身份', lifePatch: '补丁', relationship: '关系', steelSeal: '钢印', patchCost: '代价', behaviorShift: '偏移', openingScene: '场景', openingLine: '台词', playerPrompt: '回应' };
         storage.setItem(SAR_SIMULATION_STORAGE_KEY, JSON.stringify({ version: 2, cards: [{ id: 'card', charId: 'c', charName: 'C', variantId: 'variant-01', storyId: 'story-01', createdAt: 1, updatedAt: 1, profile }], runs: [] }));
         const first = startSARSimulationRun('card', storage);
         const second = startSARSimulationRun('card', storage);

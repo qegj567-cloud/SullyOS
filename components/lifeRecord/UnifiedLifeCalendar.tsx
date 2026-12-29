@@ -360,7 +360,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
         const showMed = !hiddenSet.has('med') && (f === 'all' || f === 'med') && !!mk?.med;
         const showWater = !hiddenSet.has('water') && (f === 'all' || f === 'water') && (mk?.waterMl || 0) >= waterGoal * 0.5;
         const showSleep = !hiddenSet.has('sleep') && (f === 'all' || f === 'sleep') && !!mk?.sleep;
-        const showCustom = !hiddenSet.has('custom') && (f === 'all' || f === 'custom') && !!mk?.custom;
+        const showCustom = (f === 'all' || f === 'custom') && !!mk?.custom;
         const txDay = txNetByDate.get(dateStr);
         const anyDot = showDiet || showEx || showMed || showWater || showSleep || showCustom;
 

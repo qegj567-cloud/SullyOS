@@ -33,8 +33,7 @@ const loadRecord = async (readState: ReadState, id: string): Promise<LifeReminde
  * 返回通知有没有真的推出去。上游推送失败时不抛错，只回 pushed: false。
  * 同一次触发重跑时 messageId 由上游按任务和触发时刻定，补收端只会见到一条。
  */
-const emitNotice = async (emitResult: EmitResult | undefined, record: LifeReminderRecord): Promise<boolean> => {
-  if (!emitResult) throw new Error('这台 Worker 不支持发送应用通知，请更新 Worker');
+const emitNotice = async (emitResult: EmitResult, record: LifeReminderRecord): Promise<boolean> => {
   const { pushed } = await emitResult({
     resultKind: LIFE_REMINDER_RESULT_KIND,
     charId: lifeReminderTarget(record.type),
@@ -60,7 +59,7 @@ export const fireLifeReminder = async (args: {
   taskUuid: string | null | undefined;
   occurrenceMs: number;
   readState: ReadState;
-  emitResult?: EmitResult;
+  emitResult: EmitResult;
 }): Promise<LifeReminderFire> => {
   const record = await loadRecord(args.readState, args.reminderId);
   if (!record) return { done: true, reason: 'off' };
@@ -77,7 +76,7 @@ export const fireLifeReminder = async (args: {
 export const fallbackLifeReminder = async (args: {
   reminderId: string;
   readState?: ReadState;
-  emitResult?: EmitResult;
+  emitResult: EmitResult;
   reason: string;
 }): Promise<void> => {
   try {

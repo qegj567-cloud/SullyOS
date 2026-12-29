@@ -1,3 +1,4 @@
+import { currentScheduleSubject, localGenerating } from './scheduleGenerating';
 import { describe, it, expect, vi } from 'vitest';
 import { applyAssistantPostProcessing, PostProcessCtx, splitSARChatSurfaceBubbles, XhsCaches } from './applyAssistantPostProcessing';
 import { DB } from './db';
@@ -408,8 +409,6 @@ describe('SAR Chat 特殊格式气泡对齐', () => {
             target: 'character',
             phase: 'active',
             surface,
-            canonicalField: 'content',
-            surfaceField: 'metadata.sarModuleSurface.surface',
         };
 
         await applyAssistantPostProcessing(canonical, ctx);
@@ -865,6 +864,18 @@ describe('ctx.spokenAt — 日程改动按说出口那一刻判', () => {
 
         expect(notifyScheduleChangeFailed).toHaveBeenCalledTimes(1);
         expect(notifyScheduleChangeFailed.mock.calls[0][0]).toContain('未找到匹配的时段');
+    });
+
+    it('日程正在重新生成时不改，原因单独说明', async () => {
+        const charId = 'c-spoken-at-generating';
+        await seedSchedule(charId, new Date());
+        const ctx = makeCtx(charId, []);
+        const notifyScheduleChangeFailed = vi.fn();
+        localGenerating.set(charId, { subject: currentScheduleSubject({ id: charId }) } as any);
+        try {
+            await applyAssistantPostProcessing(`换个时间。\n${tag}`, { ...ctx, hooks: { ...ctx.hooks, notifyScheduleChangeFailed } });
+        } finally { localGenerating.delete(charId); }
+        expect(notifyScheduleChangeFailed.mock.calls).toEqual([['日程正在重新生成，角色对日程的修改已跳过']]);
     });
 });
 

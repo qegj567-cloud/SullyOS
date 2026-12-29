@@ -43,7 +43,7 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import { isBlankApiSlot, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { pickDialogueApi } from '../utils/characterApi';
-import type { WorldProfile, WorldEpisode, WorldHomeMode, WorldTimeMode, WorldHouse, WorldThread, WorldChatMessage, WorldNarrativeStyle, CharacterProfile, WorldCharBeat, APIConfig, ApiPreset, DialogueApiConfig } from '../types';
+import type { WorldProfile, WorldEpisode, WorldHomeMode, WorldTimeMode, WorldHouse, WorldThread, WorldChatMessage, WorldNarrativeStyle, CharacterProfile, WorldCharBeat, APIConfig, DialogueApiConfig } from '../types';
 
 /**
  * 家园里「生成内容」的可编辑/删除目标（手机里的动态/备忘/聊天）。
@@ -83,8 +83,6 @@ const persistWorldApi = (cfg: DialogueApiConfig | null) => {
 
 /** 家园全局 API 设置弹窗（所有世界共用）。 */
 const WorldApiSettings: React.FC<{
-    apiConfig: APIConfig;
-    apiPresets: ApiPreset[];
     current: DialogueApiConfig | null;
     onChoose: (cfg: DialogueApiConfig | null) => void;
     onClose: () => void;
@@ -197,7 +195,7 @@ const ThreadBubbles: React.FC<{
     members: CharacterProfile[];
     npcs: WorldProfile['npcs'];
     showNames?: boolean;
-    onPick?: (m: WorldChatMessage) => void;
+    onPick: (m: WorldChatMessage) => void;
 }> = ({ thread, selfId, members, npcs, showNames, onPick }) => {
     const avatarOf = (id: string) => members.find(m => m.id === id)?.avatar;
     const emojiOf = (id: string) => npcs.find(n => n.id === id)?.emoji || '🙂';
@@ -225,8 +223,8 @@ const ThreadBubbles: React.FC<{
                 )}
                 <div className={`max-w-[78%] ${mine ? 'items-end' : 'items-start'} flex flex-col`}>
                     {!mine && showNames && <div className="text-[10px] text-white/70 font-bold mb-0.5 px-1">{m.fromName}{isNpc(m.fromId) ? ' · NPC' : ''}</div>}
-                    <div role={onPick ? 'button' : undefined} onClick={onPick ? () => onPick(m) : undefined}
-                        className={`px-2.5 py-1.5 text-xs leading-[1.5] shadow-sm ${onPick ? 'cursor-pointer active:opacity-80 transition-opacity' : ''} ${mine
+                    <div role="button" onClick={() => onPick(m)}
+                        className={`px-2.5 py-1.5 text-xs leading-[1.5] shadow-sm cursor-pointer active:opacity-80 transition-opacity ${mine
                         ? 'rounded-2xl rounded-br-md bg-gradient-to-br from-emerald-400 to-emerald-500 text-white'
                         : 'rounded-2xl rounded-bl-md bg-white/95 text-slate-800'}`}>
                         {m.text}
@@ -243,10 +241,10 @@ const PhoneModal: React.FC<{
     world: WorldProfile;
     episodes: WorldEpisode[];
     members: CharacterProfile[];
-    initialTab?: 'feed' | 'dm' | 'group' | 'memo';
+    initialTab?: 'group';
     onClose: () => void;
     /** 编辑/删除生成内容（动态/备忘/聊天）；newText=null 表示删除 */
-    onEditContent?: (target: WHEditTarget, newText: string | null) => void | Promise<void>;
+    onEditContent: (target: WHEditTarget, newText: string | null) => void | Promise<void>;
 }> = ({ ownerId, world, episodes, members, initialTab, onClose, onEditContent }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [tab, setTab] = useState<'feed' | 'dm' | 'group' | 'memo'>(initialTab || 'feed');
@@ -308,11 +306,11 @@ const PhoneModal: React.FC<{
     }, [tab, dmOpenId, dmExpanded, groupExpanded]);
 
     // 编辑/删除某条生成内容的弹层
-    const [editing, setEditing] = useState<{ target: WHEditTarget; text: string; title: string; canDelete: boolean } | null>(null);
+    const [editing, setEditing] = useState<{ target: WHEditTarget; text: string; title: string } | null>(null);
     const [confirmDel, setConfirmDel] = useState(false);
     useEffect(() => { setConfirmDel(false); }, [editing]);
     const submitEdit = async (newText: string | null) => {
-        if (editing && onEditContent) {
+        if (editing) {
             await onEditContent(editing.target, newText);
             trackEvent('编辑角色手机里的内容', { action: newText === null ? 'delete' : 'edit' });
         }
@@ -392,12 +390,10 @@ const PhoneModal: React.FC<{
                                                             <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center gap-3 text-slate-400">
                                                                 <span className="flex items-center gap-0.5 text-[11px] text-slate-500"><Heart size={11} weight={rx?.likes ? 'fill' : 'regular'} className={rx?.likes ? 'text-rose-400' : ''} /> {rx?.likes || 0}</span>
                                                                 <span className="flex items-center gap-0.5 text-[11px] text-slate-500"><ChatCircleDots size={11} /> {rx?.comments.length || 0}</span>
-                                                                {onEditContent && (
-                                                                    <button onClick={() => setEditing({ target: { type: 'post', round: f.round, charId: ownerId, idx: f.idx }, text: f.post, title: '编辑动态', canDelete: true })}
-                                                                        className="relative before:absolute before:-inset-x-1.5 before:-inset-y-2.5 before:content-[''] flex items-center gap-0.5 text-xs font-bold text-slate-500 active:scale-95">
-                                                                        <NotePencil size={11} />编辑
-                                                                    </button>
-                                                                )}
+                                                                <button onClick={() => setEditing({ target: { type: 'post', round: f.round, charId: ownerId, idx: f.idx }, text: f.post, title: '编辑动态' })}
+                                                                    className="relative before:absolute before:-inset-x-1.5 before:-inset-y-2.5 before:content-[''] flex items-center gap-0.5 text-xs font-bold text-slate-500 active:scale-95">
+                                                                    <NotePencil size={11} />编辑
+                                                                </button>
                                                                 <button onClick={() => !done && shareToChat(f.key, f.post)} disabled={done}
                                                                     className={`relative before:absolute before:-inset-x-1.5 before:-inset-y-2.5 before:content-[''] ml-auto flex items-center gap-0.5 text-xs font-bold ${done ? 'text-emerald-700' : 'text-sky-700 active:scale-95'}`}>
                                                                     <PaperPlaneTilt size={11} weight={done ? 'fill' : 'regular'} />{done ? '已发到聊天' : '发到聊天'}
@@ -408,20 +404,18 @@ const PhoneModal: React.FC<{
                                                                     {rx.comments.map((c, ci) => (
                                                                         <div key={ci} className="group flex items-center gap-1 min-h-9">
                                                                             <p className="flex-1 text-xs leading-snug text-slate-600"><span className="font-bold text-slate-700">{c.from}</span>：{c.text}</p>
-                                                                            {onEditContent && (
-                                                                                <button onClick={async () => {
-                                                                                    const ok = await requestConfirm({
-                                                                                        title: `删除 ${c.from} 的评论？`,
-                                                                                        message: '删除后无法恢复。',
-                                                                                        confirmText: '确认删除',
-                                                                                        variant: 'danger',
-                                                                                    });
-                                                                                    if (ok) await onEditContent({ type: 'comment', key: f.key, idx: ci }, null);
-                                                                                }}
-                                                                                    className="self-stretch px-3.5 -mr-2.5 flex items-center shrink-0 mt-px text-slate-500 active:text-rose-500 active:scale-90 transition" title="删除此评论">
-                                                                                    <X size={11} weight="bold" />
-                                                                                </button>
-                                                                            )}
+                                                                            <button onClick={async () => {
+                                                                                const ok = await requestConfirm({
+                                                                                    title: `删除 ${c.from} 的评论？`,
+                                                                                    message: '删除后无法恢复。',
+                                                                                    confirmText: '确认删除',
+                                                                                    variant: 'danger',
+                                                                                });
+                                                                                if (ok) await onEditContent({ type: 'comment', key: f.key, idx: ci }, null);
+                                                                            }}
+                                                                                className="self-stretch px-3.5 -mr-2.5 flex items-center shrink-0 mt-px text-slate-500 active:text-rose-500 active:scale-90 transition" title="删除此评论">
+                                                                                <X size={11} weight="bold" />
+                                                                            </button>
                                                                         </div>
                                                                     ))}
                                                                 </div>
@@ -456,7 +450,7 @@ const PhoneModal: React.FC<{
                                                         <button onClick={() => setDmOpenId(null)} className="relative before:absolute before:-inset-x-2 before:-top-3 before:-bottom-2 before:content-[''] flex items-center gap-1 text-xs font-bold text-white/80 active:scale-95 transition-transform">
                                                             <CaretRight size={12} weight="bold" className="rotate-180" />{otherName}
                                                         </button>
-                                                        {onEditContent && <span className="text-xs text-white/65">点按消息可编辑/删除</span>}
+                                                        <span className="text-xs text-white/65">点按消息可编辑/删除</span>
                                                     </div>
                                                     {folded && (
                                                         <button onClick={() => setDmExpanded(true)} className="w-full text-xs font-bold py-1.5 rounded-full bg-white/10 text-white/75 active:scale-95 transition-transform">
@@ -464,7 +458,7 @@ const PhoneModal: React.FC<{
                                                         </button>
                                                     )}
                                                     <ThreadBubbles thread={shownThread} selfId={ownerId} members={members} npcs={world.npcs}
-                                                        onPick={onEditContent ? m => setEditing({ target: { type: 'msg', threadId: activeDm.id, msgId: m.id }, text: m.text, title: '编辑私信', canDelete: true }) : undefined} />
+                                                        onPick={m => setEditing({ target: { type: 'msg', threadId: activeDm.id, msgId: m.id }, text: m.text, title: '编辑私信' })} />
                                                 </div>
                                             );
                                         })()
@@ -505,14 +499,14 @@ const PhoneModal: React.FC<{
                                         const shownGroup = folded ? { ...group, messages: group.messages.slice(-FOLD) } : group;
                                         return (
                                             <div className="space-y-1.5">
-                                                <div className="text-center text-xs text-white/65 font-bold pb-1">「{group.name}」 · {group.memberIds.length} 人{world.npcs.length > 0 ? ` + ${world.npcs.length} NPC` : ''}{onEditContent ? ' · 点按消息可编辑/删除' : ''}</div>
+                                                <div className="text-center text-xs text-white/65 font-bold pb-1">「{group.name}」 · {group.memberIds.length} 人{world.npcs.length > 0 ? ` + ${world.npcs.length} NPC` : ''} · 点按消息可编辑/删除</div>
                                                 {folded && (
                                                     <button onClick={() => setGroupExpanded(true)} className="w-full text-xs font-bold py-1.5 rounded-full bg-white/10 text-white/75 active:scale-95 transition-transform">
                                                         展开更早的 {group.messages.length - FOLD} 条
                                                     </button>
                                                 )}
                                                 <ThreadBubbles thread={shownGroup} selfId={ownerId} members={members} npcs={world.npcs} showNames
-                                                    onPick={onEditContent ? m => setEditing({ target: { type: 'msg', threadId: group.id, msgId: m.id }, text: m.text, title: '编辑群消息', canDelete: true }) : undefined} />
+                                                    onPick={m => setEditing({ target: { type: 'msg', threadId: group.id, msgId: m.id }, text: m.text, title: '编辑群消息' })} />
                                             </div>
                                         );
                                     })()
@@ -529,12 +523,10 @@ const PhoneModal: React.FC<{
                                                     style={{ transform: `rotate(${i % 2 === 0 ? '-0.4' : '0.4'}deg)` }}>
                                                     <div className="flex items-center gap-1.5">
                                                         <div className="text-[11px] text-amber-700 font-bold">{m.storyTime}</div>
-                                                        {onEditContent && (
-                                                            <button onClick={() => setEditing({ target: { type: 'memo', round: m.round, charId: ownerId, idx: m.idx }, text: m.text, title: '编辑备忘', canDelete: true })}
-                                                                className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] ml-auto flex items-center gap-0.5 text-xs font-bold text-amber-700 active:scale-95">
-                                                                <NotePencil size={10} />编辑
-                                                            </button>
-                                                        )}
+                                                        <button onClick={() => setEditing({ target: { type: 'memo', round: m.round, charId: ownerId, idx: m.idx }, text: m.text, title: '编辑备忘' })}
+                                                            className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] ml-auto flex items-center gap-0.5 text-xs font-bold text-amber-700 active:scale-95">
+                                                            <NotePencil size={10} />编辑
+                                                        </button>
                                                     </div>
                                                     <p className="text-xs leading-[1.55] text-amber-950 mt-0.5 whitespace-pre-wrap">{m.text}</p>
                                                 </div>
@@ -564,16 +556,14 @@ const PhoneModal: React.FC<{
                                     <textarea autoFocus value={editing.text} onChange={e => setEditing(ed => ed ? { ...ed, text: e.target.value } : ed)} rows={4}
                                         className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-[12.5px] leading-relaxed text-stone-800 focus:outline-none focus:border-amber-400 resize-none" />
                                     <div className="flex items-center gap-2 mt-3">
-                                        {editing.canDelete && (
-                                            confirmDel ? (
-                                                <button onClick={() => submitEdit(null)} className="relative before:absolute before:-inset-y-[5px] before:inset-x-0 before:content-[''] flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-500 text-white text-[12px] font-bold active:scale-95 transition-transform">
-                                                    <Trash size={13} weight="bold" />确认删除
-                                                </button>
-                                            ) : (
-                                                <button onClick={() => setConfirmDel(true)} className="relative before:absolute before:-inset-y-[5px] before:inset-x-0 before:content-[''] flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-600 text-[12px] font-bold active:scale-95 transition-transform">
-                                                    <Trash size={13} weight="bold" />删除
-                                                </button>
-                                            )
+                                        {confirmDel ? (
+                                            <button onClick={() => submitEdit(null)} className="relative before:absolute before:-inset-y-[5px] before:inset-x-0 before:content-[''] flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-500 text-white text-[12px] font-bold active:scale-95 transition-transform">
+                                                <Trash size={13} weight="bold" />确认删除
+                                            </button>
+                                        ) : (
+                                            <button onClick={() => setConfirmDel(true)} className="relative before:absolute before:-inset-y-[5px] before:inset-x-0 before:content-[''] flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-600 text-[12px] font-bold active:scale-95 transition-transform">
+                                                <Trash size={13} weight="bold" />删除
+                                            </button>
                                         )}
                                         <button onClick={() => setEditing(null)} className="ml-auto px-3 py-2 rounded-xl bg-white border border-stone-200 text-stone-500 text-[12px] font-bold active:scale-95 transition-transform">取消</button>
                                         <button onClick={() => submitEdit(editing.text.trim())} disabled={!editing.text.trim()}
@@ -1227,9 +1217,8 @@ const WorldView: React.FC<{
     characters: CharacterProfile[];
     onEdit: () => void;
     onWorldUpdated: () => void;
-    onBack?: () => void;
-    topSafe?: boolean;
-}> = ({ world, characters, onEdit, onWorldUpdated, onBack, topSafe }) => {
+    onBack: () => void;
+}> = ({ world, characters, onEdit, onWorldUpdated, onBack }) => {
     const { addToast, apiConfig } = useOS();
     const [episodes, setEpisodes] = useState<WorldEpisode[]>([]);
     const [progress, setProgress] = useState<{ done: number; total: number; charName?: string } | null>(
@@ -1240,7 +1229,7 @@ const WorldView: React.FC<{
     const [openChapterId, setOpenChapterId] = useState<string | null>(null);
     const [chapterPage, setChapterPage] = useState(0);
     const [seedPage, setSeedPage] = useState(0);
-    const [phoneView, setPhoneView] = useState<{ ownerId: string; tab?: 'feed' | 'dm' | 'group' } | null>(null);
+    const [phoneView, setPhoneView] = useState<{ ownerId: string; tab?: 'group' } | null>(null);
     const [rerollTarget, setRerollTarget] = useState<{ charId: string; charName: string } | null>(null);
     const [rerollDir, setRerollDir] = useState('');
     // 重写方向留到重演成功；换一名角色才清空
@@ -1427,7 +1416,7 @@ const WorldView: React.FC<{
     };
 
     const sendDirective = (charId: string, impulseText: string, text: string) => {
-        const d = { id: `wd_${Date.now().toString(36)}`, charId, impulseText, text, createdRound: world.storyClock };
+        const d = { id: `wd_${Date.now().toString(36)}`, charId, impulseText, text };
         void mutateWorld(latest => ({ directives: [...(latest.directives || []), d] }));
         trackEvent('给角色传一句心声');
         addToast('心声已传达，下一轮生效', 'success');
@@ -1500,7 +1489,7 @@ const WorldView: React.FC<{
             data-statusbar-tone={isNight ? 'light' : undefined}
             style={{
                 background: t.pageBg,
-                paddingTop: topSafe ? 'max(3rem, var(--chrome-top))' : undefined,
+                paddingTop: 'max(3rem, var(--chrome-top))',
                 paddingBottom: 'calc(6rem + var(--safe-bottom, 0px))',
                 boxSizing: 'border-box',
             }}
@@ -1586,7 +1575,7 @@ const WorldView: React.FC<{
                 <div className="relative px-4 pt-4 pb-4">
                     <div className="flex items-center gap-1.5">
                         {/* 返回放左上、和全站一致；天空底色日夜都会变，用带底色的圆形版保证看得见 */}
-                        {onBack && <BackButton variant="solid" onClick={onBack} className="-ml-1 -my-1 mr-0.5" />}
+                        <BackButton variant="solid" onClick={onBack} className="-ml-1 -my-1 mr-0.5" />
                         <span className={`text-[10px] font-black px-2 py-0.5 rounded-full tracking-wider ${MODE_INFO[world.mode].badge}`}>{MODE_INFO[world.mode].short}</span>
                         <span className={`text-[10px] font-black px-2 py-0.5 rounded-full tracking-wider ${TIME_MODE_INFO[world.timeMode || 'real'].badge}`}>{TIME_MODE_INFO[world.timeMode || 'real'].short}</span>
                         {(world.offlineTickSlots?.length || 0) > 0 && (
@@ -1965,8 +1954,8 @@ const WorldView: React.FC<{
 // ============================================================
 // 主组件
 // ============================================================
-const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLaunchConsumed?: () => void; onFullscreen?: (full: boolean) => void }> = ({ embedded, launchWorldId, onLaunchConsumed, onFullscreen }) => {
-    const { closeApp, characters, addToast, apiConfig, apiPresets } = useOS();
+const WorldHomeApp: React.FC<{ launchWorldId?: string; onLaunchConsumed?: () => void; onFullscreen?: (full: boolean) => void }> = ({ launchWorldId, onLaunchConsumed, onFullscreen }) => {
+    const { characters, addToast, apiConfig, apiPresets } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [worlds, setWorlds] = useState<WorldProfile[]>([]);
     const [worldsLoaded, setWorldsLoaded] = useState(false);
@@ -2003,8 +1992,8 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
         else addToast('该家园世界已不存在，请重新设置悬浮球槽位', 'error');
         onLaunchConsumed?.();
     }, [worldsLoaded, worlds, launchWorldId, addToast, onLaunchConsumed]);
-    // 内嵌进「小小窝」时：开始玩（进世界/编辑）就让外层隐去三栏，回列表恢复
-    useEffect(() => { if (embedded) onFullscreen?.(view !== 'list'); }, [embedded, view, onFullscreen]);
+    // 开始玩（进世界/编辑）就让外层「小小窝」隐去三栏，回列表恢复
+    useEffect(() => { onFullscreen?.(view !== 'list'); }, [view, onFullscreen]);
 
     const active = worlds.find(w => w.id === activeId) || null;
 
@@ -2057,39 +2046,28 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
         addToast('世界已删除', 'success');
     };
 
-    const headerTitle = view === 'edit' ? (draft && worlds.some(w => w.id === draft.id) ? '世界设置' : '创建世界')
-        : view === 'world' ? (active?.name || '家园')
-        : '家园';
-
     const goBack = () => {
         if (view === 'edit') { setDraft(null); setView(activeId && worlds.some(w => w.id === activeId) ? 'world' : 'list'); }
-        else if (view === 'world') { setActiveId(null); setView('list'); }
-        else closeApp();
+        else { setActiveId(null); setView('list'); }
     };
 
-    // 世界视图的顶栏要压在深色页底上，配色跟着走
-    const worldNight = view === 'world' && active ? isNightWorld(active) : false;
-    const darkHeader = view === 'world' && worldNight;
-    const headerBg = view === 'world'
-        ? (worldNight ? '#11142a' : '#cfe7da')
-        : '#f1ebf9';
     // 列表/编辑页用淡紫奇幻底，和「小小窝」选择页一致
     const pageBg = view === 'edit' || view === 'list' ? 'linear-gradient(180deg,#efe9f7 0%,#f4eff9 45%,#f7f2fb 100%)' : undefined;
 
     return (
         <div className="sully-side-inset h-full w-full flex flex-col" style={{ background: pageBg }}>
             <GameStyles />
-            {/* 顶栏：内嵌进「小小窝」时，列表页只留齿轮/新建；进世界（正式开始玩）整条隐去做全屏，
+            {/* 顶栏：列表页只留齿轮/新建；进世界（正式开始玩）整条隐去做全屏，
                 返回靠世界视图里的浮动返回键。 */}
-            {!(embedded && view === 'world') && (
-            <div className="sully-side-bleed short-kb:hidden shrink-0 sticky top-0 z-10" style={{ background: headerBg, paddingTop: embedded && view === 'list' ? undefined : 'var(--chrome-top)' }}>
-            <div className={embedded ? `${view === 'list' ? 'h-12' : 'h-20'} flex items-end pb-3 px-4` : 'flex items-center px-4 py-3'}>
+            {view !== 'world' && (
+            <div className="sully-side-bleed short-kb:hidden shrink-0 sticky top-0 z-10" style={{ background: '#f1ebf9', paddingTop: view === 'list' ? undefined : 'var(--chrome-top)' }}>
+            <div className={`${view === 'list' ? 'h-12' : 'h-20'} flex items-end pb-3 px-4`}>
                 <div className="flex items-center gap-2 w-full">
-                    {!(embedded && view === 'list') && (
+                    {view === 'edit' && (
                         <>
-                            <BackButton onClick={goBack} className={darkHeader ? 'text-indigo-100' : 'text-stone-800'} />
-                            <h1 className={`text-xl font-black tracking-wide font-serif flex items-center gap-2 truncate ${darkHeader ? 'text-indigo-50' : 'text-stone-900'}`}>
-                                {headerTitle}
+                            <BackButton onClick={goBack} className="text-stone-800" />
+                            <h1 className="text-xl font-black tracking-wide font-serif flex items-center gap-2 truncate text-stone-900">
+                                {draft && worlds.some(w => w.id === draft.id) ? '世界设置' : '创建世界'}
                             </h1>
                         </>
                     )}
@@ -2110,8 +2088,6 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
 
             {showApiSettings && (
                 <WorldApiSettings
-                    apiConfig={apiConfig}
-                    apiPresets={apiPresets}
                     current={worldApi}
                     onChoose={cfg => { setWorldApi(cfg); persistWorldApi(cfg); }}
                     onClose={() => setShowApiSettings(false)}
@@ -2197,9 +2173,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
                     characters={characters}
                     onEdit={() => { setDraft(active); setView('edit'); }}
                     onWorldUpdated={reload}
-                    // 独立打开时顶栏已有返回键，头图里不再放第二个
-                    onBack={embedded ? goBack : undefined}
-                    topSafe={!!embedded}
+                    onBack={goBack}
                 />
             )}
             {confirmDialog}

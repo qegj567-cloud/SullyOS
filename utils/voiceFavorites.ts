@@ -23,7 +23,6 @@ export interface VoiceFavorite {
 
 export interface SaveVoiceFavoriteInput extends Omit<VoiceFavorite, 'id' | 'favoritedAt'> {
     blob: Blob;
-    favoritedAt?: number;
 }
 
 interface VoiceFavoriteIndex {
@@ -77,8 +76,8 @@ const sanitizeFavorite = (value: unknown): VoiceFavorite | null => {
 };
 
 const loadIndex = async (): Promise<VoiceFavorite[]> => {
-    const raw = await DB.getAssetRaw(VOICE_FAVORITES_INDEX_ASSET_ID).catch(() => null) as Partial<VoiceFavoriteIndex> | VoiceFavorite[] | null;
-    const items = Array.isArray(raw) ? raw : raw?.items;
+    const raw = await DB.getAssetRaw(VOICE_FAVORITES_INDEX_ASSET_ID).catch(() => null) as Partial<VoiceFavoriteIndex> | null;
+    const items = raw?.items;
     if (!Array.isArray(items)) return [];
     return items.map(sanitizeFavorite).filter((item): item is VoiceFavorite => !!item);
 };
@@ -119,8 +118,7 @@ export const getVoiceFavorite = async (source: VoiceFavoriteSource, sourceKey: s
 };
 
 export const getVoiceFavoriteBlob = async (favoriteId: string): Promise<Blob | null> => {
-    const raw = await DB.getAssetRaw(voiceFavoriteAudioAssetId(favoriteId)).catch(() => null) as VoiceFavoriteAudioAsset | Blob | null;
-    if (raw instanceof Blob) return raw;
+    const raw = await DB.getAssetRaw(voiceFavoriteAudioAssetId(favoriteId)).catch(() => null) as VoiceFavoriteAudioAsset | null;
     return raw?.blob instanceof Blob ? raw.blob : null;
 };
 
@@ -137,7 +135,7 @@ export const saveVoiceFavorite = async (input: SaveVoiceFavoriteInput): Promise<
         charId: input.charId,
         charName: input.charName || '未知角色',
         sourceTimestamp: normalizeTimestamp(input.sourceTimestamp, now),
-        favoritedAt: normalizeTimestamp(input.favoritedAt, existing?.favoritedAt || now),
+        favoritedAt: existing?.favoritedAt || now,
         originalText: input.originalText || '',
         spokenText: input.spokenText || undefined,
         translation: input.translation || undefined,

@@ -1,7 +1,5 @@
 export type ThirdPartyPushProvider = 'wxpusher' | 'bark' | 'meow';
 
-export type PushDeliveryMode = 'web-push' | 'third-party';
-
 export interface ThirdPartyPushConfig {
     provider: ThirdPartyPushProvider;
     token: string;
@@ -218,10 +216,6 @@ export function parseThirdPartyPushEndpoint(endpoint: string | undefined | null)
         token,
         serverOrigin,
     };
-}
-
-export function isThirdPartyPushEndpoint(endpoint: string | undefined | null): boolean {
-    return parseThirdPartyPushEndpoint(endpoint) !== null;
 }
 
 export function buildThirdPartyClickUrl(baseUrl?: string | null, charId?: string | null): string | undefined {

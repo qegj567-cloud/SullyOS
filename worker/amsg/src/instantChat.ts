@@ -49,7 +49,7 @@ export const INSTANT_TOTAL_TIMEOUT_MS = 600_000;
 
 // ─── 任务身份 ───
 
-export { AMSG_INSTANT_CHAT_FLAG, isInstantChatTask } from '../../../utils/amsgTaskKinds';
+export { isInstantChatTask } from '../../../utils/amsgTaskKinds';
 
 // ─── fire 时追加的「时效信息」块 ───
 

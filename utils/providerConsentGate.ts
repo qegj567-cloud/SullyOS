@@ -3,7 +3,6 @@
  * 同意的记录和排队在 utils/providerConsent.ts。
  */
 import { isAnthropicEndpoint } from './llmEndpoint';
-import { throwIfAborted } from './abortSignal';
 import { ensureProviderConsent, ProviderConsentDeclinedError, providerHostOf } from './providerConsent';
 
 /**
@@ -29,13 +28,13 @@ export function sendsContentToProvider(url: string, method: string): boolean {
  * 调用方中途中止时按中止原因失败，确认卡留着：别的请求可能还在等同一家的答复。
  */
 export async function waitForProviderConsent(url: string, signal?: AbortSignal | null): Promise<void> {
-    throwIfAborted(signal ?? undefined);
+    signal?.throwIfAborted();
     let onAbort: (() => void) | undefined;
     try {
         const agreed = await (signal ? Promise.race([
             ensureProviderConsent(url),
             new Promise<never>((_, reject) => {
-                onAbort = () => { try { throwIfAborted(signal); } catch (reason) { reject(reason); } };
+                onAbort = () => { try { signal.throwIfAborted(); } catch (reason) { reject(reason); } };
                 signal.addEventListener('abort', onAbort, { once: true });
             }),
         ]) : ensureProviderConsent(url));

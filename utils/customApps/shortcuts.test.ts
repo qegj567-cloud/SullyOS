@@ -18,7 +18,7 @@ const mood: CustomAppShortcut = {
 const privateOnly: CustomAppShortcut = { id: 'open', label: '翻看日记', description: '一起翻看日记', scenes: ['chat.private'] };
 const makeApp = (patch: Partial<CustomAppSummary> = {}): CustomAppSummary => ({
   id: 'com.example.mood', name: '小明的心情', version: '1', author: '小明', description: '', icon: 'data:image/png;base64,AA==', iconCustomized: false,
-  source: 'reviewed', disabled: false, installedAt: 1, updatedAt: 1, storageQuotaBytes: 1024 * 1024, permissions: ['characters', 'status'], requiredPermissions: [],
+  source: 'reviewed', disabled: false, installedAt: 1, storageQuotaBytes: 1024 * 1024, permissions: ['characters', 'status'], requiredPermissions: [],
   modelPurposes: [], writePurposes: [], imageUrls: [], widgets: [], requests: [], secrets: [], shortcuts: [mood, privateOnly], codeBytes: 1,
   grants: { characters: ['c1', 'c2'], shortcutCharacters: ['c1'], shortcutGroups: ['g1'] }, modelLimits: {}, ...patch,
 });

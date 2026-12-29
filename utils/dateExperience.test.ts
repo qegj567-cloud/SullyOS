@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyDateExperiencePreset, DATE_EXPERIENCE_PRESETS, savedDatePresetExperience, snapshotDateExperience, withDateExperience } from './dateExperience';
+import { savedDatePresetExperience, snapshotDateExperience, withDateExperience } from './dateExperience';
 import { DatePrompts, DATE_STYLE_PRESETS } from './datePrompts';
 import { stripSensitiveCardFields } from './characterCard';
 import type { CharacterProfile, UserProfile } from '../types';
@@ -10,6 +10,7 @@ const char = { id: 'date-exp', name: '角色', avatar: '', description: '', syst
     memoryPalaceInjection: '不应复用的召回', roomPlatesInjection: '不应复用的门牌',
 } as CharacterProfile;
 const user = { name: '用户', bio: '自选身份' } as UserProfile;
+const daily = { id: 'daily', name: '慵懒日常', content: '', experience: { style: 'plain', tone: 'daily_warm' as const, digDeeper: false, sceneSeed: '', extra: '生活琐事可以轻轻带过。' } };
 
 describe('date experience boundaries', () => {
     it('从 master 编辑补充后返回，保留新体验字段并使用旧版更新过的正文', () => {
@@ -21,9 +22,9 @@ describe('date experience boundaries', () => {
         expect(savedDatePresetExperience({ id: 'legacy', name: '旧预设', content: '只有补充' })).toBeUndefined();
         expect(preset.experience.extra).toBe('旧正文');
     });
-    it('complete presets replace only experience fields; legacy presets only replace the supplement', () => {
+    it('complete presets replace only experience fields', () => {
         const original = structuredClone(char);
-        const experience = applyDateExperiencePreset(snapshotDateExperience(char.dateStyleConfig), DATE_EXPERIENCE_PRESETS[0]);
+        const experience = snapshotDateExperience(daily.experience);
         const request = withDateExperience(char, experience);
         expect(request.dateStyleConfig).toMatchObject({ style: 'plain', pov: 'first-you', tone: 'daily_warm', sceneSeed: '', digDeeper: false });
         expect(request.dateObserve).toEqual(char.dateObserve);
@@ -31,15 +32,13 @@ describe('date experience boundaries', () => {
         expect(request.memoryPalaceInjection).toBeUndefined();
         expect(request.roomPlatesInjection).toBeUndefined();
         expect(char).toEqual(original);
-        expect(applyDateExperiencePreset(experience, { id: 'old', name: '旧', content: '旧补充' }))
-            .toEqual({ ...experience, extra: '旧补充' });
         expect(withDateExperience(char, { ...experience, extra: '', sceneSeed: '' }).dateStyleConfig?.extra).toBe('原补充');
         const cleared = { ...char, dateStyleConfig: { ...char.dateStyleConfig, extra: '' } };
         expect(withDateExperience(cleared, { extra: '旧挂起补充' }).dateStyleConfig?.extra).toBe('');
     });
 
     it('private experience contents cannot leave through a character card', () => {
-        const result = stripSensitiveCardFields({ ...char, dateAvatarOnly: true, dateActionChoicesEnabled: true, dateExtraPresets: DATE_EXPERIENCE_PRESETS });
+        const result = stripSensitiveCardFields({ ...char, dateAvatarOnly: true, dateActionChoicesEnabled: true, dateExtraPresets: [daily] });
         expect(result).not.toHaveProperty('dateActionChoicesEnabled');
         expect(result).not.toHaveProperty('dateAvatarOnly');
         expect(result).not.toHaveProperty('dateStyleConfig');
@@ -49,7 +48,7 @@ describe('date experience boundaries', () => {
 
     it('行动建议覆盖开场、发送和重生成；未选建议不进入历史正文', async () => {
         const source = { ...char, dateActionChoicesEnabled: true };
-        expect(withDateExperience(source, DATE_EXPERIENCE_PRESETS[0].experience).dateActionChoicesEnabled).toBe(true);
+        expect(withDateExperience(source, daily.experience).dateActionChoicesEnabled).toBe(true);
         const peek = await DatePrompts.buildPeekPayload({ char: source, userProfile: user, allMsgs: [], emojis: [] });
         expect(JSON.stringify(peek.messages)).toContain('⟦ACTIONS⟧');
         for (const variant of ['send', 'reroll'] as const) {

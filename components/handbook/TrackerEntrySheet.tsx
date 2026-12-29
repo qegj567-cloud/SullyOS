@@ -25,7 +25,6 @@ import { putImageBlob } from '../../utils/blobRef';
 import { processImageToBlob } from '../../utils/file';
 
 interface Props {
-    visible: boolean;
     tracker: Tracker;
     date: string;
     existingEntry: TrackerEntry | null;
@@ -35,14 +34,14 @@ interface Props {
 }
 
 const TrackerEntrySheet: React.FC<Props> = ({
-    visible, tracker, date, existingEntry, onCancel, onSave, onDelete,
+    tracker, date, existingEntry, onCancel, onSave, onDelete,
 }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [values, setValues] = useState<Record<string, any>>({});
 
     useEffect(() => {
         setValues(existingEntry?.values || {});
-    }, [existingEntry, visible]);
+    }, [existingEntry]);
 
     const setField = (key: string, v: any) => setValues(prev => ({ ...prev, [key]: v }));
 
@@ -52,8 +51,6 @@ const TrackerEntrySheet: React.FC<Props> = ({
         setField(key, await putImageBlob(await processImageToBlob(file)));
     });
     const { show: showPhoto, viewer: photoViewer } = useImageViewer();
-
-    if (!visible) return null;
 
     const renderField = (field: TrackerField) => {
         const v = values[field.key];
@@ -228,7 +225,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
     return (<>
         {photoPicker.input}
         <div
-            className="sully-side-inset absolute inset-0 short-kb:fixed short-kb:max-h-[var(--visual-viewport-height,100dvh)] z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 short-kb:fixed z-50 flex items-end justify-center"
             style={{ background: 'rgba(122,90,114,0.4)', backdropFilter: 'blur(6px)' }}
             onClick={onCancel}
         >

@@ -88,21 +88,6 @@ const PROVIDER_ICONS: Record<RecordingProvider, React.ComponentType<any>> = {
     'ace-step':     MusicNoteSimple,
 };
 
-const SectionBadge: React.FC<{ section: string; small?: boolean }> = ({ section, small }) => {
-    const info = SECTION_LABELS[section] || { label: section, color: 'bg-stone-200/60 text-stone-600' };
-    return (
-        <span className={`${info.color} ${small ? 'text-[8px] px-1.5 py-0.5 tracking-wider' : 'text-[9px] px-2 py-0.5 tracking-wider'} rounded font-medium uppercase`}>
-            {info.label}
-        </span>
-    );
-};
-
-type TimelineItem = { kind: 'line'; data: SongLine } | { kind: 'feedback'; data: { id: string; timestamp: number; reaction?: SongComment; details: SongComment[] } } | { kind: 'pending'; data: SongLine };
-
-function mkLineItem(l: SongLine): TimelineItem { return { kind: 'line', data: l }; }
-function mkLineItem2(group: { id: string; timestamp: number; reaction?: SongComment; details: SongComment[] }): TimelineItem { return { kind: 'feedback', data: group }; }
-function mkPendingItem(l: SongLine): TimelineItem { return { kind: 'pending', data: l }; }
-
 type LyricSlot = {
     index: number;
     section: SongLine['section'];
@@ -220,13 +205,12 @@ const SongwritingApp: React.FC = () => {
         if (intent.resourceId && !target) addToast('该乐谱已不存在，请重新设置槽位', 'error');
     });
     const [partnerGroupId, setPartnerGroupId] = useState(GROUP_FILTER_ALL); // 创作伙伴页的分组筛选
-    const [tempCoverStyle, setTempCoverStyle] = useState(COVER_STYLES[0]?.id || 'dawn-blush');
+    const [tempCoverStyle, setTempCoverStyle] = useState(COVER_STYLES[0].id);
     const [tempTemplate, setTempTemplate] = useState<string>('free');
     const [tempCustomSections, setTempCustomSections] = useState<SongTemplateSection[]>([
         { section: 'verse', lines: 4, chars: '8-12' },
         { section: 'chorus', lines: 4, chars: '6-10' },
     ]);
-    const [showStructureBanner, setShowStructureBanner] = useState(true);
     const [customCoverFrom, setCustomCoverFrom] = useState<string>(DEFAULT_CUSTOM_COVER.from);
     const [customCoverVia, setCustomCoverVia] = useState<string>(DEFAULT_CUSTOM_COVER.via);
     const [customCoverTo, setCustomCoverTo] = useState<string>(DEFAULT_CUSTOM_COVER.to);
@@ -234,7 +218,6 @@ const SongwritingApp: React.FC = () => {
     // Write View State
     const [inputText, setInputText] = useState('');
     const [currentSection, setCurrentSection] = useState<SongLine['section']>('verse');
-    const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [showStructureGuide, setShowStructureGuide] = useState(false);
     const [showLyricStylePicker, setShowLyricStylePicker] = useState(false);
     const [lyricStyleCategory, setLyricStyleCategory] = useState<LyricStyleCategory>('chinese');
@@ -250,7 +233,6 @@ const SongwritingApp: React.FC = () => {
     const [showPreviewModal, setShowPreviewModal] = useState(false);
     const [showShareModal, setShowShareModal] = useState(false);
     const [shareGroupId, setShareGroupId] = useState(GROUP_FILTER_ALL); // 分享乐谱弹窗的分组筛选（书架/预览两处共用同一弹窗语义）
-    const [shareTargetCharId, setShareTargetCharId] = useState('');
 
     // ACE-Step audio synth (preview view)
     const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -280,9 +262,6 @@ const SongwritingApp: React.FC = () => {
     const [coverMode, setCoverMode] = useState<CoverMode>('char');
     const [dualCoverUrl, setDualCoverUrl] = useState<string | null>(null);
     const [isBuildingDual, setIsBuildingDual] = useState(false);
-    // 冷却已关闭 — 后端撑得住, 留 0 让所有 cooldownSecsLeft > 0 分支自然成 dead code。
-    const COOLDOWN_MS = 0;
-    const [cooldownSecsLeft, setCooldownSecsLeft] = useState(0);
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const coverUploadRef = useRef<HTMLInputElement>(null);
@@ -313,35 +292,6 @@ const SongwritingApp: React.FC = () => {
     const promptGen = useGeneration(`song:prompt:${songId}`, {
         onSettled: outcome => { const draft = promptDrafts.get(songId); if (outcome === 'done' && draft) setPromptDraft(draft); },
     });
-
-    // Long press for mobile delete
-    const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const touchStartPos = useRef({ x: 0, y: 0 });
-    const [longPressLineId, setLongPressLineId] = useState<string | null>(null);
-
-    const handleLineTouchStart = useCallback((e: React.TouchEvent, lineId: string) => {
-        touchStartPos.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        longPressTimerRef.current = setTimeout(() => {
-            setLongPressLineId(lineId);
-        }, 500);
-    }, []);
-
-    const handleLineTouchMove = useCallback((e: React.TouchEvent) => {
-        if (!longPressTimerRef.current) return;
-        const dx = Math.abs(e.touches[0].clientX - touchStartPos.current.x);
-        const dy = Math.abs(e.touches[0].clientY - touchStartPos.current.y);
-        if (dx > 10 || dy > 10) {
-            clearTimeout(longPressTimerRef.current);
-            longPressTimerRef.current = null;
-        }
-    }, []);
-
-    const handleLineTouchEnd = useCallback(() => {
-        if (longPressTimerRef.current) {
-            clearTimeout(longPressTimerRef.current);
-            longPressTimerRef.current = null;
-        }
-    }, []);
 
     // Computed
     const collaborator = useMemo(() => {
@@ -458,7 +408,7 @@ const SongwritingApp: React.FC = () => {
 
     const resetTempState = () => {
         setTempTitle(''); setTempSubtitle(''); setTempGenre('pop'); setTempMood('happy'); setTempLyricStyle('adaptive'); setTempLyricStyleCategory('chinese');
-        setTempCollaboratorId(''); setTempCoverStyle(COVER_STYLES[0]?.id || 'dawn-blush');
+        setTempCollaboratorId(''); setTempCoverStyle(COVER_STYLES[0].id);
         setCustomCoverFrom(DEFAULT_CUSTOM_COVER.from); setCustomCoverVia(DEFAULT_CUSTOM_COVER.via); setCustomCoverTo(DEFAULT_CUSTOM_COVER.to);
         setTempTemplate('free');
         setTempCustomSections([
@@ -488,22 +438,16 @@ const SongwritingApp: React.FC = () => {
         const { comment, saved } = request;
         if (saved && !activeSong.comments.some(c => c.id === comment.id)) { discussGen.dismiss(); return; }
         discussComments.set(activeSong.id, request);
-        setLastTokenUsage(null);
         const userMessage = comment.content;
         const updatedSong = { ...activeSong, comments: [...activeSong.comments.filter(c => c.id !== comment.id), comment] };
 
-        const usage = await discussGen.run('正在回复', async gen => {
+        await discussGen.run('正在回复', async gen => {
             await patchSong(updatedSong.id, song => saved || song.comments.some(c => c.id === comment.id) ? {} : { comments: [...song.comments, comment] });
             request.saved = true;
-            // Fetch recent 200 messages for context
             const recentMessages = await loadCharacterContextMessages(collaborator);
-            const msgContext = recentMessages.map(m => ({
-                role: m.role === 'user' ? 'user' : 'assistant',
-                content: m.content
-            }));
 
             await injectMemoryPalace(collaborator, undefined, `${updatedSong.title || ''} ${userMessage}`.trim() || undefined);
-            const systemPrompt = (await SongPrompts.buildMentorSystemPrompt(collaborator, userProfile, updatedSong, msgContext));
+            const systemPrompt = (await SongPrompts.buildMentorSystemPrompt(userProfile, updatedSong, recentMessages.length > 0));
             const userPrompt = SongPrompts.buildUserMessage(updatedSong, userMessage, currentSection)
                 + '\n\n【请求类型】: discussion — 请用 discussion 格式回复，讨论创作方向和结构，不要提供示范歌词。';
 
@@ -656,9 +600,7 @@ const SongwritingApp: React.FC = () => {
             if (!newComments.length && parsed?.type !== 'inspiration') throw new Error('模型返回的内容格式有误。请重试，或更换模型。');
             gen.commit();
             await patchSong(updatedSong.id, song => ({ comments: [...song.comments, ...newComments] }));
-            return data.usage?.total_tokens as number | undefined;
         });
-        if (usage) setLastTokenUsage(usage);
     };
 
     const handleDiscuss = async () => {
@@ -669,12 +611,6 @@ const SongwritingApp: React.FC = () => {
         setInputText('');
         const timestamp = Date.now();
         await discuss({ comment: { id: `chat-user-${timestamp}`, authorId: 'user', type: 'reaction', content: text, timestamp } });
-    };
-
-    // --- Delete Line ---
-    const handleDeleteLine = (lineId: string) => {
-        if (!activeSong) return;
-        void patchSong(activeSong.id, song => ({ lines: song.lines.filter(l => l.id !== lineId) }));
     };
 
     // --- Delete Feedback Group (comments) ---
@@ -717,27 +653,6 @@ const SongwritingApp: React.FC = () => {
         const draftLine: SongLine = { ...line, isDraft: true };
         void patchSong(activeSong.id, song => ({ lines: [...song.lines, draftLine] }));
         setPendingLines(prev => prev.filter(l => l.id !== lineId));
-    };
-
-    // --- Restore Draft Line to Active ---
-    const handleRestoreDraft = (lineId: string) => {
-        if (!activeSong) return;
-        void patchSong(activeSong.id, song => ({ lines: song.lines.map(l => l.id === lineId ? { ...l, isDraft: false } : l) }));
-    };
-
-    // --- Edit Line ---
-    const [editingLineId, setEditingLineId] = useState<string | null>(null);
-    const [editLineContent, setEditLineContent] = useState('');
-
-    const startEditLine = (line: SongLine) => {
-        setEditingLineId(line.id);
-        setEditLineContent(line.content);
-    };
-
-    const saveEditLine = () => {
-        if (!activeSong || !editingLineId) return;
-        void patchSong(activeSong.id, song => ({ lines: song.lines.map(l => l.id === editingLineId ? { ...l, content: editLineContent } : l) }));
-        setEditingLineId(null);
     };
 
     const lineAtSlot = useCallback((song: SongSheet, slotIndex: number): SongLine | undefined => {
@@ -850,7 +765,7 @@ const SongwritingApp: React.FC = () => {
                 undefined,
                 `${snapshot.title} 第${slot.index + 1}句 ${snapshot.lines.map(line => line.content).join(' ')}`.trim(),
             );
-            const systemPrompt = (await SongPrompts.buildMentorSystemPrompt(collaborator, userProfile, snapshot, []));
+            const systemPrompt = (await SongPrompts.buildMentorSystemPrompt(userProfile, snapshot, false));
             const existing = lineAtSlot(snapshot, slot.index);
             const request = [
                 `请为歌词本的第 ${slot.index + 1} 句${existing ? '重新写一个版本' : '写一句歌词'}。`,
@@ -1036,7 +951,7 @@ const SongwritingApp: React.FC = () => {
 
     const available = useMemo(() => recordingAvailability(apiConfig), [apiConfig]);
     const readyProvider = selectedRecordingProvider(provider, available);
-    const canRecord = !!readyProvider && cooldownSecsLeft === 0 && !!promptDraft.trim() && !isGeneratingAudio;
+    const canRecord = !!readyProvider && !!promptDraft.trim() && !isGeneratingAudio;
     const hasRecordingKey = available['minimax-paid'] || available['ace-step'];
 
     // Per-song voice preset persistence + reset provider on song switch
@@ -1058,23 +973,6 @@ const SongwritingApp: React.FC = () => {
             try { localStorage.setItem(voicePresetStorageKey(activeSong.id), id); } catch { /* ignore */ }
         }
     }, [activeSong?.id]);
-
-    // Cooldown ticker — reads last-fire timestamp from localStorage so cooldown
-    // survives reloads. Free-plan sfworker protection: 60s between requests.
-    const COOLDOWN_KEY = 'ace-step:last-fire-at';
-    useEffect(() => {
-        const tick = () => {
-            try {
-                const last = parseInt(localStorage.getItem(COOLDOWN_KEY) || '0', 10);
-                if (!last) { setCooldownSecsLeft(0); return; }
-                const remaining = Math.max(0, Math.ceil((last + COOLDOWN_MS - Date.now()) / 1000));
-                setCooldownSecsLeft(remaining);
-            } catch { setCooldownSecsLeft(0); }
-        };
-        tick();
-        const id = setInterval(tick, 500);
-        return () => clearInterval(id);
-    }, []);
 
     // Hydrate previously rendered audio when entering preview, and revoke any
     // stale blob URL when switching songs / leaving the view.
@@ -1125,12 +1023,6 @@ const SongwritingApp: React.FC = () => {
     const runSynth = async (providerArg: RecordingProvider, promptArg: string) => {
         if (!activeSong || !selectedRecordingProvider(providerArg, available)) return;
 
-        // Cooldown gate — protects sfworker / MiniMax RPM
-        if (cooldownSecsLeft > 0) {
-            addToast(`冷却中，请等待 ${cooldownSecsLeft}s`, 'info');
-            return;
-        }
-
         const finalLines = activeSong.lines.filter(l => !l.isDraft);
         if (finalLines.length === 0) {
             addToast('歌词是空的，先写两句再来', 'error');
@@ -1138,10 +1030,6 @@ const SongwritingApp: React.FC = () => {
         }
 
         const styleStr = (promptArg || '').trim() || buildAceStepTags(activeSong, voicePresetId);
-
-        // Stamp the cooldown immediately so a same-second double-tap is blocked
-        try { localStorage.setItem(COOLDOWN_KEY, String(Date.now())); } catch { /* ignore */ }
-        setCooldownSecsLeft(Math.ceil(COOLDOWN_MS / 1000));
 
         setIsGeneratingAudio(true);
         setAudioError(null);
@@ -1170,7 +1058,7 @@ const SongwritingApp: React.FC = () => {
             let resultUrl: string;
             let resultMime: string;
             let resultBlob: Blob;
-            let cached: boolean;
+            let cached = false;
             let promptHash: string;
 
             // Wrap status callback so it updates BOTH local dock and global music app indicator
@@ -1202,14 +1090,12 @@ const SongwritingApp: React.FC = () => {
                 const result = await synthesizeSongMinimax(input, apiConfig, {
                     signal: ctrl.signal,
                     onStatus: pushStatus,
-                    forceRegenerate: true,
                     deferSave: true,
                 });
                 assetKey = result.assetKey;
                 resultBlob = result.blob;
                 resultUrl = result.url;
                 resultMime = result.mimeType;
-                cached = result.cached;
                 promptHash = hashMinimaxMusicInputs(input);
             }
 
@@ -1258,7 +1144,7 @@ const SongwritingApp: React.FC = () => {
                 artists: authorNames,
                 album: '一起写的歌',
                 albumPic: activeSong.coverImage || collaborator?.avatar || '',
-                duration: audioMeta.durationSec ?? finalLines.length * 5,
+                duration: finalLines.length * 5,
                 fee: 0,
                 local: true,
                 localAssetKey: audioMeta.assetKey,
@@ -1376,10 +1262,6 @@ const SongwritingApp: React.FC = () => {
      */
     const handleConfirmAndGenerate = async () => {
         if (!activeSong || !readyProvider || isGeneratingAudio || confirmingRecording.current) return;
-        if (cooldownSecsLeft > 0) {
-            addToast(`冷却中，请等待 ${cooldownSecsLeft}s`, 'info');
-            return;
-        }
         const tags = promptDraft.trim();
         if (!tags) {
             addToast('风格描述不能为空。', 'error');
@@ -1597,9 +1479,6 @@ const SongwritingApp: React.FC = () => {
             albumPic = activeSong.coverImage || collaborator?.avatar || '';
         }
 
-        const durationSec = activeSong.audio.durationSec
-            ?? Math.max(playDuration, 0)
-            ?? 0;
         const lyricsText = buildMinimaxMusicLyrics(activeSong.lines);
 
         const localSong: MusicSong = {
@@ -1608,7 +1487,7 @@ const SongwritingApp: React.FC = () => {
             artists: authorNames,
             album: '一起写的歌',
             albumPic,
-            duration: durationSec,
+            duration: Math.max(playDuration, 0),
             fee: 0,
             local: true,
             localAssetKey: activeSong.audio.assetKey,
@@ -2590,16 +2469,15 @@ const SongwritingApp: React.FC = () => {
                                         </button>
                                         <button
                                             onClick={openCustomPromptModal}
-                                            disabled={cooldownSecsLeft > 0}
-                                            className="relative before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] text-xs px-2 py-0.5 rounded-full transition-all active:scale-95 disabled:opacity-40"
+                                            className="relative before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] text-xs px-2 py-0.5 rounded-full transition-all active:scale-95"
                                             style={{
                                                 color: MusicC.primary,
                                                 background: `${MusicC.glow}15`,
                                                 border: `1px solid ${MusicC.glow}30`,
                                             }}
-                                            title={cooldownSecsLeft > 0 ? `冷却中 ${cooldownSecsLeft}s` : '换个版本'}
+                                            title="换个版本"
                                         >
-                                            ↻ 重录{cooldownSecsLeft > 0 ? ` ${cooldownSecsLeft}s` : ''}
+                                            ↻ 重录
                                         </button>
                                     </div>
                                     </div>
@@ -2699,42 +2577,26 @@ const SongwritingApp: React.FC = () => {
                             <div className="relative flex flex-col items-center gap-1.5">
                                 <button
                                     onClick={openCustomPromptModal}
-                                    disabled={cooldownSecsLeft > 0}
-                                    className="relative w-full py-3.5 rounded-2xl font-medium text-sm active:scale-[0.98] transition-all overflow-hidden disabled:cursor-not-allowed"
+                                    className="relative w-full py-3.5 rounded-2xl font-medium text-sm active:scale-[0.98] transition-all overflow-hidden"
                                     style={{
-                                        background: cooldownSecsLeft > 0
-                                            ? `linear-gradient(135deg, ${MusicC.faint}80, ${MusicC.muted}50)`
-                                            : `linear-gradient(135deg, ${MusicC.primary}, ${MusicC.accent})`,
+                                        background: `linear-gradient(135deg, ${MusicC.primary}, ${MusicC.accent})`,
                                         color: 'white',
-                                        boxShadow: cooldownSecsLeft > 0
-                                            ? 'none'
-                                            : `0 4px 24px ${MusicC.glow}50, 0 0 60px ${MusicC.glow}20`,
-                                        animation: cooldownSecsLeft > 0 ? 'none' : 'shizuku-glow 3.5s ease-in-out infinite',
+                                        boxShadow: `0 4px 24px ${MusicC.glow}50, 0 0 60px ${MusicC.glow}20`,
+                                        animation: 'shizuku-glow 3.5s ease-in-out infinite',
                                     }}
                                 >
-                                    {cooldownSecsLeft === 0 && (
-                                        <div
-                                            className="absolute inset-0 pointer-events-none"
-                                            style={{
-                                                background: `linear-gradient(90deg, transparent 30%, rgba(255,255,255,0.25) 50%, transparent 70%)`,
-                                                backgroundSize: '200% 100%',
-                                                animation: 'shizuku-shimmer 3.5s ease-in-out infinite',
-                                            }}
-                                        />
-                                    )}
+                                    <div
+                                        className="absolute inset-0 pointer-events-none"
+                                        style={{
+                                            background: `linear-gradient(90deg, transparent 30%, rgba(255,255,255,0.25) 50%, transparent 70%)`,
+                                            backgroundSize: '200% 100%',
+                                            animation: 'shizuku-shimmer 3.5s ease-in-out infinite',
+                                        }}
+                                    />
                                     <span className="relative flex items-center justify-center gap-2.5 tracking-[0.15em]" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>
-                                        {cooldownSecsLeft > 0 ? (
-                                            <>
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25Zm-.75 5.25a.75.75 0 0 1 1.5 0v4.59l3.22 3.22a.75.75 0 1 1-1.06 1.06l-3.44-3.44a.75.75 0 0 1-.22-.53V7.5Z" clipRule="evenodd" /></svg>
-                                                COOLING DOWN · {cooldownSecsLeft}s
-                                            </>
-                                        ) : (
-                                            <>
-                                                <span style={{ fontSize: 13 }}>✦</span>
-                                                AI 生成歌曲
-                                                <span style={{ fontSize: 13 }}>✦</span>
-                                            </>
-                                        )}
+                                        <span style={{ fontSize: 13 }}>✦</span>
+                                        AI 生成歌曲
+                                        <span style={{ fontSize: 13 }}>✦</span>
                                     </span>
                                 </button>
 
@@ -2978,9 +2840,7 @@ const SongwritingApp: React.FC = () => {
                                         }} />
                                 )}
                                 <span className="relative inline-flex items-center justify-center gap-2">
-                                    {cooldownSecsLeft > 0 ? (
-                                        `冷却中 ${cooldownSecsLeft}s`
-                                    ) : !readyProvider ? (
+                                    {!readyProvider ? (
                                         hasRecordingKey ? '请选择录制服务' : '请先在设置中配置密钥'
                                     ) : !promptDraft.trim() ? '请填写风格描述' : (
                                         <>确认付费录制 · {readyProvider === 'ace-step' ? 'ACE-Step' : 'MiniMax'}</>

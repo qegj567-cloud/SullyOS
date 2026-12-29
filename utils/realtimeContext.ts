@@ -8,13 +8,7 @@ import { DB } from './db';
 import { getProxyWorkerUrl } from './proxyWorker';
 import { nowInTimeZone } from './timezone';
 import {
-    performSearch as performSearchCore,
-    notionGetDiaryByDate,
-    notionReadDiaryContent,
-    notionSearchUserNotes,
     feishuGetToken,
-    feishuGetDiaryByDate,
-    type SearchResult,
     type DiaryPreview,
     type FeishuDiaryPreview,
 } from './realtimeFetchCore';
@@ -24,7 +18,6 @@ import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 import {
     fetchWeatherWithFallback,
     normalizeFreeWeatherSource,
-    generateWeatherAdvice as generateWeatherAdviceCore,
     checkSpecialDates as checkSpecialDatesCore,
     clearGeocodeCache,
     fetchHotNews as fetchHotNewsCore,
@@ -33,7 +26,6 @@ import {
     sameHotNewsPlatforms,
     pickRandomNews,
     renderRealtimeWorldBlock,
-    HOTNEWS_PLATFORM_LABELS,
     DEFAULT_HOTNEWS_PLATFORMS,
     REALTIME_NEWS_PICK_COUNT,
     type WeatherData,
@@ -42,17 +34,12 @@ import {
 import { getLocalDateKey } from './localDate';
 import { browserHolidayCache, deviceTimeZone, getUserHolidayReminder, type UserHolidayConfig } from './userHolidays';
 
-// 两份环境无关叶子，amsg worker 共用同一份，这里的 Manager 方法委托过去；
-// 类型与常量原样 re-export，既有 import 路径不用改：
+// 两份环境无关叶子，amsg worker 共用同一份，这里的 Manager 方法委托过去：
 //   realtimeFetchCore  搜索 / Notion / 飞书的读取类纯 fetch（服务端工具循环用）
 //   realtimeWorldCore  天气 / 热搜 / 节日的取数与成段渲染（到点组 prompt 用）
-export type { SearchResult, DiaryPreview, FeishuDiaryPreview } from './realtimeFetchCore';
-export type { WeatherData, NewsItem } from './realtimeWorldCore';
-export {
-    fetchOwmWeather,
-    fetchOpenMeteoWeather,
-    HOTNEWS_API_BASE_URL,
-} from './realtimeWorldCore';
+
+/** 天气与回落新闻源的内存缓存时长。 */
+const CACHE_MS = 30 * 60 * 1000;
 
 export interface RealtimeConfig {
     userHolidays?: UserHolidayConfig;
@@ -90,14 +77,11 @@ export interface RealtimeConfig {
         serverUrl: string;
         cookie?: string;        // Lite 模式：登录后的完整小红书 cookie
         platform?: 'xhs' | 'rednote'; // Lite 自动识别出的国内 / 全球后端
-        rnoteApiKey?: string;   // Lite 模式：用户自备的 Rnote Key，用于真实评论
+        rnoteApiKey?: string;   // 旧设置里可能存有的 Rnote Key，不再使用
         loggedInNickname?: string;
         loggedInUserId?: string;
         userXsecToken?: string; // 从 feed 列表自动获取，用于 getUserProfile 等
     };
-
-    // 缓存配置
-    cacheMinutes: number;   // 缓存时长（分钟）
 }
 
 // 默认配置
@@ -125,7 +109,6 @@ export const defaultRealtimeConfig: RealtimeConfig = {
         loggedInUserId: undefined,
         userXsecToken: undefined,
     },
-    cacheMinutes: 30
 };
 
 // 缓存
@@ -144,12 +127,11 @@ export const RealtimeContextManager = {
         }
 
         const now = Date.now();
-        const cacheMs = config.cacheMinutes * 60 * 1000;
 
         // 检查缓存
         const key = JSON.stringify([config.weatherCity.trim(), config.weatherApiKey?.trim(), normalizeFreeWeatherSource(config.weatherFreeSource)]);
         const cached = weatherCache.get(key);
-        if (cached && (now - cached.timestamp) < cacheMs) {
+        if (cached && (now - cached.timestamp) < CACHE_MS) {
             return cached.data;
         }
 
@@ -165,10 +147,8 @@ export const RealtimeContextManager = {
         return weather;
     },
 
-    // 平台名表、默认平台、真正的多平台拉取都住在 realtimeWorldCore（主动消息到点
+    // 默认平台、真正的多平台拉取都住在 realtimeWorldCore（主动消息到点
     // 也要用同一份），这里保留同名入口，「热点」App 与既有调用方不用改。
-    HOTNEWS_PLATFORM_LABELS,
-
     DEFAULT_HOTNEWS_PLATFORMS,
 
     /**
@@ -176,9 +156,9 @@ export const RealtimeContextManager = {
      * 免鉴权、半小时刷新。浏览器端优先直连；若被 CORS 拦截则本调用返回 []，
      * 由 fetchNews 自然回落到 Brave / Hacker News。
      */
-    fetchHotNews: async (platforms?: string[], perPlatform = 12, total = 240): Promise<NewsItem[]> => {
+    fetchHotNews: async (platforms?: string[]): Promise<NewsItem[]> => {
         const list = resolveHotNewsPlatforms(platforms);
-        const final = await fetchHotNewsCore(list, perPlatform, total);
+        const final = await fetchHotNewsCore(list);
 
         // ── F12 探针：看角色这次到底召回了哪些热点 ──
         try {
@@ -195,7 +175,7 @@ export const RealtimeContextManager = {
     },
 
     // 一天分 6 段（每 4 小时）：0-4 凌晨 / 4-8 清晨 / 8-12 上午 / 12-16 午后 / 16-20 傍晚 / 20-24 夜间。
-    getHotNewsSlot: (d: Date = new Date()) => getHotNewsSlotCore({ now: d }),
+    getHotNewsSlot: () => getHotNewsSlotCore(),
 
     // 同一时段并发只真正发一次请求（群聊 / 多角色同时回复时复用同一 Promise）
     _hotNewsInFlight: new Map<string, Promise<NewsItem[]>>(),
@@ -307,8 +287,7 @@ export const RealtimeContextManager = {
 
         // ── 回落源用内存缓存兜一下，避免降级态下每条消息都打 Brave/HN ──
         const now = Date.now();
-        const cacheMs = config.cacheMinutes * 60 * 1000;
-        if (newsCache.data.length > 0 && (now - newsCache.timestamp) < cacheMs) {
+        if (newsCache.data.length > 0 && (now - newsCache.timestamp) < CACHE_MS) {
             return newsCache.data;
         }
 
@@ -372,40 +351,28 @@ export const RealtimeContextManager = {
         const dayOfWeek = dayNames[now.getDay()];
 
         let timeOfDay = '凌晨';
-        let mood = '安静';
 
         if (hour >= 5 && hour < 9) {
             timeOfDay = '早晨';
-            mood = '清新';
         } else if (hour >= 9 && hour < 12) {
             timeOfDay = '上午';
-            mood = '精神';
         } else if (hour >= 12 && hour < 14) {
             timeOfDay = '中午';
-            mood = '放松';
         } else if (hour >= 14 && hour < 17) {
             timeOfDay = '下午';
-            mood = '平静';
         } else if (hour >= 17 && hour < 19) {
             timeOfDay = '傍晚';
-            mood = '慵懒';
         } else if (hour >= 19 && hour < 22) {
             timeOfDay = '晚上';
-            mood = '温馨';
         } else if (hour >= 22 || hour < 5) {
             timeOfDay = '深夜';
-            mood = '安静';
         }
 
         return {
-            timestamp: now.toISOString(),
             dateStr: `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`,
             timeStr: `${hour.toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`,
             dayOfWeek,
-            timeOfDay,
-            mood,
-            hour,
-            isWeekend: now.getDay() === 0 || now.getDay() === 6
+            timeOfDay
         };
     },
 
@@ -415,11 +382,6 @@ export const RealtimeContextManager = {
      * 用户这边 2/14 早上，角色在纽约还是 13 号晚上，却被告知今天是情人节。
      */
     checkSpecialDates: (tz?: string): string[] => checkSpecialDatesCore(tz),
-
-    /**
-     * 生成天气建议
-     */
-    generateWeatherAdvice: (weather: WeatherData): string => generateWeatherAdviceCore(weather),
 
     /**
      * 构建完整的实时上下文（注入到系统提示词）。
@@ -483,14 +445,6 @@ export const RealtimeContextManager = {
         newsCache = { data: [], timestamp: 0 };
         clearGeocodeCache();
     },
-
-    /**
-     * 主动搜索 - 让AI角色能够主动搜索任意内容
-     * Active Search - Let AI characters actively search for anything
-     */
-    performSearch: async (query: string, apiKey: string): Promise<{ success: boolean; results: SearchResult[]; message: string }> => {
-        return performSearchCore(query, apiKey);
-    }
 };
 
 // ============================================
@@ -502,7 +456,6 @@ export interface NotionDiaryEntry {
     content: string;
     mood?: string;
     date?: string;
-    tags?: string[];
     characterName?: string;  // 角色名，用于区分不同角色的日记
 }
 
@@ -681,30 +634,6 @@ export const NotionManager = {
     },
 
     /**
-     * 按日期查找角色的日记（通过 Worker 代理）
-     * 支持一天多篇日记，全部返回
-     */
-    getDiaryByDate: async (
-        apiKey: string,
-        databaseId: string,
-        characterName: string,
-        date: string  // YYYY-MM-DD
-    ): Promise<{ success: boolean; entries: DiaryPreview[]; message: string }> => {
-        return notionGetDiaryByDate(apiKey, databaseId, characterName, date);
-    },
-
-    /**
-     * 读取日记页面的完整内容（通过 Worker 代理）
-     * 调用 /notion/blocks/:pageId 端点，将 blocks 转换为可读文本
-     */
-    readDiaryContent: async (
-        apiKey: string,
-        pageId: string
-    ): Promise<{ success: boolean; content: string; message: string }> => {
-        return notionReadDiaryContent(apiKey, pageId);
-    },
-
-    /**
      * 获取用户笔记列表（从用户的笔记数据库）
      * 让角色能偶尔看到用户写的日常笔记，增加温馨感
      */
@@ -767,30 +696,6 @@ export const NotionManager = {
             return { success: false, entries: [], message: `获取失败: ${e.message}` };
         }
     },
-
-    /**
-     * 读取用户笔记页面的完整内容
-     * 复用 readDiaryContent 的逻辑（都是通过 pageId 读 blocks）
-     */
-    readNoteContent: async (
-        apiKey: string,
-        pageId: string
-    ): Promise<{ success: boolean; content: string; message: string }> => {
-        // 和 readDiaryContent 一样，通过 blocks 端点读取
-        return NotionManager.readDiaryContent(apiKey, pageId);
-    },
-
-    /**
-     * 按关键词搜索用户笔记
-     */
-    searchUserNotes: async (
-        apiKey: string,
-        notesDatabaseId: string,
-        keyword: string,
-        limit: number = 5
-    ): Promise<{ success: boolean; entries: DiaryPreview[]; message: string }> => {
-        return notionSearchUserNotes(apiKey, notesDatabaseId, keyword, limit);
-    }
 };
 
 // 心情对应的 Emoji
@@ -1563,61 +1468,6 @@ export const FeishuManager = {
             return { success: false, entries: [], message: `获取失败: ${e.message}` };
         }
     },
-
-    /**
-     * 按日期查找角色的日记
-     */
-    getDiaryByDate: async (
-        appId: string,
-        appSecret: string,
-        baseId: string,
-        tableId: string,
-        characterName: string,
-        date: string  // YYYY-MM-DD
-    ): Promise<{ success: boolean; entries: FeishuDiaryPreview[]; message: string }> => {
-        return feishuGetDiaryByDate(appId, appSecret, baseId, tableId, characterName, date);
-    },
-
-    /**
-     * 读取指定记录的日记内容
-     * 飞书多维表格直接存储在字段中，不需要像 Notion 一样读取 blocks
-     */
-    readDiaryContent: async (
-        appId: string,
-        appSecret: string,
-        baseId: string,
-        tableId: string,
-        recordId: string
-    ): Promise<{ success: boolean; content: string; message: string }> => {
-        try {
-            const tokenResult = await FeishuManager.getToken(appId, appSecret);
-            if (!tokenResult.success) {
-                return { success: false, content: '', message: tokenResult.message };
-            }
-
-            const response = await fetch(`${FeishuManager.WORKER_URL}/feishu/bitable/${baseId}/${tableId}/records/${recordId}`, {
-                method: 'GET',
-                headers: { 'X-Feishu-Token': tokenResult.token }
-            });
-
-            const text = await response.text();
-            if (!response.ok) {
-                return { success: false, content: '', message: `读取失败: ${response.status}` };
-            }
-
-            const data = JSON.parse(text);
-            if (data.code !== 0) {
-                return { success: false, content: '', message: `飞书错误: ${data.msg || '读取失败'}` };
-            }
-
-            const fields = data.data?.record?.fields || {};
-            const content = (Array.isArray(fields['内容']) ? fields['内容']?.[0]?.text : fields['内容']) || '（空白日记）';
-
-            return { success: true, content: String(content), message: '读取成功' };
-        } catch (e: any) {
-            return { success: false, content: '', message: `读取失败: ${e.message}` };
-        }
-    }
 };
 
 // ==================== 小红书 Types ====================

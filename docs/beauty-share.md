@@ -161,11 +161,10 @@ R2 与 D1 没有跨服务事务。一般写入失败会立即清理对象并归�
 - 本地 D1 迁移后，设置 `.dev.vars` 的测试 `AUTH_PEPPER` 与 `BOOTSTRAP_HASH=SHA256('local-bootstrap-test-only')`，运行 `pnpm dlx wrangler dev --config worker/beauty-share/wrangler.jsonc --port 8793 --var UPLOADS_ENABLED:true`。
 - 在**全新本地数据库**上运行 `node scripts/test-beauty-share.mjs`，覆盖账户恢复、未审私有性、审核并发、更新保留已发布版本、删除撤销、私密 Repo 收件人隔离、重复投递和撤回。默认 localhost:8793，环境变量 `BEAUTY_TEST_PORT=8794` 可改为另一隔离本地实例，不允许切到生产环境。
 
-### 聊天装扮公告与首次引导
+### 聊天装扮首次引导
 
-- `DecorationUpdatePopup` 接入全局更新提醒队列，确认后写入 `sullyos_chat_wardrobe_update_v2_seen`，本轮退出提醒队列，避免紧接着叠加旧公告。
 - 聊天装扮首次打开独立检查 `sullyos_chat_wardrobe_guide_v2_done`。按收藏区 → 右上角我的 → 当前角色搭配 → 返回 → 导入 → 分享引导真实页面，点击对应按钮才进入下一阶段；可跳过，可从收藏页底部重看。
-- 完成或跳过才标记引导已读，中途退出下次重新介绍。公告的已读不跳过引导；已有整机首次使用引导或原生对话框时暂不显示，避免相互遮挡。
+- 完成或跳过才标记引导已读，中途退出下次重新介绍。已有整机首次使用引导或原生对话框时暂不显示，避免相互遮挡。
 
 ### 搭配收藏与导入导出检查（2026-09-27）
 

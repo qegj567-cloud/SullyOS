@@ -20,13 +20,13 @@ function Harness() {
         const raw: string = new URLSearchParams(location.search).has('legacy') ? message.content : message.metadata?.sarModuleSurface?.surface || message.content;
         const batch = raw.split('\n').filter(Boolean).map(text => ({ text, emotion: 'normal' }));
         return { dialogueBatch: batch, dialogueQueue: batch.slice(2), currentText: batch[1].text, currentSpriteKey: 'normal',
-            isNovelMode: new URLSearchParams(location.search).has('reading'), timestamp: 1, peekStatus: '' } as DateState;
+            isNovelMode: new URLSearchParams(location.search).has('reading') } as DateState;
     }, [messages]);
     return <>
         <div style={{ position: 'absolute', inset: 0, isolation: 'isolate' }}>
             {char && initialState && showDate ? <DateSession char={char} userProfile={os.userProfile} messages={messages} initialState={initialState}
                 peekStatus="" onSendMessage={async () => { throw Error('QA never calls model'); }} onReroll={async () => { throw Error('QA never calls model'); }}
-                onExit={() => setShowDate(false)} onEditMessage={() => {}} onDeleteMessage={() => {}} onDeleteMessages={async () => {}} onSettings={() => {}}/>
+                onExit={() => setShowDate(false)} onEditMessage={() => {}} onDeleteMessage={() => {}} onDeleteMessages={async () => {}}/>
                 : <p style={{ color: 'white', padding: 20 }}>页面已切换</p>}
         </div>
         <SARModuleMonitor/>

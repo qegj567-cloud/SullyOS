@@ -92,7 +92,7 @@ export async function prepareApprovedWardrobe(rig:Rig,value:ApprovedWardrobe,fit
  const shoe=defs.find(d=>d.slot==='shoes');
  const shoeOpening=shoe&&shoe.opening!==undefined&&shoe.opening>0
   ?bodyBaseY(garmentTransform('shoes',fitById.get(shoe.id)!,rig.bodyHeight,originalBounds.get(shoe.id)!)(new T.Vector3(0,bodyHeightY(shoe.opening,rig.bodyHeight),0)).y,rig.bodyHeight):0;
- const clipMesh=(mesh:T.SkinnedMesh,covers:(p:T.Vector3)=>boolean)=>{if(!mesh.geometry.groups.length)mesh.geometry.addGroup(0,mesh.geometry.index!.count,0);const clipped=createClothingMask(mesh.geometry,covers,-Infinity);mesh.geometry=clipped;resources.push(clipped);};
+ const clipMesh=(mesh:T.SkinnedMesh,covers:(p:T.Vector3)=>boolean)=>{if(!mesh.geometry.groups.length)mesh.geometry.addGroup(0,mesh.geometry.index!.count,0);const clipped=createClothingMask(mesh.geometry,covers);mesh.geometry=clipped;resources.push(clipped);};
  // Socks stay complete as an asset; only their buried section is clipped while shoes are worn.
  if(shoeOpening>0)for(const mesh of meshes.filter(m=>defs.find(d=>d.id===m.userData.garmentId)?.slot==='socks')){
   const sockDef=defs.find(d=>d.id===mesh.userData.garmentId)!;
@@ -176,11 +176,11 @@ export async function prepareApprovedWardrobe(rig:Rig,value:ApprovedWardrobe,fit
    // This also preserves the authored necklines, armholes and qipao slit.
    if(layeringForGarment(d.id).skin==='whole-surface'||d.sleeveOnly)return false;
    if(d.slot==='shoes')return shoeOpening>0&&y<shoeOpening-.055;
-   if(d.slot==='socks')return y<(tops.get(d.id)??1.0)-.06&&(d.id!=='original-socks'||y>(hems.get(d.id)??.32)+.055);
-   if(d.slot==='bottom')return y>Math.max(.05,(hems.get(d.id)??d.hem??1.82)+.12)&&y<Math.min(2.48,(tops.get(d.id)??2.48)-.04);
+   if(d.slot==='socks')return y<tops.get(d.id)!-.06&&(d.id!=='original-socks'||y>hems.get(d.id)!+.055);
+   if(d.slot==='bottom')return y>Math.max(.05,hems.get(d.id)!+.12)&&y<Math.min(2.48,tops.get(d.id)!-.04);
    if(d.slot!=='top'&&d.slot!=='outer'&&d.slot!=='onepiece')return false;
    if(d.id==='slouch-cardigan')return y>2.45&&y<3.0&&z<-.04&&x<.37;
-   const hem=(hems.get(d.id)??2.42)+.10;
+   const hem=hems.get(d.id)!+.10;
    const sourceBox=originalBounds.get(d.id)!;
    const sleeve=Math.min(1.44,.30+(Math.max(Math.abs(sourceBox.min.x),Math.abs(sourceBox.max.x))-.30)*fit.sleeveLength/100-.10);
    if(d.id==='hood-parka')return x>.46&&x<sleeve&&y>2.84&&y<3.40;
@@ -194,7 +194,7 @@ export async function prepareApprovedWardrobe(rig:Rig,value:ApprovedWardrobe,fit
  // its new midpoint does not stay on the original posed edge. Preserve whole
  // boundary faces for legs as well as shoulders, keeping skin under openings.
  await checkpoint();
- const masked=createClothingMask(layeredBody??original,covered,-Infinity);resources.push(masked);
+ const masked=createClothingMask(layeredBody??original,covered);resources.push(masked);
  let motionFit:import('./garmentMotionFit').GarmentMotionFit|undefined;
  if(layering&&wardrobe.outer){
   const inner=meshes.filter(m=>[wardrobe.top,wardrobe.onepiece].includes(m.userData.garmentId)&&usesPosedInnerFit(m.userData.garmentId));

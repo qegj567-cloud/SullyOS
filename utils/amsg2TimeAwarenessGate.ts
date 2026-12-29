@@ -65,9 +65,6 @@ export interface DisableCharacterAmsg2Options {
 }
 
 export interface DisableCharacterAmsg2Result {
-  globalReady: boolean;
-  globalPaused: boolean;
-  failedCount: number;
   cleanupFailed: boolean;
   toastMessage: string;
   toastType: 'info' | 'error';
@@ -91,7 +88,6 @@ const buildDisabledBaseConfig = (
     tasks: tasksOf(prev?.tasks ?? []),
     ...pickPacingSettings(prev),
     instantChatEnabled: prev?.instantChatEnabled,
-    lastSyncedAt: prev?.lastSyncedAt,
     ...overrides,
   };
   delete next.allowWithoutTimeAwareness;
@@ -130,9 +126,6 @@ export const disableCharacterAmsg2Schedule = async (
 
   if (!globalReady) {
     return {
-      globalReady: false,
-      globalPaused,
-      failedCount: 0,
       cleanupFailed: false,
       toastMessage: globalPaused
         ? '本机已记录关闭；当前全局总开关处于暂停状态，远端任务将在恢复总开关并重新打开面板时清理。'
@@ -182,11 +175,7 @@ export const disableCharacterAmsg2Schedule = async (
     console.warn('[ActiveMsg2] 关闭 2.0 时清云端上下文失败', cleanup.error);
   }
 
-  const now = Date.now();
   return {
-    globalReady: true,
-    globalPaused,
-    failedCount: failed.size,
     cleanupFailed,
     toastMessage: failed.size
       ? `主动消息 2.0 已关闭，但有 ${failed.size} 个任务远端取消失败，请稍后重新打开面板重试。`
@@ -201,7 +190,6 @@ export const disableCharacterAmsg2Schedule = async (
       {
         ...overrides,
         enabled: false,
-        lastSyncedAt: now,
       },
     ),
   };

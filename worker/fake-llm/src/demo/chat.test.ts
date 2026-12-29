@@ -415,7 +415,7 @@ describe('答不了的如实说，不拿无关的闲聊顶替', () => {
         const slot = (startTime: string, activity: string) => ({ startTime, activity });
         const schedule = { id: 's', charId: 'c', date: '2026-12-23', slots: [slot('07:30', '晨跑'), slot('09:00', '画图'), slot('12:00', '吃饭'), slot('14:00', '开会'), slot('16:00', '整理照片'), slot('19:00', '做晚饭'), slot('22:30', '睡觉')] } as any;
         const at = new Date(2026, 11, 23, 14, 38);
-        const prompt = buildScheduleInjection(schedule, undefined, at, { includeFullDay: true, includeChangeInstruction: true });
+        const prompt = buildScheduleInjection(schedule, at, { includeFullDay: true, includeChangeInstruction: true });
         const change = (text: string) => {
             const { directives } = extractScheduleChangeDirectives(askDemo('聊天回复', [{ role: 'system', content: prompt }, ...introduced, { role: 'user', content: text }]).content);
             return directives.length ? applyScheduleChanges(schedule, directives, null, at).changes.map(c => `${c.startTime} ${c.after}`) : null;

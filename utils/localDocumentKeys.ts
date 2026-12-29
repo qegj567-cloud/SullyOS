@@ -54,8 +54,8 @@ const documents = new Set([
     'space_selection:os_realtime_config', 'space_selection:os_user_location_privacy_v1',
     'check_phone_api', 'study_api_config', 'world_home_api', 'push_vapid_v1',
     'aetheros.luckin.mcpToken', 'aetheros.mcd.mcpToken',
-    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'sullyos_custom_app_proxy_v1', 'browser_brave_key',
-    'sully_firecrawl_api_key', 'sully_firecrawl_api_key_v1', 'sully_video_parse_key_v1',
+    'sully_proxy_worker_url_v1', 'sullyos_custom_app_proxy_v1', 'browser_brave_key',
+    'sully_firecrawl_api_key_v1', 'sully_video_parse_key_v1',
     'sully:tikhub:key:v1', 'qqBridge:wsUrl', 'qqBridge:token', 'qqBridge:whitelist',
     'os_xhs_spider_v3_session', 'sullyos_dev_fake_llm_v1',
 
@@ -76,10 +76,9 @@ const documents = new Set([
     'os_pending_diary_writes', 'os_dream_collection', 'world_custom_styles',
     'os_char_groups_expanded', 'os_app_lock_settings_v1', 'os_app_locks_v1', 'os_disabled_apps_v1', 'spark_char_handles',
     'vr_sar_club_state_v1', 'vr_sar_simulations_v1', 'vr_sar_gacha_state_v1',
-    'vr_sar_module_shop_v1', 'vr_sar_club_v1', 'vr_sar_gacha_v1',
+    'vr_sar_module_shop_v1',
     'vr_po_base', 'vr_po_admin_token', 'signal_my_authorship', 'signal_my_lines', 'signal_whisper',
     'vr_schedules', 'vr_last_fire', 'vr_fail_streak', 'world_tick_slots', 'world_tick_fired',
-    'vr_last_fire_map', 'world_home_schedules', 'world_home_last_fire_map',
 
     // 「导入中」标记和恢复后的云端清理标记。恢复动第一张表之前要确定它们已经落盘：浏览器攒一阵才把
     // localStorage 写进磁盘，整个进程被结束时会丢，而那时主库可能已经换了一半。

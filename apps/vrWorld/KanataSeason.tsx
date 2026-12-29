@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
 import type { FishingClimate } from '../../utils/vrWorld/fishingClimate';
-import { FISHING_MARKET_STORAGE_KEY, readFishingMarketView, retainFishingMarketView } from '../../utils/vrWorld/fishingMarket';
+import { readFishingMarketView, retainFishingMarketView } from '../../utils/vrWorld/fishingMarket';
 import { freshHalloween } from '../../utils/vrWorld/kanataHalloween';
 import { isKanataHalloween } from '../../utils/vrWorld/halloweenCalendar';
 import { CHRISTMAS_EVE, christmasCompleted, christmasPhase, isKanataChristmas, type ChristmasPhase, type KanataChristmasState } from '../../utils/vrWorld/kanataChristmas';
@@ -59,12 +59,9 @@ export function KanataSeasonProvider({ children }: { children: React.ReactNode }
     useEffect(() => {
         const release = retainFishingMarketView();
         const sync = () => setSeason(readSeason());
-        const storage = (e: StorageEvent) => { if (!e.key || e.key === FISHING_MARKET_STORAGE_KEY) sync(); };
         window.addEventListener('vr-fishing-market-updated', sync);
-        window.addEventListener('storage', storage);
         return () => {
             window.removeEventListener('vr-fishing-market-updated', sync);
-            window.removeEventListener('storage', storage);
             release();
         };
     }, []);

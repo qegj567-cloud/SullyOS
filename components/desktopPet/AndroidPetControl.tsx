@@ -14,10 +14,9 @@ interface Props {
     members: CharacterProfile[];
     size: number;
     state?: PetState;
-    loading: boolean;
 }
 
-export function AndroidPetControl({char, members, state, size, loading}: Props) {
+export function AndroidPetControl({char, members, state, size}: Props) {
     const [status, setStatus] = useState<AndroidPetStatus>();
     const [busy, setBusy] = useState<'pet'|'folder'>();
     const [prompt, setPrompt] = useState(false);
@@ -168,9 +167,9 @@ export function AndroidPetControl({char, members, state, size, loading}: Props) 
     }
 
     if (status && !status.supported) return null;
-    const disabled = !!busy || (!status ? !error : !active && (!char || loading));
+    const disabled = !!busy || (!status ? !error : !active && !char);
     const label = !status ? (error ? '重试' : '读取中…') : busy === 'pet' ? '准备中…' :
-        active ? '收回' : !char ? '未放出' : loading ? '加载中…' : status.granted ? '开启' : '前往授权';
+        active ? '收回' : !char ? '未放出' : status.granted ? '开启' : '前往授权';
     const hint = error || (!active && status && (!char ? '请先在「阵容」选择伙伴，并打开「放出桌宠」。' :
         !status.granted ? '请先允许「显示在其他应用上层」，返回此页后点击「开启」。' :
         '桌宠和本地台词会显示在桌面和其他应用上方，不读取屏幕。'));

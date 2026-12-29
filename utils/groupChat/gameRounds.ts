@@ -311,7 +311,7 @@ export async function addGameStroke(round: GameRound, model: GameModel, signal: 
     return publishView({ ...round, sketchHtml, sketches: [...round.sketches, sketchHtml], canAddStroke: false }, { ...secret, drawing }, signal);
 }
 
-export async function revealGameRound(round: GameRound, _model: GameModel, signal: AbortSignal): Promise<GameRound> {
+export async function revealGameRound(round: GameRound, signal: AbortSignal): Promise<GameRound> {
     const secret = activeSecrets(round, signal);
     if (round.kind !== 'draw') throw new Error('提交自己的选择后即可揭晓。');
     return finishRound(round, secret, signal);

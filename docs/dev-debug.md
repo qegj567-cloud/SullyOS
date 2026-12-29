@@ -301,7 +301,7 @@ appendDevDebugMcpLog({ tool, args, result });   // 没勾 mcp 时是空操作，
 
 ## 九、复制 / 下载日志
 
-面板底部有两个按钮，都调 `formatDevDebugLog()` 拿同一份 JSON（默认全部类别；传 category 可只导一类）：
+面板底部有两个按钮，都调 `formatDevDebugLog()` 拿同一份 JSON（含全部类别）：
 
 - **复制**：写进剪贴板，丢给别人 debug。
 - **下载**：存成 `devdebug-log-<分支>-<时间>.json` 文件，适合日志大、或要存档对比的场景。

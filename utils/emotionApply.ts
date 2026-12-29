@@ -23,7 +23,7 @@ const announceEmotionFailed = (charData: CharacterProfile, reason: string): void
 // 角色「最后一次内心独白(InnerState)」的轻量缓存（localStorage）。
 // innerState 是瞬时产物，这里在情绪评估落地的共用点顺手缓存一份，供别处（如查手机首页）读取，
 // 不额外动 CharacterProfile / DB schema。
-export {getLastInnerState, lastInnerStateKey} from './emotionState';
+export {getLastInnerState} from './emotionState';
 import {lastInnerStateKey} from './emotionState';
 
 // 情绪评估结果「解析 + 落 buff」的共用实现.
@@ -32,9 +32,8 @@ import {lastInnerStateKey} from './emotionState';
 //   1. 本地模式: 客户端跑 eval LLM 拿到 raw, 调本函数落地.
 //   2. instant 模式: worker 跑 eval LLM, 把 raw 作为 emotion_update push 推回, 客户端 flush 时调本函数落地.
 //
-// 入参 rawText = LLM 返回的原始文本 (可能含 ```json 包裹). 返回 innerState (意识流) 字符串或 null,
-// 调用方负责把它喂回下一轮 prompt (evolvedNarrative). buff 的应用 (写 DB + 广播 emotion-updated)
-// 在本函数内完成.
+// 入参 rawText = LLM 返回的原始文本 (可能含 ```json 包裹). 返回 innerState (意识流) 字符串或 null.
+// innerState 的保存与广播、buff 的应用 (写 DB + 广播 emotion-updated) 都在本函数内完成.
 
 const sanitizeBuffs = (buffs?: CharacterBuff[]): CharacterBuff[] => {
     if (!Array.isArray(buffs)) return [];

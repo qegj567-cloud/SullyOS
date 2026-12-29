@@ -100,42 +100,7 @@ const ActionChoicesSection: React.FC<{ char: CharacterProfile }> = ({ char }) =>
 
 const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, onExperienceChange }) => {
     const { updateCharacter, userProfile } = useOS();
-    const pageRef = useRef<HTMLDivElement>(null);
-    const scrollRef = useRef<HTMLDivElement>(null);
     const [previewOpen, setPreviewOpen] = useState(true);
-    useEffect(() => {
-        const viewport = window.visualViewport;
-        let frame = 0;
-        const sync = () => {
-            if (viewport && viewport.scale !== 1) return;
-            const page = pageRef.current;
-            if (!page) return;
-            const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-            page.style.maxHeight = `${Math.max(0, bottom - page.getBoundingClientRect().top)}px`;
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => {
-                const focused = document.activeElement;
-                const scroll = scrollRef.current;
-                if (!(focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement || focused instanceof HTMLSelectElement) || !scroll?.contains(focused)) return;
-                const field = focused.getBoundingClientRect(), area = scroll.getBoundingClientRect();
-                if (field.top < area.top || field.height > area.height) scroll.scrollTop += field.top - area.top - 8;
-                else if (field.bottom > area.bottom) scroll.scrollTop += field.bottom - area.bottom + 8;
-            });
-        };
-        sync();
-        viewport?.addEventListener('resize', sync);
-        viewport?.addEventListener('scroll', sync);
-        window.addEventListener('resize', sync);
-        pageRef.current?.addEventListener('focusin', sync);
-        const page = pageRef.current;
-        return () => {
-            cancelAnimationFrame(frame);
-            viewport?.removeEventListener('resize', sync);
-            viewport?.removeEventListener('scroll', sync);
-            window.removeEventListener('resize', sync);
-            page?.removeEventListener('focusin', sync);
-        };
-    }, []);
     // 背景字段存的是 blobref 令牌（二进制在 IndexedDB），CSS url() 喂不了令牌，
     // 先在这里解析成能直接用的地址。非令牌值（旧 data: / 外链）原样透传。
     const dateBackgroundUrl = useBlobRefUrl(char.dateBackground);
@@ -191,7 +156,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
     const previewImage = previewAvatar ? char.avatar : currentSpriteImg;
 
     return (
-        <div ref={pageRef} className="h-full min-h-0 w-full px-0 bg-slate-50 text-slate-800 flex flex-col overflow-hidden">
+        <div className="h-full min-h-0 w-full px-0 bg-slate-50 text-slate-800 flex flex-col overflow-hidden">
             <header className="sully-side-inset short-kb:[&>*]:hidden bg-white shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200">
                     <button aria-label="返回" onClick={onBack} className="min-h-11 min-w-11 p-2 -ml-2 text-slate-600 active:scale-95 transition-transform">
@@ -201,7 +166,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                     <div className="w-8" />
                 </div>
             </header>
-            <div ref={scrollRef} className="sully-side-inset flex-1 min-h-0 overflow-y-auto overscroll-contain" data-testid="date-settings-scroll">
+            <div className="sully-side-inset flex-1 min-h-0 overflow-y-auto overscroll-contain" data-testid="date-settings-scroll">
             <MeetingAppearanceControl surface="date" characterId={char.id} />
             <button type="button" onClick={() => setPreviewOpen(open => !open)} aria-expanded={previewOpen}
                 className="sully-side-bleed w-[calc(100%+var(--safe-left,0px)+var(--safe-right,0px))] px-5 py-3 text-left text-xs font-bold text-slate-500 bg-white border-b border-slate-100">
@@ -274,8 +239,8 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
 
                 <Section title="场景与写法" defaultOpen>
                     <p className="text-xs text-slate-500 mt-1 mb-4">从下一条回复开始生效。</p>
-                        <DateExperiencePicker char={char} value={dateSessionOptions(styleConfig)} presets={char.dateExtraPresets}
-                            hidePreset hideExtras onChange={patchStyleConfig}
+                        <DateExperiencePicker char={char} value={dateSessionOptions(styleConfig)}
+                            hideExtras onChange={patchStyleConfig}
                             onReset={onExperienceChange ? () => onExperienceChange(dateSessionOptions(char.dateStyleConfig)) : undefined}
                             onSaveDefault={onExperienceChange ? () => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...dateSessionOptions(styleConfig) } })) : undefined}>
                     <section className="date-writing__group" aria-label="叙事人称">

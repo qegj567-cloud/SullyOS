@@ -23,7 +23,6 @@ export interface PushVapid {
   vapidPublicKey: string;
   vapidPrivateKey: string;
   vapidEmail?: string;
-  updatedAt?: number;
 }
 
 const EMPTY: PushVapid = {
@@ -47,7 +46,6 @@ export function savePushVapid(v: PushVapid): void {
       vapidPublicKey: v.vapidPublicKey.trim(),
       vapidPrivateKey: v.vapidPrivateKey.trim(),
       vapidEmail: v.vapidEmail?.trim() || undefined,
-      updatedAt: Date.now(),
     };
     localStorage.setItem(PUSH_VAPID_KEY, JSON.stringify(next));
   } catch { /* ignore */ }
@@ -56,11 +54,4 @@ export function savePushVapid(v: PushVapid): void {
 export function clearPushVapid(): void {
   if (typeof localStorage === 'undefined') return;
   try { localStorage.removeItem(PUSH_VAPID_KEY); } catch { /* ignore */ }
-}
-
-export function isPushVapidReady(v?: PushVapid): boolean {
-  const x = v ?? loadPushVapid();
-  // VAPID public keys are 65 raw bytes → 87 base64url chars. >60 is a loose
-  // sanity check that catches "empty", "BAKnuY" partial paste, etc.
-  return x.vapidPublicKey.length > 60;
 }

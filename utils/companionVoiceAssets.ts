@@ -41,8 +41,7 @@ export const saveCompanionVoiceBlob = async (assetId: string, blob: Blob): Promi
 
 export const getCompanionVoiceBlob = async (assetId: string): Promise<Blob | null> => {
   if (!isCompanionVoiceAssetId(assetId)) return null;
-  const raw = await DB.getAssetRaw(assetId).catch(() => null) as CompanionVoiceAsset | Blob | null;
-  if (raw instanceof Blob) return raw;
+  const raw = await DB.getAssetRaw(assetId).catch(() => null) as CompanionVoiceAsset | null;
   if (raw?.blob instanceof Blob) return raw.blob;
   if (raw?.blobRef?.startsWith('blobref:')) return DB.getBlobAsset(raw.blobRef.slice(8));
 

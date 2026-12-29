@@ -18,6 +18,7 @@ function settingsImport() {
     renderToString(createElement(OSProvider, { children: createElement(Capture) }));
     return importSystem;
 }
+const backupFile = (data: unknown) => new File([JSON.stringify(data)], 'backup.json');
 
 it('fills the matching photo from a pre-mode media archive and preserves memory progress, receipts and SAR saves', async () => {
     const photo = { id: 9, charId: 'c', type: 'image', role: 'user', timestamp: 100, content: '' };
@@ -39,17 +40,17 @@ it('fills the matching photo from a pre-mode media archive and preserves memory 
     const restored = { ...photo, content: 'data:image/png;base64,YQ==' };
     const importSystem = settingsImport();
     const patch = { mediaAssets: [], messages: [restored, { ...restored, id: text.id }] };
-    await importSystem(JSON.stringify(patch));
+    await importSystem(backupFile(patch));
     expect(await DB.getRawStoreData('messages')).toEqual([restored, text]);
     for (const [key, value] of Object.entries(saved)) expect(localStorage.getItem(key), key).toBe(value);
 
     // Even a media backup carrying stale optional sections cannot replace current progress or SAR.
-    await importSystem(JSON.stringify({ ...patch, memoryPalaceProgress: {},
+    await importSystem(backupFile({ ...patch, memoryPalaceProgress: {},
         sarLocalState: { version: 1, club: {}, preferences: { vr_sar_session_theme_v1: 'light' } } }));
     for (const [key, value] of Object.entries(saved)) expect(localStorage.getItem(key), key).toBe(value);
 
     // An older full history still deliberately clears progress absent from that history.
-    await importSystem(JSON.stringify({ characters: [], messages: [], mediaAssets: [] }));
+    await importSystem(backupFile({ characters: [], messages: [], mediaAssets: [] }));
     for (const key of Object.keys(saved)) expect(localStorage.getItem(key), key).toBeNull();
 });
 
@@ -57,9 +58,9 @@ it('单用户旧包恢复后同样登记主动消息的云端对账，仅媒体�
     const config = vi.spyOn(ActiveMsgStore, 'getGlobalConfig').mockResolvedValue({ workerUrl: 'https://w.test' } as any);
     localStorage.removeItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY);
     const importSystem = settingsImport();
-    await importSystem(JSON.stringify({ mediaAssets: [], messages: [] }));
+    await importSystem(backupFile({ mediaAssets: [], messages: [] }));
     expect(localStorage.getItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY)).toBeNull();
-    await importSystem(JSON.stringify({ characters: [{ id: 'kept', name: '小明', memories: [] }], messages: [], mediaAssets: [] }));
+    await importSystem(backupFile({ characters: [{ id: 'kept', name: '小明', memories: [] }], messages: [], mediaAssets: [] }));
     expect(localStorage.getItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY)).toBe('https://w.test');
     expect(JSON.parse(localStorage.getItem('amsg2_pending_sync_char_ids')!)).toEqual(['kept']);
     // 又恢复一次、写到一半中断：上一次的登记作废
@@ -73,7 +74,7 @@ it('单用户旧包恢复后同样登记主动消息的云端对账，仅媒体�
         expect(committed).toEqual([null, expect.stringContaining('"phase":"database"')]);
         throw new Error('中断');
     });
-    await expect(importSystem(JSON.stringify({ characters: [], messages: [], mediaAssets: [] }))).rejects.toThrow('中断');
+    await expect(importSystem(backupFile({ characters: [], messages: [], mediaAssets: [] }))).rejects.toThrow('中断');
     expect(localStorage.getItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY)).toBeNull();
     write.mockRestore();
     flush.mockRestore();

@@ -67,10 +67,7 @@ export const MIRRORED_KEYS: readonly string[] = [
     'sar-facility-guide-water-v1',
     'sar-facility-guide-garden-v1',
     'sar-facility-guide-gacha-v1',
-    'sar-facility-guide-simulation-v1',
     'sar-facility-guide-modules-v1',
-    'sar-facility-guide-npc-v1',
-    'sar-facility-guide-collection-v1',
     // 瑞幸 / 麦当劳 / 通用 MCP 配置
     'aetheros.luckin.mcpToken',
     'aetheros.luckin.mcpEnabled',
@@ -85,9 +82,6 @@ export const MIRRORED_KEYS: readonly string[] = [
     'sully_music_local_album_v1',
     // 彼方/家园定时排程
     'vr_schedules',
-    'vr_last_fire_map',
-    'world_home_schedules',
-    'world_home_last_fire_map',
     // 彼方邮局身份与信号坠落处归属
     'vr_po_base',
     'vr_po_device',
@@ -95,11 +89,8 @@ export const MIRRORED_KEYS: readonly string[] = [
     'signal_my_lines',
     'signal_notice_ack',
     // 网络代理、搜索与其它全局偏好
-    'sully_proxy_worker_url',
     'browser_brave_key',
     'browser_use_real_search',
-    'sully_firecrawl_api_key',
-    'sullyos_chat_input_preferences_v1',
     'os_thinking_help_seen_v1',
     'schedule_app_theme',
     'handbook_lifestream_depth',
@@ -126,12 +117,10 @@ export const MIRRORED_KEYS: readonly string[] = [
     'sullyos_disclaimer_accepted',
     'os_first_use_memory_guide_v1',
     'sullyos_backup_reminder',
-    'sullyos_anniversary_gift_v1',
     'sullyos_real_location_intro_v1_seen',
     'sullyos_navigation_ball_intro_v1_seen',
     'sullyos_update_user_spaces_v1_seen',
     'sullyos_update_20261115_amsg2_seen',
-    'sullyos_update_20261115_support_seen',
     'sullyos_update_20261201_receipts_seen',
     'sullyos_update_20261216_desktop_pet_seen',
     'sullyos_update_20261221_christmas_seen',
@@ -139,7 +128,6 @@ export const MIRRORED_KEYS: readonly string[] = [
     'sullyos_update_20261227_winter_seen',
     'sullyos_update_20261119_help_stickers_seen',
     'sullyos_update_2026_10_home3d_beta_seen',
-    'sullyos_update_2026_09_small_updates_seen',
     'sullyos_user_holidays_intro_v1',
     'sullyos_update_2026_09_11_sar_seen',
     'sullyos_notice_2026_08_network_transit_seen',
@@ -300,31 +288,6 @@ export async function initLocalStorageMirror(): Promise<string[]> {
         });
         window.addEventListener('pagehide', snap);
         setInterval(snap, SNAPSHOT_INTERVAL_MS);
-
-        if (typeof Storage !== 'undefined') {
-            const origSetItem = Storage.prototype.setItem;
-            const origRemoveItem = Storage.prototype.removeItem;
-            const origClear = Storage.prototype.clear;
-            Storage.prototype.setItem = function (key: string, value: string) {
-                origSetItem.call(this, key, value);
-                if (this === localStorage && MIRRORED_KEYS_SET.has(key)) {
-                    scheduleDebouncedSnapshot();
-                }
-            };
-            Storage.prototype.removeItem = function (key: string) {
-                origRemoveItem.call(this, key);
-                if (this === localStorage && MIRRORED_KEYS_SET.has(key)) {
-                    scheduleDebouncedSnapshot();
-                }
-            };
-            Storage.prototype.clear = function () {
-                if (this === localStorage && pendingDebounceTimer !== null) {
-                    clearTimeout(pendingDebounceTimer);
-                    pendingDebounceTimer = null;
-                }
-                origClear.call(this);
-            };
-        }
     }
     return [...restored, ...restoredHwms];
 }

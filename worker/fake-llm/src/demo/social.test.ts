@@ -631,7 +631,7 @@ describe('群聊小游戏', () => {
             expect(round.canAddStroke).toBe(true);
             round = await addGameStroke(round, model, signal);
             expect(round.sketchHtml!.match(/<polyline/g)).toHaveLength(strokes + 1);
-            answers.push((await revealGameRound(round, model, signal)).answer!);
+            answers.push((await revealGameRound(round, signal)).answer!);
         }
         expect(new Set(answers).size).toBe(22);
     });

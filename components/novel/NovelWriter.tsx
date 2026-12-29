@@ -88,7 +88,7 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
     const [draft, setDraft] = useState('');
     const analysis = useGeneration(`novel:persona:${char.id}`);
     const analyze = async () => {
-        const persona = await analysis.run('正在分析写作风格', gen => generateWriterPersonaDeep(char, userProfile, apiConfig, updateCharacter, true, gen));
+        const persona = await analysis.run('正在分析写作风格', gen => generateWriterPersonaDeep(char, userProfile, apiConfig, updateCharacter, gen));
         if (persona) addToast('风格已更新', 'success');
     };
 

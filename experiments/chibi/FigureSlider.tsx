@@ -1,11 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
 import './figure-slider.css';
 
-export function FigureSlider({label,ariaLabel=label,value,min,max,step=1,unit='',digits,onChange,onBegin,onEnd}:{
- label:string;ariaLabel?:string;value:number;min:number;max:number;step?:number;unit?:string;digits?:number;
+export function FigureSlider({label,ariaLabel=label,value,min,max,step=1,unit='',onChange,onBegin,onEnd}:{
+ label:string;ariaLabel?:string;value:number;min:number;max:number;step?:number;unit?:string;
  onChange:(value:number)=>void;onBegin?:()=>void;onEnd?:()=>void;
 }){
- const precision=digits??(String(step).split('.')[1]?.length??0);
+ const precision=String(step).split('.')[1]?.length??0;
  const format=(n:number)=>n.toFixed(precision);
  const [draft,setDraft]=useState(()=>format(value));
  const cancelled=useRef(false);

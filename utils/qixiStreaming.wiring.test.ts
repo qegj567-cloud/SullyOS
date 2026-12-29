@@ -64,6 +64,6 @@ describe('Qixi streaming request wiring', () => {
         expect(componentSource).toMatch(/if \(phase === 'first'\)[\s\S]*?setLoadingReady\(true\)/);
         expect(componentSource).toContain('materialPhaseReady >= requiredMaterialPhase');
         expect(componentSource).toContain('disabled={!currentSceneMaterialReady}');
-        expect(componentSource).toContain('currentSceneMaterialReady ? qixiTransitionLines(currentSceneId, scenePayload) : []');
+        expect(componentSource).toContain('currentSceneMaterialReady ? qixiTransitionLines(scenePayload) : []');
     });
 });

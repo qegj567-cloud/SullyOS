@@ -74,15 +74,8 @@ export const galleryPages = (app: GalleryApp): GalleryPage[] =>
     app.widgets.flatMap(({ def, sizes }) => sizes.map(size => ({ def, size })));
 
 /** 推荐区优先放的几个：数据多半现成、一眼能看出是什么。 */
-const RECOMMENDED_PREFERENCE: ReadonlyArray<readonly [kind: string, size: string]> = [
-    ['chatPreview', '2x2'],
-    ['music', '2x2'],
-    ['hotNews', '2x2'],
-    ['bankToday', '2x2'],
-    ['clock', '2x2'],
-    ['anniversary', '2x2'],
-    ['bankMonth', '2x2'],
-    ['charStatus', '2x2'],
+const RECOMMENDED_PREFERENCE: readonly string[] = [
+    'chatPreview', 'music', 'hotNews', 'bankToday', 'clock', 'anniversary', 'bankMonth', 'charStatus',
 ];
 
 const sizeKey = ({ w, h }: WidgetSize) => `${w}x${h}`;
@@ -95,7 +88,7 @@ export function recommendedGalleryPages(apps: readonly GalleryApp[], count = 4):
     const all = apps.flatMap(app => app.widgets);
     const has2x2 = (entry: GalleryWidget) => entry.sizes.some(size => sizeKey(size) === '2x2');
     const picked: GalleryWidget[] = [];
-    for (const [kind] of RECOMMENDED_PREFERENCE) {
+    for (const kind of RECOMMENDED_PREFERENCE) {
         const entry = all.find(item => item.def.kind === kind);
         if (entry && has2x2(entry)) picked.push(entry);
     }

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildPlateJobInput, parsePlateJobInput,
+  type PlateJobInput, parsePlateJobInput,
   buildPlateConsolidateResult, parsePlateConsolidateResult,
 } from './amsgPlateJob';
 
-const input = () => buildPlateJobInput({
+const input = (): PlateJobInput => ({
+  v: 1,
   charId: 'c1', charName: '小满', userName: '小明', identityContext: '',
   rooms: [{ room: 'user_room', entries: ['旧事实'], entryIds: ['e1'] }],
   materials: [{ room: 'user_room', lines: ['新事实'] }],

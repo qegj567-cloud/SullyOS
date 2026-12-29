@@ -18,10 +18,10 @@ vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 vi.mock('./roomPlates', () => ({ isPlateRoom: (room: string) => room === 'bedroom', updatePlateFromBoxSummary: h.plate }));
 
 import { readCloudGenPending } from '../cloudGen/pending';
-import { askCloudGenSlot, cancelCloudGenJob, closeCloudGenJob, CLOUD_GEN_JOBS_KEY, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, listCloudGenJobs, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
+import { askCloudGenSlot, cancelCloudGenJob, closeCloudGenJob, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, listCloudGenJobs, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
 import * as cloudAnalytics from '../cloudGen/analytics';
 import { lander } from '../cloudGen/landers/memoryCompress';
-import type { CloudGenSubmitInput } from '../cloudGen/types';
+import { CLOUD_GEN_JOBS_KEY, type CloudGenSubmitInput } from '../cloudGen/types';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
 import { CLOUD_WAIT_LABEL, dropCloudMemoryWork, holdMemoryResult, stashMemoryResult } from './cloudWork';

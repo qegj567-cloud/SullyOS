@@ -1,4 +1,4 @@
-.decoration-draft{position:fixed;inset:0;z-index:12000;display:flex;flex-direction:column;height:var(--visual-viewport-height,100dvh);box-sizing:border-box;padding-top:max(var(--safe-top,0px),env(safe-area-inset-top,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#f5f5f5;color:#222;font:14px/1.5 system-ui}
+.decoration-draft{position:fixed;inset:0;z-index:12000;display:flex;flex-direction:column;box-sizing:border-box;padding-top:max(var(--safe-top,0px),env(safe-area-inset-top,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#f5f5f5;color:#222;font:14px/1.5 system-ui}
 .decoration-draft>header,.decoration-layout-popover>header,.decoration-shelf-overlay header{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;flex-shrink:0;border-bottom:1px solid #e8e8e8}
 /* 开关按钮自带尺寸和底色，不吃这里的通用按钮样式；:where 保持原来的优先级，免得压过后面的 .decoration-layout-fields button。 */
 .decoration-draft button:where(:not(.chat-layout-switch,[role=switch])){min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:#fff;color:#222;font:inherit;cursor:pointer}.decoration-draft button:disabled{opacity:.4}
@@ -43,7 +43,7 @@
 .decoration-current-image{display:block;aspect-ratio:1;overflow:hidden;background:#efedf2;border-radius:14px}
 .decoration-current-grid>button:first-child{grid-row:span 2;grid-column:span 2}.decoration-current-grid>button:first-child .decoration-current-image{aspect-ratio:3/4}
 .decoration-current-grid small,.decoration-current-grid strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.decoration-current-grid small{font-size:11px;color:#6b6b6b;margin-top:6px}.decoration-current-grid strong{font-size:13px;font-weight:500;margin-top:2px}.decoration-current-character{color:#6b6b6b;font-size:12px;margin:6px 0 10px}
-.decoration-bubble-maker{position:fixed;inset:0;z-index:12000;height:var(--visual-viewport-height,100dvh);background:#f8fafc;color:#1e293b;padding-bottom:env(safe-area-inset-bottom,0px)}
+.decoration-bubble-maker{position:fixed;inset:0;z-index:12000;background:#f8fafc;color:#1e293b;padding-bottom:env(safe-area-inset-bottom,0px)}
 .wardrobe-character-context select{background:transparent;border:0;font:inherit;font-weight:550;max-width:200px;padding:8px;outline-offset:3px}
 
 /* The outfit viewer keeps its full height; browsing lives beside it. */

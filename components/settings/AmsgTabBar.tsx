@@ -1,7 +1,7 @@
 import React from 'react';
 import OverflowRow from '../os/OverflowRow';
 
-export interface AmsgTab { id: string; label: string; lines?: string[]; icon?: React.ReactNode; attention?: boolean; }
+export interface AmsgTab { id: string; label: string; attention?: boolean; }
 
 export default function AmsgTabBar({ tabs, selected, onSelect, label, prefix, panelId }: {
   tabs: AmsgTab[]; selected: string; onSelect: (id: string) => void; label: string; prefix: string; panelId?: string;
@@ -24,6 +24,6 @@ export default function AmsgTabBar({ tabs, selected, onSelect, label, prefix, pa
         button?.focus({ preventScroll: true });
         button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       }}
-    >{tab.icon}<span className="amsg-tab-label">{tab.lines ? tab.lines.map(line => <span key={line}>{line}</span>) : tab.label}</span>{tab.attention && <span className="amsg-tab-attention" aria-hidden="true" />}</button>)}
+    ><span className="amsg-tab-label">{tab.label}</span>{tab.attention && <span className="amsg-tab-attention" aria-hidden="true" />}</button>)}
   </OverflowRow>;
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile, Message, UserProfile, VisionApiConfig } from '../types';
 import { ChatPrompts } from './chatPrompts';
 import { DB } from './db';
-import { describeImageWithVisionApi, materializeVisionDescriptions, visionApiConfigFromPreset } from './visionApi';
+import { describeImageWithVisionApi, materializeVisionDescriptions } from './visionApi';
 
 const config: VisionApiConfig = {
   enabled: true,
@@ -28,26 +28,6 @@ afterEach(() => {
 });
 
 describe('independent vision API', () => {
-  it('binds a generic model preset into vision by presetId without carrying unrelated main-model temperature', () => {
-    const bound = visionApiConfigFromPreset({
-      id: 'preset-1',
-      name: '视觉模型',
-      config: {
-        baseUrl: ' https://vision.example.com/v1/// ',
-        apiKey: '\u200Bvision-key\u2060',
-        model: ' vision-model ',
-        stream: true,
-        temperature: 1.2,
-      },
-    });
-    expect(bound).toMatchObject({
-      ...config,
-      presetId: 'preset-1',
-    });
-    expect(bound.presetFp).toBeTruthy();
-    expect(bound.temperature).toBeUndefined();
-  });
-
   it('recognizes identical image data once, writes both message caches, then reuses them', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       choices: [{ message: { content: '一只黑猫坐在窗边，窗外正在下雨。' } }],
@@ -107,7 +87,6 @@ describe('independent vision API', () => {
       { id: 'char-1', name: 'Sully' } as CharacterProfile,
       { name: 'User' } as UserProfile,
       [],
-      undefined,
       { useVisionDescriptions: true },
     );
 

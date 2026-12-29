@@ -40,18 +40,6 @@ type AssetRecord = {
 
 type ReadBinaryFile = (path: string) => Promise<Uint8Array | null>;
 
-const isVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => {
-    if (typeof asset?.id !== 'string') return false;
-    if (isCompanionVoiceAssetId(asset.id)) return true;
-    if (asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX)) return true;
-    return asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX) && asset.data?.favorite === true;
-};
-
-const isRestorableVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => (
-    typeof asset?.id === 'string'
-    && (isCompanionVoiceAssetId(asset.id) || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX))
-);
-
 /** A message recording may be a favorite. Never exclude it by key alone when
  * exporting favorites, as the flag lives in the value. */
 export function mayIncludeVoiceAsset(id: string, includeFavorites: boolean): boolean {

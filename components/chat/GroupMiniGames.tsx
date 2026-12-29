@@ -276,7 +276,7 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
             title: '现在揭晓谜底？', message: '揭晓后无法继续猜测。', confirmText: '揭晓谜底', cancelText: '继续猜', variant: 'info',
         });
         confirming.current = false;
-        if (confirmed) run(round.kind, 'reveal', signal => revealGameRound(round, model, signal), keepRound);
+        if (confirmed) run(round.kind, 'reveal', signal => revealGameRound(round, signal), keepRound);
     };
 
     return createPortal(<>

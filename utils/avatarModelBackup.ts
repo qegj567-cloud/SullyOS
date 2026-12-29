@@ -47,19 +47,8 @@ interface AvatarModelBackupManifest {
   models: AvatarModelManifestEntry[];
 }
 
-export interface RestoredAvatarModel {
-  characterId: string;
-  characterName: string;
-  config: VideoAvatarConfig;
-}
-
 export interface AvatarModelRestoreResult {
-  total: number;
-  restored: number;
   skipped: number;
-  restoredBytes: number;
-  models: RestoredAvatarModel[];
-  warnings: string[];
 }
 
 const modelPath = (index: number, format: VideoAvatarConfig['format']): string => (
@@ -236,21 +225,14 @@ export const restoreAvatarModelBackup = async (
     byName.set(character.name, existing === undefined ? character : null);
   }
 
-  const result: AvatarModelRestoreResult = {
-    total: manifest.models.length,
-    restored: 0,
-    skipped: 0,
-    restoredBytes: 0,
-    models: [],
-    warnings: [],
-  };
+  const result: AvatarModelRestoreResult = { skipped: 0 };
 
   for (let index = 0; index < manifest.models.length; index++) {
     const item = manifest.models[index];
     const target = byId.get(item.characterId) || byName.get(item.characterName) || null;
     if (!target) {
       result.skipped += 1;
-      result.warnings.push(`未找到角色“${item.characterName}”，已跳过其模型。`);
+      console.warn('[avatarModelBackup] 恢复模型时未找到对应角色，已跳过', item.characterId);
       continue;
     }
 
@@ -286,9 +268,6 @@ export const restoreAvatarModelBackup = async (
     byId.set(target.id, updatedTarget);
     if (byName.get(target.name)?.id === target.id) byName.set(target.name, updatedTarget);
     onCharacterRestored?.(updatedTarget, config);
-    result.restored += 1;
-    result.restoredBytes += blob.size;
-    result.models.push({ characterId: target.id, characterName: target.name, config });
     onProgress?.({
       phase: 'restore',
       done: index + 1,

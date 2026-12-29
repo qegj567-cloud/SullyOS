@@ -280,7 +280,7 @@ describe('私人数据只在文本节点里', () => {
                 status: 'ready', card: { room: '图书馆', activity: `${POISON}活动`, at: Date.now() }, mode: 'auto',
                 schedule: { nextAt: Date.now() + 3_600_000, failStreak: 0 }, running: true,
             }),
-            useVRMusicRoom: () => ({ title: `${POISON}歌`, artists: `${POISON}歌手`, by: '小明', vibe: `${POISON}心情` }),
+            useVRMusicRoom: () => ({ title: `${POISON}歌`, artists: `${POISON}歌手`, by: '小明' }),
             useVRGuestbook: (count: number) => Array.from({ length: count }, (_, i) => ({ id: `g${i}`, author: '小明', content: `${POISON}留言${i}`, replyTo: '小红' })),
             useStorageView: () => ({ used: `${POISON}已用`, quota: `${POISON}上限`, fraction: 0.4321, percentText: '43%', persisted: false }),
             useBattery: () => ({ percent: 47, charging: true }),

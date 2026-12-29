@@ -5,7 +5,8 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import catalog from '../public/room3d/catalog.json';
 import {createHome,validateHome,type HomeAsset} from '../apps/room3d/model.js';
 import type {HomePet} from '../apps/room3d/types';
-import {createPetLife,normalizePetLife} from '../apps/room3d/petLife.js';
+import {createPetLife} from '../apps/room3d/petLife.js';
+import {normalizePetLife} from '../apps/room3d/petState.js';
 import {attachPetHat,createPetHat} from '../apps/room3d/petHatModel.js';
 const assets=catalog as HomeAsset[];
 describe('pet wardrobe',()=>{

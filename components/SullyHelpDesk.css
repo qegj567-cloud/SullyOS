@@ -49,7 +49,7 @@
 .s11-bubble p { margin: 0; white-space: pre-wrap; }
 .s11-turn.user .s11-bubble { background: #e9dff5; border-radius: 16px 4px 16px 16px; }
 .s11-sheet h2 { font-size: 22px; font-weight: 700; margin: 0 0 10px; }
-.s11-sheet p, .s11-note { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.s11-sheet p { color: var(--muted); font-size: 12px; line-height: 1.6; }
 .s11-search { display: flex; align-items: center; gap: 8px; border-radius: 12px; background: #efedf3; padding: 8px 11px; }
 .s11-search input { min-width: 0; font-size: 16px; background: transparent; }
 .s11-search .search-field > button.search-field-clear { top: -8px; bottom: -8px; }

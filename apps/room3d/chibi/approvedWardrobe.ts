@@ -6,7 +6,7 @@ import type {SavedOutfit} from './outfitLibrary';
 export const wardrobeSlots={top:'上衣',bottom:'下装',onepiece:'连体',outer:'外套',socks:'袜子',shoes:'鞋子',accessory:'配饰',headwear:'头饰',ears:'兽耳',tail:'尾巴'} as const;
 export type WardrobeSlot=keyof typeof wardrobeSlots;
 export type ApprovedWardrobe=Partial<Record<WardrobeSlot,string>>;
-export const approvedGarments=catalog as Array<{id:string;label:string;slot:WardrobeSlot;asset:string;prefix:string;collection?:string;halloweenPart?:string;halloweenOutfit?:string;colorMode?:string;revision?:string;open?:boolean;hem?:number;bootCover?:number;opening?:number;groundOffset?:number;sleeveless?:boolean;sleeveOnly?:boolean;morph?:string|null}>;
+export const approvedGarments=catalog as Array<{id:string;label:string;slot:WardrobeSlot;asset:string;prefix:string;collection?:string;halloweenPart?:string;halloweenOutfit?:string;colorMode?:string;revision?:string;open?:boolean;bootCover?:number;opening?:number;groundOffset?:number;sleeveless?:boolean;sleeveOnly?:boolean;morph?:string|null}>;
 const packByGarment=new Map(approvedGarments.map(g=>[g.id,g.collection==='halloween'?'halloween-wardrobe':g.collection==='christmas'?'christmas':undefined]));
 export function wardrobePacks(wardrobe:ApprovedWardrobe={}){
  const packs=new Set<string>();

@@ -75,7 +75,7 @@ export const findRestorableDate = (characters: Pick<CharacterProfile, 'id' | 'na
     const { encounterId } = record.context as DateCloudContext;
     const { cameFromChat, openingMode, experience, ...look } = sceneOf(record)!;
     const state: DateState = {
-        ...look, dialogueQueue: [], dialogueBatch: [], currentText: '', timestamp: record.submittedAt, peekStatus: '',
+        ...look, dialogueQueue: [], dialogueBatch: [], currentText: '',
     };
     return {
         charId: record.charId, charName: nameOf(record.charId)!, encounterId, peekStatus: '',

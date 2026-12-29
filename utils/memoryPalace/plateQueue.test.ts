@@ -24,9 +24,10 @@ vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 
 import { buildCloudGenResult } from '../amsgCloudGenJob';
 import {
-    CLOUD_GEN_JOBS_KEY, CLOUD_GEN_STUCK_MS, endUnreachableCloudGenJobs, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, markCloudGenJobFailed, purgeCloudGenJobsForChar,
+    CLOUD_GEN_STUCK_MS, endUnreachableCloudGenJobs, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, markCloudGenJobFailed, purgeCloudGenJobsForChar,
 } from '../cloudGen/registry';
 import { applyCloudGenResult } from '../cloudGen/results';
+import { CLOUD_GEN_JOBS_KEY } from '../cloudGen/types';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
 import { dropCloudMemoryWork } from './cloudWork';

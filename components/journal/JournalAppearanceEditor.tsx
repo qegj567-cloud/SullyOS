@@ -100,7 +100,6 @@ export const JournalAppearanceStyle: React.FC<{ appearance?: JournalAppearance }
 
 interface JournalAppearanceButtonProps {
     tone?: 'light' | 'dark';
-    compact?: boolean;
     previewAppearance?: JournalAppearance;
     isPreviewing?: boolean;
     onStartPreview: (appearance: JournalAppearance) => void;
@@ -241,8 +240,9 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
             });
             if (result === 'cancelled') return;
             addToast((result === 'shared' ? '已打开 CSS 分享面板' : '完整 CSS 已导出') + (remoteStyles && `。${remoteStyles}`), 'success');
-        } catch (error: any) {
-            if (error?.name !== 'AbortError') addToast('CSS 导出失败，请重试', 'error');
+        } catch (error) {
+            console.warn('[交换日记] CSS 导出失败', error);
+            addToast('CSS 导出失败，请重试', 'error');
         }
     };
 
@@ -441,7 +441,6 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
 
 const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
     tone = 'light',
-    compact = false,
     previewAppearance,
     isPreviewing = false,
     onStartPreview,
@@ -615,9 +614,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                 ref={appearanceButtonRef}
                 type="button"
                 onClick={() => setOpen(true)}
-                className={`sully-journal-appearance-button grid place-items-center rounded-full border transition-all active:scale-90 ${
-                    compact ? 'h-8 w-8' : 'h-9 w-9'
-                } ${
+                className={`sully-journal-appearance-button grid place-items-center rounded-full border transition-all active:scale-90 h-8 w-8 ${
                     tone === 'dark'
                         ? 'border-white/10 bg-white/10 text-white/75 hover:bg-white/15'
                         : 'border-amber-900/10 bg-white/45 text-amber-900 hover:bg-white/70'
@@ -625,9 +622,9 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                 title="交换日记样式"
                 aria-label="打开交换日记样式设置"
             >
-                <GearSix size={compact ? 15 : 17} weight="bold" className="[grid-area:1/1]" />
+                <GearSix size={15} weight="bold" className="[grid-area:1/1]" />
                 {/* 按钮本身是可被美化的登记元素，用透明子节点把点按范围扩到 40px，不占用它的伪元素。 */}
-                <i aria-hidden className={`[grid-area:1/1] h-10 w-10 ${compact ? '-m-[5px]' : '-m-[3px]'}`} />
+                <i aria-hidden className="[grid-area:1/1] h-10 w-10 -m-[5px]" />
             </button>
             {open && (
                 <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: AppID.Journal, close: () => setOpen(false), onError: message => addToast(message, 'error') }}>

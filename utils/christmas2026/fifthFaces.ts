@@ -5,12 +5,12 @@ export const lines=['opening','greeting','reaction','giftReply','wake','wish','b
 export const quips=['whisper','comeback','playAlong','outside'] as const;
 export type FaceLine=typeof lines[number]|`${Place|'cafe'|'lamp'}.${typeof quips[number]}`;
 export type Faces=Partial<Record<FaceLine,string>>;
-export type Cast={name:string;avatar:string;sprites:Record<string,string>;pose?:CharacterProfile['spriteConfig'];demo:boolean};
+export type Cast={name:string;avatar:string;sprites:Record<string,string>;pose?:CharacterProfile['spriteConfig']};
 const standard=['normal','default','happy','angry','sad','shy'];
 const safeKey=(key:string)=>key!=='chibi'&&/^[\p{L}\p{N}_ \-·]{1,28}$/u.test(key)&&!/(?:https?|www|blobref|^sk-|^__|^constructor$|^prototype$)/i.test(key);
 
 // DateSession 的取图顺序。只在内存里保留同一套立绘的引用，绝不把整套图片传给模型或放进约会记录。
-export function dateCast(char:CharacterProfile,demo=false):Cast {
+export function dateCast(char:CharacterProfile):Cast {
     const set=char.activeSkinSetId&&char.dateSkinSets?.find(s=>s.id===char.activeSkinSetId);
     const source=(set&&Object.keys(set.sprites||{}).length?set.sprites:char.sprites)||{};
     const ordered=new Set([...standard,...(char.customDateSprites||[]),...Object.keys(source)]);
@@ -18,7 +18,7 @@ export function dateCast(char:CharacterProfile,demo=false):Cast {
     for(const k of ordered){
         if(k!=='chibi'&&Object.hasOwn(source,k)&&typeof source[k]==='string'&&source[k])sprites[k]=source[k];
     }
-    return {name:char.name||'TA',avatar:char.avatar||'',sprites,pose:char.spriteConfig,demo};
+    return {name:char.name||'TA',avatar:char.avatar||'',sprites,pose:char.spriteConfig};
 }
 export function chooseFace(cast:Cast,wanted:string,unavailable:string[]=[]){
     const keys=Object.keys(cast.sprites);

@@ -256,10 +256,6 @@ export function writeDevDebugFlags(flags: DevDebugFlags): DevDebugFlags {
     return next;
 }
 
-export function updateDevDebugFlags(updater: (flags: DevDebugFlags) => DevDebugFlags): DevDebugFlags {
-    return writeDevDebugFlags(updater(readDevDebugFlags()));
-}
-
 export function subscribeDevDebugFlags(listener: (flags: DevDebugFlags) => void): () => void {
     if (typeof window === 'undefined') return () => {};
 
@@ -410,29 +406,22 @@ function persistLog(entries: DevDebugLogEntry[]): void {
     emitLogChange(entries);
 }
 
-/** 读取捕获日志；传 category 只取该类，不传取全部。 */
-export function readDevDebugLog(category?: DevDebugCaptureCategory): DevDebugLogEntry[] {
-    const all = [...readPersistedLog()];
-    return category ? all.filter((entry) => entry.category === category) : all;
+/** 读取捕获日志。 */
+export function readDevDebugLog(): DevDebugLogEntry[] {
+    return [...readPersistedLog()];
 }
 
-/** 清空日志；传 categories 只清这几类，不传清全部。 */
-export function clearDevDebugLog(categories?: DevDebugCaptureCategory[]): void {
-    if (!categories || categories.length === 0) {
-        memoryLog = [];
-        if (canUseDevDebugStorage()) {
-            try {
-                window.localStorage.removeItem(getScopedStorageKey(DEV_DEBUG_LOG_STORAGE_KEY));
-            } catch {
-                // ignore
-            }
+/** 清空日志。 */
+export function clearDevDebugLog(): void {
+    memoryLog = [];
+    if (canUseDevDebugStorage()) {
+        try {
+            window.localStorage.removeItem(getScopedStorageKey(DEV_DEBUG_LOG_STORAGE_KEY));
+        } catch {
+            // ignore
         }
-        emitLogChange([]);
-        return;
     }
-
-    const remaining = readPersistedLog().filter((entry) => !categories.includes(entry.category));
-    persistLog(remaining);
+    emitLogChange([]);
 }
 
 /**
@@ -617,11 +606,11 @@ export function makeDebugLogger(category: DevDebugCaptureCategory, tagPrefix: st
 }
 
 /**
- * 把捕获日志格式化成可复制 / 可下载的 JSON 文本；传 category 只导该类，无日志返回空串。
+ * 把捕获日志格式化成可复制 / 可下载的 JSON 文本；无日志返回空串。
  * 折叠在写入层就做完了，这里直接吐存的内容；带 `collapsed` 的条目即抓取时没开 exposeLogDetail。
  */
-export function formatDevDebugLog(category?: DevDebugCaptureCategory): string {
-    const entries = readDevDebugLog(category);
+export function formatDevDebugLog(): string {
+    const entries = readDevDebugLog();
     if (entries.length === 0) return '';
 
     const hasCollapsed = entries.some((entry) => entry.collapsed);

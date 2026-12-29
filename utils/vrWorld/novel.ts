@@ -10,68 +10,7 @@ const genId = (prefix: string) =>
 
 /**
  * 把整本小说原文切成阅读单元。按段落（空行/换行）聚合到 ~目标字数，
- * 尽量不切断自然段；超长自然段按字数硬切。
- */
-export function chunkNovelText(raw: string, target = VR_SEGMENT_TARGET_CHARS): VRNovelSegment[] {
-    const normalized = raw.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-    if (!normalized) return [];
-
-    // 先按自然段拆
-    const paragraphs = normalized
-        .split(/\n\s*\n|\n/)
-        .map(p => p.trim())
-        .filter(Boolean);
-
-    const segments: VRNovelSegment[] = [];
-    let buffer = '';
-
-    const flush = () => {
-        const text = buffer.trim();
-        if (text) {
-            segments.push({ idx: segments.length, text, chars: text.length });
-        }
-        buffer = '';
-    };
-
-    for (const para of paragraphs) {
-        // 超长自然段：硬切
-        if (para.length > target * 2) {
-            flush();
-            for (let i = 0; i < para.length; i += target) {
-                const piece = para.slice(i, i + target);
-                segments.push({ idx: segments.length, text: piece, chars: piece.length });
-            }
-            continue;
-        }
-        if ((buffer.length + para.length) > target && buffer.length > 0) {
-            flush();
-        }
-        buffer = buffer ? `${buffer}\n${para}` : para;
-    }
-    flush();
-
-    return segments;
-}
-
-/** 从原文新建一本小说。 */
-export function buildNovel(title: string, raw: string, opts?: { author?: string; summary?: string }): VRWorldNovel {
-    const segments = chunkNovelText(raw);
-    const totalChars = segments.reduce((s, seg) => s + seg.chars, 0);
-    const now = Date.now();
-    return {
-        id: genId('vrnovel'),
-        title: title.trim() || '无题',
-        author: opts?.author?.trim() || undefined,
-        summary: opts?.summary?.trim() || undefined,
-        segments,
-        totalChars,
-        createdAt: now,
-        updatedAt: now,
-    };
-}
-
-/**
- * 异步切块：大文件（数 MB 小说）专用。分批让出主线程，避免一次性同步切块冻 UI。
+ * 尽量不切断自然段；超长自然段按字数硬切。分批让出主线程，避免大文件（数 MB 小说）冻 UI。
  * onProgress 回调 0~1 进度。
  */
 export async function chunkNovelTextAsync(
@@ -117,7 +56,7 @@ export async function chunkNovelTextAsync(
     return segments;
 }
 
-/** 异步版 buildNovel —— 大文件用，避免主线程卡顿。 */
+/** 从原文新建一本小说。 */
 export async function buildNovelAsync(
     title: string,
     raw: string,

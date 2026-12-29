@@ -23,7 +23,7 @@ import {
   type AvatarTouchRequest,
 } from '../../utils/avatarTouch';
 
-export type AvatarMotionState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
+export type AvatarMotionState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
 
 interface VRMAvatarCanvasProps {
   modelUrl: string;

@@ -161,7 +161,6 @@ function poisonedRealtimeConfig(overrides: Partial<RealtimeConfig> = {}): Realti
             cookie: POISON.token,
             loggedInNickname: POISON.myName,
         },
-        cacheMinutes: 30,
         ...overrides,
     };
 }

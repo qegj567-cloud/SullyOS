@@ -4,12 +4,12 @@ import {DB} from '../db';
 import {petEvent} from './actions';
 import {androidCare,applyCare,runAndroidCare} from './androidCare';
 import {courses,halfway,jobs,pack} from './raising';
-import {emptyPets,PET_STATE_KEY,parsePets,setPetReleased,settle,snacks,startTask,togglePet} from './state';
+import {emptyPets,PET_STATE_KEY,parsePets,setPetReleased,settle,snacks,togglePet} from './state';
 
 vi.mock('./actions',()=>({petEvent:vi.fn()}));
 
 const char={id:'private-id',name:'私人伙伴'};
-const command=(kind:string,index=0,price=0)=>({kind,index,price});
+const command=(kind:string,index=0,price=0)=>({kind,index,price,expiresAt:Number.MAX_SAFE_INTEGER});
 const initial=()=>{
     const s=emptyPets();
     togglePet(s,char.id);
@@ -145,7 +145,7 @@ it('完成课程后解锁工作，插曲只在半程可选一次，工资只结�
 
 it.each(['work','study','stroll'] as const)('旧任务 %s 只在打工、学习期间播放敲电脑',kind=>{
     const s=initial();
-    startTask(s,char,kind);
+    s.pets[char.id].task={kind,name:char.name,ends:Date.now()+300_000};
     expect(androidCare(s,char.id)?.studying).toBe(kind!=='stroll');
     settle(s,s.pets[char.id].task!.ends);
     expect(androidCare(s,char.id)?.studying).toBe(false);
@@ -153,7 +153,7 @@ it.each(['work','study','stroll'] as const)('旧任务 %s 只在打工、学习�
 
 it.each(['旧任务','学习','旅行'])('%s期间不重复出门或扣费',kind=>{
     const s=initial();
-    if(kind==='旧任务')startTask(s,char,'stroll');
+    if(kind==='旧任务')s.pets[char.id].task={kind:'stroll',name:char.name,ends:Date.now()+300_000};
     else applyCare(s,char,command(kind==='学习'?'study':'travel'));
     const before=JSON.stringify(s);
     for(const next of ['travel','study','work'])expect(()=>applyCare(s,char,command(next))).toThrow('正在忙');

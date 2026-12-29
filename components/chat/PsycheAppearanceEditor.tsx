@@ -26,8 +26,6 @@ const PSYCHE_CSS_EXAMPLE = `.sully-psyche-card {
 }`;
 
 
-const SAMPLE_CHAIN = '又叫乖乖猫咪……烦死了。算了也没那么烦，比起这个——午饭吃没吃？她又拿力学所当借口，呵，老一套。算了，先骂一句再问。';
-
 const ColorField: React.FC<{ label: string; value: string; onChange: (v: string) => void }> = ({ label, value, onChange }) => (
     <label className="flex items-center gap-3 text-[12px]">
         <span className="w-12 text-slate-500 shrink-0">{label}</span>
@@ -47,8 +45,8 @@ const ColorField: React.FC<{ label: string; value: string; onChange: (v: string)
     </label>
 );
 
-// 折叠态 + 展开态的迷你预览，用 resolveThinkingChainStyle 渲染，避免重复样式逻辑
-const StylePreview: React.FC<{ styleId: ThinkingChainStyleId; customColors: ThinkingChainSettingsValue['customColors']; compact?: boolean }> = ({ styleId, customColors, compact }) => {
+// 折叠态的迷你预览，用 resolveThinkingChainStyle 渲染，避免重复样式逻辑
+const StylePreview: React.FC<{ styleId: ThinkingChainStyleId; customColors: ThinkingChainSettingsValue['customColors'] }> = ({ styleId, customColors }) => {
     const spec = resolveThinkingChainStyle(styleId, customColors);
     return (
         <div className="sully-psyche relative">
@@ -59,7 +57,7 @@ const StylePreview: React.FC<{ styleId: ThinkingChainStyleId; customColors: Thin
                 border: `${spec.borderWidth || '1px'} solid ${spec.border}`,
                 borderRadius: spec.radius,
                 boxShadow: spec.cardShadow,
-                padding: compact ? '6px 8px' : '10px 12px',
+                padding: '6px 8px',
             }}
         >
             {spec.showCorners && (
@@ -71,24 +69,13 @@ const StylePreview: React.FC<{ styleId: ThinkingChainStyleId; customColors: Thin
                 </>
             )}
             <div className="relative flex items-center gap-1.5">
-                <span className="sully-psyche-title" style={{ color: spec.accent, fontSize: compact ? 9 : 11, letterSpacing: '0.3em', fontFamily: spec.fontFamily, fontWeight: 600 }}>
+                <span className="sully-psyche-title" style={{ color: spec.accent, fontSize: 9, letterSpacing: '0.3em', fontFamily: spec.fontFamily, fontWeight: 600 }}>
                     {spec.titleZh}
                 </span>
-                <span style={{ color: spec.text, opacity: 0.6, fontSize: compact ? 6 : 7, letterSpacing: '0.25em' }}>
+                <span style={{ color: spec.text, opacity: 0.6, fontSize: 6, letterSpacing: '0.25em' }}>
                     {spec.titleEn}
                 </span>
             </div>
-            {!compact && (
-                <div
-                    className={`sully-psyche-preview mt-1 truncate ${spec.italic ? 'italic' : ''}`}
-                    style={{ color: spec.text, fontFamily: spec.fontFamily, fontSize: 10.5 }}
-                >
-                    <span style={{ color: spec.accent }}>{spec.quoteLeft}</span>
-                    {SAMPLE_CHAIN.slice(0, 24)}…
-                    <span style={{ color: spec.accent }}>{spec.quoteRight}</span>
-                    {spec.decoKind === 'termHud' && <span className="animate-pulse" style={{ color: spec.accent, marginLeft: 2 }}>▊</span>}
-                </div>
-            )}
             {spec.overlay === 'scanlines' && (
                 <div
                     aria-hidden
@@ -105,7 +92,7 @@ const StylePreview: React.FC<{ styleId: ThinkingChainStyleId; customColors: Thin
             )}
         </div>
         {/* 破格装饰：渲染在卡片外层，跟聊天里的真实结构一致 */}
-        <PsycheDecor spec={spec} compact={compact} />
+        <PsycheDecor spec={spec} compact />
         </div>
     );
 };
@@ -146,7 +133,7 @@ return <div className="space-y-5">                    {/* 2. 卡片风格 */}
                                         onClick={() => onChange({ styleId: item.id })}
                                         className={`text-left rounded-xl p-2 border transition-all ${active ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200 hover:border-slate-300'}`}
                                     >
-                                        <StylePreview styleId={item.id} customColors={value.customColors} compact />
+                                        <StylePreview styleId={item.id} customColors={value.customColors} />
                                         <div className="mt-1.5 flex items-baseline gap-1.5">
                                             <span className="text-[12px] font-bold text-slate-700">{item.name}</span>
                                             <span className="text-[9.5px] text-slate-400">{item.sub}</span>
@@ -259,14 +246,7 @@ return <div className="space-y-5">                    {/* 2. 卡片风格 */}
                             </button>
                             {(draftCss.trim() || value.customCss) && (
                                 <button
-                                    onClick={() => {
-                                        if (draftCss.trim() || value.customCss) {
-                                            setConfirmClearOpen(true);
-                                        } else {
-                                            setDraftCss('');
-                                            onChange({ customCss: '' });
-                                        }
-                                    }}
+                                    onClick={() => setConfirmClearOpen(true)}
                                     className="text-[10px] px-2 py-1 rounded-lg bg-slate-100 text-slate-500 active:scale-95 transition"
                                 >
                                     清空还原

@@ -255,15 +255,6 @@ const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
     );
   });
 
-/** 读出一份订阅：正常是密文，个别老数据是明文 JSON。 */
-const decodeSubscription = async (stored: string, userKey: string): Promise<unknown> => {
-  try {
-    return JSON.parse(await decryptFromStorage(stored, userKey));
-  } catch {
-    return JSON.parse(stored);
-  }
-};
-
 const pushRescueAlert = async (
   db: TickReportDb,
   env: RescueEnv,
@@ -298,7 +289,7 @@ const pushRescueAlert = async (
     const outcomes = await Promise.allSettled(rows.map(async (row) => {
       if (!masterKey) throw new Error('缺 AMSG_MASTER_KEY');
       const userKey = await deriveUserEncryptionKey(row.user_id, masterKey);
-      const subscription = await decodeSubscription(row.subscription, userKey);
+      const subscription: unknown = JSON.parse(await decryptFromStorage(row.subscription, userKey));
       await withTimeout(Promise.resolve(deps.sendPush(subscription, payload)), PUSH_TIMEOUT_MS);
     }));
     delivered = outcomes.filter((outcome) => outcome.status === 'fulfilled').length;
@@ -429,23 +420,20 @@ const decodePlaintext = async (text: string): Promise<{ value: unknown; format: 
 };
 
 /**
- * 即时对话那一轮的快照（`amsg:instant-input` 的值、自排任务的 taskInput）里，fire_pack 又单独
+ * 即时对话那一轮的快照（`amsg:instant-input` 的值）里，fire_pack 又单独
  * 压了一层 `packedFirePack`，里面的定时模板还可能拆成了片段。不解开、不拼回的话，导出文件里
  * 最完整的那份角色设定和对话就是一串乱码。
  */
 const unpackNestedFirePacks = async (value: unknown): Promise<void> => {
-  const holders = [value, (value as { taskInput?: unknown } | null)?.taskInput];
-  for (const holder of holders) {
-    if (!holder || typeof holder !== 'object') continue;
-    const record = holder as { packedFirePack?: unknown };
-    if (typeof record.packedFirePack !== 'string') continue;
-    try {
-      const pack = JSON.parse(await unpackStateValue(record.packedFirePack));
-      expandFirePackTemplate(pack);
-      record.packedFirePack = pack;
-    } catch {
-      // 解不开就保留原串，导出不能因为一格坏数据中断。
-    }
+  if (!value || typeof value !== 'object') return;
+  const record = value as { packedFirePack?: unknown };
+  if (typeof record.packedFirePack !== 'string') return;
+  try {
+    const pack = JSON.parse(await unpackStateValue(record.packedFirePack));
+    expandFirePackTemplate(pack);
+    record.packedFirePack = pack;
+  } catch {
+    // 解不开就保留原串，导出不能因为一格坏数据中断。
   }
 };
 
@@ -469,50 +457,31 @@ const decodeCell = async (raw: unknown, userKey: string): Promise<DecodedCell> =
 export interface RescueManifestItem {
   id: string;
   source: string;
-  userId?: string;
-  namespace?: string;
-  key?: string;
-  updatedAt?: number | null;
-  /** 库里这一格的字符数（分块存的大值只计根行，标 chunked）。 */
-  bytes?: number | null;
-  chunked?: boolean;
-  /** 表分页：这一页从第几行开始、最多几行。 */
-  offset?: number;
-  rows?: number;
 }
 
 export interface RescueManifest {
-  format: 'sullyos-amsg-rescue';
-  version: 1;
-  generatedAt: string;
   items: RescueManifestItem[];
 }
 
-/** 导出清单：client_state 每条一项，其余小表按页一项。只列位置和大小，不含内容。 */
-export const buildRescueManifest = async (db: TickReportDb, nowMs: number): Promise<RescueManifest> => {
+/** 导出清单：client_state 每条一项，其余小表按页一项。只列位置，不含内容。 */
+export const buildRescueManifest = async (db: TickReportDb): Promise<RescueManifest> => {
   const tables = await listTables(db);
   const items: RescueManifestItem[] = [];
 
   if (tables.has('client_state')) {
     const { results } = await db
       .prepare(
-        `SELECT user_id, namespace, key, updated_at, length(value) AS bytes, substr(value, 1, ?) = ? AS chunked
+        `SELECT user_id, namespace, key
          FROM client_state WHERE substr(namespace, 1, 1) <> ? AND namespace <> ?
          ORDER BY user_id, namespace, key`,
       )
       // 聊天图片不导出：本机原本就有这些图，导回时图片也只会变成「[图片]」，整包带上只会让文件胀成几十 MB。
-      .bind(ROOT_MARKER_PREFIX.length, ROOT_MARKER_PREFIX, SEP, CHAT_BLOB_NAMESPACE)
-      .all<{ user_id: string; namespace: string; key: string; updated_at: number; bytes: number; chunked: number }>();
+      .bind(SEP, CHAT_BLOB_NAMESPACE)
+      .all<{ user_id: string; namespace: string; key: string }>();
     for (const row of results ?? []) {
       items.push({
         id: `cs:${base64UrlEncode(JSON.stringify([row.user_id, row.namespace, row.key]))}`,
         source: 'client_state',
-        userId: row.user_id,
-        namespace: row.namespace,
-        key: row.key,
-        updatedAt: typeof row.updated_at === 'number' ? row.updated_at : null,
-        bytes: typeof row.bytes === 'number' ? row.bytes : null,
-        chunked: Boolean(row.chunked),
       });
     }
   }
@@ -525,13 +494,11 @@ export const buildRescueManifest = async (db: TickReportDb, nowMs: number): Prom
       items.push({
         id: `t:${table}:${offset}`,
         source: table,
-        offset,
-        rows: Math.min(TABLE_PAGE_ROWS, total - offset),
       });
     }
   }
 
-  return { format: 'sullyos-amsg-rescue', version: 1, generatedAt: new Date(nowMs).toISOString(), items };
+  return { items };
 };
 
 type ItemResult = { ok: true; data: unknown } | { ok: false; status: number; code: string; message: string };
@@ -707,7 +674,7 @@ export const handleRescueRequest = async (
 
   if (route === 'manifest') {
     await patchEpisode(db, nowMs, { increments: ['exportCount'], set: { lastExportAt: nowMs } });
-    return rescueJson(200, { success: true, data: await buildRescueManifest(db, nowMs) });
+    return rescueJson(200, { success: true, data: await buildRescueManifest(db) });
   }
 
   let id: unknown;

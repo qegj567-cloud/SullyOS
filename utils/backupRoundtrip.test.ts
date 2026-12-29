@@ -11,7 +11,7 @@ import { importChatRecordText, readChatRecordPage } from './chatRecordManagement
 import { formatChatTextExport } from './chatTextExport';
 import { putImageBlob, dataUrlToBlob, getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
 import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip, BLOBS_INDEX_FILE } from './backupBlobs';
-import { encodeVectorsForBackup, MemoryVectorDB } from './memoryPalace/db';
+import { MemoryVectorDB } from './memoryPalace/db';
 import { shardFileName } from './backupFormat';
 import { ActiveMsgStore } from './activeMsgStore';
 import {loadCreatorPartsForRender} from './creatorPartsBlob';
@@ -19,7 +19,7 @@ import {homeFigureSeed} from './homeFigureSeed';
 import {healLocalStorageMirror} from './lsMirror';
 import {readPhotoLooks,PHOTO_LOOK_LIBRARY_KEY} from '../apps/room3d/photoLookStorage';
 import { createLegacyArchive, readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
-import { assembleV2Backup, writeBlobsToZip, streamBackupVectors, writeV2Backup, type ShardLimits } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, encodeVectorsForBackup, writeBlobsToZip, streamBackupVectors, writeV2Backup, type ShardLimits } from '../test/fixtures/legacyBackupWriter';
 
 // fake-indexeddb 已通过 test-setup.ts 注入。
 // 这组用例走「真实链路」：writeV2Backup → assembleV2Backup → DB.importFullData，钉死 v2 改造
@@ -145,7 +145,6 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             const manifest = await writeV2Backup(zip, await readLegacyFullData() as any, {onSerialized: text => collectBlobRefs(text,refs)});
             expect(refs.has(cover)).toBe(true);
             await writeBlobsToZip(zip,refs,getBlobForRef);
-            await DB.deleteAsset('time_contract_cover');
             await deleteBlobRef(cover);
             await restoreBlobsFromZip(zip, await readBlobsIndex(zip), restoreBlobRef);
             await seedStore('anniversaries', []);
@@ -162,7 +161,6 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             expect(await DB.getAllTasks()).toEqual(expect.arrayContaining([expect.objectContaining({id:'habit',targetCount:3,checkInDates:['2026-12-01']}),expect.objectContaining({createdBy:'char',witnessMessageId:cardId,startDate:'2026-12-01',timeSlot:'晚上',pactKind:'capsule',capsuleNote:'冬日来信',witnessNote:'一起拆信',witnessedAt:32})]));
             expect((await getBlobForRef(cover))?.size).toBe(3);
         } finally {
-            await DB.deleteAsset('time_contract_cover');
             await deleteBlobRef(cover);
             await seedStore('anniversaries', []);
             await seedStore('tasks', []);

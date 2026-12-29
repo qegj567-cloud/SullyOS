@@ -137,7 +137,7 @@ function streamBody(write: (text: string) => Promise<void>, plan: ReplyPlan, mod
 }
 
 /** 先回响应头，body 在后台按时间往里写。延迟期间吐保活字节。 */
-function timedResponse(contentType: string, status: number, delayMs: number, keepalive: string, run: (write: (text: string) => Promise<void>) => Promise<void>): Response {
+function timedResponse(contentType: string, delayMs: number, keepalive: string, run: (write: (text: string) => Promise<void>) => Promise<void>): Response {
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     const writer = writable.getWriter();
     const write = (text: string) => writer.write(encoder.encode(text));
@@ -157,7 +157,7 @@ function timedResponse(contentType: string, status: number, delayMs: number, kee
             await writer.abort().catch(() => undefined);
         }
     })();
-    return new Response(readable, { status, headers: { 'Content-Type': contentType, 'Cache-Control': 'no-store', ...CORS_HEADERS } });
+    return new Response(readable, { headers: { 'Content-Type': contentType, 'Cache-Control': 'no-store', ...CORS_HEADERS } });
 }
 
 async function respond(plan: Plan, wantsStream: boolean, includeUsage: boolean): Promise<Response> {
@@ -178,7 +178,7 @@ async function respond(plan: Plan, wantsStream: boolean, includeUsage: boolean):
         case 'reply': {
             const model = plan.model;
             if (wantsStream) {
-                return timedResponse('text/event-stream; charset=utf-8', 200, plan.delayMs, ': keepalive\n\n',
+                return timedResponse('text/event-stream; charset=utf-8', plan.delayMs, ': keepalive\n\n',
                     write => streamBody(write, plan, model, id, created, includeUsage));
             }
             const body = JSON.stringify(completionBody(plan, model, id, created));
@@ -187,7 +187,7 @@ async function respond(plan: Plan, wantsStream: boolean, includeUsage: boolean):
             }
             // 非流式的慢速逐字：总耗时照逐字算，最后一次性给 JSON。JSON 允许前导空白，保活用空格。
             const totalMs = plan.delayMs + Array.from(plan.content).length * plan.charIntervalMs;
-            return timedResponse('application/json; charset=utf-8', 200, totalMs, ' ', write => write(body));
+            return timedResponse('application/json; charset=utf-8', totalMs, ' ', write => write(body));
         }
     }
 }

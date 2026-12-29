@@ -26,7 +26,7 @@ function App() {
  return <OSPreviewProvider value={os}><nav className="qa-nav"><button onClick={()=>setSurface('bank')}>账本</button><button onClick={()=>void showHistory()}>530 条见面</button><button onClick={()=>setSurface('story')}>剧情制作器</button><button onClick={()=>setSurface('chibi')}>捏人恢复</button></nav><div className="qa-phone">
   {surface==='bank'&&<BankAnalytics transactions={transactions} goals={[]} currency="¥" onDeleteTx={()=>{}}/>}
   {surface==='date'&&<DateApp/>}
-  {surface==='story'&&<DecorationDraftEditor preset={makeWorkshopPreset('story')} origin={{kind:'self'} as any} theme={{} as any} sources={[]} maker="story" onOpenWorkshop={()=>{}} onClose={()=>setSurface('bank')} onSaved={()=>setNotice('已保存预设')}/>}
+  {surface==='story'&&<DecorationDraftEditor preset={makeWorkshopPreset('story')} origin={{kind:'self'} as any} theme={{} as any} sources={[]} maker="story" onClose={()=>setSurface('bank')} onSaved={()=>setNotice('已保存预设')}/>}
   {surface==='chibi'&&<CreatorIframe mode="char" charName="示例角色" draftKey="qa-community-chibi" savedState={{selected:{skin:'skin_1',eyes:'eyes_1',mouth:'mouth_1'},tintColor:{},itemColor:{},flipped:{},hairLinked:{},activeItemFocus:{}}} onConfirm={()=>setNotice('已出件')}/>}
  </div><output style={{position:'fixed',bottom:0,right:0,fontSize:10,pointerEvents:'none'}}>{notice}</output></OSPreviewProvider>;
 }

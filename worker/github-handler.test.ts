@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { handleGithub } from '../cloudflare/github-handler';
+import worker from './index.js';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -38,7 +38,7 @@ describe('GitHub Worker proxy', () => {
         );
         const incomingBody = request.body;
 
-        const response = await handleGithub(request);
+        const response = await worker.fetch(request, {}, {});
 
         expect(upstreamFetch).toHaveBeenCalledTimes(1);
         expect(forwardedBody).toBe(incomingBody);

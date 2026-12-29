@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { acquireChatReply } from './chatReplyLock';
 import React from 'react';
 import {act} from 'react-dom/test-utils';
 import {createRoot} from 'react-dom/client';
@@ -66,6 +67,16 @@ describe('first home entry', () => {
         await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
         expect(host.querySelector('[role="alert"]')?.textContent).toContain('返回的日程不完整');
         expect(host.querySelector('[data-testid="scene"]')).toBeNull();
+    });
+    it('角色正在回复时不发起重新生成', async () => {
+        mocks.load.mockResolvedValue(null); mocks.generate.mockClear();
+        const release = acquireChatReply(character.id)!;
+        try {
+            await render();
+            await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
+            expect(mocks.generate).not.toHaveBeenCalled();
+            expect(host.querySelector('[role="alert"]')?.textContent).toContain('该角色正在回复');
+        } finally {release();}
     });
     it('asks to wait when the cloud is still generating this character', async () => {
         mocks.load.mockResolvedValue(null); mocks.generate.mockResolvedValue(null);

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile, GalleryImage, SongSheet } from '../types';
 import { DB, openDB } from './db';
+import { readScheduleCover } from './scheduleCover';
 import { commitSpaceRows } from './userSpaceData';
 import { saveGalleryImageContentFavorite,saveConversationContentFavorite } from './contentFavorites';
 import { getBlobForRef, putImageBlob } from './blobRef';
@@ -51,7 +52,7 @@ describe('空间管家',()=>{
         expect(await DB.getDailySchedule(char.id,'2026-12-15')).toMatchObject({coverImage:'',slots:day('').slots});
         await DB.saveDailySchedule(day('2026-12-16'));
         expect((await DB.getDailySchedule(char.id,'2026-12-16'))?.coverImage).toBe('');
-        expect(await DB.getScheduleCoverImage(char.id)).toBeNull();
+        expect(await readScheduleCover(await openDB(),char.id)).toBeNull();
     });
     it('旧头图跨日只继承共享文件，新旧格式折在一起，扫描保留原文且不跨角色串图',async()=>{
         const original='data:image/png;base64,AQID';

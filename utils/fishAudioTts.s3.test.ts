@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTextForTtsFish, fishS3DirectionsActive, stripFishCuesForDisplay, stripFishMarkupForDisplay } from './fishAudioTts';
+import { cleanTextForTtsFish, fishS3DirectionsActive, stripFishMarkupForDisplay } from './fishAudioTts';
+import { stripFishCuesForDisplay } from './voiceCues';
 
 describe('鱼声 S3 表演指引', () => {
   const line = '你终于回来了，[teasing, a little smug] 我才没等你。<whisper>好吧，有一点。</whisper>';

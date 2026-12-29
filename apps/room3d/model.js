@@ -99,8 +99,6 @@ export function validateHome(raw,catalog){
  result.assetVersion=2;return result;
 }
 export const isWaterablePlant=a=>a?.surface==='floor'&&a.waterable===true;
-export function furnitureType(a){return a.holdable?'plush':a.category==='pets'?'pets':a.building?'building':isWaterablePlant(a)?'plants':a.seats?.length||['chair','sofa','petal_sofa'].includes(a.id)?'seating':a.support?'table':a.surface==='rug'?'rug':a.surface==='tabletop'?'tabletop':['left','back','wall'].includes(a.surface)?'wall':a.surface==='ceiling'?'ceiling':'floor'}
-export const TYPE_LABELS={all:'全部',gaming:'电竞',kitchen:'厨房',bathroom:'浴室',bedroom:'卧室',pets:'宠物',plush:'玩偶',seating:'座椅',rug:'地毯',table:'桌台',tabletop:'桌上小物',plants:'绿植',floor:'落地',wall:'墙饰',ceiling:'吊挂',building:'墙体 / 栅栏',doors:'门'};
 export function supportSurfaces(asset){const s=asset?.support;return s?[s,...s.areas??[]].sort((a,b)=>b.height-a.height):[];}
 function supportError(i,room,catalog){
  const parent=room.items.find(p=>p.id===i.supportId&&!p.stored),a=catalog.find(a=>a.id===i.assetId),surfaces=supportSurfaces(catalog.find(a=>a.id===parent?.assetId));

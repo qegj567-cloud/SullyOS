@@ -3,7 +3,6 @@
  *
  * 纯 JS 实现，无外部依赖。
  * - extractPalette: 从 ImageData 提取 N 色调色板
- * - applyPalette: 将图片重映射到指定调色板
  */
 
 // ─── Median Cut 调色板提取 ───────────────────────────
@@ -84,49 +83,7 @@ function medianCut(
   ];
 }
 
-// ─── 调色板应用 ──────────────────────────────────────
-
-/**
- * 将图片的每个像素重映射到最近的调色板颜色。
- * @param imageData 原始图片数据（会被修改）
- * @param palette hex 调色板
- */
-export function applyPalette(imageData: ImageData, palette: string[]): void {
-  const { data } = imageData;
-  const paletteRgb = palette.map(hexToRgb);
-
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 20) continue; // 跳过透明
-
-    const r = data[i], g = data[i + 1], b = data[i + 2];
-    let minDist = Infinity;
-    let bestIdx = 0;
-
-    for (let j = 0; j < paletteRgb.length; j++) {
-      const [pr, pg, pb] = paletteRgb[j];
-      const dist = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2;
-      if (dist < minDist) {
-        minDist = dist;
-        bestIdx = j;
-      }
-    }
-
-    data[i] = paletteRgb[bestIdx][0];
-    data[i + 1] = paletteRgb[bestIdx][1];
-    data[i + 2] = paletteRgb[bestIdx][2];
-  }
-}
-
 // ─── 辅助 ────────────────────────────────────────────
-
-function hexToRgb(hex: string): [number, number, number] {
-  const h = hex.replace('#', '');
-  return [
-    parseInt(h.substring(0, 2), 16),
-    parseInt(h.substring(2, 4), 16),
-    parseInt(h.substring(4, 6), 16),
-  ];
-}
 
 function rgbToHex(r: number, g: number, b: number): string {
   return '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');

@@ -46,14 +46,14 @@ export const isVoiceAudioPriming = (audio: HTMLAudioElement): boolean => {
 };
 
 /** Must run inside the click handler, before waiting for synthesis/network. */
-export function primeVoiceAudio(audio: HTMLAudioElement, silence = SILENT_AUDIO): void {
+export function primeVoiceAudio(audio: HTMLAudioElement): void {
   if (!audio.paused && audio.src) return;
-  const operation = { priming: true, source: silence };
+  const operation = { priming: true, source: SILENT_AUDIO };
   audioOperations.set(audio, operation);
-  audio.src = silence;
+  audio.src = SILENT_AUDIO;
   try {
     void Promise.resolve(audio.play()).then(() => {
-      if (audioOperations.get(audio) !== operation || audio.src !== silence) return;
+      if (audioOperations.get(audio) !== operation || audio.src !== SILENT_AUDIO) return;
       audio.pause();
       audio.removeAttribute('src');
       audio.load();

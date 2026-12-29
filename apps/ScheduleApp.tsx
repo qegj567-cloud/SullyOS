@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Bell, CalendarCheck, CaretDown, CaretLeft, Check, DotsThree, EnvelopeOpen, EnvelopeSimple, PencilSimple, Plus, Repeat, SlidersHorizontal, Sparkle, Trash } from '@phosphor-icons/react';
+import { Bell, CalendarCheck, CaretLeft, Check, DotsThree, EnvelopeOpen, EnvelopeSimple, PencilSimple, Plus, Repeat, SlidersHorizontal, Sparkle, Trash } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import TokenImg from '../components/os/TokenImg';
 import SearchField from '../components/os/SearchField';
@@ -35,7 +35,6 @@ import { trackDiaryEvent } from '../utils/analytics';
 import { isAndroidAlarm } from '../utils/nativeAlarm';
 import { tzShortLabel } from '../utils/timezone';
 import SystemAlarmDialog, { type AlarmTarget } from '../components/schedule/SystemAlarmDialog';
-import ContractActivityFooter from '../components/schedule/ContractActivityFooter';
 import ContractEditor, { anniversaryKinds, type ContractEntry, type SavedEntry } from '../components/schedule/ContractEditor';
 import './ScheduleApp.css';
 
@@ -547,7 +546,6 @@ export default function ScheduleApp() {
                 </>}</>}
             </div></div>
         </main>
-        <ContractActivityFooter />
         {menu && <dialog ref={menuDialog} className="tc-option-sheet" aria-labelledby="tc-option-title"
             onCancel={e => { e.preventDefault(); setMenu(null); }}
             onClick={e => { if (e.target === e.currentTarget) setMenu(null); }}>

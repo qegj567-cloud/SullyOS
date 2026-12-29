@@ -5,7 +5,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import {
     buildLifeRecordInjection, computePeriodStatus, executeLifeDirectives, mergeLifeRecordReview, resolveLifeRecordCard,
-    weeklyWorkoutCount, buildMedSchedule, getPeriodIntervals, isMedPlanDueToday, lifeAddDays, lifeToday,
+    weeklyWorkoutCount, buildMedSchedule, getPeriodIntervals, lifeAddDays, lifeToday,
 } from './lifeRecords';
 import { DB } from './db';
 import { CharacterProfile, LifeRecord, MedPlan, Message } from '../types';
@@ -123,7 +123,7 @@ describe('getPeriodIntervals 日历区间', () => {
         ], '2026-07-02');
         expect(ivs).toHaveLength(2);
         expect(ivs[0]).toMatchObject({ start: '2026-06-01', end: '2026-06-05' });
-        expect(ivs[1]).toMatchObject({ start: '2026-06-29', end: '2026-07-02', open: true });
+        expect(ivs[1]).toMatchObject({ start: '2026-06-29', end: '2026-07-02' });
     });
 
     it('连续两个 start：上一段在新开始前一天收口', () => {
@@ -135,36 +135,37 @@ describe('getPeriodIntervals 日历区间', () => {
     });
 });
 
-describe('isMedPlanDueToday 药盒频率', () => {
+describe('buildMedSchedule 药盒频率', () => {
+    const isDue = (plan: MedPlan, day: string) => buildMedSchedule([plan], [], day).entries[0]?.due ?? false;
     const mkPlan = (overrides?: Partial<MedPlan>): MedPlan => ({
         id: 'p1', name: '维D', time: '08:00', enabled: true,
         createdAt: new Date('2026-07-01T00:00:00Z').getTime(), ...overrides,
     });
 
     it('默认（无频率字段）= 长期每天，与旧数据兼容', () => {
-        expect(isMedPlanDueToday(mkPlan(), '2026-07-06')).toBe(true);
+        expect(isDue(mkPlan(), '2026-07-06')).toBe(true);
     });
 
     it('补记日期早于计划创建日时，不把尚未存在的计划算作待服', () => {
-        expect(isMedPlanDueToday(mkPlan(), '2026-06-30')).toBe(false);
+        expect(isDue(mkPlan(), '2026-06-30')).toBe(false);
     });
 
     it('隔天吃：锚点日起偶数天差才到期', () => {
         const p = mkPlan({ intervalDays: 2, startDate: '2026-07-01' });
-        expect(isMedPlanDueToday(p, '2026-07-01')).toBe(true);
-        expect(isMedPlanDueToday(p, '2026-07-02')).toBe(false);
-        expect(isMedPlanDueToday(p, '2026-07-03')).toBe(true);
+        expect(isDue(p, '2026-07-01')).toBe(true);
+        expect(isDue(p, '2026-07-02')).toBe(false);
+        expect(isDue(p, '2026-07-03')).toBe(true);
     });
 
     it('短期疗程：日期段外不生效（含结束当天）', () => {
         const p = mkPlan({ planKind: 'course', startDate: '2026-07-01', endDate: '2026-07-05' });
-        expect(isMedPlanDueToday(p, '2026-06-30')).toBe(false);
-        expect(isMedPlanDueToday(p, '2026-07-05')).toBe(true);
-        expect(isMedPlanDueToday(p, '2026-07-06')).toBe(false);
+        expect(isDue(p, '2026-06-30')).toBe(false);
+        expect(isDue(p, '2026-07-05')).toBe(true);
+        expect(isDue(p, '2026-07-06')).toBe(false);
     });
 
     it('停用的计划永远不到期', () => {
-        expect(isMedPlanDueToday(mkPlan({ enabled: false }), '2026-07-06')).toBe(false);
+        expect(isDue(mkPlan({ enabled: false }), '2026-07-06')).toBe(false);
     });
 });
 
@@ -209,7 +210,7 @@ describe('药盒按打卡日顺延', () => {
         expect(state('2026-07-05', [], course).carried).toBe(true);
         expect(state('2026-07-05', [log('2026-07-05')], course).nextDate).toBeUndefined();
         expect(state('2026-07-06', [], course).due).toBe(false);
-        expect(isMedPlanDueToday({ ...course, enabled: false }, '2026-07-04', [first])).toBe(false);
+        expect(state('2026-07-04', [first], { ...course, enabled: false })?.due ?? false).toBe(false);
     });
 
     it('按计划编号区分早晚，同名代记仅在唯一匹配时归入计划', () => {
@@ -466,11 +467,11 @@ describe('executeLifeDirectives 代记指令', () => {
 describe('全局隐藏模块（长按页签隐藏）', () => {
     afterAll(async () => {
         // 复原，避免污染同文件其他潜在用例
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [] });
+        await DB.patchLifeRecordSettings({ hiddenModules: [] });
     });
 
     it('隐藏的模块：角色开关全开也不执行代记指令，只留一条系统提示', async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: ['med'] });
+        await DB.patchLifeRecordSettings({ hiddenModules: ['med'] });
         const char = mkChar();
         const out = await executeLifeDirectives('记下了[[LIFE:MED|感冒灵]]', char, noToast);
         expect(out).toBe('记下了');
@@ -482,7 +483,7 @@ describe('全局隐藏模块（长按页签隐藏）', () => {
     });
 
     it('隐藏的模块：注入里不出现对应数据与指令说明', async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: ['med', 'exercise'] });
+        await DB.patchLifeRecordSettings({ hiddenModules: ['med', 'exercise'] });
         const char = mkChar();
         const text = await buildLifeRecordInjection(char, '小鱼', { forFirePack: false });
         expect(text).toContain('生理期');
@@ -493,7 +494,7 @@ describe('全局隐藏模块（长按页签隐藏）', () => {
     });
 
     it('全部模块隐藏：整段注入为空', async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: ['diet', 'water', 'sleep', 'period', 'med', 'expense', 'exercise'] });
+        await DB.patchLifeRecordSettings({ hiddenModules: ['diet', 'water', 'sleep', 'period', 'med', 'expense', 'exercise'] });
         const char = mkChar();
         const text = await buildLifeRecordInjection(char, '小鱼', { forFirePack: false });
         expect(text).toBe('');
@@ -520,18 +521,6 @@ describe('EXPENSE 去重窗口（同金额可以是两笔不同消费）', () =>
         const txs = (await DB.getAllTransactions()).filter(t => t.amount === 66.6);
         expect(txs).toHaveLength(2);
     });
-
-    it('缺 timestamp 的老流水 → 保守按重复处理（回到旧行为，防脏数据翻倍）', async () => {
-        const char = mkChar();
-        await DB.saveTransaction({
-            id: `tx-test-old-${Math.random().toString(36).slice(2, 8)}`,
-            amount: 77.7, category: 'general', note: '老数据',
-            dateStr: lifeToday(),
-        } as any);
-        await executeLifeDirectives('[[LIFE:EXPENSE|77.7|老数据]]', char, noToast);
-        const txs = (await DB.getAllTransactions()).filter(t => t.amount === 77.7);
-        expect(txs).toHaveLength(1);
-    });
 });
 
 // 主动消息的提示词是提前打包上云、到点才渲染的，中间可能隔几小时甚至几天。相对说法
@@ -539,11 +528,11 @@ describe('EXPENSE 去重窗口（同金额可以是两笔不同消费）', () =>
 // 用户早上八点吃过药、晚上还被问「今天的药还没吃吧」。所以 fire_pack 里一律写绝对日期。
 describe('buildLifeRecordInjection — fire_pack 写绝对日期', () => {
     afterAll(async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [] });
+        await DB.patchLifeRecordSettings({ hiddenModules: [] });
     });
 
     it('经期中：前台写「第 N 天」，fire_pack 写起始日期', async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [] });
+        await DB.patchLifeRecordSettings({ hiddenModules: [] });
         // 同文件前面的用例往共享库里写过今天的 PERIOD_END，清干净再造一条今天开始的经期，
         // 否则状态机判成「已结束」，前台也不会出现「第 N 天」，这条就验不到东西了。
         const existing = await DB.getAllLifeRecords();
@@ -563,7 +552,7 @@ describe('buildLifeRecordInjection — fire_pack 写绝对日期', () => {
     });
 
     it('fire_pack 里不出现任何「今日 X」式的断言', async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [] });
+        await DB.patchLifeRecordSettings({ hiddenModules: [] });
         const packed = await buildLifeRecordInjection(mkChar(), '小鱼', { forFirePack: true });
 
         for (const stale of ['今日待服', '今日支出', '今日已练', '今日还没练', '今日暂无']) {
@@ -594,11 +583,11 @@ describe('注入文本里的金额只到分位', () => {
 
 describe('饮食、饮水与睡眠扩展（关注指标白名单 & 代记）', () => {
     afterAll(async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [] });
+        await DB.patchLifeRecordSettings({ hiddenModules: [] });
     });
 
     it('饮食纯文字模式（dietVisibleMetrics=[]）不向提示词泄露任何卡路里或宏量数字', async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [], dietVisibleMetrics: [] });
+        await DB.patchLifeRecordSettings({ hiddenModules: [], dietVisibleMetrics: [] });
         await DB.saveLifeRecord({
             id: `life-diet-pure-${Date.now()}`,
             module: 'diet',
@@ -615,7 +604,7 @@ describe('饮食、饮水与睡眠扩展（关注指标白名单 & 代记）', (
         expect(live).not.toContain('1400');
 
         // 只开启蛋白质与碳水时，只注入这两项，不出现热量与钠
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [], dietVisibleMetrics: ['carb', 'protein'] });
+        await DB.patchLifeRecordSettings({ hiddenModules: [], dietVisibleMetrics: ['carb', 'protein'] });
         const selective = await buildLifeRecordInjection(mkChar(), '小满', { forFirePack: false });
         expect(selective).toContain('碳水约');
         expect(selective).toContain('蛋白质约');
@@ -624,7 +613,7 @@ describe('饮食、饮水与睡眠扩展（关注指标白名单 & 代记）', (
     });
 
     it('[[LIFE:MEAL]] / [[LIFE:WATER]] / [[LIFE:SLEEP]] 解析落卡且 fire_pack 保持绝对日期', async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [] });
+        await DB.patchLifeRecordSettings({ hiddenModules: [], dietVisibleMetrics: undefined });
         const char = mkChar();
         const cleaned = await executeLifeDirectives(
             '多喝点温水[[LIFE:WATER|300|柠檬水]]\n[[LIFE:MEAL|全麦三明治]]\n[[LIFE:SLEEP|昨晚睡了7个半小时]]',
@@ -652,7 +641,7 @@ it('never injects private or ambiguous same-name tracker values', async () => {
         reviewStatus: 'confirmed' as const, recordedBy:'user',
     }));
     try {
-        await DB.saveLifeRecordSettings({id:'main',customTrackers:[
+        await DB.patchLifeRecordSettings({customTrackers:[
             {id:'public',name:'同名便签',kind:'choice',injectToChar:true},
             {id:'private',name:'同名便签',kind:'choice',injectToChar:false},
         ]});
@@ -665,6 +654,6 @@ it('never injects private or ambiguous same-name tracker values', async () => {
         }
     } finally {
         for (const row of rows) await DB.deleteLifeRecord(row.id);
-        await DB.saveLifeRecordSettings(settings || {id:'main'});
+        await DB.patchLifeRecordSettings({customTrackers: settings?.customTrackers});
     }
 });

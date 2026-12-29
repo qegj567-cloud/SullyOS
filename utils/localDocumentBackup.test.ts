@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import { DB } from './db';
 import { readSpaceArchive } from '../test/helpers/spaceArchive';
-import { drainPendingDiaries, enqueuePendingDiary, hasPendingDiaries } from './pendingDiary';
+import { drainPendingDiaries, enqueuePendingDiary } from './pendingDiary';
 import { PENDING_DIARIES } from './localDocumentBackup';
 import { NotionManager } from './realtimeContext';
 
@@ -93,7 +93,6 @@ it.each(['full', 'text_only', 'media_only'] as const)('个人 %s 包经实际导
     expect(localStorage.getItem('groupchat_draft_b')).toBe('群草稿');
     expect(localStorage.getItem('like520_cc_draft_k_a')).toBe('造型草稿');
     expect(JSON.parse(localStorage.getItem(PENDING_DIARIES)!)).toMatchObject([{ ...diary, restored: true }]);
-    expect(hasPendingDiaries()).toBe(false);
 }, 20000);
 
 it('旧包仅有镜像时取回作品，保留本机待写日记，导入的正文不触发再次投递', async () => {
@@ -104,7 +103,7 @@ it('旧包仅有镜像时取回作品，保留本机待写日记，导入的正�
         localDocuments: { os_api_config: '伪造配置', [PENDING_DIARIES]: pending, ...caches },
         eventNotifFlags: { sullyos_endpoint_models_v1: '旧缓存' },
         assets: [{ id: 'ls_mirror_v1', data: { data: { ...caches, [album]: JSON.stringify([song]) } } }] };
-    await importSystem(JSON.stringify(data));
+    await importSystem(new File([JSON.stringify(data)], 'backup.json'));
     expect(JSON.parse(localStorage.getItem(album)!)).toEqual([song]);
     expect(localStorage.getItem('os_api_config')).not.toBe('伪造配置');
     for (const key of Object.keys(caches)) expect(localStorage.getItem(key)).toBeNull();
@@ -113,6 +112,5 @@ it('旧包仅有镜像时取回作品，保留本机待写日记，导入的正�
     await drainPendingDiaries({ notionEnabled: true, notionApiKey: 'test', notionDatabaseId: 'test' } as any);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][2].content).toBe('日记');
-    expect(hasPendingDiaries()).toBe(false);
     expect(JSON.parse(localStorage.getItem(PENDING_DIARIES)!)).toMatchObject([{ id: 'foreign', restored: true }]);
 });

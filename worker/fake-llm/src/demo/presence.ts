@@ -383,7 +383,7 @@ const CALM_INVITE: DateScene[] = [
     { ...CALM, state: '平稳，专心', detail: '带来的只有一条毯子', body: '{名}带着一条毯子过来，叠好，放在{你}手边。“冷的话就用。”{名}在旁边坐下，把手机调成了静音，“我今天没有别的安排，就在这儿。”' },
 ];
 /** 用户在见面设置里写的情境，取第一小句当地点；没写时是空串。 */
-const sceneOf = (ctx: DemoCtx) => grab(ctx.requestText, /### 用户为本场指定的情境\n([^\n]+)/).replace(/^本场情境：/, '').split(/[，。；,;]/)[0].slice(0, 24);
+const sceneOf = (ctx: DemoCtx) => grab(ctx.requestText, /### 用户为本场指定的情境\n([^\n]+)/).split(/[，。；,;]/)[0].slice(0, 24);
 
 function dateOpening(ctx: DemoCtx, approach: DateScene[], invite: DateScene[]): DemoReply {
     const text = ctx.requestText;
@@ -2049,11 +2049,8 @@ export const presence: DemoGroup = {
     pending: [],
     skipped: {
         '视频通话·快照降级为文字': '只在模型接口拒收图片时才会再请求一次，演示通道不拒收图片，走不到这里',
-        角色触碰回应: '没有调用方',
-        生成开机自启台词与演出: '没有调用方',
         视频片段理解: '要独立的视频理解接口，不回退主对话 API',
         视频截图辅助识图: '只认独立识图 API',
-        探访生成: '没有调用方',
         家园陪伴倾向: '唯一的调用处只取本机结果，不发请求',
         情绪行为解释: '唯一的调用处只取本机结果，不发请求',
     },

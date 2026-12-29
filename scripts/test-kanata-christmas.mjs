@@ -157,16 +157,11 @@ try {
     await shot('05-inspector');
     // Reject only the first attempt to write Aiven's gift in this isolated context.
     await page.evaluate(() => {
-        const save = Storage.prototype.setItem, put = IDBObjectStore.prototype.put;
+        const put = IDBObjectStore.prototype.put;
         const rejectGift = raw => {
             if (typeof raw !== 'string' || !raw.includes('"kanataChristmas"') || !JSON.parse(raw).kanataChristmas?.completed.includes('aiven')) return;
-            Storage.prototype.setItem = save;
             IDBObjectStore.prototype.put = put;
             throw new DOMException('Test storage limit', 'QuotaExceededError');
-        };
-        Storage.prototype.setItem = function(key, value) {
-            if (key === 'vr_fishing_market_v1') rejectGift(value);
-            return save.call(this, key, value);
         };
         IDBObjectStore.prototype.put = function(record, ...rest) {
             if (this.name === 'vr_settings') rejectGift(record?.raw);

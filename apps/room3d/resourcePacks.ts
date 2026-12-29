@@ -3,7 +3,7 @@ import manifest from './resourcePacks.generated.json';
 export interface PackFile {path:string;bytes:number;sha256:string;dependencies:string[]}
 export interface ResourcePack {id:string;name:string;description:string;revision:string;bytes:number;files:PackFile[]}
 interface PackRecord {id:string;active?:ResourcePack;operation?:string}
-export interface PackStatus {installed:boolean;update:boolean;savedBytes:number;totalBytes:number}
+export interface PackStatus {installed:boolean;update:boolean}
 export const resourcePacks:ResourcePack[]=manifest;
 export const RESOURCE_PACK_DB='sully-home-resource-packs';
 const byPath=new Map(resourcePacks.flatMap(pack=>pack.files.map(file=>[file.path,pack] as const)));
@@ -35,19 +35,17 @@ export function isPackResource(url:string){return byPath.has(resourcePath(url));
 function assetURL(path:string){return `${import.meta.env.BASE_URL}${path}`;}
 
 export async function resourcePackStatus(pack:ResourcePack):Promise<PackStatus>{
- const db=await open(),tx=db.transaction(['packs','files'],'readonly');
+ const db=await open(),tx=db.transaction('packs','readonly');
  const record=await result<PackRecord|undefined>(tx.objectStore('packs').get(pack.id));
- const store=tx.objectStore('files');
- const current=await Promise.all(pack.files.map(async file=>(await result(store.getKey(fileKey(pack.id,file))))!==undefined?file.bytes:0));
- // Re-open because awaiting the preceding requests may finish the transaction in WebKit.
+ // Re-open because awaiting the preceding request may finish the transaction in WebKit.
  const active=record?.active;
  let installed=false;
  if(active){const read=db.transaction('files','readonly').objectStore('files');installed=(await Promise.all(active.files.map(file=>result(read.getKey(fileKey(pack.id,file)))))).every(key=>key!==undefined);}
- return {installed,update:installed&&active?.revision!==pack.revision,savedBytes:current.reduce((a,b)=>a+b,0),totalBytes:pack.bytes};
+ return {installed,update:installed&&active?.revision!==pack.revision};
 }
 
 /** A model and its dependencies are read from one active generation in one transaction. */
-export async function readPackAsset(url:string):Promise<{blob:Blob;revision:string;dependencies:Map<string,Blob>}|undefined>{
+export async function readPackAsset(url:string):Promise<{blob:Blob;dependencies:Map<string,Blob>}|undefined>{
  const path=resourcePath(url),pack=byPath.get(path);if(!pack)return;
  const db=await open(),tx=db.transaction(['packs','files'],'readonly');
  const record=await result<PackRecord|undefined>(tx.objectStore('packs').get(pack.id));
@@ -57,7 +55,7 @@ export async function readPackAsset(url:string):Promise<{blob:Blob;revision:stri
  if(files.some(f=>!f))throw new Error('资源包依赖缺失，请重新下载');
  const blobs=await Promise.all(files.map(f=>result<Blob|undefined>(tx.objectStore('files').get(fileKey(pack.id,f)))));
  if(blobs.some(blob=>!blob))throw new Error('本地资源不完整，请在资源包中补齐下载');
- return {blob:blobs[0]!,revision:record.active.revision,dependencies:new Map(files.slice(1).map((f,i)=>[f.path,blobs[i+1]!]))};
+ return {blob:blobs[0]!,dependencies:new Map(files.slice(1).map((f,i)=>[f.path,blobs[i+1]!]))};
 }
 export async function packImageURL(url:string):Promise<{url:string;release:()=>void}>{
  const asset=await readPackAsset(url);
@@ -87,15 +85,15 @@ export function subscribePackTransfers(listener:()=>void){transferListeners.add(
 export function resourcePackTransfers(){return Object.fromEntries([...running].map(([id,job])=>[id,job.bytes]));}
 function transferChanged(){for(const listener of transferListeners)listener();}
 export function pauseResourcePack(id:string){running.get(id)?.controller.abort();}
-export function downloadResourcePack(pack:ResourcePack,onProgress?:(bytes:number)=>void):Promise<void>{
+export function downloadResourcePack(pack:ResourcePack):Promise<void>{
  const existing=running.get(pack.id);if(existing)return existing.task;
  const controller=new AbortController();
- const task=install(pack,controller.signal,bytes=>{const job=running.get(pack.id);if(job)job.bytes=bytes;onProgress?.(bytes);transferChanged();}).finally(()=>{running.delete(pack.id);transferChanged();changed();});
+ const task=install(pack,controller.signal,bytes=>{const job=running.get(pack.id);if(job)job.bytes=bytes;transferChanged();}).finally(()=>{running.delete(pack.id);transferChanged();changed();});
  running.set(pack.id,{controller,task,bytes:0});transferChanged();return task;
 }
-async function install(pack:ResourcePack,signal:AbortSignal,onProgress?:(bytes:number)=>void){
+async function install(pack:ResourcePack,signal:AbortSignal,onProgress:(bytes:number)=>void){
  const db=await open();check(signal);
- // Operation identity also prevents a paused/removed pack from being resurrected by another tab.
+ // Operation identity also prevents a paused pack from being resurrected by another tab.
  const operation=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
  const start=db.transaction('packs','readwrite'),startDone=completed(start),packs=start.objectStore('packs');
  const old=await result<PackRecord|undefined>(packs.get(pack.id));
@@ -107,7 +105,7 @@ async function install(pack:ResourcePack,signal:AbortSignal,onProgress?:(bytes:n
   while(!stopped&&index<pack.files.length){
    check(signal);const file=pack.files[index++];
    const saved=await result<Blob|undefined>(db.transaction('files','readonly').objectStore('files').get(fileKey(pack.id,file)));
-   if(saved&&saved.size===file.bytes){progress+=file.bytes;onProgress?.(progress);continue;}
+   if(saved&&saved.size===file.bytes){progress+=file.bytes;onProgress(progress);continue;}
    const timeout=new AbortController(),cancel=()=>timeout.abort();signal.addEventListener('abort',cancel,{once:true});
    const timer=setTimeout(cancel,45000);
    let bytes:ArrayBuffer;
@@ -125,10 +123,10 @@ async function install(pack:ResourcePack,signal:AbortSignal,onProgress?:(bytes:n
    check(signal);
    const type=file.path.endsWith('.png')?'image/png':file.path.endsWith('.jpg')?'image/jpeg':'model/gltf-binary';
    tx.objectStore('files').put(new Blob([bytes],{type}),fileKey(pack.id,file));await done;
-   progress+=file.bytes;onProgress?.(progress);
+   progress+=file.bytes;onProgress(progress);
   }
  };
- // Wait for both workers to finish before permitting retries or deletion.
+ // Wait for both workers to finish before permitting retries.
  const run=()=>worker().catch(error=>{stopped=true;throw error;});
  const workers=await Promise.allSettled([run(),run()]);
  const failed=workers.find((r):r is PromiseRejectedResult=>r.status==='rejected');if(failed)throw failed.reason;
@@ -144,12 +142,5 @@ async function install(pack:ResourcePack,signal:AbortSignal,onProgress?:(bytes:n
  const keep=new Set(pack.files.map(file=>fileKey(pack.id,file)));
  const cursor=tx.objectStore('files').openKeyCursor(IDBKeyRange.bound(`${pack.id}/`,`${pack.id}/\uffff`));
  cursor.onsuccess=()=>{const entry=cursor.result;if(entry){if(!keep.has(String(entry.key)))tx.objectStore('files').delete(entry.primaryKey);entry.continue();}};
- await done;changed();
-}
-export async function removeResourcePack(id:string){
- const job=running.get(id);if(job){job.controller.abort();await job.task.catch(()=>{});}
- const db=await open(),tx=db.transaction(['packs','files'],'readwrite'),done=completed(tx);
- tx.objectStore('packs').delete(id);
- tx.objectStore('files').delete(IDBKeyRange.bound(`${id}/`,`${id}/\uffff`));
  await done;changed();
 }

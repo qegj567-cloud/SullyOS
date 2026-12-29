@@ -5,7 +5,7 @@ export interface CheckboxProps {
     /** 半选：列表里部分子项被选中时的父级勾选框，画一道横线 */
     indeterminate?: boolean;
     /** 不传时只画方块（aria-hidden），给本身就是可点按钮的列表行当选中标记，避免按钮套按钮 */
-    onChange?: (next: boolean, event: React.MouseEvent<HTMLButtonElement>) => void;
+    onChange?: (next: boolean) => void;
     /** 传了就整行可点 */
     label?: React.ReactNode;
     disabled?: boolean;
@@ -34,7 +34,7 @@ const Checkbox: React.FC<CheckboxProps> = ({ checked, indeterminate, onChange, l
             aria-checked={indeterminate && !checked ? 'mixed' : checked}
             aria-label={aria['aria-label']}
             disabled={disabled}
-            onClick={event => onChange(!checked, event)}
+            onClick={() => onChange(!checked)}
             className={`inline-flex items-center gap-2 text-left touch-manipulation disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-md ${className}`}
         >
             <CheckboxBox checked={checked} indeterminate={indeterminate} />

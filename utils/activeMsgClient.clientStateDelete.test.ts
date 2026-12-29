@@ -97,7 +97,6 @@ const putEntries = (n: number): any[] => reiClient.putClientState.mock.calls[n][
 
 const sync = (chars = [CHAR]) => ActiveMsgClient.syncCharFirePacks(chars.map((char) => ({
   char,
-  config: { enabled: true, tasks: [] } as any,
   userProfile: { name: '小明' } as any,
   groups: [],
   realtimeConfig: {} as any,
@@ -369,7 +368,7 @@ it('构建同步包期间角色已停用或恢复，不把旧快照交给新的�
   let current = true;
   vi.mocked(DB.getEmojis).mockImplementationOnce(async () => { current = false; return []; });
   await ActiveMsgClient.syncCharFirePacks([{
-    char: CHAR, config: CHAR.activeMsg2Config, userProfile: { name: '用户' } as any, groups: [],
+    char: CHAR, userProfile: { name: '用户' } as any, groups: [],
     isCurrent: () => current,
   }]);
   expect(reiClient.putClientState).not.toHaveBeenCalled();

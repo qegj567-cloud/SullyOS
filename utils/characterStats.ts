@@ -29,7 +29,7 @@ export const messageSourceLabel = (source?: string): string => {
 };
 
 export function buildCharacterStats(char: CharacterProfile, user: UserProfile, range: ContextRangeSnapshot, emojis: Emoji[] = []) {
-    const { apiMessages, historySlice } = ChatPrompts.buildMessageHistory(range.messages, Math.max(1, range.messages.length), char, user, emojis, undefined, { contextHighWaterMark: range.hwm });
+    const { apiMessages, historySlice } = ChatPrompts.buildMessageHistory(range.messages, Math.max(1, range.messages.length), char, user, emojis, { contextHighWaterMark: range.hwm });
     const history = cleanApiMessages(flattenImageContentParts(apiMessages));
     const sources = new Map<string, { name: string; characters: number; count: number }>();
     historySlice.forEach((message, index) => {

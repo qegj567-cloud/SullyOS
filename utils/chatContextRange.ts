@@ -208,25 +208,6 @@ export const loadCharacterContextMessages = async (
 export const readLastMessageAt = async (charId: string, includeProcessed = false): Promise<number | undefined> =>
     sortMessagesChronologically(await DB.getRecentMessagesByCharId(charId, 20, includeProcessed)).at(-1)?.timestamp;
 
-/** 浏览界面只判断可见性，不加载聊天正文；沿用同一断点失效与范围规则。 */
-export const loadCharacterContextMessageIds = async (char: CharacterProfile, candidates: Pick<Message, 'id'>[]): Promise<Set<number>> => {
-    const mode = resolveContextRangeMode(char);
-    const localHwm = getMemoryPalaceHighWaterMarkForContext(char.id);
-    const hwm = mode === 'adaptive' && localHwm === 0
-        ? await getReliableMemoryPalaceHighWaterMark(char.id)
-        : localHwm;
-    if (mode === 'adaptive') {
-        // 自适应没有条数窗口：只验证断点是否仍是该角色水位线后的私聊消息。
-        // 不为几十条动态扫描几万条原文。
-        const requested = positiveMessageId(char.contextUserStartMessageId);
-        const breakpoint = requested && requested > hwm ? await DB.getMessageById(requested) : null;
-        const start = breakpoint && breakpoint.charId === char.id && !breakpoint.groupId ? breakpoint.id : hwm + 1;
-        return new Set(candidates.filter(message => message.id >= start).map(message => message.id));
-    }
-    const refs = await DB.getPrivateMessageRefs(char.id, clampManualContextLimit(char.contextLimit));
-    return new Set(computeContextRangeFromRefs(refs, char, hwm).messages.map(message => message.id));
-};
-
 /** 已有消息快照的入口也遵守同一边界，不能用残留的手动条数截断自适应范围。 */
 export const selectCharacterContextMessages = (messages: Message[], char: CharacterProfile, hwm = getMemoryPalaceHighWaterMarkForContext(char.id)): Message[] =>
     computeContextRangeSnapshot(messages, (char.contextRangePolicyVersion || 0) >= 1 ? char : {

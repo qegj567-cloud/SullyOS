@@ -29,9 +29,7 @@ describe('见面立绘 / 背景的 blobref 渲染路径', () => {
   });
 
   it('currentSprite state 里存的是原始字段值，解析只发生在渲染那一刻', () => {
-    // inferSpriteKey 靠「立绘值 === sprites 表里的值」反查情绪 key。
-    // 一旦把解析后的 objectURL 存进 state，这个比对就永远查不到键。
-    expect(source).toContain('Object.entries(sprites).find(([, value]) => value === src)');
+    // 解析交给 TokenImg；「立绘退回头像」也靠 currentSprite 与 char.avatar 的字段值相等来判断。
     expect(source).not.toMatch(/setCurrentSprite\([^)]*Url[)\s]/);
   });
 });

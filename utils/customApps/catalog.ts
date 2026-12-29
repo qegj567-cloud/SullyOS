@@ -141,7 +141,7 @@ export function readStoredCustomAppCatalog(): CustomAppCatalog | null {
 
 /**
  * 拉一次目录，成功就存进本机。失败、格式不对返回 null，本机那份不动。
- * 服务器回 304（目录没变）时用本机那份。App Store 构建不带自定义 App，不发请求。
+ * App Store 构建不带自定义 App，不发请求。
  */
 export async function fetchCustomAppCatalog(): Promise<CustomAppCatalog | null> {
   if (!packageHas('customApps')) return null;
@@ -154,7 +154,6 @@ export async function fetchCustomAppCatalog(): Promise<CustomAppCatalog | null> 
       // 拉不到由应用市场自己写明，不进全局的报错提示
       __sullyHandlesFailure: true,
     } as RequestInit);
-    if (response.status === 304) return readStoredCustomAppCatalog();
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const catalog = parseCustomAppCatalog(await response.json());
     if (!catalog) console.warn('[customApps] 应用市场目录格式不对');

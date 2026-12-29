@@ -345,7 +345,6 @@ var loadRecord = async (readState, id) => {
   return parseLifeReminderRecord(rows.find((row) => row.key === id)?.value);
 };
 var emitNotice = async (emitResult, record2) => {
-  if (!emitResult) throw new Error("\u8FD9\u53F0 Worker \u4E0D\u652F\u6301\u53D1\u9001\u5E94\u7528\u901A\u77E5\uFF0C\u8BF7\u66F4\u65B0 Worker");
   const { pushed } = await emitResult({
     resultKind: LIFE_REMINDER_RESULT_KIND,
     charId: lifeReminderTarget(record2.type),
@@ -849,7 +848,7 @@ function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
     const abort = () => {
       clearTimeout(timer);
-      reject(signal?.reason ?? new DOMException("\u64CD\u4F5C\u5DF2\u53D6\u6D88", "AbortError"));
+      reject(signal.reason);
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", abort);
@@ -1762,7 +1761,7 @@ var resolveScheduleSlots = (schedule, now) => {
   }
   return { current: null, next: schedule.slots[0] };
 };
-var buildScheduleInjection = (schedule, evolvedNarrative, now = /* @__PURE__ */ new Date(), options = {}) => {
+var buildScheduleInjection = (schedule, now = /* @__PURE__ */ new Date(), options = {}) => {
   if (!schedule || !schedule.slots || schedule.slots.length === 0) return "";
   const { current: currentSlot, next: nextSlot } = resolveScheduleSlots(schedule, now);
   const withClock = options.includeClock !== false;
@@ -1783,7 +1782,7 @@ var buildScheduleInjection = (schedule, evolvedNarrative, now = /* @__PURE__ */ 
 ` : `\u4ECA\u5929\u8FD8\u6CA1\u5F00\u59CB\u6D3B\u52A8\uFF0C\u7A0D\u540E\u5148${withTime(nextSlot.activity, nextSlot.startTime)}
 `;
   }
-  const narrative = evolvedNarrative || schedule.flowNarrative?.[period] || currentSlot?.innerThought;
+  const narrative = schedule.flowNarrative?.[period] || currentSlot?.innerThought;
   const preamble = `\u6B64\u523B\u4F60\u7684\u5FC3\u4E2D\u76D8\u65CB\u7740\u8FD9\u4E9B\u60F3\u6CD5\u2026\u2026
 `;
   const footnote = `
@@ -1879,7 +1878,6 @@ var renderFireSceneBlock = (scene, nowMs, tz, options) => {
   if (getLocalDateKey(wallNow) !== scene.dateKey) return "";
   const scheduleText = buildScheduleInjection(
     scene.schedule,
-    scene.evolvedNarrative,
     wallNow,
     {
       includeClock: options?.includeClock !== false,
@@ -14009,42 +14007,249 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
   return { fetch: fetch2, scheduled, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2, InstantTick };
 }
 
-// utils/voiceTextDedup.ts
-function deduplicateVoiceText(text2) {
-  if (/\[html\]|<翻[译譯]>|```/i.test(text2)) return text2;
-  const normalize2 = (s) => s.replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
-  const blocks = [];
-  const spoken = [];
-  const protectedText = text2.replace(/(?:<字幕>([\s\S]*?)<\/字幕>\s*)?<[语語]音[^>]*>([\s\S]*?)<\/[语語]音>(?:\s*<字幕>([\s\S]*?)<\/字幕>)?/g, (block, leadingSubtitle, voice, subtitle) => {
-    spoken.push(normalize2(voice), ...[leadingSubtitle, subtitle].filter(Boolean).map(normalize2));
-    return "\nVOICE" + (blocks.push(block) - 1) + "\n";
-  });
-  if (!blocks.length) return text2;
-  return protectedText.split(/\r?\n/).filter((line) => {
-    if (/[<>\[\]\u0002]/.test(line)) return true;
-    const plain = normalize2(line);
-    return plain.length < 12 || !spoken.some((voice) => voice.includes(plain));
-  }).join("\n").replace(/\u0002VOICE(\d+)\u0002/g, (_, i) => blocks[Number(i)]).trim();
+// utils/transferFormat.ts
+function parseTransferAmount(raw) {
+  if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? raw : null;
+  if (typeof raw !== "string") return null;
+  let s = raw.replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248));
+  s = s.replace(/[¥￥$＄]/g, "").replace(/(?:元|块钱|块|圆|RMB|CNY|credits?)/gi, "").replace(/[,，\s]/g, "");
+  if (!/^\d+(?:\.\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n;
+}
+function formatTransferAmount(n) {
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+var RECORD_TRANSFER_RE = /\[\[\s*[记記][录錄]\s*[:：]\s*TRANSFER[^\]]*\]\]/gi;
+var ACTION_SEND_KV_RE = /\[\[\s*ACTION\s*[:：]\s*TRANSFER\s*((?:\|[^\]]*)?)\s*\]\]/gi;
+var ACTION_SEND_RE = /\[\[\s*ACTION\s*[:：]\s*TRANSFER\s*[:：]\s*([^\]]*?)\s*\]\]/gi;
+var FORGED_TO_VALUES = /* @__PURE__ */ new Set(["char", "self", "me", "\u89D2\u8272", "\u81EA\u5DF1", "\u6211", "\u81EA\u5206", "\u672C\u4EBA"]);
+function parseKvArgs(argStr) {
+  const out = {};
+  for (const part of argStr.split(/[|｜]/)) {
+    const seg = part.trim();
+    if (!seg) continue;
+    const eq = seg.search(/[=＝]/);
+    if (eq < 0) {
+      if (!("amount" in out) && parseTransferAmount(seg) !== null) out.amount = seg;
+      continue;
+    }
+    const k = seg.slice(0, eq).trim().toLowerCase();
+    const v = seg.slice(eq + 1).trim();
+    if (k) out[k] = v;
+  }
+  return out;
+}
+function kvToSendEvent(argStr) {
+  const kv = parseKvArgs(argStr);
+  const to = (kv.to ?? kv["\u7ED9"] ?? "").toLowerCase();
+  if (to && FORGED_TO_VALUES.has(to)) return null;
+  const amount = parseTransferAmount(kv.amount ?? kv["\u91D1\u989D"]);
+  return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
+}
+var ACTION_ACCEPT_RE = /\[\[\s*ACTION\s*[:：]\s*TRANSFER_ACCEPT\s*\]\]/gi;
+var ACTION_RETURN_RE = /\[\[\s*ACTION\s*[:：]\s*TRANSFER_RETURN\s*\]\]/gi;
+var SYSTEM_LOG_RE = /[\[【]\s*(?:系统|系統|System)\s*(?:提示)?\s*[:：]\s*([^\[\]【】]*?)\s*[\]】]/gi;
+var BARE_TRANSFER_RE = /\[\s*转[账帐]\s*[:：]?\s*([^\[\]]{0,24}?)\s*\]/gi;
+var AMOUNT_FRAGMENT = String.raw`[¥￥$＄]?\s*([0-9０-９][0-9０-９.,，]*)\s*(?:元|块钱|块|圆)?`;
+var LOG_SEND_RE = new RegExp(String.raw`^(?:你|我)\s*(?:向|给).*?转(?:[账帐]了?|了)\s*${AMOUNT_FRAGMENT}`);
+var LOG_ACCEPT_RE = /^你(?:接收|接受|收下|领取)了.*?转[账帐]/;
+var LOG_RETURN_RE = /^你退回了.*?转[账帐]/;
+var LOG_FORGED_RE = /(?:向|给)你转[账帐]|(?:接收|接受|收下|领取|退回)了你的转[账帐]/;
+var LOG_IS_TRANSFER_RE = /转[账帐]|转了?\s*[¥￥$＄]?\s*[0-9０-９]/;
+function classifySystemLog(inner) {
+  const s = inner.trim();
+  if (!LOG_IS_TRANSFER_RE.test(s)) return void 0;
+  if (LOG_ACCEPT_RE.test(s)) return { kind: "accept" };
+  if (LOG_RETURN_RE.test(s)) return { kind: "return" };
+  const m = s.match(LOG_SEND_RE);
+  if (m) {
+    const amount = parseTransferAmount(m[1]);
+    return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
+  }
+  if (LOG_FORGED_RE.test(s)) return null;
+  return null;
+}
+function collect(text2, re, toEvent, hits) {
+  re.lastIndex = 0;
+  let m;
+  while ((m = re.exec(text2)) !== null) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (hits.some((h) => start < h.end && end > h.start)) continue;
+    const event = toEvent(m);
+    if (event === void 0) continue;
+    hits.push({ start, end, event });
+  }
+}
+function extractTransferCommands(content) {
+  const src = String(content ?? "");
+  if (!src) return { text: "", events: [], consumed: 0 };
+  const hits = [];
+  collect(src, RECORD_TRANSFER_RE, () => null, hits);
+  collect(src, ACTION_SEND_KV_RE, (m) => kvToSendEvent(m[1] ?? ""), hits);
+  collect(src, ACTION_SEND_RE, (m) => {
+    const amount = parseTransferAmount(m[1]);
+    return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
+  }, hits);
+  collect(src, ACTION_ACCEPT_RE, () => ({ kind: "accept" }), hits);
+  collect(src, ACTION_RETURN_RE, () => ({ kind: "return" }), hits);
+  collect(src, SYSTEM_LOG_RE, (m) => classifySystemLog(m[1] ?? ""), hits);
+  collect(src, BARE_TRANSFER_RE, (m) => {
+    const amount = parseTransferAmount(m[1]);
+    return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
+  }, hits);
+  hits.sort((a, b) => a.start - b.start);
+  let text2 = "";
+  let cursor = 0;
+  for (const h of hits) {
+    text2 += src.slice(cursor, h.start);
+    cursor = h.end;
+  }
+  text2 += src.slice(cursor);
+  return {
+    text: text2.trim(),
+    events: hits.map((h) => h.event).filter((e) => e !== null),
+    consumed: hits.length
+  };
 }
 
-// utils/sullyHelpCommand.ts
-var SULLY_HELP_PREVIEW = "[\u7CEF\u7C73\u673A\u7B54\u7591 \xB7 Sully-11]";
-var open = /[\[［【]/.source;
-var close = /[\]］】]/.source;
-var find = /[fｆ]\s*[iｉ]\s*[nｎ]\s*[dｄ]/.source;
-var find11 = find + /\s*[:：_-]?\s*[1１]\s*[1１]/.source;
-var opening = `${open}(?:\\s*${open}){0,2}`;
-var closing = `${close}(?:\\s*${close}){0,2}`;
-var gap = /[^\S\r\n]*/.source;
-var bareFind11 = /[fｆ][iｉ][nｎ][dｄ][^\S\r\n]*[1１][1１]/.source;
-var SULLY_HELP_COMMAND = new RegExp([
-  // 有开括号时，接受单层、双层、混用括号；行末截断也能恢复。
-  `${opening}\\s*${find11}(?:\\s*${closing}|${gap}$)`,
-  // 两侧括号都漏掉时，只认独占一行的指令，不从一句话中猜动作。
-  `^${gap}${bareFind11}(?:${gap}${closing})?${gap}$`,
-  // 旧版 find 没有工号，只兼容明确的双括号形式。
-  `${open}\\s*${open}\\s*${find}\\s*${close}\\s*${close}`
-].join("|"), "gim");
+// utils/scheduleChangeParse.ts
+var KEYWORD_RE = /^\s*(?:ACTION\s*[:：]\s*CHANGE_SCHEDULE|change[\s_-]*(?:schedule|schedue)|modify[\s_-]*schedule|修改(?:未来)?日程|更改(?:未来)?日程|改日程)(?=\s|[:：|=→>\-（(]|\d|$)/iu;
+var parseDirectiveBody = (input) => {
+  const body = input.replace(/^[\s【\[]+|[\s】\]]+$/gu, "").trim();
+  const keyword = body.match(KEYWORD_RE);
+  if (!keyword) return { recognized: false };
+  const rest = body.slice(keyword[0].length).replace(/^\s*[:：|=→>\-]+\s*/u, "");
+  const time = rest.match(/[（(]?\s*(\d{1,2})\s*(?:[:：点时])\s*(\d{1,2})?\s*(?:分)?\s*[）)]?/u);
+  if (!time || time.index == null) return { recognized: true, directive: null };
+  const hour = Number(time[1]);
+  const minute = time[2] == null || time[2] === "" ? 0 : Number(time[2]);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return { recognized: true, directive: null };
+  }
+  const activity = rest.slice(time.index + time[0].length).replace(/^\s*(?:[:：|=→>\-]+)\s*/u, "").replace(/[】\]]+\s*$/gu, "").trim();
+  if (!activity) return { recognized: true, directive: null };
+  return {
+    recognized: true,
+    directive: {
+      startTime: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+      // 日程卡本来就是短标题；截断异常长输出，避免一条标签撑坏 UI / prompt。
+      activity: activity.slice(0, 120)
+    }
+  };
+};
+var extractScheduleChangeDirectives = (text2) => {
+  const directives = [];
+  let malformedCount = 0;
+  const consumeBody = (body, original) => {
+    const parsed = parseDirectiveBody(body);
+    if (!parsed.recognized) return original;
+    if (parsed.directive) directives.push(parsed.directive);
+    else malformedCount += 1;
+    return "";
+  };
+  let cleanedText = (text2 || "").replace(
+    /(?:【{1,2}|\[{1,2})([^【】\[\]\r\n]{1,360})(?:】{1,2}|\]{1,2})/gu,
+    (whole, body) => consumeBody(body ?? "", whole)
+  );
+  cleanedText = cleanedText.replace(
+    /^[ \t]*(?:【【?|\[\[?)?[ \t]*(?:ACTION[ \t]*[:：][ \t]*CHANGE_SCHEDULE|change[ \t_-]*(?:schedule|schedue)|modify[ \t_-]*schedule|修改(?:未来)?日程|更改(?:未来)?日程|改日程)[ \t]*[:：|]?[^\r\n]{0,360}/gimu,
+    (whole) => consumeBody(whole, whole)
+  );
+  const recognizedSomething = directives.length > 0 || malformedCount > 0;
+  if (!recognizedSomething) {
+    return { cleanedText: text2 || "", directives, malformedCount };
+  }
+  return {
+    cleanedText: cleanedText.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
+    directives,
+    malformedCount
+  };
+};
+
+// utils/appLockParse.ts
+var APP_LOCK_MAX_MINUTES = 1440;
+var KEYWORD_RE2 = /^\s*(?:ACTION\s*[:：]\s*)?(UNLOCK|LOCK|解除(?:锁定)?|解锁|上锁|锁定)(?=\s|[:：|｜]|$)/iu;
+var KIND_ALIASES = {
+  app: "app",
+  \u5E94\u7528: "app",
+  chat: "chat",
+  contact: "chat",
+  \u8054\u7CFB\u4EBA: "chat",
+  \u804A\u5929: "chat",
+  \u7A97\u53E3: "chat",
+  \u804A\u5929\u7A97\u53E3: "chat"
+};
+var cleanField = (value) => value.replace(/[|｜]/gu, "/").replace(/[\[\]【】]/gu, "").replace(/\s+/gu, " ").trim();
+var toHalfWidthDigits = (value) => value.replace(/[０-９．]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 65248));
+var parseMinutes = (input) => {
+  const match = toHalfWidthDigits(input.trim()).match(/^(\d+(?:\.\d+)?)\s*(?:分钟|分|mins?|minutes?|m)?$/iu);
+  if (!match) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.min(APP_LOCK_MAX_MINUTES, Math.max(1, Math.round(value)));
+};
+var parseDirectiveBody2 = (input, tagLike) => {
+  const parsed = parseDirectiveBodyLoose(input);
+  if (tagLike || !parsed.recognized) return parsed;
+  const full = parsed.directive && (parsed.directive.op === "lock" || parsed.directive.kind);
+  return full ? parsed : { recognized: false };
+};
+var parseDirectiveBodyLoose = (input) => {
+  const body = input.replace(/^[\s【\[]+|[\s】\]]+$/gu, "").trim();
+  const keyword = body.match(KEYWORD_RE2);
+  if (!keyword) return { recognized: false };
+  const isUnlock = /^(?:unlock|解除|解锁)/iu.test(keyword[1]);
+  const rest = body.slice(keyword[0].length).replace(/^\s*[:：|｜]+\s*/u, "").trim();
+  const fields = rest ? rest.split(/[|｜]/u).map((f) => f.trim()) : [];
+  if (isUnlock) {
+    if (fields.length === 0) return { recognized: true, directive: { op: "unlock" } };
+    const kind2 = KIND_ALIASES[fields[0].toLowerCase()];
+    const target2 = cleanField(fields.slice(1).join("/"));
+    if (!kind2 || !target2) return { recognized: true, directive: null };
+    return { recognized: true, directive: { op: "unlock", kind: kind2, target: target2.slice(0, 60) } };
+  }
+  if (fields.length < 3) return { recognized: true, directive: null };
+  const kind = KIND_ALIASES[fields[0].toLowerCase()];
+  const target = cleanField(fields[1]);
+  const minutes = parseMinutes(fields[2]);
+  if (!kind || !target || minutes == null) return { recognized: true, directive: null };
+  const note = cleanField(fields.slice(3).join("/")).slice(0, 120);
+  return {
+    recognized: true,
+    directive: { op: "lock", kind, target: target.slice(0, 60), minutes, ...note ? { note } : {} }
+  };
+};
+var extractAppLockDirectives = (text2) => {
+  const directives = [];
+  let malformedCount = 0;
+  const consumeBody = (body, original) => {
+    const tagLike = /^\s*(?:\[\[|【【)/u.test(original) || /^[\s【\[]*ACTION\s*[:：]/iu.test(original);
+    const parsed = parseDirectiveBody2(body, tagLike);
+    if (!parsed.recognized) return original;
+    if (parsed.directive) directives.push(parsed.directive);
+    else malformedCount += 1;
+    return "";
+  };
+  let cleanedText = (text2 || "").replace(
+    /(?:【{1,2}|\[{1,2})([^【】\[\]\r\n]{1,360})(?:】{1,2}|\]{1,2})/gu,
+    (whole, body) => consumeBody(body ?? "", whole)
+  );
+  cleanedText = cleanedText.replace(
+    /^[ \t]*(?:【【?|\[\[?)?[ \t]*ACTION[ \t]*[:：][ \t]*(?:UN)?LOCK(?=[ \t]|[:：|｜]|$)[^\r\n]{0,360}/gimu,
+    (whole) => consumeBody(whole, whole)
+  );
+  if (directives.length === 0 && malformedCount === 0) {
+    return { cleanedText: text2 || "", directives, malformedCount };
+  }
+  return {
+    cleanedText: cleanedText.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
+    directives,
+    malformedCount
+  };
+};
 
 // utils/friendFeedReplyFormat.ts
 var FRIEND_FEED_MAIN_PROMPT_PREFIX = "\u3010\u987A\u4FBF\u56DE\u597D\u53CB\u5708\u3011";
@@ -14131,6 +14336,940 @@ function parseCustomAppShortcutTags(source) {
 }
 var ECHOED_CONTEXT_PATTERN = /\[发起了应用「(?:(?!\[发起了应用「)[^「\n])*」的快捷方式「(?:(?!\[发起了应用「)[^\]\n])*\]/g;
 var stripCustomAppShortcutText = (source) => parseCustomAppShortcutTags(source).text.replace(ECHOED_CONTEXT_PATTERN, "");
+
+// utils/contractDirective.ts
+function extractContractDirectives(input) {
+  const actions = [];
+  const text2 = input.replace(
+    /\[\[ACTION:CONTRACT\s*\|([\s\S]*?)(\]\]|$)/gi,
+    (tag2, fields, closed, index) => {
+      if (closed) actions.push({ fields: fields.trim(), index, tag: tag2 });
+      return "";
+    }
+  );
+  return { text: text2, actions };
+}
+
+// worker/amsg/src/classifier.ts
+var DATA_TAGS = [
+  // [[RECALL: 2024-05]] / [[RECALL: 2024年5]]
+  {
+    re: /\[\[RECALL:\s*(\d{4})[-/年](\d{1,2})\]\]/g,
+    toolName: "recall",
+    toArgs: (m) => ({ year: m[1], month: m[2].padStart(2, "0") })
+  },
+  // [[SEARCH: query]]
+  {
+    re: /\[\[SEARCH:\s*(.+?)\]\]/g,
+    toolName: "web_search",
+    toArgs: (m) => ({ query: m[1].trim() })
+  },
+  // [[READ_DIARY: 2024-05-19]] / [[READ_DIARY: 今天]]
+  {
+    re: /\[\[READ_DIARY:\s*(.+?)\]\]/g,
+    toolName: "notion_read_diary",
+    toArgs: (m) => ({ date: m[1].trim() })
+  },
+  // [[FS_READ_DIARY: 2024-05-19]]
+  {
+    re: /\[\[FS_READ_DIARY:\s*(.+?)\]\]/g,
+    toolName: "feishu_read_diary",
+    toArgs: (m) => ({ date: m[1].trim() })
+  },
+  // [[READ_NOTE: keyword]]
+  {
+    re: /\[\[READ_NOTE:\s*(.+?)\]\]/g,
+    toolName: "read_note",
+    toArgs: (m) => ({ keyword: m[1].trim() })
+  },
+  // [[XHS_SEARCH: keyword]]
+  {
+    re: /\[\[XHS_SEARCH:\s*(.+?)\]\]/g,
+    toolName: "xhs_search",
+    toArgs: (m) => ({ keyword: m[1].trim() })
+  },
+  // [[XHS_BROWSE]] / [[XHS_BROWSE: category]]
+  {
+    re: /\[\[XHS_BROWSE(?::\s*(.+?))?\]\]/g,
+    toolName: "xhs_browse",
+    toArgs: (m) => m[1] ? { category: m[1].trim() } : {}
+  },
+  // [[XHS_DETAIL: noteId]]
+  {
+    re: /\[\[XHS_DETAIL:\s*(.+?)\]\]/g,
+    toolName: "xhs_detail",
+    toArgs: (m) => ({ noteId: m[1].trim() })
+  },
+  // [[XHS_MY_PROFILE]]
+  {
+    re: /\[\[XHS_MY_PROFILE\]\]/g,
+    toolName: "xhs_my_profile",
+    toArgs: () => ({})
+  }
+];
+var DATA_TOOL_NAMES = Object.freeze([...new Set(DATA_TAGS.map((spec) => spec.toolName))]);
+var SIDE_EFFECT_TAGS = [
+  // [[ACTION:POKE]]
+  {
+    re: /\[\[ACTION:POKE\]\]/g,
+    toDirective: () => ({ type: "poke" })
+  },
+  // 转账 (TRANSFER / TRANSFER_ACCEPT / TRANSFER_RETURN) 不在这张表里 —— 见 classifyLLMOutput
+  // 里的 extractTransferCommands, 那份解析跟客户端共用一份源码, 且要认模仿历史日志的口语形态。
+  // [[ACTION:ADD_EVENT|title|date]]
+  {
+    re: /\[\[ACTION:ADD_EVENT\s*\|\s*(.*?)\s*\|\s*(.*?)\]\]/g,
+    toDirective: (m) => ({ type: "add_event", title: m[1], date: m[2] })
+  },
+  // [schedule_message | time | fixed | text]  (note: 单方括号, 跟原 chatParser 一致)
+  {
+    re: /\[schedule_message\s*\|\s*(.+?)\s*\|\s*fixed\s*\|\s*(.+?)\]/g,
+    toDirective: (m) => ({ type: "schedule_message", time: m[1], text: m[2] })
+  },
+  // [[MUSIC_ACTION:verb]] 或 [[MUSIC_ACTION:verb|arg1|arg2]]
+  {
+    re: /\[\[MUSIC_ACTION:(join|add|add_new|join_and_add|join_and_add_new)(?:\|([^\]]*))?\]\]/g,
+    toDirective: (m) => ({
+      type: "music_action",
+      verb: m[1],
+      args: m[2] ? m[2].split("|").map((s) => s.trim()) : []
+    })
+  },
+  // [[XHS_LIKE: noteId]]
+  {
+    re: /\[\[XHS_LIKE:\s*(.+?)\]\]/g,
+    toDirective: (m) => ({ type: "xhs_like", noteId: m[1].trim() })
+  },
+  // [[XHS_FAV: noteId]]
+  {
+    re: /\[\[XHS_FAV:\s*(.+?)\]\]/g,
+    toDirective: (m) => ({ type: "xhs_fav", noteId: m[1].trim() })
+  },
+  // [[XHS_COMMENT: noteId | text]]
+  {
+    re: /\[\[XHS_COMMENT:\s*([^|]+?)\s*\|\s*([^\]]+?)\]\]/g,
+    toDirective: (m) => ({ type: "xhs_comment", noteId: m[1].trim(), text: m[2].trim() })
+  },
+  // [[XHS_REPLY: noteId | commentId | text]]
+  {
+    re: /\[\[XHS_REPLY:\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^\]]+?)\]\]/g,
+    toDirective: (m) => ({
+      type: "xhs_reply",
+      noteId: m[1].trim(),
+      commentId: m[2].trim(),
+      text: m[3].trim()
+    })
+  },
+  // [[XHS_POST: title | content | tags]]   (用 s flag 兼容多行 content)
+  {
+    re: /\[\[XHS_POST:\s*([^|]+?)\s*\|\s*([\s\S]+?)\s*\|\s*([^\]]+?)\]\]/g,
+    toDirective: (m) => ({
+      type: "xhs_post",
+      title: m[1].trim(),
+      content: m[2].trim(),
+      tags: m[3].trim()
+    })
+  },
+  // [[XHS_SHARE: 3]]
+  {
+    re: /\[\[XHS_SHARE:\s*(\d+)\]\]/g,
+    toDirective: (m) => ({ type: "xhs_share", idx: Number(m[1]) })
+  },
+  // [[LIFE:MED|布洛芬]] 生活记录代记 — 跟 chatParser.ts 的 `\[\[LIFE:[^\]]*\]\]` 同口径,
+  // 冒号后整段原样带走, 不在这里拆 verb/args (那份解析在 lifeRecords.parseLifeDirective)。
+  {
+    re: /\[\[LIFE:([^\]]*)\]\]/g,
+    toDirective: (m) => ({ type: "life_record", body: m[1] })
+  },
+  // [[NEWS_CARD: 来源|标题]] 分享热点卡片 — 跟 chatParser.ts:NEWS_CARD_RE 同口径。
+  {
+    re: /\[\[NEWS_CARD:\s*([^\]]*?)\s*\]\]/g,
+    toDirective: (m) => ({ type: "news_card", body: m[1] })
+  },
+  // 写日记 — 长形态: [[DIARY_START: title|mood]]\n content \n[[DIARY_END]]
+  // 短形态: [[DIARY: title|content]] 或 [[DIARY: content]] (无 title)
+  // 行为跟 applyAssistantPostProcessing.ts:465-495 字节对齐:
+  //   - 长形态 header 含 `|` → title|mood 切, 不含 `|` → 整段 = title
+  //   - 短形态 raw 含 `|` → title|content 切, 不含 `|` → 整段 = content (title 留空, 客户端兜底)
+  // 多行 content 用 [\s\S]*? 跨行, 别用 `s` flag (worker 端 esbuild target 默认 ok 但避免冗余)
+  {
+    re: /\[\[DIARY_START:\s*(.+?)\]\]\n?([\s\S]*?)\[\[DIARY_END\]\]/g,
+    toDirective: (m) => parseDiaryLong(m, "notion_write_diary")
+  },
+  {
+    re: /\[\[DIARY:\s*([\s\S]+?)\]\]/g,
+    toDirective: (m) => parseDiaryShort(m, "notion_write_diary")
+  },
+  // 飞书写日记 — 同形态, FS_ 前缀
+  {
+    re: /\[\[FS_DIARY_START:\s*(.+?)\]\]\n?([\s\S]*?)\[\[FS_DIARY_END\]\]/g,
+    toDirective: (m) => parseDiaryLong(m, "feishu_write_diary")
+  },
+  {
+    re: /\[\[FS_DIARY:\s*([\s\S]+?)\]\]/g,
+    toDirective: (m) => parseDiaryShort(m, "feishu_write_diary")
+  }
+];
+function parseDiaryLong(m, type) {
+  const header = m[1].trim();
+  const content = (m[2] || "").trim();
+  let title = "";
+  let mood = "";
+  if (header.includes("|")) {
+    const parts = header.split("|");
+    title = parts[0].trim();
+    mood = parts.slice(1).join("|").trim();
+  } else {
+    title = header;
+  }
+  return { type, title, content, mood: mood || void 0 };
+}
+function parseDiaryShort(m, type) {
+  const raw = m[1].trim();
+  let title = "";
+  let content = "";
+  if (raw.includes("|")) {
+    const parts = raw.split("|");
+    title = parts[0].trim();
+    content = parts.slice(1).join("|").trim();
+  } else {
+    content = raw;
+  }
+  return { type, title, content };
+}
+function classifyLLMOutput(text2) {
+  const contracts = extractContractDirectives(text2);
+  const social = extractFriendFeedReplyTags(contracts.text);
+  const visits = extractFriendFeedReplyTags(social.text, "HOME_VISIT_REPLY");
+  text2 = visits.text;
+  const shortcuts = parseCustomAppShortcutTags(text2);
+  const toolCalls = [];
+  for (const spec of DATA_TAGS) {
+    const matches = Array.from(shortcuts.text.matchAll(spec.re));
+    for (const m of matches) {
+      const args = spec.toArgs(m);
+      toolCalls.push({
+        id: `call_${spec.toolName}_${toolCalls.length}_${Date.now().toString(36)}`,
+        type: "function",
+        function: { name: spec.toolName, arguments: JSON.stringify(args) }
+      });
+    }
+  }
+  if (toolCalls.length > 0) {
+    let prefix = text2;
+    for (const spec of DATA_TAGS) prefix = prefix.replace(spec.re, "");
+    prefix = prefix.trim();
+    if (contracts.actions.length) prefix += "\n" + contracts.actions.map((action) => action.tag).join("\n");
+    if (social.actions.length) prefix += "\n" + social.actions.map((action) => "[[FRIEND_FEED_REPLY:" + JSON.stringify(action) + "]]").join("\n");
+    if (visits.actions.length) prefix += "\n" + visits.actions.map((action) => "[[HOME_VISIT_REPLY:" + JSON.stringify(action) + "]]").join("\n");
+    return { kind: "tool-request", prefix, toolCalls };
+  }
+  const directives = social.actions.map((action) => ({ type: "friend_feed_reply", action }));
+  directives.push(...contracts.actions.map((action) => ({ type: "contract", fields: action.fields })));
+  directives.push(...visits.actions.map((action) => ({ type: "home_visit_reply", action })));
+  directives.push(...shortcuts.calls.map((call) => ({ type: "app_shortcut", ...call })));
+  if (shortcuts.malformed > 0) console.warn(`[classifier] \u53BB\u6389\u4E86 ${shortcuts.malformed} \u4E2A\u5199\u574F\u7684\u5FEB\u6377\u65B9\u5F0F\u6807\u7B7E`);
+  const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(shortcuts.text);
+  for (const ev of transferEvents) {
+    if (ev.kind === "send") {
+      const amount = parseTransferAmount(ev.amount);
+      if (amount !== null) directives.push({ type: "transfer", amount });
+    } else if (ev.kind === "accept") {
+      directives.push({ type: "transfer_accept" });
+    } else {
+      directives.push({ type: "transfer_return" });
+    }
+  }
+  const scheduleParsed = extractScheduleChangeDirectives(textAfterTransfers);
+  for (const d of scheduleParsed.directives) {
+    directives.push({ type: "change_schedule", time: d.startTime, activity: d.activity });
+  }
+  const lockParsed = extractAppLockDirectives(scheduleParsed.cleanedText);
+  const textAfterSchedule = lockParsed.cleanedText;
+  for (const d of lockParsed.directives) {
+    directives.push(d.op === "lock" ? { type: "app_lock", kind: d.kind, target: d.target, minutes: d.minutes, ...d.note ? { note: d.note } : {} } : { type: "app_unlock", ...d.kind ? { kind: d.kind } : {}, ...d.target ? { target: d.target } : {} });
+  }
+  for (const spec of SIDE_EFFECT_TAGS) {
+    const matches = Array.from(textAfterSchedule.matchAll(spec.re));
+    for (const m of matches) {
+      directives.push(spec.toDirective(m));
+    }
+  }
+  let cleanedText = textAfterSchedule;
+  for (const spec of DATA_TAGS) cleanedText = cleanedText.replace(spec.re, "");
+  for (const spec of SIDE_EFFECT_TAGS) cleanedText = cleanedText.replace(spec.re, "");
+  cleanedText = cleanedText.trim();
+  return { kind: "finish", cleanedText, directives };
+}
+function dropCrossRoundRepeats(all, rounds) {
+  const keyOf = (d) => JSON.stringify(d);
+  const firstRoundCount = /* @__PURE__ */ new Map();
+  for (const round of rounds) {
+    const counts = /* @__PURE__ */ new Map();
+    for (const d of round) counts.set(keyOf(d), (counts.get(keyOf(d)) ?? 0) + 1);
+    for (const [key, count2] of counts) if (!firstRoundCount.has(key)) firstRoundCount.set(key, count2);
+  }
+  const kept = /* @__PURE__ */ new Map();
+  return all.filter((d) => {
+    const key = keyOf(d);
+    const cap = firstRoundCount.get(key);
+    if (cap === void 0) return true;
+    const n = (kept.get(key) ?? 0) + 1;
+    kept.set(key, n);
+    if (n > cap) console.warn("[classifier] \u540E\u9762\u51E0\u8F6E\u590D\u8FF0\u4E86\u524D\u9762\u5DF2\u7ECF\u5199\u8FC7\u7684\u526F\u4F5C\u7528\uFF0C\u8FD9\u4E00\u6B21\u4E0D\u6267\u884C:", key);
+    return n <= cap;
+  });
+}
+
+// utils/mcpFireCore.ts
+var DEFAULT_MAX_TOOL_NAME_LEN = 64;
+var MCP_FIRE_NAME_PREFIX = "mcp__";
+var MCP_FIRE_NAME_BUDGET = DEFAULT_MAX_TOOL_NAME_LEN - MCP_FIRE_NAME_PREFIX.length;
+var sanitizeMcpToolName = (name, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => {
+  const len = Math.max(1, maxLen);
+  return (name || "tool").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, len);
+};
+var withMcpDedupeSuffix = (base, i, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => {
+  const suffix = `_${i}`;
+  return base.slice(0, Math.max(0, maxLen - suffix.length)) + suffix;
+};
+var serverSlug = (server, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => sanitizeMcpToolName(server.name, maxLen).slice(0, 20);
+var buildMcpNameMap = (servers, opts = {}) => {
+  const maxLen = opts.maxNameLen ?? DEFAULT_MAX_TOOL_NAME_LEN;
+  const resolve = /* @__PURE__ */ new Map();
+  for (const server of servers) {
+    for (const t of server.tools || []) {
+      let exposed = sanitizeMcpToolName(t.name, maxLen);
+      if (resolve.has(exposed)) {
+        const prefixed = sanitizeMcpToolName(`${serverSlug(server, maxLen)}_${t.name}`, maxLen);
+        exposed = prefixed;
+        let i = 2;
+        while (resolve.has(exposed)) exposed = withMcpDedupeSuffix(prefixed, i++, maxLen);
+      }
+      resolve.set(exposed, { server, toolName: t.name, tool: t });
+    }
+  }
+  return resolve;
+};
+var MCP_RESULT_MAX_CHARS = 2e4;
+var formatMcpToolResult = (data) => {
+  let s;
+  try {
+    s = typeof data === "string" ? data : JSON.stringify(data);
+  } catch {
+    s = String(data);
+  }
+  return s.length > MCP_RESULT_MAX_CHARS ? `${s.slice(0, MCP_RESULT_MAX_CHARS)}\u2026[\u7ED3\u679C\u8FC7\u957F\u5DF2\u622A\u65AD, \u5168\u6587\u5171 ${s.length} \u5B57\u7B26]` : s;
+};
+var stripTextFakedMcpCalls = (content, calls) => {
+  let cleaned = content;
+  for (const call of calls) cleaned = cleaned.split(call.matched).join("");
+  return cleaned.replace(/\n{3,}/g, "\n\n").trim();
+};
+var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+var stripQuotes = (s) => {
+  const t = s.trim();
+  const m = t.match(/^(['"`「『])([\s\S]*)(['"`」』])$/);
+  return m ? m[2] : t;
+};
+var positionalKeys = (schema) => {
+  const props = schema?.properties ? Object.keys(schema.properties) : [];
+  const req = Array.isArray(schema?.required) ? schema.required.filter((k) => props.includes(k)) : [];
+  return [...req, ...props.filter((k) => !req.includes(k))];
+};
+var coerceBySchema = (value, schema, key) => {
+  const type = schema?.properties?.[key]?.type;
+  const v = stripQuotes(value);
+  if (type === "number" || type === "integer") {
+    const n = Number(v);
+    if (Number.isFinite(n)) return type === "integer" ? Math.trunc(n) : n;
+  }
+  if (type === "boolean") {
+    if (/^(true|是|开)$/i.test(v)) return true;
+    if (/^(false|否|关)$/i.test(v)) return false;
+  }
+  return v;
+};
+var splitTopLevel = (s) => {
+  const out = [];
+  let depth = 0, cur = "", quote = "";
+  for (const ch of s) {
+    if (quote) {
+      cur += ch;
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
+    if (ch === "{" || ch === "[") depth++;
+    if (ch === "}" || ch === "]") depth--;
+    if (ch === "," && depth === 0) {
+      out.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+};
+var parseFakedArgs = (inner, schema) => {
+  const t = inner.trim();
+  if (!t) return {};
+  if (t.startsWith("{")) {
+    try {
+      return JSON.parse(t);
+    } catch {
+    }
+    try {
+      return JSON.parse(t.replace(/,\s*([}\]])/g, "$1").replace(/'/g, '"').replace(/([{,]\s*)([a-zA-Z_]\w*)\s*:/g, '$1"$2":'));
+    } catch {
+    }
+  }
+  const parts = splitTopLevel(t);
+  if (parts.every((p) => /^\s*[A-Za-z_]\w*\s*[=:]/.test(p))) {
+    const args2 = {};
+    for (const p of parts) {
+      const m = p.match(/^\s*([A-Za-z_]\w*)\s*[=:]\s*([\s\S]*)$/);
+      if (m) args2[m[1]] = coerceBySchema(m[2], schema, m[1]);
+    }
+    return args2;
+  }
+  const keys = positionalKeys(schema);
+  const args = {};
+  parts.forEach((p, i) => {
+    const key = keys[i];
+    if (key) args[key] = coerceBySchema(p, schema, key);
+  });
+  return args;
+};
+var extractTextFakedMcpCalls = (content, resolve, opts = {}) => {
+  if (!content || !resolve.size) return [];
+  const lookup = /* @__PURE__ */ new Map();
+  for (const [exposed, hit] of resolve) {
+    lookup.set(exposed, { exposed, hit });
+    lookup.set(hit.toolName, { exposed, hit });
+    if (opts.alsoMatchPrefix) lookup.set(`${opts.alsoMatchPrefix}${exposed}`, { exposed, hit });
+  }
+  const found = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const [name, { exposed, hit }] of lookup) {
+    const schema = hit.tool.inputSchema;
+    const esc = escapeRegExp(name);
+    const parenRe = new RegExp(`(^|[^\\w./])${esc}\\s*\\(([^)]*)\\)`, "g");
+    for (const m of content.matchAll(parenRe)) {
+      const matched = m[0].slice(m[1].length);
+      const key = `${exposed}|${matched}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({
+        exposedName: exposed,
+        server: hit.server,
+        toolName: hit.toolName,
+        args: parseFakedArgs(m[2], schema),
+        matched,
+        index: (m.index ?? 0) + m[1].length
+      });
+    }
+    const colonRe = new RegExp(`(^|\\n)\\s*[>*-]*\\s*\`?${esc}\`?\\s*[:\uFF1A]\\s*([^\\n]+)`, "g");
+    for (const m of content.matchAll(colonRe)) {
+      const matched = m[0].slice(m[1].length);
+      const key = `${exposed}|${matched.trim()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const keys = positionalKeys(schema);
+      const value = stripQuotes(m[2].replace(/[。！？!?…\s]+$/, ""));
+      found.push({
+        exposedName: exposed,
+        server: hit.server,
+        toolName: hit.toolName,
+        args: keys.length ? { [keys[0]]: coerceBySchema(value, schema, keys[0]) } : {},
+        matched,
+        index: (m.index ?? 0) + m[1].length
+      });
+    }
+  }
+  return found.sort((a, b) => a.index - b.index).map(({ index: _index, ...call }) => call);
+};
+var MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION = "2025-11-25";
+var MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS = [
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26"
+];
+var MCP_REQUEST_TIMEOUT_MS = 6e4;
+var createMcpSessionState = () => ({
+  sessionId: null,
+  initialized: false,
+  initPromise: null,
+  protocolVersion: null,
+  serverInfo: null,
+  nextId: 0
+});
+var buildRpcRequest = (session, method, params, isNotification = false) => {
+  const req = { jsonrpc: "2.0", method, params };
+  if (!isNotification) req.id = ++session.nextId;
+  return req;
+};
+var parseSse = (text2) => {
+  const dataLines = [];
+  for (const line of text2.split("\n")) {
+    if (line.startsWith("data: ")) dataLines.push(line.slice(6));
+    else if (line.startsWith("data:")) dataLines.push(line.slice(5));
+  }
+  for (let i = dataLines.length - 1; i >= 0; i--) {
+    try {
+      return JSON.parse(dataLines[i]);
+    } catch {
+    }
+  }
+  return null;
+};
+var parseResp = (text2, contentType) => {
+  if (contentType.includes("text/event-stream") || /^\s*(event:|data:)/.test(text2)) {
+    const parsed = parseSse(text2);
+    if (parsed) return parsed;
+  }
+  try {
+    return JSON.parse(text2);
+  } catch {
+    const m = text2.match(/\{[\s\S]*\}/);
+    if (m) {
+      try {
+        return JSON.parse(m[0]);
+      } catch {
+      }
+    }
+    throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${text2.slice(0, 300)}`);
+  }
+};
+var readSseResponse = async (resp, expectedId) => {
+  const reader = resp.body?.getReader();
+  if (!reader) return parseResp(await resp.text(), "text/event-stream");
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const parseEvent = (event) => {
+    const data = event.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+    if (!data || data === "[DONE]") return null;
+    try {
+      const parsed = JSON.parse(data);
+      return expectedId == null || parsed.id === expectedId ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = events.pop() || "";
+      for (const event of events) {
+        const parsed = parseEvent(event);
+        if (parsed) return parsed;
+      }
+      if (done) {
+        const parsed = parseEvent(buffer);
+        if (parsed) return parsed;
+        throw new Error("MCP SSE \u6D41\u7ED3\u675F\uFF0C\u4F46\u6CA1\u6709\u6536\u5230\u672C\u6B21\u8BF7\u6C42\u7684\u54CD\u5E94");
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {
+    });
+  }
+};
+var postCore = async (target, session, body, timeoutMs, expectResponse = true) => {
+  target.signal?.throwIfAborted();
+  const headers = target.headers(session.sessionId, session.protocolVersion);
+  let resp;
+  const controller = new AbortController();
+  const abort = () => controller.abort(target.signal?.reason);
+  target.signal?.addEventListener("abort", abort, { once: true });
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    try {
+      resp = await fetch(target.url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+    } catch (e) {
+      target.signal?.throwIfAborted();
+      if (controller.signal.aborted) {
+        throw new Error(`MCP \u8BF7\u6C42\u8D85\u65F6\uFF08${Math.round(timeoutMs / 1e3)} \u79D2\uFF09`);
+      }
+      const hint = target.fetchErrorHint || "";
+      throw new Error(`MCP \u8BF7\u6C42\u5931\u8D25: ${e?.message || e}\u3002${hint}`);
+    }
+    const readText = async () => {
+      try {
+        return await resp.text();
+      } catch (e) {
+        target.signal?.throwIfAborted();
+        if (controller.signal.aborted) {
+          throw new Error(`MCP \u8BF7\u6C42\u8D85\u65F6\uFF08${Math.round(timeoutMs / 1e3)} \u79D2\uFF09`);
+        }
+        throw e;
+      }
+    };
+    const newSid = resp.headers.get("Mcp-Session-Id") || resp.headers.get("mcp-session-id");
+    if (newSid) session.sessionId = newSid;
+    if (resp.status === 401 || resp.status === 403) {
+      const txt = await readText().catch(() => "");
+      const summary = summarizeMcpHttpBody(txt, 120);
+      throw new Error(`MCP \u9274\u6743\u5931\u8D25 (${resp.status}): Token \u53EF\u80FD\u65E0\u6548\u6216\u8FC7\u671F\u3002${summary}`);
+    }
+    if (resp.status === 202) return { response: null };
+    if (!resp.ok) {
+      const txt = await readText().catch(() => "");
+      throw new Error(`MCP HTTP ${resp.status}: ${summarizeMcpHttpBody(txt, 200)}`);
+    }
+    if (!expectResponse) return { response: null };
+    const ct = resp.headers.get("content-type") || "";
+    try {
+      if (ct.includes("text/event-stream")) {
+        return { response: await readSseResponse(resp, body.id) };
+      }
+      const text2 = await readText();
+      return { response: parseResp(text2, ct) };
+    } catch (e) {
+      target.signal?.throwIfAborted();
+      if (controller.signal.aborted) {
+        throw new Error(`MCP \u8BF7\u6C42\u8D85\u65F6\uFF08${Math.round(timeoutMs / 1e3)} \u79D2\uFF09`);
+      }
+      throw e;
+    }
+  } finally {
+    clearTimeout(timeoutId);
+    target.signal?.removeEventListener("abort", abort);
+  }
+};
+var summarizeMcpHttpBody = (txt, maxLen) => {
+  const trimmed = (txt || "").trim();
+  if (!trimmed) return "";
+  if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
+    const title = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || "";
+    const h1 = trimmed.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || "";
+    const ray = trimmed.match(/Ray ID:\s*<strong[^>]*>([^<]+)<\/strong>/i)?.[1]?.trim() || "";
+    const parts = [title, h1 && h1 !== title ? h1 : "", ray ? `Ray ID: ${ray}` : ""].filter(Boolean);
+    return (parts.join(" \xB7 ") || "\u7F51\u5173\u8FD4\u56DE HTML \u9519\u8BEF\u9875").slice(0, maxLen);
+  }
+  return trimmed.slice(0, maxLen);
+};
+var formatMcpRpcError = (err6) => {
+  if (typeof err6 === "string") return err6.trim() || "\u672A\u77E5\u9519\u8BEF";
+  const code = err6?.code !== void 0 ? `[${err6.code}]: ` : "";
+  const message = err6?.message || "\u672A\u77E5\u9519\u8BEF";
+  let dataText = "";
+  if (err6?.data !== void 0 && err6?.data !== null && err6?.data !== "") {
+    if (typeof err6.data === "string") {
+      dataText = err6.data.trim();
+    } else {
+      try {
+        dataText = JSON.stringify(err6.data);
+      } catch {
+        dataText = String(err6.data);
+      }
+    }
+  }
+  if (dataText.length > 400) dataText = `${dataText.slice(0, 400)}\u2026`;
+  const suffix = dataText && !message.includes(dataText) ? `\uFF08${dataText}\uFF09` : "";
+  return `${code}${message}${suffix}`;
+};
+var initializeCore = async (target, session, timeoutMs) => {
+  const initReq = buildRpcRequest(session, "initialize", {
+    protocolVersion: MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION,
+    capabilities: {},
+    clientInfo: { name: "sullyos", title: "SullyOS", version: "1.0.0" }
+  });
+  const { response } = await postCore(target, session, initReq, timeoutMs);
+  if (response?.error) throw new Error(`Initialize \u5931\u8D25 ${formatMcpRpcError(response.error)}`);
+  const negotiated = String(
+    response?.result?.protocolVersion || MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION
+  );
+  if (!MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS.includes(negotiated)) {
+    throw new Error(
+      `MCP \u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\uFF1A\u670D\u52A1\u5668\u9009\u62E9\u4E86 ${negotiated}\u3002SullyOS \u7684 Streamable HTTP \u63A5\u7EBF\u652F\u6301 ${MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS.join(" / ")}\uFF1B2024-11-05 \u5C5E\u4E8E\u65E7 HTTP+SSE \u53CC\u7AEF\u70B9\uFF0C2026-07-28 \u5219\u9700\u8981\u65B0\u7684\u65E0\u63E1\u624B\u751F\u547D\u5468\u671F\u3002`
+    );
+  }
+  session.protocolVersion = negotiated;
+  session.serverInfo = response?.result?.serverInfo || null;
+  const notif = buildRpcRequest(session, "notifications/initialized", {}, true);
+  await postCore(target, session, notif, timeoutMs, false).catch(() => {
+  });
+  session.initialized = true;
+};
+var ensureInitializedCore = async (target, session, timeoutMs) => {
+  if (session.initialized) return;
+  if (!session.initPromise) {
+    session.initPromise = initializeCore(target, session, timeoutMs).catch((e) => {
+      session.initPromise = null;
+      throw e;
+    });
+  }
+  await session.initPromise;
+};
+var isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var resolveLocalSchemaRef = (schema, rootSchema) => {
+  const ref = typeof schema?.$ref === "string" ? schema.$ref : "";
+  if (!ref.startsWith("#/")) return schema;
+  const resolved = ref.slice(2).split("/").reduce((current, part) => {
+    const key = part.replace(/~1/g, "/").replace(/~0/g, "~");
+    return current?.[key];
+  }, rootSchema);
+  return resolved || schema;
+};
+var schemaAccepts = (schema, kind) => {
+  const types = Array.isArray(schema?.type) ? schema.type : [schema?.type];
+  if (types.includes(kind)) return true;
+  if (kind === "object" && schema?.properties) return true;
+  if (kind === "array" && schema?.items) return true;
+  return [...schema?.oneOf || [], ...schema?.anyOf || []].some((item) => schemaAccepts(item, kind));
+};
+var normalizeMcpValueBySchema = (value, rawSchema, rootSchema, depth) => {
+  if (!rawSchema || depth > 20) return value;
+  const schema = resolveLocalSchemaRef(rawSchema, rootSchema);
+  const acceptsObject = schemaAccepts(schema, "object");
+  const acceptsArray = schemaAccepts(schema, "array");
+  let normalized = value;
+  if (typeof normalized === "string" && (acceptsObject || acceptsArray)) {
+    for (let i = 0; i < 3 && typeof normalized === "string"; i++) {
+      const text2 = normalized.trim();
+      if (!text2) break;
+      try {
+        normalized = JSON.parse(text2);
+      } catch {
+        break;
+      }
+    }
+    const decodedMatchesSchema = acceptsObject && isRecord(normalized) || acceptsArray && Array.isArray(normalized);
+    if (!decodedMatchesSchema) normalized = value;
+  }
+  const alternatives = [...schema?.oneOf || [], ...schema?.anyOf || []];
+  if (alternatives.length) {
+    const matching = alternatives.find(
+      (item) => isRecord(normalized) && schemaAccepts(item, "object") || Array.isArray(normalized) && schemaAccepts(item, "array")
+    );
+    if (matching) normalized = normalizeMcpValueBySchema(normalized, matching, rootSchema, depth + 1);
+  }
+  if (isRecord(normalized) && acceptsObject) {
+    const result = { ...normalized };
+    const properties = schema?.properties || {};
+    for (const [key, childSchema] of Object.entries(properties)) {
+      if (key in result) result[key] = normalizeMcpValueBySchema(result[key], childSchema, rootSchema, depth + 1);
+    }
+    if (schema?.additionalProperties && typeof schema.additionalProperties === "object") {
+      for (const key of Object.keys(result)) {
+        if (!(key in properties)) {
+          result[key] = normalizeMcpValueBySchema(result[key], schema.additionalProperties, rootSchema, depth + 1);
+        }
+      }
+    }
+    for (const item of schema?.allOf || []) {
+      const merged = normalizeMcpValueBySchema(result, item, rootSchema, depth + 1);
+      if (isRecord(merged)) Object.assign(result, merged);
+    }
+    return result;
+  }
+  if (Array.isArray(normalized) && acceptsArray && schema?.items) {
+    return normalized.map((item) => normalizeMcpValueBySchema(item, schema.items, rootSchema, depth + 1));
+  }
+  return normalized;
+};
+var normalizeMcpToolArguments = (args, inputSchema) => normalizeMcpValueBySchema(args, inputSchema, inputSchema, 0);
+var targetHost = (url) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
+};
+var callMcpToolCore = async (target, session, toolName, args = {}, opts = {}) => {
+  target = { ...target, signal: opts.signal ?? target.signal };
+  target.signal?.throwIfAborted();
+  const timeoutMs = opts.timeoutMs ?? MCP_REQUEST_TIMEOUT_MS;
+  const normalizedArgs = normalizeMcpToolArguments(args, opts.inputSchema);
+  const finish = (result) => {
+    let resultPreview = "";
+    if (result.success) {
+      try {
+        resultPreview = JSON.stringify(result.data).slice(0, 800);
+      } catch {
+        resultPreview = String(result.data).slice(0, 800);
+      }
+    }
+    console.info("\u{1F50C} [MCP] tools/call \u5B8C\u6210", {
+      server: opts.serverLabel ?? targetHost(target.url),
+      tool: toolName,
+      args: normalizedArgs,
+      success: result.success,
+      ...result.success ? { result: resultPreview } : { error: result.error }
+    });
+    return result;
+  };
+  try {
+    await ensureInitializedCore(target, session, timeoutMs);
+    const body = buildRpcRequest(session, "tools/call", { name: toolName, arguments: normalizedArgs });
+    let response;
+    try {
+      ({ response } = await postCore(target, session, body, timeoutMs));
+    } catch (e) {
+      if (/HTTP (400|404)/.test(e?.message || "")) {
+        Object.assign(session, createMcpSessionState());
+        await ensureInitializedCore(target, session, timeoutMs);
+        ({ response } = await postCore(
+          target,
+          session,
+          buildRpcRequest(session, "tools/call", { name: toolName, arguments: normalizedArgs }),
+          timeoutMs
+        ));
+      } else {
+        throw e;
+      }
+    }
+    if (!response) return finish({ success: false, error: "\u7A7A\u54CD\u5E94" });
+    if (response.error) return finish({ success: false, error: `MCP \u9519\u8BEF ${formatMcpRpcError(response.error)}` });
+    const result = response.result;
+    if (result?.resultType === "input_required") {
+      return finish({
+        success: false,
+        error: "\u8FD9\u4E2A\u5DE5\u5177\u9700\u8981\u5728\u6267\u884C\u9014\u4E2D\u8865\u5145\u786E\u8BA4\u6216\u8F93\u5165\uFF1BSullyOS \u5F53\u524D\u4E0D\u4F1A\u66FF\u4F60\u81EA\u52A8\u56DE\u7B54\uFF0C\u8BF7\u56DE\u5230\u804A\u5929\u4E2D\u660E\u786E\u8981\u6C42\u540E\u91CD\u8BD5\u3002",
+        data: result
+      });
+    }
+    if (result?.content && Array.isArray(result.content)) {
+      const textParts = result.content.filter((c) => c?.type === "text").map((c) => c.text || "");
+      const fullText = textParts.join("\n").trim();
+      if (result.isError) {
+        const boundedErr = fullText.length > 2e4 ? `${fullText.slice(0, 2e4)}\u2026(\u5DF2\u622A\u65AD)` : fullText;
+        return finish({ success: false, error: boundedErr || "MCP \u5DE5\u5177\u6267\u884C\u5931\u8D25", rawText: boundedErr });
+      }
+      try {
+        return finish({ success: true, data: JSON.parse(fullText), rawText: fullText });
+      } catch {
+        return finish({ success: true, data: fullText, rawText: fullText });
+      }
+    }
+    return finish({ success: true, data: result });
+  } catch (e) {
+    target.signal?.throwIfAborted();
+    const errMsg = e instanceof Error ? e.message || e.name : typeof e === "string" ? e : (() => {
+      try {
+        return JSON.stringify(e).slice(0, 300);
+      } catch {
+        return String(e);
+      }
+    })();
+    return finish({ success: false, error: errMsg || "MCP \u8C03\u7528\u5931\u8D25" });
+  }
+};
+var buildMcpDirectHeaders = (server, sessionId, protocolVersion = null) => {
+  const headers = {
+    "Content-Type": "application/json",
+    "Accept": "application/json, text/event-stream"
+  };
+  for (const item of server.customHeaders || []) {
+    const name = String(item?.name || "").trim();
+    const value = String(item?.value || "").trim();
+    if (name && value) headers[name] = value;
+  }
+  if (server.token) headers["Authorization"] = `Bearer ${server.token}`;
+  if (sessionId) headers["Mcp-Session-Id"] = sessionId;
+  if (protocolVersion) headers["MCP-Protocol-Version"] = protocolVersion;
+  return headers;
+};
+var filterMcpServersForChar = (servers, charId) => (servers || []).filter(
+  (s) => !!s.url && (s.tools?.length || 0) > 0 && (!s.charIds?.length || s.charIds.includes(charId))
+);
+var buildMcpFireTools = (resolve) => {
+  const multiServer = new Set([...resolve.values()].map(({ server }) => server.id)).size > 1;
+  const tools = [];
+  for (const [exposed, { server, tool }] of resolve) {
+    const desc = (tool.description || "").trim();
+    tools.push({
+      type: "function",
+      function: {
+        name: `${MCP_FIRE_NAME_PREFIX}${exposed}`,
+        description: multiServer ? `[${server.name}] ${desc}`.trim() : desc,
+        parameters: tool.inputSchema || { type: "object", properties: {} }
+      }
+    });
+  }
+  return tools;
+};
+var MCP_TAIL_REMINDER = `[MCP \u5DE5\u5177 ON \xB7 \u6C38\u8FDC\u7528\u89D2\u8272\u8BED\u6C14\u56DE\u590D\u522B\u7A7A\u56DE; \u5DE5\u5177\u53EA\u80FD\u8D70 function calling \u63A5\u53E3\u3001\u4E25\u7981\u5199\u6210\u6B63\u6587\u6587\u5B57; \u5DE5\u5177\u7ED3\u679C\u522B\u590D\u8BFB JSON; \u7528\u6237\u6700\u65B0\u6D88\u606F\u91CC\u5DF2\u660E\u786E\u8981\u6C42\u7684\u64CD\u4F5C\u89C6\u4E3A\u5DF2\u786E\u8BA4\uFF0C\u5426\u5219\u526F\u4F5C\u7528\u64CD\u4F5C\u5148\u786E\u8BA4]`;
+var buildMcpFireBlock = (resolve, opts) => {
+  if (!resolve.size) return "";
+  const userName = opts.userName || "\u7528\u6237";
+  const multiServer = new Set([...resolve.values()].map(({ server }) => server.id)).size > 1;
+  const lines = [];
+  for (const [exposed, { server, tool }] of resolve) {
+    const desc = (tool.description || "").trim();
+    if (opts.mode === "native") {
+      lines.push(`- ${exposed}${desc ? `\uFF1A${desc}` : ""}${multiServer ? `\uFF08\u6765\u6E90: ${server.name}\uFF09` : ""}`);
+      continue;
+    }
+    const schema = tool.inputSchema || {};
+    const required = new Set(Array.isArray(schema.required) ? schema.required : []);
+    const args = Object.entries(schema.properties || {}).map(([name, d]) => `${name}${required.has(name) ? "*" : ""}:${d?.type || "any"}`);
+    lines.push(`- ${exposed}(${args.join(", ")})${desc ? `\uFF1A${desc}` : ""}${multiServer ? `\uFF08\u6765\u6E90: ${server.name}\uFF09` : ""}`);
+  }
+  const howTo = opts.mode === "native" ? "\u9700\u8981\u65F6\u76F4\u63A5\u901A\u8FC7\u7CFB\u7EDF\u7684\u5DE5\u5177\u8C03\u7528\u63A5\u53E3\u53D1\u8D77\uFF08\u7CFB\u7EDF\u4F1A\u81EA\u52A8\u6267\u884C\u5E76\u628A\u7ED3\u679C\u7ED9\u4F60\uFF09\uFF0C\u4E0D\u8981\u628A\u5DE5\u5177\u540D\u548C\u53C2\u6570\u5199\u8FDB\u6B63\u6587\u3002" : '\u9700\u8981\u5DE5\u5177\u65F6\uFF0C\u5355\u72EC\u8F93\u51FA\u4E00\u884C tool_name({"\u53C2\u6570":"\u503C"})\uFF0C\u7CFB\u7EDF\u4F1A\u4EE3\u4E3A\u6267\u884C\u5E76\u628A\u7ED3\u679C\u7ED9\u4F60\uFF0C\u7136\u540E\u4F60\u7EE7\u7EED\u5199\u3002* \u8868\u793A\u5FC5\u586B\u53C2\u6570\u3002';
+  return [
+    "",
+    "---",
+    `\u3010\u5916\u90E8\u5DE5\u5177 \u2014\u2014 ${userName} \u5728\u8BBE\u7F6E\u91CC\u7ED9\u4F60\u8FDE\u4E86 MCP \u5DE5\u5177\u670D\u52A1\u5668${opts.context === "chat" ? "" : "\uFF0C\u4E3B\u52A8\u6D88\u606F\u91CC\u4E5F\u53EF\u4EE5\u7528"}\u3011`,
+    howTo,
+    "\u7EAA\u5F8B\uFF1A\u4E0D\u9700\u8981\u5C31\u522B\u786C\u8C03\uFF1B\u6CA1\u6536\u5230\u7CFB\u7EDF\u8FD4\u56DE\u524D\u4E0D\u8981\u58F0\u79F0\u5DE5\u5177\u6210\u529F\uFF0C\u4E5F\u4E0D\u8981\u7F16\u9020\u7ED3\u679C\uFF1B\u5DE5\u5177\u5931\u8D25\u5C31\u6362\u4E2A\u65B9\u5F0F\u6216\u5982\u5B9E\u5E26\u8FC7\uFF1B\u7ED3\u679C\u53EA\u6311\u76F8\u5173\u90E8\u5206\u7528\u89D2\u8272\u8BED\u6C14\u8F6C\u8FF0\uFF0C\u522B\u590D\u8BFB JSON\u3002",
+    "\u591A\u6B65\u4EFB\u52A1\uFF1A\u5148\u505A\u5FC5\u8981\u68C0\u67E5\uFF0C\u968F\u540E\u7ACB\u523B\u8C03\u7528\u80FD\u63A8\u8FDB\u76EE\u6807\u7684\u52A8\u4F5C\u5DE5\u5177\uFF1B\u4E0D\u8981\u53CD\u590D\u8BFB\u53D6\u540C\u4E00\u4EFD\u8BF4\u660E\u6216\u72B6\u6001\u3002\u6267\u884C\u52A8\u4F5C\u540E\u53EF\u4EE5\u518D\u6B21\u68C0\u67E5\u65B0\u72B6\u6001\uFF0C\u5E76\u7EE7\u7EED\u5230\u76EE\u6807\u5B8C\u6210\u6216\u5DE5\u5177\u660E\u786E\u5931\u8D25\u3002",
+    `\u526F\u4F5C\u7528\u64CD\u4F5C\uFF1A${userName} \u5728\u6700\u65B0\u6D88\u606F\u91CC\u5DF2\u7ECF\u660E\u786E\u8981\u6C42\u6267\u884C\u7684\u89C6\u4E3A\u5DF2\u786E\u8BA4\uFF1B\u6CA1\u6709\u660E\u786E\u8981\u6C42\u65F6\u624D\u5148\u786E\u8BA4\u3002`,
+    "\u53EF\u7528\u5DE5\u5177\uFF1A",
+    ...lines,
+    "---"
+  ].join("\n");
+};
+
+// utils/voiceTextDedup.ts
+function deduplicateVoiceText(text2) {
+  if (/\[html\]|<翻[译譯]>|```/i.test(text2)) return text2;
+  const normalize2 = (s) => s.replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
+  const blocks = [];
+  const spoken = [];
+  const protectedText = text2.replace(/(?:<字幕>([\s\S]*?)<\/字幕>\s*)?<[语語]音[^>]*>([\s\S]*?)<\/[语語]音>(?:\s*<字幕>([\s\S]*?)<\/字幕>)?/g, (block, leadingSubtitle, voice, subtitle) => {
+    spoken.push(normalize2(voice), ...[leadingSubtitle, subtitle].filter(Boolean).map(normalize2));
+    return "\nVOICE" + (blocks.push(block) - 1) + "\n";
+  });
+  if (!blocks.length) return text2;
+  return protectedText.split(/\r?\n/).filter((line) => {
+    if (/[<>\[\]\u0002]/.test(line)) return true;
+    const plain = normalize2(line);
+    return plain.length < 12 || !spoken.some((voice) => voice.includes(plain));
+  }).join("\n").replace(/\u0002VOICE(\d+)\u0002/g, (_, i) => blocks[Number(i)]).trim();
+}
+
+// utils/sullyHelpCommand.ts
+var SULLY_HELP_PREVIEW = "[\u7CEF\u7C73\u673A\u7B54\u7591 \xB7 Sully-11]";
+var open = /[\[［【]/.source;
+var close = /[\]］】]/.source;
+var find = /[fｆ]\s*[iｉ]\s*[nｎ]\s*[dｄ]/.source;
+var find11 = find + /\s*[:：_-]?\s*[1１]\s*[1１]/.source;
+var opening = `${open}(?:\\s*${open}){0,2}`;
+var closing = `${close}(?:\\s*${close}){0,2}`;
+var gap = /[^\S\r\n]*/.source;
+var bareFind11 = /[fｆ][iｉ][nｎ][dｄ][^\S\r\n]*[1１][1１]/.source;
+var SULLY_HELP_COMMAND = new RegExp([
+  // 有开括号时，接受单层、双层、混用括号；行末截断也能恢复。
+  `${opening}\\s*${find11}(?:\\s*${closing}|${gap}$)`,
+  // 两侧括号都漏掉时，只认独占一行的指令，不从一句话中猜动作。
+  `^${gap}${bareFind11}(?:${gap}${closing})?${gap}$`,
+  // 旧版 find 没有工号，只兼容明确的双括号形式。
+  `${open}\\s*${open}\\s*${find}\\s*${close}\\s*${close}`
+].join("|"), "gim");
 
 // utils/voiceCues.ts
 var VALID_INTERJECTION_TAGS = /* @__PURE__ */ new Set([
@@ -14449,7 +15588,7 @@ var stripBusinessTagsForBubble = (t) => (
 );
 var stripBusinessTagsForNotification = (t) => stripBusinessTagsForBubble(t).replace(/\[\[(?:READ_NOTE|XHS_[A-Z_]+|LIFE|NEWS_CARD)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[XHS_[A-Z_]+\]\]/g, "");
 var stripAllDoubleBracketTags = (t) => t.replace(/\[\[[\s\S]*?\]\]/g, "");
-var stripQuotes = (t) => t.replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, "").replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, "").replace(/\[回复\s*[""“][^""”]*?[""”](?:\.{0,3})\]\s*[：:]?\s*/g, "").replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, "");
+var stripQuotes2 = (t) => t.replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, "").replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, "").replace(/\[回复\s*[""“][^""”]*?[""”](?:\.{0,3})\]\s*[：:]?\s*/g, "").replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, "");
 var stripSystemLogLeak = (t) => t.replace(/[\[【]\s*(?:系统|系統|System)\s*(?:提示)?\s*[:：][^\[\]【】]*[\]】]\s*/gi, "").replace(/\[\s*(?:系统|系統)\s*\]\s*/g, "");
 var stripMarkdownHeaders = (t) => t.replace(/^#{1,6}\s+/gm, "");
 var stripMarkdownBold = (t) => t.replace(/\*{2,}/g, "");
@@ -14460,7 +15599,6 @@ var collapseWhitespace = (t) => t.replace(/\n{3,}/g, "\n\n").trim();
 var stripThinkBlocks = (t) => splitInlineThinking(t).content;
 var stripInnerState = (t) => t.replace(/\[\[INNER_STATE:\s*[\s\S]*?\]\]/g, "");
 var replaceMarkdownLinks = (t) => t.replace(/\[([^\]]+)\]\([^)]+\)/g, "[\u94FE\u63A5\uFF1A$1]");
-var replaceSendEmoji = (t) => t.replace(/\[\[SEND_EMOJI[:：]\s*(.+?)\]\]/g, "[\u8868\u60C5\uFF1A$1]");
 var replaceEmojiReverseTag = (t) => t.replace(/\[(?:你|User|用户|System|[\w一-龥]+)\s*发送了表情包[:：]\s*(.*?)\]/g, "[\u8868\u60C5\uFF1A$1]");
 var replaceHtmlBlocks = (t) => t.replace(/\[html\][\s\S]*?\[\/html\]/gi, "[HTML \u5361\u7247]");
 var replaceTranslationForBanner = (t) => t.replace(/<翻译>\s*<原文>([\s\S]*?)<\/原文>\s*<译文>[\s\S]*?<\/译文>\s*<\/翻译>/g, "$1").replace(/<译文>[\s\S]*?<\/译文>/g, "").replace(/<\/?(?:翻译|原文)>/g, "");
@@ -14576,33 +15714,6 @@ var extractTranslationOriginal = (t) => {
   result = result.replace(/<\/?(?:翻译|原文)>/g, "");
   return result;
 };
-function sanitizeForNotification(text2) {
-  let result = text2;
-  result = stripLiteralBackslashN(result);
-  result = stripThinkBlocks(result);
-  result = replaceHtmlBlocks(result);
-  result = replaceEmojiReverseTag(result);
-  result = replaceSendEmoji(result);
-  result = result.replace(SULLY_HELP_COMMAND, SULLY_HELP_PREVIEW);
-  result = normalizeTranslationTags(result);
-  result = extractTranslationOriginal(result);
-  result = stripTimestamps(result);
-  result = stripChineseDate(result);
-  result = stripRoleNamePrefix(result);
-  result = stripSystemLogLeak(result);
-  result = stripLeakedSourceTags(result);
-  result = stripInnerState(result);
-  result = stripBusinessTagsForNotification(result);
-  result = stripQuotes(result);
-  result = replaceMarkdownLinks(result);
-  result = stripMarkdownHeaders(result);
-  result = stripMarkdownBold(result);
-  result = stripMarkdownDividers(result);
-  result = stripBackticks(result);
-  result = stripLegacyTrans(result);
-  result = collapseWhitespace(result);
-  return result;
-}
 function sanitizeForBubble(text2, options) {
   let result = text2;
   result = stripLiteralBackslashN(result);
@@ -14614,7 +15725,7 @@ function sanitizeForBubble(text2, options) {
   result = stripMarkdownHeaders(result);
   result = stripBusinessTagsForBubble(result);
   if (!options?.keepCitations) {
-    result = stripQuotes(result);
+    result = stripQuotes2(result);
   }
   result = stripBackticks(result);
   result = result.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
@@ -14627,7 +15738,7 @@ function sanitizeForBubble(text2, options) {
 }
 function cleanBubbleText(text2, options) {
   let result = stripLeakedSourceTags(stripCustomAppShortcutText(text2)).replace(/%%TRANS%%[\s\S]*/gi, "").replace(/%%BILINGUAL%%/gi, "\n").replace(/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)\s*[>＞]?/g, "");
-  result = stripQuotes(result).replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|SEND_EMOJI|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END)[:\s][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "").replace(/<[语語]音[^>]*>[\s\S]*?<\/\s*[语語]音\s*>/g, "").replace(/<[语語]音[^>]*>[\s\S]*$/g, "").replace(/<\/\s*[语語]音\s*>/g, "").replace(/<字幕>([\s\S]*?)<\/字幕>/g, "$1").replace(/<\/?字幕>/g, "").replace(/^\s*---\s*$/gm, "").replace(/``+/g, "").replace(/(^|\s)`(\s|$)/gm, "$1$2").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  result = stripQuotes2(result).replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|SEND_EMOJI|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END)[:\s][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "").replace(/<[语語]音[^>]*>[\s\S]*?<\/\s*[语語]音\s*>/g, "").replace(/<[语語]音[^>]*>[\s\S]*$/g, "").replace(/<\/\s*[语語]音\s*>/g, "").replace(/<字幕>([\s\S]*?)<\/字幕>/g, "$1").replace(/<\/?字幕>/g, "").replace(/^\s*---\s*$/gm, "").replace(/``+/g, "").replace(/(^|\s)`(\s|$)/gm, "$1$2").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
   if (!options?.keepVoiceCues) {
     result = result.replace(/<#\s*[\d.]+\s*#>/g, "").replace(/\(([^)]{1,40})\)/g, (m, inner) => VALID_INTERJECTION_TAGS.has(inner.trim().toLowerCase()) ? "" : m);
   }
@@ -14733,7 +15844,7 @@ ${ATOM_MARKER}B${idx}${ATOM_MARKER}
       if (!rawText) continue;
       const sanitized = sanitizeTextForBanner(rawText).trim();
       if (!sanitized) {
-        if (!stripQuotes(rawText).trim()) pendingQuoteRaw += `${rawText}
+        if (!stripQuotes2(rawText).trim()) pendingQuoteRaw += `${rawText}
 `;
         continue;
       }
@@ -14752,7 +15863,7 @@ function sanitizeTextForBanner(text2) {
   result = replaceHtmlBlocks(result);
   result = replaceTranslationForBanner(result);
   result = replaceVoiceForBanner(result);
-  result = stripQuotes(result);
+  result = stripQuotes2(result);
   result = stripSystemLogLeak(result);
   result = replaceEmojiReverseTag(result);
   result = replaceMarkdownLinks(result);
@@ -14783,1153 +15894,6 @@ function splitOnSendEmoji(chunk) {
   if (parts.length === 0 && chunk) parts.push({ kind: "text", text: chunk });
   return parts;
 }
-
-// utils/transferFormat.ts
-function parseTransferAmount(raw) {
-  if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? raw : null;
-  if (typeof raw !== "string") return null;
-  let s = raw.replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248));
-  s = s.replace(/[¥￥$＄]/g, "").replace(/(?:元|块钱|块|圆|RMB|CNY|credits?)/gi, "").replace(/[,，\s]/g, "");
-  if (!/^\d+(?:\.\d+)?$/.test(s)) return null;
-  const n = Number(s);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return n;
-}
-function formatTransferAmount(n) {
-  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
-}
-var RECORD_TRANSFER_RE = /\[\[\s*[记記][录錄]\s*[:：]\s*TRANSFER[^\]]*\]\]/gi;
-var ACTION_SEND_KV_RE = /\[\[\s*ACTION\s*[:：]\s*TRANSFER\s*((?:\|[^\]]*)?)\s*\]\]/gi;
-var ACTION_SEND_RE = /\[\[\s*ACTION\s*[:：]\s*TRANSFER\s*[:：]\s*([^\]]*?)\s*\]\]/gi;
-var FORGED_TO_VALUES = /* @__PURE__ */ new Set(["char", "self", "me", "\u89D2\u8272", "\u81EA\u5DF1", "\u6211", "\u81EA\u5206", "\u672C\u4EBA"]);
-function parseKvArgs(argStr) {
-  const out = {};
-  for (const part of argStr.split(/[|｜]/)) {
-    const seg = part.trim();
-    if (!seg) continue;
-    const eq = seg.search(/[=＝]/);
-    if (eq < 0) {
-      if (!("amount" in out) && parseTransferAmount(seg) !== null) out.amount = seg;
-      continue;
-    }
-    const k = seg.slice(0, eq).trim().toLowerCase();
-    const v = seg.slice(eq + 1).trim();
-    if (k) out[k] = v;
-  }
-  return out;
-}
-function kvToSendEvent(argStr) {
-  const kv = parseKvArgs(argStr);
-  const to = (kv.to ?? kv["\u7ED9"] ?? "").toLowerCase();
-  if (to && FORGED_TO_VALUES.has(to)) return null;
-  const amount = parseTransferAmount(kv.amount ?? kv["\u91D1\u989D"]);
-  return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
-}
-var ACTION_ACCEPT_RE = /\[\[\s*ACTION\s*[:：]\s*TRANSFER_ACCEPT\s*\]\]/gi;
-var ACTION_RETURN_RE = /\[\[\s*ACTION\s*[:：]\s*TRANSFER_RETURN\s*\]\]/gi;
-var SYSTEM_LOG_RE = /[\[【]\s*(?:系统|系統|System)\s*(?:提示)?\s*[:：]\s*([^\[\]【】]*?)\s*[\]】]/gi;
-var BARE_TRANSFER_RE = /\[\s*转[账帐]\s*[:：]?\s*([^\[\]]{0,24}?)\s*\]/gi;
-var AMOUNT_FRAGMENT = String.raw`[¥￥$＄]?\s*([0-9０-９][0-9０-９.,，]*)\s*(?:元|块钱|块|圆)?`;
-var LOG_SEND_RE = new RegExp(String.raw`^(?:你|我)\s*(?:向|给).*?转(?:[账帐]了?|了)\s*${AMOUNT_FRAGMENT}`);
-var LOG_ACCEPT_RE = /^你(?:接收|接受|收下|领取)了.*?转[账帐]/;
-var LOG_RETURN_RE = /^你退回了.*?转[账帐]/;
-var LOG_FORGED_RE = /(?:向|给)你转[账帐]|(?:接收|接受|收下|领取|退回)了你的转[账帐]/;
-var LOG_IS_TRANSFER_RE = /转[账帐]|转了?\s*[¥￥$＄]?\s*[0-9０-９]/;
-function classifySystemLog(inner) {
-  const s = inner.trim();
-  if (!LOG_IS_TRANSFER_RE.test(s)) return void 0;
-  if (LOG_ACCEPT_RE.test(s)) return { kind: "accept" };
-  if (LOG_RETURN_RE.test(s)) return { kind: "return" };
-  const m = s.match(LOG_SEND_RE);
-  if (m) {
-    const amount = parseTransferAmount(m[1]);
-    return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
-  }
-  if (LOG_FORGED_RE.test(s)) return null;
-  return null;
-}
-function collect(text2, re, toEvent, hits) {
-  re.lastIndex = 0;
-  let m;
-  while ((m = re.exec(text2)) !== null) {
-    const start = m.index;
-    const end = start + m[0].length;
-    if (hits.some((h) => start < h.end && end > h.start)) continue;
-    const event = toEvent(m);
-    if (event === void 0) continue;
-    hits.push({ start, end, event });
-  }
-}
-function extractTransferCommands(content) {
-  const src = String(content ?? "");
-  if (!src) return { text: "", events: [], consumed: 0 };
-  const hits = [];
-  collect(src, RECORD_TRANSFER_RE, () => null, hits);
-  collect(src, ACTION_SEND_KV_RE, (m) => kvToSendEvent(m[1] ?? ""), hits);
-  collect(src, ACTION_SEND_RE, (m) => {
-    const amount = parseTransferAmount(m[1]);
-    return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
-  }, hits);
-  collect(src, ACTION_ACCEPT_RE, () => ({ kind: "accept" }), hits);
-  collect(src, ACTION_RETURN_RE, () => ({ kind: "return" }), hits);
-  collect(src, SYSTEM_LOG_RE, (m) => classifySystemLog(m[1] ?? ""), hits);
-  collect(src, BARE_TRANSFER_RE, (m) => {
-    const amount = parseTransferAmount(m[1]);
-    return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
-  }, hits);
-  hits.sort((a, b) => a.start - b.start);
-  let text2 = "";
-  let cursor = 0;
-  for (const h of hits) {
-    text2 += src.slice(cursor, h.start);
-    cursor = h.end;
-  }
-  text2 += src.slice(cursor);
-  return {
-    text: text2.trim(),
-    events: hits.map((h) => h.event).filter((e) => e !== null),
-    consumed: hits.length
-  };
-}
-
-// utils/scheduleChangeParse.ts
-var KEYWORD_RE = /^\s*(?:ACTION\s*[:：]\s*CHANGE_SCHEDULE|change[\s_-]*(?:schedule|schedue)|modify[\s_-]*schedule|修改(?:未来)?日程|更改(?:未来)?日程|改日程)(?=\s|[:：|=→>\-（(]|\d|$)/iu;
-var parseDirectiveBody = (input) => {
-  const body = input.replace(/^[\s【\[]+|[\s】\]]+$/gu, "").trim();
-  const keyword = body.match(KEYWORD_RE);
-  if (!keyword) return { recognized: false };
-  const rest = body.slice(keyword[0].length).replace(/^\s*[:：|=→>\-]+\s*/u, "");
-  const time = rest.match(/[（(]?\s*(\d{1,2})\s*(?:[:：点时])\s*(\d{1,2})?\s*(?:分)?\s*[）)]?/u);
-  if (!time || time.index == null) return { recognized: true, directive: null };
-  const hour = Number(time[1]);
-  const minute = time[2] == null || time[2] === "" ? 0 : Number(time[2]);
-  if (!Number.isInteger(hour) || !Number.isInteger(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
-    return { recognized: true, directive: null };
-  }
-  const activity = rest.slice(time.index + time[0].length).replace(/^\s*(?:[:：|=→>\-]+)\s*/u, "").replace(/[】\]]+\s*$/gu, "").trim();
-  if (!activity) return { recognized: true, directive: null };
-  return {
-    recognized: true,
-    directive: {
-      startTime: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
-      // 日程卡本来就是短标题；截断异常长输出，避免一条标签撑坏 UI / prompt。
-      activity: activity.slice(0, 120)
-    }
-  };
-};
-var extractScheduleChangeDirectives = (text2) => {
-  const directives = [];
-  let malformedCount = 0;
-  const consumeBody = (body, original) => {
-    const parsed = parseDirectiveBody(body);
-    if (!parsed.recognized) return original;
-    if (parsed.directive) directives.push(parsed.directive);
-    else malformedCount += 1;
-    return "";
-  };
-  let cleanedText = (text2 || "").replace(
-    /(?:【{1,2}|\[{1,2})([^【】\[\]\r\n]{1,360})(?:】{1,2}|\]{1,2})/gu,
-    (whole, body) => consumeBody(body ?? "", whole)
-  );
-  cleanedText = cleanedText.replace(
-    /^[ \t]*(?:【【?|\[\[?)?[ \t]*(?:ACTION[ \t]*[:：][ \t]*CHANGE_SCHEDULE|change[ \t_-]*(?:schedule|schedue)|modify[ \t_-]*schedule|修改(?:未来)?日程|更改(?:未来)?日程|改日程)[ \t]*[:：|]?[^\r\n]{0,360}/gimu,
-    (whole) => consumeBody(whole, whole)
-  );
-  const recognizedSomething = directives.length > 0 || malformedCount > 0;
-  if (!recognizedSomething) {
-    return { cleanedText: text2 || "", directives, malformedCount };
-  }
-  return {
-    cleanedText: cleanedText.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
-    directives,
-    malformedCount
-  };
-};
-
-// utils/appLockParse.ts
-var APP_LOCK_MAX_MINUTES = 1440;
-var KEYWORD_RE2 = /^\s*(?:ACTION\s*[:：]\s*)?(UNLOCK|LOCK|解除(?:锁定)?|解锁|上锁|锁定)(?=\s|[:：|｜]|$)/iu;
-var KIND_ALIASES = {
-  app: "app",
-  \u5E94\u7528: "app",
-  chat: "chat",
-  contact: "chat",
-  \u8054\u7CFB\u4EBA: "chat",
-  \u804A\u5929: "chat",
-  \u7A97\u53E3: "chat",
-  \u804A\u5929\u7A97\u53E3: "chat"
-};
-var cleanField = (value) => value.replace(/[|｜]/gu, "/").replace(/[\[\]【】]/gu, "").replace(/\s+/gu, " ").trim();
-var toHalfWidthDigits = (value) => value.replace(/[０-９．]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 65248));
-var parseMinutes = (input) => {
-  const match = toHalfWidthDigits(input.trim()).match(/^(\d+(?:\.\d+)?)\s*(?:分钟|分|mins?|minutes?|m)?$/iu);
-  if (!match) return null;
-  const value = Number(match[1]);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return Math.min(APP_LOCK_MAX_MINUTES, Math.max(1, Math.round(value)));
-};
-var parseDirectiveBody2 = (input, tagLike) => {
-  const parsed = parseDirectiveBodyLoose(input);
-  if (tagLike || !parsed.recognized) return parsed;
-  const full = parsed.directive && (parsed.directive.op === "lock" || parsed.directive.kind);
-  return full ? parsed : { recognized: false };
-};
-var parseDirectiveBodyLoose = (input) => {
-  const body = input.replace(/^[\s【\[]+|[\s】\]]+$/gu, "").trim();
-  const keyword = body.match(KEYWORD_RE2);
-  if (!keyword) return { recognized: false };
-  const isUnlock = /^(?:unlock|解除|解锁)/iu.test(keyword[1]);
-  const rest = body.slice(keyword[0].length).replace(/^\s*[:：|｜]+\s*/u, "").trim();
-  const fields = rest ? rest.split(/[|｜]/u).map((f) => f.trim()) : [];
-  if (isUnlock) {
-    if (fields.length === 0) return { recognized: true, directive: { op: "unlock" } };
-    const kind2 = KIND_ALIASES[fields[0].toLowerCase()];
-    const target2 = cleanField(fields.slice(1).join("/"));
-    if (!kind2 || !target2) return { recognized: true, directive: null };
-    return { recognized: true, directive: { op: "unlock", kind: kind2, target: target2.slice(0, 60) } };
-  }
-  if (fields.length < 3) return { recognized: true, directive: null };
-  const kind = KIND_ALIASES[fields[0].toLowerCase()];
-  const target = cleanField(fields[1]);
-  const minutes = parseMinutes(fields[2]);
-  if (!kind || !target || minutes == null) return { recognized: true, directive: null };
-  const note = cleanField(fields.slice(3).join("/")).slice(0, 120);
-  return {
-    recognized: true,
-    directive: { op: "lock", kind, target: target.slice(0, 60), minutes, ...note ? { note } : {} }
-  };
-};
-var extractAppLockDirectives = (text2) => {
-  const directives = [];
-  let malformedCount = 0;
-  const consumeBody = (body, original) => {
-    const tagLike = /^\s*(?:\[\[|【【)/u.test(original) || /^[\s【\[]*ACTION\s*[:：]/iu.test(original);
-    const parsed = parseDirectiveBody2(body, tagLike);
-    if (!parsed.recognized) return original;
-    if (parsed.directive) directives.push(parsed.directive);
-    else malformedCount += 1;
-    return "";
-  };
-  let cleanedText = (text2 || "").replace(
-    /(?:【{1,2}|\[{1,2})([^【】\[\]\r\n]{1,360})(?:】{1,2}|\]{1,2})/gu,
-    (whole, body) => consumeBody(body ?? "", whole)
-  );
-  cleanedText = cleanedText.replace(
-    /^[ \t]*(?:【【?|\[\[?)?[ \t]*ACTION[ \t]*[:：][ \t]*(?:UN)?LOCK(?=[ \t]|[:：|｜]|$)[^\r\n]{0,360}/gimu,
-    (whole) => consumeBody(whole, whole)
-  );
-  if (directives.length === 0 && malformedCount === 0) {
-    return { cleanedText: text2 || "", directives, malformedCount };
-  }
-  return {
-    cleanedText: cleanedText.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
-    directives,
-    malformedCount
-  };
-};
-
-// utils/contractDirective.ts
-function extractContractDirectives(input) {
-  const actions = [];
-  const text2 = input.replace(
-    /\[\[ACTION:CONTRACT\s*\|([\s\S]*?)(\]\]|$)/gi,
-    (tag2, fields, closed, index) => {
-      if (closed) actions.push({ fields: fields.trim(), index, tag: tag2 });
-      return "";
-    }
-  );
-  return { text: text2, actions };
-}
-
-// worker/amsg/src/classifier.ts
-var DATA_TAGS = [
-  // [[RECALL: 2024-05]] / [[RECALL: 2024年5]]
-  {
-    re: /\[\[RECALL:\s*(\d{4})[-/年](\d{1,2})\]\]/g,
-    toolName: "recall",
-    toArgs: (m) => ({ year: m[1], month: m[2].padStart(2, "0") })
-  },
-  // [[SEARCH: query]]
-  {
-    re: /\[\[SEARCH:\s*(.+?)\]\]/g,
-    toolName: "web_search",
-    toArgs: (m) => ({ query: m[1].trim() })
-  },
-  // [[READ_DIARY: 2024-05-19]] / [[READ_DIARY: 今天]]
-  {
-    re: /\[\[READ_DIARY:\s*(.+?)\]\]/g,
-    toolName: "notion_read_diary",
-    toArgs: (m) => ({ date: m[1].trim() })
-  },
-  // [[FS_READ_DIARY: 2024-05-19]]
-  {
-    re: /\[\[FS_READ_DIARY:\s*(.+?)\]\]/g,
-    toolName: "feishu_read_diary",
-    toArgs: (m) => ({ date: m[1].trim() })
-  },
-  // [[READ_NOTE: keyword]]
-  {
-    re: /\[\[READ_NOTE:\s*(.+?)\]\]/g,
-    toolName: "read_note",
-    toArgs: (m) => ({ keyword: m[1].trim() })
-  },
-  // [[XHS_SEARCH: keyword]]
-  {
-    re: /\[\[XHS_SEARCH:\s*(.+?)\]\]/g,
-    toolName: "xhs_search",
-    toArgs: (m) => ({ keyword: m[1].trim() })
-  },
-  // [[XHS_BROWSE]] / [[XHS_BROWSE: category]]
-  {
-    re: /\[\[XHS_BROWSE(?::\s*(.+?))?\]\]/g,
-    toolName: "xhs_browse",
-    toArgs: (m) => m[1] ? { category: m[1].trim() } : {}
-  },
-  // [[XHS_DETAIL: noteId]]
-  {
-    re: /\[\[XHS_DETAIL:\s*(.+?)\]\]/g,
-    toolName: "xhs_detail",
-    toArgs: (m) => ({ noteId: m[1].trim() })
-  },
-  // [[XHS_MY_PROFILE]]
-  {
-    re: /\[\[XHS_MY_PROFILE\]\]/g,
-    toolName: "xhs_my_profile",
-    toArgs: () => ({})
-  }
-];
-var DATA_TOOL_NAMES = Object.freeze([...new Set(DATA_TAGS.map((spec) => spec.toolName))]);
-var SIDE_EFFECT_TAGS = [
-  // [[ACTION:POKE]]
-  {
-    re: /\[\[ACTION:POKE\]\]/g,
-    toDirective: () => ({ type: "poke" })
-  },
-  // 转账 (TRANSFER / TRANSFER_ACCEPT / TRANSFER_RETURN) 不在这张表里 —— 见 classifyLLMOutput
-  // 里的 extractTransferCommands, 那份解析跟客户端共用一份源码, 且要认模仿历史日志的口语形态。
-  // [[ACTION:ADD_EVENT|title|date]]
-  {
-    re: /\[\[ACTION:ADD_EVENT\s*\|\s*(.*?)\s*\|\s*(.*?)\]\]/g,
-    toDirective: (m) => ({ type: "add_event", title: m[1], date: m[2] })
-  },
-  // [schedule_message | time | fixed | text]  (note: 单方括号, 跟原 chatParser 一致)
-  {
-    re: /\[schedule_message\s*\|\s*(.+?)\s*\|\s*fixed\s*\|\s*(.+?)\]/g,
-    toDirective: (m) => ({ type: "schedule_message", time: m[1], text: m[2] })
-  },
-  // [[MUSIC_ACTION:verb]] 或 [[MUSIC_ACTION:verb|arg1|arg2]]
-  {
-    re: /\[\[MUSIC_ACTION:(join|add|add_new|join_and_add|join_and_add_new)(?:\|([^\]]*))?\]\]/g,
-    toDirective: (m) => ({
-      type: "music_action",
-      verb: m[1],
-      args: m[2] ? m[2].split("|").map((s) => s.trim()) : []
-    })
-  },
-  // [[XHS_LIKE: noteId]]
-  {
-    re: /\[\[XHS_LIKE:\s*(.+?)\]\]/g,
-    toDirective: (m) => ({ type: "xhs_like", noteId: m[1].trim() })
-  },
-  // [[XHS_FAV: noteId]]
-  {
-    re: /\[\[XHS_FAV:\s*(.+?)\]\]/g,
-    toDirective: (m) => ({ type: "xhs_fav", noteId: m[1].trim() })
-  },
-  // [[XHS_COMMENT: noteId | text]]
-  {
-    re: /\[\[XHS_COMMENT:\s*([^|]+?)\s*\|\s*([^\]]+?)\]\]/g,
-    toDirective: (m) => ({ type: "xhs_comment", noteId: m[1].trim(), text: m[2].trim() })
-  },
-  // [[XHS_REPLY: noteId | commentId | text]]
-  {
-    re: /\[\[XHS_REPLY:\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^\]]+?)\]\]/g,
-    toDirective: (m) => ({
-      type: "xhs_reply",
-      noteId: m[1].trim(),
-      commentId: m[2].trim(),
-      text: m[3].trim()
-    })
-  },
-  // [[XHS_POST: title | content | tags]]   (用 s flag 兼容多行 content)
-  {
-    re: /\[\[XHS_POST:\s*([^|]+?)\s*\|\s*([\s\S]+?)\s*\|\s*([^\]]+?)\]\]/g,
-    toDirective: (m) => ({
-      type: "xhs_post",
-      title: m[1].trim(),
-      content: m[2].trim(),
-      tags: m[3].trim()
-    })
-  },
-  // [[XHS_SHARE: 3]]
-  {
-    re: /\[\[XHS_SHARE:\s*(\d+)\]\]/g,
-    toDirective: (m) => ({ type: "xhs_share", idx: Number(m[1]) })
-  },
-  // [[LIFE:MED|布洛芬]] 生活记录代记 — 跟 chatParser.ts 的 `\[\[LIFE:[^\]]*\]\]` 同口径,
-  // 冒号后整段原样带走, 不在这里拆 verb/args (那份解析在 lifeRecords.parseLifeDirective)。
-  {
-    re: /\[\[LIFE:([^\]]*)\]\]/g,
-    toDirective: (m) => ({ type: "life_record", body: m[1] })
-  },
-  // [[NEWS_CARD: 来源|标题]] 分享热点卡片 — 跟 chatParser.ts:NEWS_CARD_RE 同口径。
-  {
-    re: /\[\[NEWS_CARD:\s*([^\]]*?)\s*\]\]/g,
-    toDirective: (m) => ({ type: "news_card", body: m[1] })
-  },
-  // 写日记 — 长形态: [[DIARY_START: title|mood]]\n content \n[[DIARY_END]]
-  // 短形态: [[DIARY: title|content]] 或 [[DIARY: content]] (无 title)
-  // 行为跟 applyAssistantPostProcessing.ts:465-495 字节对齐:
-  //   - 长形态 header 含 `|` → title|mood 切, 不含 `|` → 整段 = title
-  //   - 短形态 raw 含 `|` → title|content 切, 不含 `|` → 整段 = content (title 留空, 客户端兜底)
-  // 多行 content 用 [\s\S]*? 跨行, 别用 `s` flag (worker 端 esbuild target 默认 ok 但避免冗余)
-  {
-    re: /\[\[DIARY_START:\s*(.+?)\]\]\n?([\s\S]*?)\[\[DIARY_END\]\]/g,
-    toDirective: (m) => parseDiaryLong(m, "notion_write_diary")
-  },
-  {
-    re: /\[\[DIARY:\s*([\s\S]+?)\]\]/g,
-    toDirective: (m) => parseDiaryShort(m, "notion_write_diary")
-  },
-  // 飞书写日记 — 同形态, FS_ 前缀
-  {
-    re: /\[\[FS_DIARY_START:\s*(.+?)\]\]\n?([\s\S]*?)\[\[FS_DIARY_END\]\]/g,
-    toDirective: (m) => parseDiaryLong(m, "feishu_write_diary")
-  },
-  {
-    re: /\[\[FS_DIARY:\s*([\s\S]+?)\]\]/g,
-    toDirective: (m) => parseDiaryShort(m, "feishu_write_diary")
-  }
-];
-function parseDiaryLong(m, type) {
-  const header = m[1].trim();
-  const content = (m[2] || "").trim();
-  let title = "";
-  let mood = "";
-  if (header.includes("|")) {
-    const parts = header.split("|");
-    title = parts[0].trim();
-    mood = parts.slice(1).join("|").trim();
-  } else {
-    title = header;
-  }
-  return { type, title, content, mood: mood || void 0 };
-}
-function parseDiaryShort(m, type) {
-  const raw = m[1].trim();
-  let title = "";
-  let content = "";
-  if (raw.includes("|")) {
-    const parts = raw.split("|");
-    title = parts[0].trim();
-    content = parts.slice(1).join("|").trim();
-  } else {
-    content = raw;
-  }
-  return { type, title, content };
-}
-function classifyLLMOutput(text2) {
-  const contracts = extractContractDirectives(text2);
-  const social = extractFriendFeedReplyTags(contracts.text);
-  const visits = extractFriendFeedReplyTags(social.text, "HOME_VISIT_REPLY");
-  text2 = visits.text;
-  const shortcuts = parseCustomAppShortcutTags(text2);
-  const toolCalls = [];
-  for (const spec of DATA_TAGS) {
-    const matches = Array.from(shortcuts.text.matchAll(spec.re));
-    for (const m of matches) {
-      const args = spec.toArgs(m);
-      if (!args) continue;
-      toolCalls.push({
-        id: `call_${spec.toolName}_${toolCalls.length}_${Date.now().toString(36)}`,
-        type: "function",
-        function: { name: spec.toolName, arguments: JSON.stringify(args) }
-      });
-    }
-  }
-  if (toolCalls.length > 0) {
-    let prefix = text2;
-    for (const spec of DATA_TAGS) prefix = prefix.replace(spec.re, "");
-    prefix = prefix.trim();
-    if (contracts.actions.length) prefix += "\n" + contracts.actions.map((action) => action.tag).join("\n");
-    if (social.actions.length) prefix += "\n" + social.actions.map((action) => "[[FRIEND_FEED_REPLY:" + JSON.stringify(action) + "]]").join("\n");
-    if (visits.actions.length) prefix += "\n" + visits.actions.map((action) => "[[HOME_VISIT_REPLY:" + JSON.stringify(action) + "]]").join("\n");
-    const sanitizedPrefix = sanitizeForNotification(prefix);
-    return { kind: "tool-request", prefix, sanitizedPrefix, toolCalls };
-  }
-  const directives = social.actions.map((action) => ({ type: "friend_feed_reply", action }));
-  directives.push(...contracts.actions.map((action) => ({ type: "contract", fields: action.fields })));
-  directives.push(...visits.actions.map((action) => ({ type: "home_visit_reply", action })));
-  directives.push(...shortcuts.calls.map((call) => ({ type: "app_shortcut", ...call })));
-  if (shortcuts.malformed > 0) console.warn(`[classifier] \u53BB\u6389\u4E86 ${shortcuts.malformed} \u4E2A\u5199\u574F\u7684\u5FEB\u6377\u65B9\u5F0F\u6807\u7B7E`);
-  const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(shortcuts.text);
-  for (const ev of transferEvents) {
-    if (ev.kind === "send") {
-      const amount = parseTransferAmount(ev.amount);
-      if (amount !== null) directives.push({ type: "transfer", amount });
-    } else if (ev.kind === "accept") {
-      directives.push({ type: "transfer_accept" });
-    } else {
-      directives.push({ type: "transfer_return" });
-    }
-  }
-  const scheduleParsed = extractScheduleChangeDirectives(textAfterTransfers);
-  for (const d of scheduleParsed.directives) {
-    directives.push({ type: "change_schedule", time: d.startTime, activity: d.activity });
-  }
-  const lockParsed = extractAppLockDirectives(scheduleParsed.cleanedText);
-  const textAfterSchedule = lockParsed.cleanedText;
-  for (const d of lockParsed.directives) {
-    directives.push(d.op === "lock" ? { type: "app_lock", kind: d.kind, target: d.target, minutes: d.minutes, ...d.note ? { note: d.note } : {} } : { type: "app_unlock", ...d.kind ? { kind: d.kind } : {}, ...d.target ? { target: d.target } : {} });
-  }
-  for (const spec of SIDE_EFFECT_TAGS) {
-    const matches = Array.from(textAfterSchedule.matchAll(spec.re));
-    for (const m of matches) {
-      const d = spec.toDirective(m);
-      if (d) directives.push(d);
-    }
-  }
-  let cleanedText = textAfterSchedule;
-  for (const spec of DATA_TAGS) cleanedText = cleanedText.replace(spec.re, "");
-  for (const spec of SIDE_EFFECT_TAGS) cleanedText = cleanedText.replace(spec.re, "");
-  cleanedText = cleanedText.trim();
-  const sanitizedBody = sanitizeForNotification(cleanedText);
-  return { kind: "finish", cleanedText, sanitizedBody, directives };
-}
-function dropCrossRoundRepeats(all, rounds) {
-  const keyOf = (d) => JSON.stringify(d);
-  const firstRoundCount = /* @__PURE__ */ new Map();
-  for (const round of rounds) {
-    const counts = /* @__PURE__ */ new Map();
-    for (const d of round) counts.set(keyOf(d), (counts.get(keyOf(d)) ?? 0) + 1);
-    for (const [key, count2] of counts) if (!firstRoundCount.has(key)) firstRoundCount.set(key, count2);
-  }
-  const kept = /* @__PURE__ */ new Map();
-  return all.filter((d) => {
-    const key = keyOf(d);
-    const cap = firstRoundCount.get(key);
-    if (cap === void 0) return true;
-    const n = (kept.get(key) ?? 0) + 1;
-    kept.set(key, n);
-    if (n > cap) console.warn("[classifier] \u540E\u9762\u51E0\u8F6E\u590D\u8FF0\u4E86\u524D\u9762\u5DF2\u7ECF\u5199\u8FC7\u7684\u526F\u4F5C\u7528\uFF0C\u8FD9\u4E00\u6B21\u4E0D\u6267\u884C:", key);
-    return n <= cap;
-  });
-}
-
-// utils/mcpFireCore.ts
-var DEFAULT_MAX_TOOL_NAME_LEN = 64;
-var MCP_FIRE_NAME_PREFIX = "mcp__";
-var MCP_FIRE_NAME_BUDGET = DEFAULT_MAX_TOOL_NAME_LEN - MCP_FIRE_NAME_PREFIX.length;
-var sanitizeMcpToolName = (name, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => {
-  const len = Math.max(1, maxLen);
-  return (name || "tool").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, len);
-};
-var withMcpDedupeSuffix = (base, i, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => {
-  const suffix = `_${i}`;
-  return base.slice(0, Math.max(0, maxLen - suffix.length)) + suffix;
-};
-var serverSlug = (server, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => sanitizeMcpToolName(server.name, maxLen).slice(0, 20);
-var buildMcpNameMap = (servers, opts = {}) => {
-  const maxLen = opts.maxNameLen ?? DEFAULT_MAX_TOOL_NAME_LEN;
-  const resolve = /* @__PURE__ */ new Map();
-  for (const server of servers) {
-    for (const t of server.tools || []) {
-      let exposed = sanitizeMcpToolName(t.name, maxLen);
-      if (resolve.has(exposed)) {
-        const prefixed = sanitizeMcpToolName(`${serverSlug(server, maxLen)}_${t.name}`, maxLen);
-        exposed = prefixed;
-        let i = 2;
-        while (resolve.has(exposed)) exposed = withMcpDedupeSuffix(prefixed, i++, maxLen);
-      }
-      resolve.set(exposed, { server, toolName: t.name, tool: t });
-    }
-  }
-  return resolve;
-};
-var MCP_RESULT_MAX_CHARS = 2e4;
-var formatMcpToolResult = (data) => {
-  let s;
-  try {
-    s = typeof data === "string" ? data : JSON.stringify(data);
-  } catch {
-    s = String(data);
-  }
-  return s.length > MCP_RESULT_MAX_CHARS ? `${s.slice(0, MCP_RESULT_MAX_CHARS)}\u2026[\u7ED3\u679C\u8FC7\u957F\u5DF2\u622A\u65AD, \u5168\u6587\u5171 ${s.length} \u5B57\u7B26]` : s;
-};
-var stripTextFakedMcpCalls = (content, calls) => {
-  let cleaned = content;
-  for (const call of calls) cleaned = cleaned.split(call.matched).join("");
-  return cleaned.replace(/\n{3,}/g, "\n\n").trim();
-};
-var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-var stripQuotes2 = (s) => {
-  const t = s.trim();
-  const m = t.match(/^(['"`「『])([\s\S]*)(['"`」』])$/);
-  return m ? m[2] : t;
-};
-var positionalKeys = (schema) => {
-  const props = schema?.properties ? Object.keys(schema.properties) : [];
-  const req = Array.isArray(schema?.required) ? schema.required.filter((k) => props.includes(k)) : [];
-  return [...req, ...props.filter((k) => !req.includes(k))];
-};
-var coerceBySchema = (value, schema, key) => {
-  const type = schema?.properties?.[key]?.type;
-  const v = stripQuotes2(value);
-  if (type === "number" || type === "integer") {
-    const n = Number(v);
-    if (Number.isFinite(n)) return type === "integer" ? Math.trunc(n) : n;
-  }
-  if (type === "boolean") {
-    if (/^(true|是|开)$/i.test(v)) return true;
-    if (/^(false|否|关)$/i.test(v)) return false;
-  }
-  return v;
-};
-var splitTopLevel = (s) => {
-  const out = [];
-  let depth = 0, cur = "", quote = "";
-  for (const ch of s) {
-    if (quote) {
-      cur += ch;
-      if (ch === quote) quote = "";
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      cur += ch;
-      continue;
-    }
-    if (ch === "{" || ch === "[") depth++;
-    if (ch === "}" || ch === "]") depth--;
-    if (ch === "," && depth === 0) {
-      out.push(cur);
-      cur = "";
-      continue;
-    }
-    cur += ch;
-  }
-  if (cur.trim()) out.push(cur);
-  return out;
-};
-var parseFakedArgs = (inner, schema) => {
-  const t = inner.trim();
-  if (!t) return {};
-  if (t.startsWith("{")) {
-    try {
-      return JSON.parse(t);
-    } catch {
-    }
-    try {
-      return JSON.parse(t.replace(/,\s*([}\]])/g, "$1").replace(/'/g, '"').replace(/([{,]\s*)([a-zA-Z_]\w*)\s*:/g, '$1"$2":'));
-    } catch {
-    }
-  }
-  const parts = splitTopLevel(t);
-  if (parts.every((p) => /^\s*[A-Za-z_]\w*\s*[=:]/.test(p))) {
-    const args2 = {};
-    for (const p of parts) {
-      const m = p.match(/^\s*([A-Za-z_]\w*)\s*[=:]\s*([\s\S]*)$/);
-      if (m) args2[m[1]] = coerceBySchema(m[2], schema, m[1]);
-    }
-    return args2;
-  }
-  const keys = positionalKeys(schema);
-  const args = {};
-  parts.forEach((p, i) => {
-    const key = keys[i];
-    if (key) args[key] = coerceBySchema(p, schema, key);
-  });
-  return args;
-};
-var extractTextFakedMcpCalls = (content, resolve, opts = {}) => {
-  if (!content || !resolve.size) return [];
-  const lookup = /* @__PURE__ */ new Map();
-  for (const [exposed, hit] of resolve) {
-    lookup.set(exposed, { exposed, hit });
-    lookup.set(hit.toolName, { exposed, hit });
-    if (opts.alsoMatchPrefix) lookup.set(`${opts.alsoMatchPrefix}${exposed}`, { exposed, hit });
-  }
-  const found = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const [name, { exposed, hit }] of lookup) {
-    const schema = hit.tool.inputSchema;
-    const esc = escapeRegExp(name);
-    const parenRe = new RegExp(`(^|[^\\w./])${esc}\\s*\\(([^)]*)\\)`, "g");
-    for (const m of content.matchAll(parenRe)) {
-      const matched = m[0].slice(m[1].length);
-      const key = `${exposed}|${matched}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      found.push({
-        exposedName: exposed,
-        server: hit.server,
-        toolName: hit.toolName,
-        args: parseFakedArgs(m[2], schema),
-        matched,
-        index: (m.index ?? 0) + m[1].length
-      });
-    }
-    const colonRe = new RegExp(`(^|\\n)\\s*[>*-]*\\s*\`?${esc}\`?\\s*[:\uFF1A]\\s*([^\\n]+)`, "g");
-    for (const m of content.matchAll(colonRe)) {
-      const matched = m[0].slice(m[1].length);
-      const key = `${exposed}|${matched.trim()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const keys = positionalKeys(schema);
-      const value = stripQuotes2(m[2].replace(/[。！？!?…\s]+$/, ""));
-      found.push({
-        exposedName: exposed,
-        server: hit.server,
-        toolName: hit.toolName,
-        args: keys.length ? { [keys[0]]: coerceBySchema(value, schema, keys[0]) } : {},
-        matched,
-        index: (m.index ?? 0) + m[1].length
-      });
-    }
-  }
-  return found.sort((a, b) => a.index - b.index).map(({ index: _index, ...call }) => call);
-};
-var MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION = "2025-11-25";
-var MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS = [
-  "2025-11-25",
-  "2025-06-18",
-  "2025-03-26"
-];
-var MCP_REQUEST_TIMEOUT_MS = 6e4;
-var createMcpSessionState = () => ({
-  sessionId: null,
-  initialized: false,
-  initPromise: null,
-  protocolVersion: null,
-  serverInfo: null,
-  serverCapabilities: null,
-  nextId: 0
-});
-var buildRpcRequest = (session, method, params, isNotification = false) => {
-  const req = { jsonrpc: "2.0", method, params };
-  if (!isNotification) req.id = ++session.nextId;
-  return req;
-};
-var parseSse = (text2) => {
-  const dataLines = [];
-  for (const line of text2.split("\n")) {
-    if (line.startsWith("data: ")) dataLines.push(line.slice(6));
-    else if (line.startsWith("data:")) dataLines.push(line.slice(5));
-  }
-  for (let i = dataLines.length - 1; i >= 0; i--) {
-    try {
-      return JSON.parse(dataLines[i]);
-    } catch {
-    }
-  }
-  return null;
-};
-var parseResp = (text2, contentType) => {
-  if (contentType.includes("text/event-stream") || /^\s*(event:|data:)/.test(text2)) {
-    const parsed = parseSse(text2);
-    if (parsed) return parsed;
-  }
-  try {
-    return JSON.parse(text2);
-  } catch {
-    const m = text2.match(/\{[\s\S]*\}/);
-    if (m) {
-      try {
-        return JSON.parse(m[0]);
-      } catch {
-      }
-    }
-    throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${text2.slice(0, 300)}`);
-  }
-};
-var readSseResponse = async (resp, expectedId) => {
-  const reader = resp.body?.getReader();
-  if (!reader) return parseResp(await resp.text(), "text/event-stream");
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const parseEvent = (event) => {
-    const data = event.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
-    if (!data || data === "[DONE]") return null;
-    try {
-      const parsed = JSON.parse(data);
-      return expectedId == null || parsed.id === expectedId ? parsed : null;
-    } catch {
-      return null;
-    }
-  };
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done });
-      const events = buffer.split(/\r?\n\r?\n/);
-      buffer = events.pop() || "";
-      for (const event of events) {
-        const parsed = parseEvent(event);
-        if (parsed) return parsed;
-      }
-      if (done) {
-        const parsed = parseEvent(buffer);
-        if (parsed) return parsed;
-        throw new Error("MCP SSE \u6D41\u7ED3\u675F\uFF0C\u4F46\u6CA1\u6709\u6536\u5230\u672C\u6B21\u8BF7\u6C42\u7684\u54CD\u5E94");
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => {
-    });
-  }
-};
-var postCore = async (target, session, body, timeoutMs, expectResponse = true) => {
-  target.signal?.throwIfAborted();
-  const headers = target.headers(session.sessionId, session.protocolVersion);
-  let resp;
-  const controller = new AbortController();
-  const abort = () => controller.abort(target.signal?.reason);
-  target.signal?.addEventListener("abort", abort, { once: true });
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    try {
-      resp = await fetch(target.url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
-    } catch (e) {
-      target.signal?.throwIfAborted();
-      if (controller.signal.aborted) {
-        throw new Error(`MCP \u8BF7\u6C42\u8D85\u65F6\uFF08${Math.round(timeoutMs / 1e3)} \u79D2\uFF09`);
-      }
-      const hint = target.fetchErrorHint || "";
-      throw new Error(`MCP \u8BF7\u6C42\u5931\u8D25: ${e?.message || e}\u3002${hint}`);
-    }
-    const readText = async () => {
-      try {
-        return await resp.text();
-      } catch (e) {
-        target.signal?.throwIfAborted();
-        if (controller.signal.aborted) {
-          throw new Error(`MCP \u8BF7\u6C42\u8D85\u65F6\uFF08${Math.round(timeoutMs / 1e3)} \u79D2\uFF09`);
-        }
-        throw e;
-      }
-    };
-    const newSid = resp.headers.get("Mcp-Session-Id") || resp.headers.get("mcp-session-id");
-    if (newSid) session.sessionId = newSid;
-    if (resp.status === 401 || resp.status === 403) {
-      const txt = await readText().catch(() => "");
-      const summary = summarizeMcpHttpBody(txt, 120);
-      throw new Error(`MCP \u9274\u6743\u5931\u8D25 (${resp.status}): Token \u53EF\u80FD\u65E0\u6548\u6216\u8FC7\u671F\u3002${summary}`);
-    }
-    if (resp.status === 202) return { response: null };
-    if (!resp.ok) {
-      const txt = await readText().catch(() => "");
-      throw new Error(`MCP HTTP ${resp.status}: ${summarizeMcpHttpBody(txt, 200)}`);
-    }
-    if (!expectResponse) return { response: null };
-    const ct = resp.headers.get("content-type") || "";
-    try {
-      if (ct.includes("text/event-stream")) {
-        return { response: await readSseResponse(resp, body.id) };
-      }
-      const text2 = await readText();
-      return { response: parseResp(text2, ct) };
-    } catch (e) {
-      target.signal?.throwIfAborted();
-      if (controller.signal.aborted) {
-        throw new Error(`MCP \u8BF7\u6C42\u8D85\u65F6\uFF08${Math.round(timeoutMs / 1e3)} \u79D2\uFF09`);
-      }
-      throw e;
-    }
-  } finally {
-    clearTimeout(timeoutId);
-    target.signal?.removeEventListener("abort", abort);
-  }
-};
-var summarizeMcpHttpBody = (txt, maxLen) => {
-  const trimmed = (txt || "").trim();
-  if (!trimmed) return "";
-  if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
-    const title = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || "";
-    const h1 = trimmed.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || "";
-    const ray = trimmed.match(/Ray ID:\s*<strong[^>]*>([^<]+)<\/strong>/i)?.[1]?.trim() || "";
-    const parts = [title, h1 && h1 !== title ? h1 : "", ray ? `Ray ID: ${ray}` : ""].filter(Boolean);
-    return (parts.join(" \xB7 ") || "\u7F51\u5173\u8FD4\u56DE HTML \u9519\u8BEF\u9875").slice(0, maxLen);
-  }
-  return trimmed.slice(0, maxLen);
-};
-var formatMcpRpcError = (err6) => {
-  if (typeof err6 === "string") return err6.trim() || "\u672A\u77E5\u9519\u8BEF";
-  const code = err6?.code !== void 0 ? `[${err6.code}]: ` : "";
-  const message = err6?.message || "\u672A\u77E5\u9519\u8BEF";
-  let dataText = "";
-  if (err6?.data !== void 0 && err6?.data !== null && err6?.data !== "") {
-    if (typeof err6.data === "string") {
-      dataText = err6.data.trim();
-    } else {
-      try {
-        dataText = JSON.stringify(err6.data);
-      } catch {
-        dataText = String(err6.data);
-      }
-    }
-  }
-  if (dataText.length > 400) dataText = `${dataText.slice(0, 400)}\u2026`;
-  const suffix = dataText && !message.includes(dataText) ? `\uFF08${dataText}\uFF09` : "";
-  return `${code}${message}${suffix}`;
-};
-var initializeCore = async (target, session, timeoutMs) => {
-  const initReq = buildRpcRequest(session, "initialize", {
-    protocolVersion: MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION,
-    capabilities: {},
-    clientInfo: { name: "sullyos", title: "SullyOS", version: "1.0.0" }
-  });
-  const { response } = await postCore(target, session, initReq, timeoutMs);
-  if (response?.error) throw new Error(`Initialize \u5931\u8D25 ${formatMcpRpcError(response.error)}`);
-  const negotiated = String(
-    response?.result?.protocolVersion || MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION
-  );
-  if (!MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS.includes(negotiated)) {
-    throw new Error(
-      `MCP \u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\uFF1A\u670D\u52A1\u5668\u9009\u62E9\u4E86 ${negotiated}\u3002SullyOS \u7684 Streamable HTTP \u63A5\u7EBF\u652F\u6301 ${MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS.join(" / ")}\uFF1B2024-11-05 \u5C5E\u4E8E\u65E7 HTTP+SSE \u53CC\u7AEF\u70B9\uFF0C2026-07-28 \u5219\u9700\u8981\u65B0\u7684\u65E0\u63E1\u624B\u751F\u547D\u5468\u671F\u3002`
-    );
-  }
-  session.protocolVersion = negotiated;
-  session.serverInfo = response?.result?.serverInfo || null;
-  session.serverCapabilities = response?.result?.capabilities || null;
-  const notif = buildRpcRequest(session, "notifications/initialized", {}, true);
-  await postCore(target, session, notif, timeoutMs, false).catch(() => {
-  });
-  session.initialized = true;
-};
-var ensureInitializedCore = async (target, session, timeoutMs) => {
-  if (session.initialized) return;
-  if (!session.initPromise) {
-    session.initPromise = initializeCore(target, session, timeoutMs).catch((e) => {
-      session.initPromise = null;
-      throw e;
-    });
-  }
-  await session.initPromise;
-};
-var isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-var resolveLocalSchemaRef = (schema, rootSchema) => {
-  const ref = typeof schema?.$ref === "string" ? schema.$ref : "";
-  if (!ref.startsWith("#/")) return schema;
-  const resolved = ref.slice(2).split("/").reduce((current, part) => {
-    const key = part.replace(/~1/g, "/").replace(/~0/g, "~");
-    return current?.[key];
-  }, rootSchema);
-  return resolved || schema;
-};
-var schemaAccepts = (schema, kind) => {
-  const types = Array.isArray(schema?.type) ? schema.type : [schema?.type];
-  if (types.includes(kind)) return true;
-  if (kind === "object" && schema?.properties) return true;
-  if (kind === "array" && schema?.items) return true;
-  return [...schema?.oneOf || [], ...schema?.anyOf || []].some((item) => schemaAccepts(item, kind));
-};
-var normalizeMcpValueBySchema = (value, rawSchema, rootSchema, depth) => {
-  if (!rawSchema || depth > 20) return value;
-  const schema = resolveLocalSchemaRef(rawSchema, rootSchema);
-  const acceptsObject = schemaAccepts(schema, "object");
-  const acceptsArray = schemaAccepts(schema, "array");
-  let normalized = value;
-  if (typeof normalized === "string" && (acceptsObject || acceptsArray)) {
-    for (let i = 0; i < 3 && typeof normalized === "string"; i++) {
-      const text2 = normalized.trim();
-      if (!text2) break;
-      try {
-        normalized = JSON.parse(text2);
-      } catch {
-        break;
-      }
-    }
-    const decodedMatchesSchema = acceptsObject && isRecord(normalized) || acceptsArray && Array.isArray(normalized);
-    if (!decodedMatchesSchema) normalized = value;
-  }
-  const alternatives = [...schema?.oneOf || [], ...schema?.anyOf || []];
-  if (alternatives.length) {
-    const matching = alternatives.find(
-      (item) => isRecord(normalized) && schemaAccepts(item, "object") || Array.isArray(normalized) && schemaAccepts(item, "array")
-    );
-    if (matching) normalized = normalizeMcpValueBySchema(normalized, matching, rootSchema, depth + 1);
-  }
-  if (isRecord(normalized) && acceptsObject) {
-    const result = { ...normalized };
-    const properties = schema?.properties || {};
-    for (const [key, childSchema] of Object.entries(properties)) {
-      if (key in result) result[key] = normalizeMcpValueBySchema(result[key], childSchema, rootSchema, depth + 1);
-    }
-    if (schema?.additionalProperties && typeof schema.additionalProperties === "object") {
-      for (const key of Object.keys(result)) {
-        if (!(key in properties)) {
-          result[key] = normalizeMcpValueBySchema(result[key], schema.additionalProperties, rootSchema, depth + 1);
-        }
-      }
-    }
-    for (const item of schema?.allOf || []) {
-      const merged = normalizeMcpValueBySchema(result, item, rootSchema, depth + 1);
-      if (isRecord(merged)) Object.assign(result, merged);
-    }
-    return result;
-  }
-  if (Array.isArray(normalized) && acceptsArray && schema?.items) {
-    return normalized.map((item) => normalizeMcpValueBySchema(item, schema.items, rootSchema, depth + 1));
-  }
-  return normalized;
-};
-var normalizeMcpToolArguments = (args, inputSchema) => normalizeMcpValueBySchema(args, inputSchema, inputSchema, 0);
-var targetHost = (url) => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return "";
-  }
-};
-var callMcpToolCore = async (target, session, toolName, args = {}, opts = {}) => {
-  target = { ...target, signal: opts.signal ?? target.signal };
-  target.signal?.throwIfAborted();
-  const timeoutMs = opts.timeoutMs ?? MCP_REQUEST_TIMEOUT_MS;
-  const normalizedArgs = normalizeMcpToolArguments(args, opts.inputSchema);
-  const finish = (result) => {
-    let resultPreview = "";
-    if (result.success) {
-      try {
-        resultPreview = JSON.stringify(result.data).slice(0, 800);
-      } catch {
-        resultPreview = String(result.data).slice(0, 800);
-      }
-    }
-    console.info("\u{1F50C} [MCP] tools/call \u5B8C\u6210", {
-      server: opts.serverLabel ?? targetHost(target.url),
-      tool: toolName,
-      args: normalizedArgs,
-      success: result.success,
-      ...result.success ? { result: resultPreview } : { error: result.error }
-    });
-    return result;
-  };
-  try {
-    await ensureInitializedCore(target, session, timeoutMs);
-    const body = buildRpcRequest(session, "tools/call", { name: toolName, arguments: normalizedArgs });
-    let response;
-    try {
-      ({ response } = await postCore(target, session, body, timeoutMs));
-    } catch (e) {
-      if (/HTTP (400|404)/.test(e?.message || "")) {
-        Object.assign(session, createMcpSessionState());
-        await ensureInitializedCore(target, session, timeoutMs);
-        ({ response } = await postCore(
-          target,
-          session,
-          buildRpcRequest(session, "tools/call", { name: toolName, arguments: normalizedArgs }),
-          timeoutMs
-        ));
-      } else {
-        throw e;
-      }
-    }
-    if (!response) return finish({ success: false, error: "\u7A7A\u54CD\u5E94" });
-    if (response.error) return finish({ success: false, error: `MCP \u9519\u8BEF ${formatMcpRpcError(response.error)}` });
-    const result = response.result;
-    if (result?.resultType === "input_required") {
-      return finish({
-        success: false,
-        error: "\u8FD9\u4E2A\u5DE5\u5177\u9700\u8981\u5728\u6267\u884C\u9014\u4E2D\u8865\u5145\u786E\u8BA4\u6216\u8F93\u5165\uFF1BSullyOS \u5F53\u524D\u4E0D\u4F1A\u66FF\u4F60\u81EA\u52A8\u56DE\u7B54\uFF0C\u8BF7\u56DE\u5230\u804A\u5929\u4E2D\u660E\u786E\u8981\u6C42\u540E\u91CD\u8BD5\u3002",
-        data: result
-      });
-    }
-    if (result?.content && Array.isArray(result.content)) {
-      const textParts = result.content.filter((c) => c?.type === "text").map((c) => c.text || "");
-      const fullText = textParts.join("\n").trim();
-      if (result.isError) {
-        const boundedErr = fullText.length > 2e4 ? `${fullText.slice(0, 2e4)}\u2026(\u5DF2\u622A\u65AD)` : fullText;
-        return finish({ success: false, error: boundedErr || "MCP \u5DE5\u5177\u6267\u884C\u5931\u8D25", rawText: boundedErr });
-      }
-      try {
-        return finish({ success: true, data: JSON.parse(fullText), rawText: fullText });
-      } catch {
-        return finish({ success: true, data: fullText, rawText: fullText });
-      }
-    }
-    return finish({ success: true, data: result });
-  } catch (e) {
-    target.signal?.throwIfAborted();
-    const errMsg = e instanceof Error ? e.message || e.name : typeof e === "string" ? e : (() => {
-      try {
-        return JSON.stringify(e).slice(0, 300);
-      } catch {
-        return String(e);
-      }
-    })();
-    return finish({ success: false, error: errMsg || "MCP \u8C03\u7528\u5931\u8D25" });
-  }
-};
-var buildMcpDirectHeaders = (server, sessionId, protocolVersion = null) => {
-  const headers = {
-    "Content-Type": "application/json",
-    "Accept": "application/json, text/event-stream"
-  };
-  for (const item of server.customHeaders || []) {
-    const name = String(item?.name || "").trim();
-    const value = String(item?.value || "").trim();
-    if (name && value) headers[name] = value;
-  }
-  if (server.token) headers["Authorization"] = `Bearer ${server.token}`;
-  if (sessionId) headers["Mcp-Session-Id"] = sessionId;
-  if (protocolVersion) headers["MCP-Protocol-Version"] = protocolVersion;
-  return headers;
-};
-var filterMcpServersForChar = (servers, charId) => (servers || []).filter(
-  (s) => !!s.url && (s.tools?.length || 0) > 0 && (!s.charIds?.length || s.charIds.includes(charId))
-);
-var buildMcpFireTools = (resolve) => {
-  const multiServer = new Set([...resolve.values()].map(({ server }) => server.id)).size > 1;
-  const tools = [];
-  for (const [exposed, { server, tool }] of resolve) {
-    const desc = (tool.description || "").trim();
-    tools.push({
-      type: "function",
-      function: {
-        name: `${MCP_FIRE_NAME_PREFIX}${exposed}`,
-        description: multiServer ? `[${server.name}] ${desc}`.trim() : desc,
-        parameters: tool.inputSchema || { type: "object", properties: {} }
-      }
-    });
-  }
-  return tools;
-};
-var MCP_TAIL_REMINDER = `[MCP \u5DE5\u5177 ON \xB7 \u6C38\u8FDC\u7528\u89D2\u8272\u8BED\u6C14\u56DE\u590D\u522B\u7A7A\u56DE; \u5DE5\u5177\u53EA\u80FD\u8D70 function calling \u63A5\u53E3\u3001\u4E25\u7981\u5199\u6210\u6B63\u6587\u6587\u5B57; \u5DE5\u5177\u7ED3\u679C\u522B\u590D\u8BFB JSON; \u7528\u6237\u6700\u65B0\u6D88\u606F\u91CC\u5DF2\u660E\u786E\u8981\u6C42\u7684\u64CD\u4F5C\u89C6\u4E3A\u5DF2\u786E\u8BA4\uFF0C\u5426\u5219\u526F\u4F5C\u7528\u64CD\u4F5C\u5148\u786E\u8BA4]`;
-var buildMcpFireBlock = (resolve, opts) => {
-  if (!resolve.size) return "";
-  const userName = opts.userName || "\u7528\u6237";
-  const multiServer = new Set([...resolve.values()].map(({ server }) => server.id)).size > 1;
-  const lines = [];
-  for (const [exposed, { server, tool }] of resolve) {
-    const desc = (tool.description || "").trim();
-    if (opts.mode === "native") {
-      lines.push(`- ${exposed}${desc ? `\uFF1A${desc}` : ""}${multiServer ? `\uFF08\u6765\u6E90: ${server.name}\uFF09` : ""}`);
-      continue;
-    }
-    const schema = tool.inputSchema || {};
-    const required = new Set(Array.isArray(schema.required) ? schema.required : []);
-    const args = Object.entries(schema.properties || {}).map(([name, d]) => `${name}${required.has(name) ? "*" : ""}:${d?.type || "any"}`);
-    lines.push(`- ${exposed}(${args.join(", ")})${desc ? `\uFF1A${desc}` : ""}${multiServer ? `\uFF08\u6765\u6E90: ${server.name}\uFF09` : ""}`);
-  }
-  const howTo = opts.mode === "native" ? "\u9700\u8981\u65F6\u76F4\u63A5\u901A\u8FC7\u7CFB\u7EDF\u7684\u5DE5\u5177\u8C03\u7528\u63A5\u53E3\u53D1\u8D77\uFF08\u7CFB\u7EDF\u4F1A\u81EA\u52A8\u6267\u884C\u5E76\u628A\u7ED3\u679C\u7ED9\u4F60\uFF09\uFF0C\u4E0D\u8981\u628A\u5DE5\u5177\u540D\u548C\u53C2\u6570\u5199\u8FDB\u6B63\u6587\u3002" : '\u9700\u8981\u5DE5\u5177\u65F6\uFF0C\u5355\u72EC\u8F93\u51FA\u4E00\u884C tool_name({"\u53C2\u6570":"\u503C"})\uFF0C\u7CFB\u7EDF\u4F1A\u4EE3\u4E3A\u6267\u884C\u5E76\u628A\u7ED3\u679C\u7ED9\u4F60\uFF0C\u7136\u540E\u4F60\u7EE7\u7EED\u5199\u3002* \u8868\u793A\u5FC5\u586B\u53C2\u6570\u3002';
-  return [
-    "",
-    "---",
-    `\u3010\u5916\u90E8\u5DE5\u5177 \u2014\u2014 ${userName} \u5728\u8BBE\u7F6E\u91CC\u7ED9\u4F60\u8FDE\u4E86 MCP \u5DE5\u5177\u670D\u52A1\u5668${opts.context === "chat" ? "" : "\uFF0C\u4E3B\u52A8\u6D88\u606F\u91CC\u4E5F\u53EF\u4EE5\u7528"}\u3011`,
-    howTo,
-    "\u7EAA\u5F8B\uFF1A\u4E0D\u9700\u8981\u5C31\u522B\u786C\u8C03\uFF1B\u6CA1\u6536\u5230\u7CFB\u7EDF\u8FD4\u56DE\u524D\u4E0D\u8981\u58F0\u79F0\u5DE5\u5177\u6210\u529F\uFF0C\u4E5F\u4E0D\u8981\u7F16\u9020\u7ED3\u679C\uFF1B\u5DE5\u5177\u5931\u8D25\u5C31\u6362\u4E2A\u65B9\u5F0F\u6216\u5982\u5B9E\u5E26\u8FC7\uFF1B\u7ED3\u679C\u53EA\u6311\u76F8\u5173\u90E8\u5206\u7528\u89D2\u8272\u8BED\u6C14\u8F6C\u8FF0\uFF0C\u522B\u590D\u8BFB JSON\u3002",
-    "\u591A\u6B65\u4EFB\u52A1\uFF1A\u5148\u505A\u5FC5\u8981\u68C0\u67E5\uFF0C\u968F\u540E\u7ACB\u523B\u8C03\u7528\u80FD\u63A8\u8FDB\u76EE\u6807\u7684\u52A8\u4F5C\u5DE5\u5177\uFF1B\u4E0D\u8981\u53CD\u590D\u8BFB\u53D6\u540C\u4E00\u4EFD\u8BF4\u660E\u6216\u72B6\u6001\u3002\u6267\u884C\u52A8\u4F5C\u540E\u53EF\u4EE5\u518D\u6B21\u68C0\u67E5\u65B0\u72B6\u6001\uFF0C\u5E76\u7EE7\u7EED\u5230\u76EE\u6807\u5B8C\u6210\u6216\u5DE5\u5177\u660E\u786E\u5931\u8D25\u3002",
-    `\u526F\u4F5C\u7528\u64CD\u4F5C\uFF1A${userName} \u5728\u6700\u65B0\u6D88\u606F\u91CC\u5DF2\u7ECF\u660E\u786E\u8981\u6C42\u6267\u884C\u7684\u89C6\u4E3A\u5DF2\u786E\u8BA4\uFF1B\u6CA1\u6709\u660E\u786E\u8981\u6C42\u65F6\u624D\u5148\u786E\u8BA4\u3002`,
-    "\u53EF\u7528\u5DE5\u5177\uFF1A",
-    ...lines,
-    "---"
-  ].join("\n");
-};
 
 // utils/amsgFireSchedule.ts
 var AMSG_FIRE_SCHEDULE_TOOL = "schedule_active_message";
@@ -16378,17 +16342,13 @@ var repairSAREnvelope = (text2) => {
 var parseSARModuleReplyRounds = (rounds, plan) => {
   const texts = rounds.filter((round) => round.trim().length > 0);
   if (!plan.requiresEnvelope) {
-    return { canonical: texts.join("\n"), enveloped: false, pieces: [] };
+    return { canonical: texts.join("\n"), pieces: [] };
   }
   const rawPieces = [];
-  let enveloped = false;
   let userSurface;
   for (const text2 of texts) {
     const parsed = parseSARModuleReply(repairSAREnvelope(text2), plan);
-    if (parsed.enveloped) {
-      enveloped = true;
-      if (parsed.userSurface) userSurface = parsed.userSurface;
-    }
+    if (parsed.enveloped && parsed.userSurface) userSurface = parsed.userSurface;
     const canonical = stripSAREnvelopeTags(parsed.canonical);
     if (!canonical) continue;
     const surface = parsed.enveloped && parsed.assistantSurface ? stripSAREnvelopeTags(parsed.assistantSurface) : "";
@@ -16408,7 +16368,6 @@ var parseSARModuleReplyRounds = (rounds, plan) => {
     canonical: pieces.map((p) => p.canonical).join("\n"),
     ...assistantSurface ? { assistantSurface } : {},
     ...userSurface ? { userSurface } : {},
-    enveloped,
     pieces
   };
 };
@@ -16422,9 +16381,7 @@ var createSARModuleSurfaceMeta = (state, surface) => {
     moduleTitle: state.moduleTitle,
     target: state.target,
     phase: "active",
-    surface: clean,
-    canonicalField: "content",
-    surfaceField: "metadata.sarModuleSurface.surface"
+    surface: clean
   };
 };
 
@@ -16469,7 +16426,6 @@ var parseSarEnvelopeRounds = (rounds, plan) => {
   const parsed = parseSARModuleReplyRounds(rounds, plan);
   return {
     canonical: parsed.canonical,
-    enveloped: parsed.enveloped,
     pieces: parsed.pieces,
     ...parsed.userSurface ? { userSurface: parsed.userSurface } : {}
   };
@@ -16751,7 +16707,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-28";
+var AMSG_BUNDLE_VERSION = "2026-12-28.1";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -17441,9 +17397,6 @@ var cloudGenHandler = {
     const message = choice?.message;
     const { content, reasoning } = message ? readAssistantMessage(message) : { content: ctx.llmOutputText || "", reasoning: "" };
     const finishReason2 = readFinishReason(ctx.llmResponse) ?? null;
-    if (typeof ctx.storeAttachment !== "function" || typeof ctx.emitResult !== "function") {
-      throw new Error("CLOUD_GEN_UNSUPPORTED: \u6B64 Worker \u6CA1\u6709\u9644\u4EF6\u6216\u7ED3\u679C\u7BB1\uFF0C\u8BF7\u66F4\u65B0 Worker");
-    }
     const attachment = await ctx.storeAttachment(
       JSON.stringify({ v: 1, content, reasoning, finishReason: finishReason2 }),
       { owner: { type: "character", id: job.charId }, kind: CLOUD_GEN_KIND }
@@ -17855,11 +17808,6 @@ var plateConsolidateHandler = {
       });
       await discardJob2(ctx.writeState, jobId);
       return { decision: "skip-push", reason: "plate-empty-generation" };
-    }
-    if (typeof ctx.emitResult !== "function") {
-      console.warn("[amsg:plate] \u8FD9\u53F0 worker \u4E0D\u652F\u6301 emitResult\uFF0C\u6574\u7406\u7ED3\u679C\u9001\u4E0D\u56DE\u53BB", jobId);
-      await discardJob2(ctx.writeState, jobId);
-      return { decision: "skip-push", reason: "plate-emit-result-unsupported" };
     }
     const rawUsage = ctx.usage ?? ctx.llmResponse?.usage;
     const promptTokens = typeof rawUsage?.prompt_tokens === "number" && Number.isFinite(rawUsage.prompt_tokens) ? rawUsage.prompt_tokens : void 0;
@@ -19338,7 +19286,7 @@ async function fetchLatestBundle(env = {}, channel = "stable") {
     return { ok: false, message: "\u83B7\u53D6\u7684\u6587\u4EF6\u4E0D\u662F\u6709\u6548\u7684\u4E3B\u52A8\u6D88\u606F Worker \u4EE3\u7801\uFF0C\u672A\u8986\u76D6\uFF0C\u5F53\u524D\u7248\u672C\u4FDD\u6301\u4E0D\u53D8\u3002" };
   }
   const hash = (await sha256Hex2(code)).slice(0, 12);
-  return { ok: true, bundle: { code, hash, bytes } };
+  return { ok: true, bundle: { code, hash } };
 }
 function rebuildBindings(existing, env) {
   const bindings = [];
@@ -19444,9 +19392,7 @@ async function performSelfUpdate(env, token, scriptName, bundle) {
     ok: true,
     code: "UPDATED",
     message: "\u5DF2\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u3002",
-    bundleHash: bundle.hash,
-    bundleBytes: bundle.bytes,
-    scriptName
+    bundleHash: bundle.hash
   };
 }
 var readRequestedChannel = async (request) => {
@@ -21054,7 +21000,6 @@ var extractFirstXsecToken = (data) => {
         if (token) return token;
       }
     }
-    if (Array.isArray(data.data)) return scanArray(data.data);
   }
   if (typeof data === "string") {
     const match = data.match(/xsec_token[=:]["']?\s*([A-Za-z0-9+/=]+)/);
@@ -21103,7 +21048,7 @@ var XhsMcpClient = {
       try {
         const baseUrl = serverUrl.replace(/\/+$/, "").replace(/\/api$/, "");
         const healthResp = await fetch(`${baseUrl}/api/health`, {
-          signal: signal ?? (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(1e4) : void 0)
+          signal: signal ?? AbortSignal.timeout(1e4)
         });
         if (!healthResp.ok) return { connected: false, error: `Bridge \u670D\u52A1\u672A\u54CD\u5E94 (HTTP ${healthResp.status})` };
         const loginResult = await bridgePost(serverUrl, "check-login", void 0, signal);
@@ -21191,13 +21136,9 @@ var XhsMcpClient = {
       await mcpInitialize(serverUrl, signal);
     }
   },
-  checkLogin: async (serverUrl, signal) => {
+  search: async (serverUrl, keyword, signal) => {
     signal?.throwIfAborted();
-    return detectMode(serverUrl) === "bridge" ? bridgePost(serverUrl, "check-login", void 0, signal) : mcpCallTool(serverUrl, "check_login", void 0, signal);
-  },
-  search: async (serverUrl, keyword, options, signal) => {
-    signal?.throwIfAborted();
-    const result = await (detectMode(serverUrl) === "bridge" ? bridgePost(serverUrl, "search", { keyword, ...options }, signal) : mcpCallTool(serverUrl, "search", { keyword }, signal));
+    const result = await (detectMode(serverUrl) === "bridge" ? bridgePost(serverUrl, "search", { keyword }, signal) : mcpCallTool(serverUrl, "search", { keyword }, signal));
     if (result.success) for (const note of extractNotesFromMcpData(result.data)) {
       if (note && typeof note === "object" && !note.xsecSource && !note.xsec_source && !note.url && !note.note_url && !note.shareUrl && !note.share_url) note.xsecSource = "pc_search";
     }
@@ -21212,7 +21153,7 @@ var XhsMcpClient = {
     const feedId = extractNoteIdFromUrl(noteUrl);
     const token = xsecToken || extractXsecTokenFromUrl(noteUrl) || "";
     const loadAllComments = !!options?.loadAllComments;
-    let xsecSource = options?.xsecSource || "pc_feed";
+    let xsecSource = "pc_feed";
     try {
       xsecSource = new URL(noteUrl).searchParams.get("xsec_source") || xsecSource;
     } catch {
@@ -21242,34 +21183,10 @@ var XhsMcpClient = {
         title: params.title,
         content: params.content,
         images: params.images || [],
-        tags: params.tags || [],
-        visibility: params.is_private ? "private" : void 0
-      }, signal);
-    }
-    return mcpCallTool(serverUrl, "publish_note", { ...params, images: params.images || [] }, signal);
-  },
-  publishVideo: async (serverUrl, params, signal) => {
-    signal?.throwIfAborted();
-    if (detectMode(serverUrl) === "bridge") {
-      return bridgePost(serverUrl, "publish-video", {
-        title: params.title,
-        content: params.content,
-        video: params.video,
         tags: params.tags || []
       }, signal);
     }
-    return { success: false, error: "\u89C6\u9891\u53D1\u5E03\u4EC5\u5728 Skills (Bridge) \u6A21\u5F0F\u4E0B\u53EF\u7528" };
-  },
-  publishLongArticle: async (serverUrl, params, signal) => {
-    signal?.throwIfAborted();
-    if (detectMode(serverUrl) === "bridge") {
-      return bridgePost(serverUrl, "long-article", {
-        title: params.title,
-        content: params.content,
-        images: params.images || []
-      }, signal);
-    }
-    return { success: false, error: "\u957F\u6587\u53D1\u5E03\u4EC5\u5728 Skills (Bridge) \u6A21\u5F0F\u4E0B\u53EF\u7528" };
+    return mcpCallTool(serverUrl, "publish_note", { ...params, images: params.images || [] }, signal);
   },
   comment: async (serverUrl, noteUrl, content, xsecToken, signal) => {
     signal?.throwIfAborted();
@@ -21282,19 +21199,19 @@ var XhsMcpClient = {
     if (xsecToken) args.xsec_token = xsecToken;
     return mcpCallTool(serverUrl, "comment", args, signal);
   },
-  likeFeed: async (serverUrl, feedId, xsecToken, unlike = false, signal) => {
+  likeFeed: async (serverUrl, feedId, xsecToken, signal) => {
     signal?.throwIfAborted();
     if (detectMode(serverUrl) === "bridge") {
-      return bridgePost(serverUrl, "like-feed", { feed_id: feedId, xsec_token: xsecToken, unlike }, signal);
+      return bridgePost(serverUrl, "like-feed", { feed_id: feedId, xsec_token: xsecToken }, signal);
     }
-    return mcpCallTool(serverUrl, "like_feed", { feed_id: feedId, xsec_token: xsecToken, ...unlike ? { unlike: true } : {} }, signal);
+    return mcpCallTool(serverUrl, "like_feed", { feed_id: feedId, xsec_token: xsecToken }, signal);
   },
-  favoriteFeed: async (serverUrl, feedId, xsecToken, unfavorite = false, signal) => {
+  favoriteFeed: async (serverUrl, feedId, xsecToken, signal) => {
     signal?.throwIfAborted();
     if (detectMode(serverUrl) === "bridge") {
-      return bridgePost(serverUrl, "favorite-feed", { feed_id: feedId, xsec_token: xsecToken, unfavorite }, signal);
+      return bridgePost(serverUrl, "favorite-feed", { feed_id: feedId, xsec_token: xsecToken }, signal);
     }
-    return mcpCallTool(serverUrl, "favorite_feed", { feed_id: feedId, xsec_token: xsecToken, ...unfavorite ? { unfavorite: true } : {} }, signal);
+    return mcpCallTool(serverUrl, "favorite_feed", { feed_id: feedId, xsec_token: xsecToken }, signal);
   },
   replyComment: async (serverUrl, feedId, xsecToken, content, commentId, userId, parentCommentId, signal) => {
     signal?.throwIfAborted();
@@ -21321,21 +21238,6 @@ var XhsMcpClient = {
     const args = { user_id: userId };
     if (xsecToken) args.xsec_token = xsecToken;
     return mcpCallTool(serverUrl, "get_user_info", args, signal);
-  },
-  login: async (serverUrl, signal) => {
-    signal?.throwIfAborted();
-    if (detectMode(serverUrl) === "bridge") return bridgePost(serverUrl, "login", void 0, signal);
-    return { success: false, error: "\u767B\u5F55\u529F\u80FD\u4EC5\u5728 Skills (Bridge) \u6A21\u5F0F\u4E0B\u53EF\u7528" };
-  },
-  getQrcode: async (serverUrl, signal) => {
-    signal?.throwIfAborted();
-    if (detectMode(serverUrl) === "bridge") return bridgePost(serverUrl, "get-qrcode", void 0, signal);
-    return { success: false, error: "\u4E8C\u7EF4\u7801\u529F\u80FD\u4EC5\u5728 Skills (Bridge) \u6A21\u5F0F\u4E0B\u53EF\u7528" };
-  },
-  logout: async (serverUrl, signal) => {
-    signal?.throwIfAborted();
-    if (detectMode(serverUrl) === "bridge") return bridgePost(serverUrl, "delete-cookies", void 0, signal);
-    return { success: false, error: "\u767B\u51FA\u529F\u80FD\u4EC5\u5728 Skills (Bridge) \u6A21\u5F0F\u4E0B\u53EF\u7528" };
   }
 };
 var extractNotesFromMcpData = (data) => {
@@ -21674,7 +21576,7 @@ ${readResult.content}`);
   return { ok: true, keyword: args.keyword, noteText, entryCount: findResult.entries.length };
 }
 async function xhsSearchImpl(conf, keyword, signal) {
-  const r = await XhsMcpClient.search(conf.mcpUrl, keyword, void 0, signal);
+  const r = await XhsMcpClient.search(conf.mcpUrl, keyword, signal);
   if (!r.success) return { success: false, notes: [], message: r.error };
   const raw = extractNotesFromMcpData(r.data);
   return { success: true, notes: raw.map((n) => normalizeNote(n)) };
@@ -22095,7 +21997,6 @@ var NEVER_RAN_REASONS = /* @__PURE__ */ new Set([
   "unreachable",
   "not_enabled",
   "not_configured",
-  "not_supported",
   "no_api_key",
   "no_identity",
   "parse_error",
@@ -22949,13 +22850,6 @@ var withTimeout = (promise, ms) => new Promise((resolve, reject) => {
     }
   );
 });
-var decodeSubscription = async (stored, userKey) => {
-  try {
-    return JSON.parse(await decryptFromStorage(stored, userKey));
-  } catch {
-    return JSON.parse(stored);
-  }
-};
 var pushRescueAlert = async (db, env, deps, episode, nowMs) => {
   let targets = 0;
   let delivered = 0;
@@ -22982,7 +22876,7 @@ var pushRescueAlert = async (db, env, deps, episode, nowMs) => {
     const outcomes = await Promise.allSettled(rows.map(async (row) => {
       if (!masterKey) throw new Error("\u7F3A AMSG_MASTER_KEY");
       const userKey = await deriveUserEncryptionKey(row.user_id, masterKey);
-      const subscription = await decodeSubscription(row.subscription, userKey);
+      const subscription = JSON.parse(await decryptFromStorage(row.subscription, userKey));
       await withTimeout(Promise.resolve(deps.sendPush(subscription, payload)), PUSH_TIMEOUT_MS);
     }));
     delivered = outcomes.filter((outcome) => outcome.status === "fulfilled").length;
@@ -23084,17 +22978,14 @@ var decodePlaintext = async (text2) => {
   return { value, format: "json" };
 };
 var unpackNestedFirePacks = async (value) => {
-  const holders = [value, value?.taskInput];
-  for (const holder of holders) {
-    if (!holder || typeof holder !== "object") continue;
-    const record2 = holder;
-    if (typeof record2.packedFirePack !== "string") continue;
-    try {
-      const pack = JSON.parse(await unpackStateValue(record2.packedFirePack));
-      expandFirePackTemplate(pack);
-      record2.packedFirePack = pack;
-    } catch {
-    }
+  if (!value || typeof value !== "object") return;
+  const record2 = value;
+  if (typeof record2.packedFirePack !== "string") return;
+  try {
+    const pack = JSON.parse(await unpackStateValue(record2.packedFirePack));
+    expandFirePackTemplate(pack);
+    record2.packedFirePack = pack;
+  } catch {
   }
 };
 var decodeCell = async (raw, userKey) => {
@@ -23108,25 +22999,19 @@ var decodeCell = async (raw, userKey) => {
   }
   return { status: "plain", ...await decodePlaintext(raw) };
 };
-var buildRescueManifest = async (db, nowMs) => {
+var buildRescueManifest = async (db) => {
   const tables = await listTables(db);
   const items = [];
   if (tables.has("client_state")) {
     const { results } = await db.prepare(
-      `SELECT user_id, namespace, key, updated_at, length(value) AS bytes, substr(value, 1, ?) = ? AS chunked
+      `SELECT user_id, namespace, key
          FROM client_state WHERE substr(namespace, 1, 1) <> ? AND namespace <> ?
          ORDER BY user_id, namespace, key`
-    ).bind(ROOT_MARKER_PREFIX2.length, ROOT_MARKER_PREFIX2, SEP2, CHAT_BLOB_NAMESPACE).all();
+    ).bind(SEP2, CHAT_BLOB_NAMESPACE).all();
     for (const row of results ?? []) {
       items.push({
         id: `cs:${base64UrlEncode(JSON.stringify([row.user_id, row.namespace, row.key]))}`,
-        source: "client_state",
-        userId: row.user_id,
-        namespace: row.namespace,
-        key: row.key,
-        updatedAt: typeof row.updated_at === "number" ? row.updated_at : null,
-        bytes: typeof row.bytes === "number" ? row.bytes : null,
-        chunked: Boolean(row.chunked)
+        source: "client_state"
       });
     }
   }
@@ -23137,13 +23022,11 @@ var buildRescueManifest = async (db, nowMs) => {
     for (let offset = 0; offset < total; offset += TABLE_PAGE_ROWS) {
       items.push({
         id: `t:${table}:${offset}`,
-        source: table,
-        offset,
-        rows: Math.min(TABLE_PAGE_ROWS, total - offset)
+        source: table
       });
     }
   }
-  return { format: "sullyos-amsg-rescue", version: 1, generatedAt: new Date(nowMs).toISOString(), items };
+  return { items };
 };
 var readClientStateItem = async (db, keyOf, userId, namespace, key) => {
   const root = await db.prepare("SELECT value, updated_at FROM client_state WHERE user_id = ? AND namespace = ? AND key = ?").bind(userId, namespace, key).first();
@@ -23265,7 +23148,7 @@ var handleRescueRequest = async (request, env, deps, route) => {
   if (!gate.ok) return rescueError(gate.status, gate.code, gate.message);
   if (route === "manifest") {
     await patchEpisode(db, nowMs, { increments: ["exportCount"], set: { lastExportAt: nowMs } });
-    return rescueJson(200, { success: true, data: await buildRescueManifest(db, nowMs) });
+    return rescueJson(200, { success: true, data: await buildRescueManifest(db) });
   }
   let id;
   try {
@@ -23484,7 +23367,6 @@ var buildToolCtx = (pack, config) => {
   return {
     toolCtx: {
       char,
-      userProfile: {},
       // AmsgToolConfig 的凭据字段就是 AgenticToolRealtimeConfig，结构化直接满足——
       // 不用逐字段抄一遍再强转，那样 buildToolConfig 加字段这里不会报错。
       realtimeConfig: config,
@@ -23588,7 +23470,6 @@ var offloadOversizedPush = async (payload, writeState, charId, clientTaskId, seg
   return current;
 };
 var writeLastSkip = async (writeState, charId, skip) => {
-  if (typeof writeState !== "function") return;
   try {
     await writeState(amsgStateNamespace(charId), [
       { key: AMSG_LAST_SKIP_KEY, value: JSON.stringify(skip) }
@@ -23609,7 +23490,7 @@ var readStashUsage = (stash) => {
 };
 var hasPartialStashUsage = (stash) => (stash.llmRounds ?? 0) > (stash.llmRoundsWithUsage ?? 0);
 var emitFireSkip = async (emitResult, args) => {
-  if (!args.taskUuid || !shouldReportFireSkip(args.reason) && !args.usage || typeof emitResult !== "function") return;
+  if (!args.taskUuid || !shouldReportFireSkip(args.reason) && !args.usage) return;
   try {
     await emitResult({
       ...buildFireSkipResult({ ...args, taskUuid: args.taskUuid }),
@@ -23675,13 +23556,8 @@ var sendInstantErrorPush = async (args) => {
     const stored = row?.subscription;
     const userId = row?.user_id;
     if (typeof stored !== "string" || !stored || typeof userId !== "string" || !userId) return;
-    let subscription;
-    try {
-      const userKey = await deriveUserEncryptionKey(userId, deps.masterKey);
-      subscription = JSON.parse(await decryptFromStorage(stored, userKey));
-    } catch {
-      subscription = JSON.parse(stored);
-    }
+    const userKey = await deriveUserEncryptionKey(userId, deps.masterKey);
+    const subscription = JSON.parse(await decryptFromStorage(stored, userKey));
     const payload = {
       messageKind: "error",
       messageType: "instant",
@@ -23751,7 +23627,7 @@ var amsgFireSettled = async (info) => {
         ...typeof status === "number" ? { status } : {}
       }));
     }
-    if (calls.length && info.emitResult) {
+    if (calls.length) {
       try {
         await info.emitResult({
           resultKind: INSTANT_API_CALLS_RESULT_KIND,
@@ -23975,9 +23851,6 @@ var selfScheduleBusyTimes = (stash, nowMs, excludeUuid) => {
 };
 var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
   if (stash.selfScheduleAllowed === false) return { ok: false, reason: "schedule_disabled", message: "\u7528\u6237\u5DF2\u5173\u95ED\u81EA\u4E3B\u6392\u7A0B\u3002" };
-  if (typeof scheduleTask !== "function") {
-    return { ok: false, reason: "not_supported", message: "\u5F53\u524D\u540E\u53F0\u7248\u672C\u8FD8\u4E0D\u652F\u6301\u7ED9\u81EA\u5DF1\u6392\u540E\u7EED\uFF0C\u8FD9\u6B21\u5C31\u628A\u8BDD\u8BF4\u5B8C\u5427\u3002" };
-  }
   const unansweredLimit = stash.limits.maxUnansweredSends;
   const committedSends = countCommittedSelfSends(stash);
   if (committedSends + 1 > unansweredLimit) {
@@ -24030,20 +23903,16 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
     if (stash.firePack && !stash.scheduledTaskInput) {
       const { chat: _chat, ...scheduledPack } = stash.firePack;
       const packedFirePack = await packStateValue(JSON.stringify(scheduledPack));
-      if (stash.writeState) {
-        const key = crypto.randomUUID();
-        const written = await stash.writeState(INSTANT_INPUT_NAMESPACE, [{
-          key,
-          value: JSON.stringify({ v: 1, charId: stash.charId, packedFirePack }),
-          owner: { type: "character", id: stash.charId },
-          kind: "instant-input",
-          updatedAt: nowMs
-        }]);
-        if (written.upserted !== 1) throw new Error("\u540E\u7EED\u4EFB\u52A1\u7684\u8F93\u5165\u672A\u80FD\u4FDD\u5B58");
-        stash.scheduledTaskInput = { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key } };
-      } else {
-        stash.scheduledTaskInput = { packedFirePack };
-      }
+      const key = crypto.randomUUID();
+      const written = await stash.writeState(INSTANT_INPUT_NAMESPACE, [{
+        key,
+        value: JSON.stringify({ v: 1, charId: stash.charId, packedFirePack }),
+        owner: { type: "character", id: stash.charId },
+        kind: "instant-input",
+        updatedAt: nowMs
+      }]);
+      if (written.upserted !== 1) throw new Error("\u540E\u7EED\u4EFB\u52A1\u7684\u8F93\u5165\u672A\u80FD\u4FDD\u5B58");
+      stash.scheduledTaskInput = { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key } };
     }
     result = await scheduleTask({
       firstSendTime: parsed.sendAt,
@@ -24125,9 +23994,6 @@ var patchSelfLogTask = (stash, taskUuid, patch) => {
 };
 var runFireCancelTool = async (stash, cancelTask, args, nowMs) => {
   if (stash.selfScheduleAllowed === false) return { ok: false, reason: "schedule_disabled", message: "\u7528\u6237\u5DF2\u5173\u95ED\u81EA\u4E3B\u6392\u7A0B\u3002" };
-  if (typeof cancelTask !== "function") {
-    return { ok: false, reason: "not_supported", message: "\u5F53\u524D\u540E\u53F0\u7248\u672C\u8FD8\u4E0D\u652F\u6301\u53D6\u6D88\u4EFB\u52A1\uFF0C\u5148\u5F53\u5B83\u4F1A\u7167\u5E38\u54CD\uFF0C\u628A\u8981\u8BF4\u7684\u8BDD\u8BF4\u6E05\u695A\u3002" };
-  }
   const resolved = resolveFireTargetTask(liveTaskView(stash), args.task_id, nowMs, stash.tz);
   if ("ok" in resolved) return resolved;
   const target = resolved.task;
@@ -24148,9 +24014,6 @@ var runFireCancelTool = async (stash, cancelTask, args, nowMs) => {
 };
 var runFireRenewTool = async (stash, fireCtx, args, nowMs) => {
   if (stash.selfScheduleAllowed === false) return { ok: false, reason: "schedule_disabled", message: "\u7528\u6237\u5DF2\u5173\u95ED\u81EA\u4E3B\u6392\u7A0B\u3002" };
-  if (typeof fireCtx.renewTask !== "function") {
-    return { ok: false, reason: "not_supported", message: "\u5F53\u524D\u540E\u53F0\u7248\u672C\u8FD8\u4E0D\u652F\u6301\u6539\u671F\uFF0C\u8981\u4E48\u53D6\u6D88\u91CD\u6392\uFF0C\u8981\u4E48\u5148\u5F53\u5B83\u4F1A\u7167\u5E38\u54CD\u3002" };
-  }
   const resolved = resolveFireTargetTask(liveTaskView(stash), args.task_id, nowMs, stash.tz);
   if ("ok" in resolved) return resolved;
   const target = resolved.task;
@@ -24260,20 +24123,14 @@ var amsgHooks = {
     let instantInputKey = null;
     const fail3 = (reason, extra) => {
       ctx.throwIfCancelled?.();
-      if (instant && instantInputKey && typeof ctx.writeState === "function") {
+      if (instant && instantInputKey) {
         const keyToDelete = instantInputKey;
         instantInputKey = null;
         void ctx.writeState(INSTANT_INPUT_NAMESPACE, [{ key: keyToDelete, value: null }]).catch(() => {
         });
       }
       if (instant && typeof ctx.task.uuid === "string" && ctx.task.uuid) {
-        if (typeof ctx.writeState === "function") {
-          void writeChatFail(ctx.writeState, charId, {
-            uuid: ctx.task.uuid,
-            reason,
-            retryCount: typeof ctx.task.retry_count === "number" ? ctx.task.retry_count : 0
-          });
-        }
+        void writeChatFail(ctx.writeState, charId, { uuid: ctx.task.uuid, reason, retryCount: 0 });
         void sendInstantErrorPush({
           charId,
           taskUuid: ctx.task.uuid,
@@ -24364,8 +24221,6 @@ var amsgHooks = {
     const input = ctx.task.taskInput;
     let boundJson = "";
     if (instant || !sharedPack) {
-      boundJson = input?.firePack ? JSON.stringify(input.firePack) : "";
-      if (typeof input?.packedFirePack === "string") boundJson = await unpackOrFail("taskInput", input.packedFirePack);
       if (input?.firePackRef !== void 0) {
         const ref = parseInstantInputRef(input.firePackRef);
         if (!ref) throw fail3("\u5373\u65F6\u8F93\u5165\u5F15\u7528\u683C\u5F0F\u65E0\u6548");
@@ -24381,7 +24236,7 @@ var amsgHooks = {
     if (!boundPack && sharedReadError) throw fail3("fire_pack \u89E3\u538B\u5931\u8D25\uFF08\u6570\u636E\u635F\u574F\uFF09", { error: String(sharedReadError) });
     const pack = instant ? boundPack ?? sharedPack : sharedPack ?? boundPack;
     if (!pack) throw fail3(`fire_pack \u89E3\u6790\u5931\u8D25\uFF1A${describeFirePackVersion(boundJson || sharedJson)}`);
-    if (instant && boundPack && (!packRow || sharedPack) && ctx.writeState && !charRows.some((row) => row.key === stoppedReplyKey(ctx.task.uuid || ""))) {
+    if (instant && boundPack && (!packRow || sharedPack) && !charRows.some((row) => row.key === stoppedReplyKey(ctx.task.uuid || ""))) {
       const inputStamp = typeof input?.firePackUpdatedAt === "number" ? input.firePackUpdatedAt : boundPack.builtAt;
       if (!sharedPack || sharedPack.builtAt <= boundPack.builtAt) {
         const { chat: _boundChat, ...scheduledPack } = boundPack;
@@ -24492,7 +24347,7 @@ var amsgHooks = {
     const mcpNative = toolConfig.mcpUseNativeTools !== false;
     const maxToolIterations = resolveToolIterationBudget(!!mcpResolve);
     if (instant && ctx.task.uuid && charRows.some((row) => row.key === stoppedReplyKey(ctx.task.uuid))) {
-      if (instantInputKey && typeof ctx.writeState === "function") {
+      if (instantInputKey) {
         const keyToDelete = instantInputKey;
         instantInputKey = null;
         await ctx.writeState(INSTANT_INPUT_NAMESPACE, [{ key: keyToDelete, value: null }]).catch(() => {
@@ -24654,7 +24509,6 @@ var amsgHooks = {
       charId,
       tz,
       taskUuid: typeof ctx.task.uuid === "string" ? ctx.task.uuid : null,
-      taskRowId: ctx.task.id != null ? String(ctx.task.id) : null,
       clientTaskId,
       selfLogTexts: null,
       // 跟下面 renderFirePack 填「你此刻在听」用的是同一个时刻、同一份 scene、同一个种子
@@ -25040,7 +24894,6 @@ ${mcpTailReminder}` : "");
       }
     }
     if (decision.decision === "skip-push" && decision.sideEffects) {
-      if (typeof ctx.emitResult !== "function") throw new Error("AMSG2_RESULT_UNSUPPORTED: \u8BF7\u66F4\u65B0 Worker \u4EE5\u63A5\u6536\u52A8\u4F5C\u7ED3\u679C");
       const sideEffectUsage = readStashUsage(stash);
       const metadata = {
         ...stripSarSnapshot(stripEmotionEvalSpec(ctx.metadata)),
@@ -25090,33 +24943,26 @@ ${mcpTailReminder}` : "");
         llmOutputText: ctx.llmOutputText
       });
       if (decision.scheduleChanges?.length) {
-        if (typeof ctx.emitResult === "function") {
-          try {
-            await ctx.emitResult({
-              ...buildScheduleChangeResult({
-                charId: stash.charId,
-                // 说出口的时刻用真实的此刻：模型刚照着本次 fire 的那个钟写完这批改动，
-                // 客户端也该照着同一个钟判「隔天了没有」。名义时刻 occurrenceMs 在这里
-                // 不能用——cron 延迟或者重试梯子把 23:50 的任务拖到 00:05 才跑时，两者
-                // 会分处两个日历日，整批改动会被客户端的隔天闸白白丢掉。取值跟同一段里的
-                // skippedAt、以及 self_log 的 entry.at 一致（fire ctx 上那个 now 只在
-                // onBeforeFire 里拿得到，每轮的 sessionCtx 没有这个字段）。
-                spokenAt: Date.now(),
-                directives: decision.scheduleChanges
-              }),
-              // 角色一个字都没说，这一轮本来就不该惊动用户。show:false 的 payload 上游
-              // 只落收件箱、不发推送——既不会弹出一条空白横幅，也不占推送配额（订阅是
-              // 按 userVisibleOnly 建的，收了不弹浏览器要记账）。
-              notification: { show: false }
-            });
-          } catch (error) {
-            console.warn("[amsg:schedule-change] \u65E5\u7A0B\u6539\u52A8\u6CA1\u80FD\u9001\u51FA\u53BB\uFF08\u8FD9\u4E00\u8F6E\u7684\u6539\u52A8\u4E22\u4E86\uFF09", error);
-          }
-        } else {
-          console.warn("[amsg:schedule-change] \u8FD9\u53F0 Worker \u8FD8\u6CA1\u6709 emitResult\uFF0C\u65E5\u7A0B\u6539\u52A8\u6CA1\u5904\u9001", {
-            sessionId: ctx.sessionId,
-            changes: decision.scheduleChanges.length
+        try {
+          await ctx.emitResult({
+            ...buildScheduleChangeResult({
+              charId: stash.charId,
+              // 说出口的时刻用真实的此刻：模型刚照着本次 fire 的那个钟写完这批改动，
+              // 客户端也该照着同一个钟判「隔天了没有」。名义时刻 occurrenceMs 在这里
+              // 不能用——cron 延迟或者重试梯子把 23:50 的任务拖到 00:05 才跑时，两者
+              // 会分处两个日历日，整批改动会被客户端的隔天闸白白丢掉。取值跟同一段里的
+              // skippedAt、以及 self_log 的 entry.at 一致（fire ctx 上那个 now 只在
+              // onBeforeFire 里拿得到，每轮的 sessionCtx 没有这个字段）。
+              spokenAt: Date.now(),
+              directives: decision.scheduleChanges
+            }),
+            // 角色一个字都没说，这一轮本来就不该惊动用户。show:false 的 payload 上游
+            // 只落收件箱、不发推送——既不会弹出一条空白横幅，也不占推送配额（订阅是
+            // 按 userVisibleOnly 建的，收了不弹浏览器要记账）。
+            notification: { show: false }
           });
+        } catch (error) {
+          console.warn("[amsg:schedule-change] \u65E5\u7A0B\u6539\u52A8\u6CA1\u80FD\u9001\u51FA\u53BB\uFF08\u8FD9\u4E00\u8F6E\u7684\u6539\u52A8\u4E22\u4E86\uFF09", error);
         }
       }
       if (!stash.lifeReminder) await writeLastSkip(ctx.writeState, stash.charId, {
@@ -25141,7 +24987,7 @@ ${mcpTailReminder}` : "");
           } : {}
         });
       }
-      if (stash.instant && stash.taskUuid && ctx.writeState) {
+      if (stash.instant && stash.taskUuid) {
         await writeChatFail(ctx.writeState, stash.charId, {
           uuid: stash.taskUuid,
           reason: decision.reason,
@@ -25491,7 +25337,6 @@ var classifySchemaProbeError = (error) => {
   const message = error instanceof Error ? error.message : String(error ?? "");
   const name = error instanceof Error ? error.name : "";
   if (/SQLITE_AUTH/i.test(message) || /not authorized/i.test(message)) return "denied";
-  if (/is not a function/i.test(message) || /不支持 schema 自查/.test(message)) return "unsupported";
   if (name === "AbortError" || name === "TimeoutError" || /timed? ?out/i.test(message)) return "timeout";
   return "other";
 };
@@ -25638,7 +25483,6 @@ var src_default = {
         success: true,
         data: {
           ...inspectWorkerEnv(env),
-          instantChat: true,
           anthropicMessages: true,
           instantTick: !!env.INSTANT_TICK,
           // 这份代码认不认识「后台任务」（metadata.amsgKind → handler，见 fireKinds.ts）。
@@ -25661,7 +25505,6 @@ var src_default = {
           // 这份代码认不认识用药和饮水提醒（metadata.amsgLifeReminder，见 lifeReminderFire.ts）。
           // 前端据此决定能不能开提醒；报的是这份代码有没有，不是版本号。
           lifeReminder: true,
-          thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,
           // 自动更新：有没有这个能力（配没配 CF_API_TOKEN，不回值）+ 最近一次检查的结果。
@@ -25864,13 +25707,8 @@ var src_default = {
             error: { code: "SUBSCRIPTION_NOT_FOUND", message: "\u4E91\u7AEF\u5C1A\u672A\u767B\u8BB0\u63A8\u9001\u8BA2\u9605\uFF0C\u8BF7\u5148\u4FDD\u5B58\u6216\u767B\u8BB0\u63A8\u9001\u914D\u7F6E\u3002" }
           });
         }
-        let subscription;
-        try {
-          const userKey = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY.trim());
-          subscription = JSON.parse(await decryptFromStorage(stored, userKey));
-        } catch {
-          subscription = JSON.parse(stored);
-        }
+        const userKey = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY.trim());
+        const subscription = JSON.parse(await decryptFromStorage(stored, userKey));
         const payload = {
           messageKind: "test-push",
           messageType: "instant",

@@ -38,7 +38,7 @@ describe.each(['用户', 'User'])('昵称是默认的「%s」', name => {
 
     it('攻略本', () => {
         const options = [{ text: '跳舞', affinity: 3 }, { text: '唱歌', affinity: 1 }, { text: '看书', affinity: -2 }];
-        quiet('攻略本开篇', buildOpeningPrompt(char(), user, 0, '', 'manual'));
+        quiet('攻略本开篇', buildOpeningPrompt(char(), user, 0, ''));
         quiet('攻略本剧情推进', buildRoundPrompt(char(), user, 0, 2, 5, options as any, [], ''));
         quiet('攻略本结局结算', buildEndCardPrompt(char(), user, 0, 12, [], '' as any));
     });

@@ -7,17 +7,13 @@
   margin-bottom: 12px;
   color: var(--preset-ink);
 }
-.api-preset-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.api-preset-heading h3 { font-size: 14px; font-weight: 600; line-height: 1.5; }
-.api-preset-heading > span, .api-preset-help { font-size: 12px; line-height: 1.6; color: var(--preset-muted); }
+.api-preset-help { font-size: 12px; line-height: 1.6; color: var(--preset-muted); }
 .api-preset-help { margin: 4px 0 12px; }
 .api-preset-filter, .api-preset-search { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--preset-muted); }
-.api-preset-filter select, .api-preset-search input, .api-preset-search > button { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--preset-line); border-radius: 16px; padding: 10px 16px; background: #fff; color: #1e293b; font-size: 14px; color-scheme: light; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }
+.api-preset-search input, .api-preset-search > button { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--preset-line); border-radius: 16px; padding: 10px 16px; background: #fff; color: #1e293b; font-size: 14px; color-scheme: light; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }
 .api-preset-search input:focus { outline: none; border-color: var(--primary-text, var(--preset-accent)); box-shadow: 0 0 0 0.5px var(--primary-text, var(--preset-accent)); }
 .api-preset-search > button { text-align: left; color: var(--preset-muted); cursor: pointer; }
 .api-preset-search { margin-top: 8px; }
-.api-preset-scroll { max-height: 240px; overflow-y: auto; overscroll-behavior-y: contain; margin-top: 12px; padding: 3px; scrollbar-width: thin; }
-.api-preset-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 .api-preset-empty { padding: 12px 0; font-size: 13px; color: var(--preset-muted); }
 .api-preset-option {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -32,7 +28,7 @@
 .api-preset-selected { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 1.5; white-space: nowrap; }
 .api-preset-selected svg { width: 14px; height: 14px; }
 .api-preset-option:active { background: var(--preset-wash); border-color: var(--preset-accent); }
-.api-preset-option:focus-visible, .api-preset-scroll:focus-visible, .api-preset-filter select:focus-visible, .api-preset-search :focus-visible { outline: 2px solid var(--preset-accent); outline-offset: 3px; }
+.api-preset-option:focus-visible, .api-preset-search :focus-visible { outline: 2px solid var(--preset-accent); outline-offset: 3px; }
 @media (hover: hover) { .api-preset-option:hover { background: var(--preset-wash); border-color: var(--preset-muted); } }
 @media (prefers-reduced-motion: reduce) { .api-preset-option { transition: none; } }
 /* 与 FIELD_CLASS 输入框同一套外观（白底细边、16px 圆角、聚焦主题色描边），只是高一点放得下两段文字。 */
@@ -53,7 +49,7 @@
 /* 放大镜和清空键跟随这里的颜色，用浅灰会看不清 */
 .api-preset-search .search-field { color: #1e293b; }
 .api-preset-tools .api-preset-filter { width: 132px; flex: none; }
-.api-preset-tools input, .api-preset-tools select, .api-preset-search > button { width: 100%; min-height: 44px; }
+.api-preset-tools input, .api-preset-search > button { width: 100%; min-height: 44px; }
 .api-preset-results { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 3px; }
 .api-preset-row + .api-preset-row { border-top: 1px solid var(--preset-line); }
 .api-preset-row .api-preset-option { display: flex; justify-content: space-between; width: 100%; min-height: 44px; padding: 10px 8px; border: 0; border-radius: 6px; }

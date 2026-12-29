@@ -7,7 +7,7 @@ import {parsePetTheme,type PetTheme} from './theme';
 export type {PetTheme} from './theme';
 
 import {isPetReleased,parsePetRecord,releasedPets,syncRecalledPets} from './petRecord';
-import {beginEnergyCost,pauseEnergy,recoverEnergy,resumeEnergy,restoreEnergy,SNACK_ENERGY,type EnergyClock} from './energy';
+import {pauseEnergy,recoverEnergy,resumeEnergy,restoreEnergy,SNACK_ENERGY,type EnergyClock} from './energy';
 export {PET_STATE_KEY, PET_API_KEY, emptyPets} from './petRecord';
 
 export const PET_SIZE_PX = {sm: 62, md: 82, lg: 106} as const;
@@ -26,9 +26,9 @@ export const snacks = [
 ] as const;
 
 export const errands = {
-    work:{name:'便利店打工',minutes:15,coins:18,story:'交完最后一班，把今天的工钱带回来啦。'},
-    study:{name:'图书馆充电',minutes:10,coins:10,story:'在旧书里发现一片压得平平的银杏叶。'},
-    stroll:{name:'街角巡逻',minutes:5,coins:5,story:'街角的猫让我替它看了一会儿店。'},
+    work:{name:'便利店打工',coins:18,story:'交完最后一班，把今天的工钱带回来啦。'},
+    study:{name:'图书馆充电',coins:10,story:'在旧书里发现一片压得平平的银杏叶。'},
+    stroll:{name:'街角巡逻',coins:5,story:'街角的猫让我替它看了一会儿店。'},
 } as const;
 
 export type Task = keyof typeof errands;
@@ -91,11 +91,6 @@ export function setPetScalePx(s: PetState, px: number) {
     const clamped = clampPetScalePx(px);
     s.scalePx = clamped;
     s.size = sizeBucketForPx(clamped);
-}
-
-export function setPetSizePreset(s: PetState, size: 'sm'|'md'|'lg') {
-    s.size = size;
-    s.scalePx = PET_SIZE_PX[size];
 }
 
 export function touchRecentPet(s: PetState, id: string) {
@@ -229,13 +224,6 @@ export function feed(s:PetState,id:string,index:number,charName?:string){
     restoreEnergy(p,SNACK_ENERGY);
     if(charName)record(s,{id:createLocalId(),timestamp:Date.now(),appId:AppID.DesktopPet,appLabel:'点心铺',trigger:'snack',experience:{kind:'afterSnack',label:snack.name},
         lines:[{charId:id,charName,text:'今天尝到了'+snack.name+'。',motion:'eat'}]});
-}
-
-export function startTask(s:PetState,char:Pick<CharacterProfile,'id'|'name'>,kind:Task,now=Date.now()){
-    const p=s.pets[char.id];
-    if(!p || p.task || p.outing) throw Error('伙伴正在忙，等回来再出发吧');
-    const ends=now+errands[kind].minutes*60000;
-    p.task={kind,ends,name:char.name,energyCost:beginEnergyCost(p,isPetReleased(s,char.id),kind,now,ends)};
 }
 
 export function pat(p:Pet,now=Date.now()){

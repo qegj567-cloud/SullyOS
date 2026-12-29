@@ -3,7 +3,6 @@ import type { CharacterProfile, Message } from '../types';
 import {
     readLastMessageAt,
     computeContextRangeSnapshot,
-    loadCharacterContextMessageIds,
     loadCharacterContextRange,
     migrateCharacterContextRange,
 } from './chatContextRange';
@@ -279,12 +278,6 @@ describe('旧角色上下文迁移', () => {
         expect(snapshot.messages).toHaveLength(10);
         expect(snapshot.messages[0].content).toBe('msg-41');
         expect(localStorage.getItem('mp_lastMsgId_char-hwm-fallback')).toBe(String(hwmId));
-
-        // 再次清除 localStorage，验证 loadCharacterContextMessageIds 同样兜底
-        localStorage.removeItem('mp_lastMsgId_char-hwm-fallback');
-        const allMsgs = await DB.getMessagesByCharId('char-hwm-fallback');
-        const idSet = await loadCharacterContextMessageIds(char, allMsgs);
-        expect(idSet.size).toBe(10);
     });
 });
 

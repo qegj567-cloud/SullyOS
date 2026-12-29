@@ -11,7 +11,6 @@ const VALID_MODULES = new Set<string>([
     'todo',
     'diet',
     'exercise',
-    'custom',
     'water',
     'sleep',
     'period',
@@ -33,7 +32,7 @@ const PALETTE_SWATCHES: ReadonlyArray<{ id: LifeRecordThemeId; label: string; do
 const LifeRecordApp: React.FC = () => {
     const { closeApp } = useOS();
     const [todoLaunch, setTodoLaunch] = useState(0);
-    const [launchModule, setLaunchModule] = useState<'overview' | LifeRecordModule | null>(null);
+    const [launchModule, setLaunchModule] = useState<'overview' | Exclude<LifeRecordModule, 'custom'> | null>(null);
     const [futureDay, setFutureDay] = useState(false);
     const [bandTrigger, setBandTrigger] = useState(0);
     const [hiddenCount, setHiddenCount] = useState(0);
@@ -70,7 +69,7 @@ const LifeRecordApp: React.FC = () => {
             return;
         }
         if (VALID_MODULES.has(entry)) {
-            setLaunchModule(entry as 'overview' | LifeRecordModule);
+            setLaunchModule(entry as 'overview' | Exclude<LifeRecordModule, 'custom'>);
         }
     });
 

@@ -17,7 +17,7 @@
  *   - 作曲（Replicate）                       → /replicate/*
  *   - 网易云音乐                              → /netease/*
  *   - 聊天链接展开与网页正文抓取              → /expand-url /fetch-webpage
- *   - 小红书 Lite（旧版接口另在 /xhs/*）       → /api/*
+ *   - 小红书 Lite                             → /api/*
  *
  * 默认指向作者部署的公共实例。如果作者哪天不再维护、或你想完全自托管，
  * 把自己部署的 worker 地址填进「设置 → 网络代理 (Worker)」即可，
@@ -31,7 +31,6 @@
 export const DEFAULT_PROXY_WORKER = 'https://proxy.friedsully.com';
 
 const LS_KEY = 'sully_proxy_worker_url_v1';
-const SETTINGS_FOCUS_SESSION_KEY = 'sully_settings_focus_proxy_worker_v1';
 
 // 历史公共实例域名（含保留兼容但不再默认使用的旧域名）。老用户 localStorage 里如果还存着这些，
 // 读出来时自动当成"用的是默认"，回落到 DEFAULT_PROXY_WORKER（与
@@ -115,26 +114,6 @@ const notifyProxyWorkerChanged = (): void => {
 
 /** 当前是否在用自定义（非默认）worker。用于设置页提示文案。 */
 export const isCustomProxyWorker = (): boolean => getProxyWorkerUrl() !== DEFAULT_PROXY_WORKER;
-
-/** 从公告等入口打开设置时，请设置页自动展开并定位到网络代理。 */
-export const requestProxyWorkerSettingsFocus = (): void => {
-  try {
-    sessionStorage.setItem(SETTINGS_FOCUS_SESSION_KEY, '1');
-  } catch {
-    /* sessionStorage 不可用时仍可正常打开设置，只是不自动定位。 */
-  }
-};
-
-/** 一次性读取定位请求，避免用户以后每次打开设置都被拉到页面底部。 */
-export const consumeProxyWorkerSettingsFocus = (): boolean => {
-  try {
-    const requested = sessionStorage.getItem(SETTINGS_FOCUS_SESSION_KEY) === '1';
-    if (requested) sessionStorage.removeItem(SETTINGS_FOCUS_SESSION_KEY);
-    return requested;
-  } catch {
-    return false;
-  }
-};
 
 /**
  * 把指向历史公共实例的 url 改写到当前生效的 worker（保留路径和 query）；

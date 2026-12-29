@@ -61,7 +61,7 @@ export function createPersonaSimLog(script: SimScript, mode: PhoneSimLog['mode']
         id: `sim-${crypto.randomUUID()}`,
         mode, theme, title: script.title || theme,
         summary: script.summary || '', ending: script.ending,
-        beatsCount: script.beats.length, memoryText: buildMemoryText(script),
+        memoryText: buildMemoryText(script),
         timestamp: Date.now(), script,
         playback: { beatIndex: 0, status: 'ready' },
     };

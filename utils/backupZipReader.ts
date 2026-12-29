@@ -24,7 +24,6 @@ export interface BackupZipEntry {
     compressedSize: number;
     async(type: 'string' | 'base64'): Promise<string>;
     async(type: 'uint8array'): Promise<Uint8Array>;
-    async(type: 'blob'): Promise<Blob>;
     pagedBlob?(onBytes?: (done: number, total: number) => void): Promise<Blob>;
 }
 
@@ -168,13 +167,12 @@ const encodeImage = (bytes: Uint8Array): string | Promise<string> => {
     });
 };
 
-const readEntry = async (entry: Entry, type: 'string' | 'base64' | 'uint8array' | 'blob'): Promise<string | Uint8Array | Blob> => {
+const readEntry = async (entry: Entry, type: 'string' | 'base64' | 'uint8array'): Promise<string | Uint8Array> => {
     if (entry.directory) throw new Error(`${entry.filename} 是目录`);
     try {
         switch (type) {
             case 'string': return await readText(entry);
             case 'uint8array': return await entry.getData(new Uint8ArrayWriter());
-            case 'blob': return await entry.getData(new BlobWriter());
             case 'base64': {
                 // 旧 assets/ 图片要还原成 data URL。原生编码避免逐字节拼接 JS 字符串；
                 // 较大的条目继续分块编码，不根据不可信的目录长度分配大缓冲。
@@ -337,7 +335,7 @@ export async function openBackupZip(blob: Blob): Promise<BackupZipReader> {
             dir: entry.directory,
             uncompressedSize: entry.uncompressedSize,
             compressedSize: entry.compressedSize,
-            async: ((type: 'string' | 'base64' | 'uint8array' | 'blob') => source.read(entry, type)) as BackupZipEntry['async'],
+            async: ((type: 'string' | 'base64' | 'uint8array') => source.read(entry, type)) as BackupZipEntry['async'],
         };
     }
     return {

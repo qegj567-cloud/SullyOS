@@ -3,7 +3,6 @@ import {
     computeTextareaScrollTop,
     countCssLines,
     extractMatchSnippet,
-    findCssMatches,
     findMatchIndexFromCursor,
     getLineAtOffset,
     searchCssCode,
@@ -25,7 +24,7 @@ describe('cssCodeSearch', () => {
     ].join('\n');
 
     it('finds case-insensitive matches with accurate 1-based line and column numbers', () => {
-        const matches = findCssMatches(sample, 'TIMESTAMP');
+        const { matches } = searchCssCode(sample, 'TIMESTAMP');
         expect(matches).toHaveLength(2);
         expect(matches[0]).toMatchObject({ line: 4, column: 13 });
         expect(sample.slice(matches[0].start, matches[0].end)).toBe('timestamp');
@@ -34,16 +33,16 @@ describe('cssCodeSearch', () => {
     });
 
     it('returns empty for empty query or empty text and does not strip meaningful spaces', () => {
-        expect(findCssMatches(sample, '')).toEqual([]);
-        expect(findCssMatches('', 'chat')).toEqual([]);
-        const spaced = findCssMatches(sample, ': none');
+        expect(searchCssCode(sample, '').matches).toEqual([]);
+        expect(searchCssCode('', 'chat').matches).toEqual([]);
+        const { matches: spaced } = searchCssCode(sample, ': none');
         expect(spaced).toHaveLength(1);
         expect(spaced[0].line).toBe(5);
     });
 
     it('uses non-overlapping stepping and respects truncation limits', () => {
         const repeated = 'aaaa';
-        expect(findCssMatches(repeated, 'aa').map(m => [m.start, m.end])).toEqual([
+        expect(searchCssCode(repeated, 'aa').matches.map(m => [m.start, m.end])).toEqual([
             [0, 2],
             [2, 4],
         ]);
@@ -57,7 +56,7 @@ describe('cssCodeSearch', () => {
 
     it('handles Unicode characters whose lowercase length differs from original', () => {
         const text = '/* \u0130stanbul */\n.target { color: red; }';
-        const matches = findCssMatches(text, 'target');
+        const { matches } = searchCssCode(text, 'target');
         expect(matches).toHaveLength(1);
         expect(text.slice(matches[0].start, matches[0].end)).toBe('target');
         expect(matches[0].line).toBe(2);
@@ -73,7 +72,7 @@ describe('cssCodeSearch', () => {
     });
 
     it('picks the nearest match relative to the current cursor offset', () => {
-        const matches = findCssMatches(sample, 'sully-chat');
+        const { matches } = searchCssCode(sample, 'sully-chat');
         expect(matches).toHaveLength(3);
         expect(findMatchIndexFromCursor(matches, 0, 1)).toBe(0);
         expect(findMatchIndexFromCursor(matches, matches[0].start + 1, 1)).toBe(1);
@@ -84,7 +83,7 @@ describe('cssCodeSearch', () => {
     });
 
     it('extracts trimmed single-line snippets around matches', () => {
-        const matches = findCssMatches(sample, 'timestamp');
+        const { matches } = searchCssCode(sample, 'timestamp');
         const snippet = extractMatchSnippet(sample, matches[0]);
         expect(snippet).toEqual({
             line: 4,
@@ -94,7 +93,7 @@ describe('cssCodeSearch', () => {
         });
 
         const longLine = `${'a'.repeat(50)}target${'b'.repeat(50)}`;
-        const longMatch = findCssMatches(longLine, 'target')[0];
+        const longMatch = searchCssCode(longLine, 'target').matches[0];
         const trimmed = extractMatchSnippet(longLine, longMatch, 10);
         expect(trimmed.before).toBe(`…${'a'.repeat(10)}`);
         expect(trimmed.hit).toBe('target');

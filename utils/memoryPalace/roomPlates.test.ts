@@ -1,13 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-    violatesBedroomRule,
     formatRoomPlatesSection,
     pickMaterialLines,
-    parseSubmissionLine,
-    collectBootstrapLines,
+    collectBootstrapNodes,
     BOOTSTRAP_MAX_LINES_PER_ROOM,
 } from './roomPlates';
-import { mergePlateItems, type PlateLLMItem } from './roomPlateCore';
+import { mergePlateItems, parseSubmissionLine, violatesBedroomRule, type PlateLLMItem } from './roomPlateCore';
 import type { MemoryNode, PlateEntry, PlateRoom, RoomPlate } from './types';
 import { PLATE_ENTRY_CAPS, PLATE_ENTRY_HARD_MAX_CHARS } from './types';
 
@@ -174,7 +172,7 @@ describe('pickMaterialLines — 门牌原料挑选（recency 窗口 + 锚点）'
     });
 });
 
-describe('collectBootstrapLines — 历史回填原料（老用户补课）', () => {
+describe('collectBootstrapNodes —历史回填原料（老用户补课）', () => {
     const T0 = 1_600_000_000_000;
     function node(id: string, over: Partial<import('./types').MemoryNode> = {}): import('./types').MemoryNode {
         return {
@@ -191,18 +189,18 @@ describe('collectBootstrapLines — 历史回填原料（老用户补课）', ()
             node('old', { createdAt: T0 + 1000 }),
             node('mid', { createdAt: T0 + 5000 }),
         ];
-        const { lines, dropped } = collectBootstrapLines(nodes, 'user_room');
-        expect(lines).toEqual(['内容-old', '内容-mid', '内容-new']);
+        const { nodes: kept, dropped } = collectBootstrapNodes(nodes, 'user_room');
+        expect(kept.map(n => n.content)).toEqual(['内容-old', '内容-mid', '内容-new']);
         expect(dropped).toBe(0);
     });
 
     it('超上限丢最旧的，保留最新 N 条', () => {
         const nodes = Array.from({ length: BOOTSTRAP_MAX_LINES_PER_ROOM + 10 }, (_, i) =>
             node(`n_${i}`, { createdAt: T0 + i }));
-        const { lines, dropped } = collectBootstrapLines(nodes, 'user_room');
-        expect(lines).toHaveLength(BOOTSTRAP_MAX_LINES_PER_ROOM);
+        const { nodes: kept, dropped } = collectBootstrapNodes(nodes, 'user_room');
+        expect(kept).toHaveLength(BOOTSTRAP_MAX_LINES_PER_ROOM);
         expect(dropped).toBe(10);
-        expect(lines[0]).toBe('内容-n_10'); // 最旧的 10 条被丢
+        expect(kept[0].content).toBe('内容-n_10'); // 最旧的 10 条被丢
     });
 
     it('archived 与其他房间排除', () => {
@@ -211,7 +209,7 @@ describe('collectBootstrapLines — 历史回填原料（老用户补课）', ()
             node('b', { room: 'study' }),
             node('c'),
         ];
-        expect(collectBootstrapLines(nodes, 'user_room').lines).toEqual(['内容-c']);
+        expect(collectBootstrapNodes(nodes, 'user_room').nodes.map(n => n.content)).toEqual(['内容-c']);
     });
 });
 

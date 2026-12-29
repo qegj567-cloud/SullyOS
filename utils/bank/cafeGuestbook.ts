@@ -7,14 +7,9 @@ export const maxGuestbookEntries = 50;
 export function pickGuestbookVisitor<T extends Pick<CharacterProfile, 'id' | 'name'>>(
     characters: T[],
     lastVisitorCharId?: string,
-    preferredCharId?: string,
     random = Math.random(),
 ): T | undefined {
     if (!characters.length) return undefined;
-    if (preferredCharId) {
-        const chosen = characters.find((c) => c.id === preferredCharId);
-        if (chosen) return chosen;
-    }
     const freshPool = characters.filter((c) => c.id !== lastVisitorCharId);
     const pool = freshPool.length > 0 ? freshPool : characters;
     const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(random * pool.length)));
@@ -42,7 +37,7 @@ export interface GuestbookPromptInput {
     ownedStaffNames: string[];
     allStaffNames: string[];
     menuNames: string[];
-    todayShift?: Pick<CafeShiftStory, 'title' | 'genre' | 'setup' | 'body' | 'chosenIndex'>;
+    todayShift?: Pick<CafeShiftStory, 'title' | 'setup' | 'body' | 'chosenIndex'>;
     chatSnippet?: string;
     previousGuestbook?: Pick<BankGuestbookItem, 'authorName' | 'content' | 'isChar'>[];
 }

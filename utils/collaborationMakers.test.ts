@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CustomWidgetPreview } from '../components/launcher/CustomWidgetManager';
-import { DEV_ONLY_APP_IDS, INSTALLED_APPS } from '../constants';
+import { DEV_ONLY_APP_IDS, INSTALLED_APPS, LAUNCHER_WIDGET_ALLOWED_APPS } from '../constants';
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from './launcherWidgetTemplate';
 import { AppID } from '../types';
@@ -15,7 +15,6 @@ import { buildCollaborationModelMessages } from '../features/collaboration/conte
 import {
   COLLABORATION_MAKER_MAP,
   COLLABORATION_MAKERS,
-  LAUNCHER_WIDGET_ALLOWED_APPS,
   buildInstallablePreviewDocument,
   installableToCustomAppPackage,
   installableToLauncherWidget,
@@ -211,14 +210,14 @@ title: 夜航日记
 
   it('builds a network-isolated full-screen CSS preview document', () => {
     const doc = buildInstallablePreviewDocument({
-      kind: 'whitebox-css',
-      title: '星夜白框',
-      payload: { css: '.sully-chat-header{background:#111827!important;}' },
+      kind: 'journal-css',
+      title: '星夜信笺',
+      payload: { css: '.sully-journal-paper{background:#111827!important;}' },
     });
     expect(doc).toContain('Content-Security-Policy');
     expect(doc).toContain("default-src 'none'");
-    expect(doc).toContain('.sully-chat-header{background:#111827!important;}');
-    expect(doc).toContain('sully-chat-inputbar');
+    expect(doc).toContain('.sully-journal-paper{background:#111827!important;}');
+    expect(doc).toContain('<article class="sully-journal-paper"');
   });
 
   it('keeps the first five input-bar makers unchanged after adding the launcher makers', () => {

@@ -18,7 +18,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ArrowLeft, X, Fish, BookOpen, DotsThree, PencilSimple, CaretRight, ArrowsClockwise, Users, Coins } from '@phosphor-icons/react';
 import type { APIConfig, CharacterProfile, RealtimeConfig, UserProfile } from '../../types';
 import {
-    personalFishingCollection, pendingFishingTrip, fishHatLabel, FISH_CATALOG, FISHING_RARITY_LABELS as rarityLabel, WEATHER_LABELS, fishingSeasonLabel, inFishingSeason, FISHING_MARKET_STORAGE_KEY, addCatchToState, availableCatches, buyListing, catchValue,
+    personalFishingCollection, pendingFishingTrip, fishHatLabel, FISH_CATALOG, FISHING_RARITY_LABELS as rarityLabel, WEATHER_LABELS, fishingSeasonLabel, inFishingSeason, addCatchToState, availableCatches, buyListing, catchValue,
     commentOnPost, createFishingMarketState, createListing, createRequest, openFishingMarket, ensureMarketDay,
     fulfillRequest, handleCollection, hatchEgg, listMarketActors, marketActorName, marketCatchSnapshot, mutateFishingMarket, readFishingMarketView,
     removeMarketPost, fishingWeatherAtCast, rollFishingCatch, sellFishToAiven, speciesById,
@@ -101,10 +101,9 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
             await flushFishingDeliveries(characters);
             await flushMarketReceipts(characters);
         }).catch(e=>{if(alive)setError(e instanceof Error?e.message:String(e));});
-        const onStorage=(e:StorageEvent)=>{if(e.key===FISHING_MARKET_STORAGE_KEY)refresh();};
-        window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',onStorage);
+        window.addEventListener('vr-fishing-market-updated',refresh);
         const timer=setInterval(()=>{setNow(Date.now());refresh();},30_000);
-        return()=>{alive=false;clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',onStorage);};
+        return()=>{alive=false;clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);};
     },[actors,refresh,characters]);
     const commit=async(change:(s:FishingMarketState)=>FishingMarketState)=>{
         const next=await mutateFishingMarket(change);setState(next);
@@ -185,13 +184,6 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         <GenerationStatus generation={visiting} layout="inline" tone="dark" className="mt-2"
             text={mode==='fishing'&&pendingTrip&&!trip?{lead:'鱼获已暂存，可以继续处理这一竿。'}:undefined}
             onRetry={()=>void(lastVisit.kind==='trip'?runTrip(lastVisit.mode,lastVisit.charId):refreshVisitors())}/>;
-    useEffect(()=>{
-        if(tab==='water'&&weather)return;
-        const target=window as Window & {render_game_to_text?:()=>string;advanceTime?:(ms:number)=>void};
-        const render=()=>JSON.stringify({mode:'fishing-market',tab,page:compose?'compose':selectedPost?'detail':tab,selectedPost:selectedPost?.id,viewer,balance:state.accounts[viewer],inventory:state.inventory.filter(c=>c.ownerId===viewer).map(c=>({id:c.id,speciesId:c.speciesId})),openListings:state.listings.filter(p=>p.status==='open').length,openRequests:state.requests.filter(p=>p.status==='open').length,compose});
-        const advance=()=>{};target.render_game_to_text=render;target.advanceTime=advance;
-        return()=>{if(target.render_game_to_text===render)delete target.render_game_to_text;if(target.advanceTime===advance)delete target.advanceTime;};
-    },[tab,viewer,state,compose,weather,selectedPost]);
     const owned = useMemo(() => tab === 'catalog'
         ? state.inventory.filter(c => c.ownerId === actor.id && (!selling || speciesById(c.speciesId)?.category === 'fish')).reverse()
         : [], [tab, state.inventory, actor.id, selling]);
@@ -259,7 +251,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
     return <div className={`sully-side-inset fishing-shell ${tab==='water'?'fishing-water-shell':''} ${!atWater||compose?'fishing-board-shell':''} fixed inset-0 z-[380] flex flex-col overflow-hidden`} role="dialog" aria-modal="true" aria-label={atWater?'彼方水域':'彼方布告板'}>
         <div className="fish-page-underlay flex min-h-0 flex-1 flex-col" hidden={!!compose||!!activePost}>
         {atWater?<header className="flex shrink-0 items-center gap-3 px-4 pb-3" data-statusbar-tone={compose||activePost?undefined:'light'} style={{paddingTop:'calc(var(--chrome-top) + .5rem)'}}>
-            <button className="fish-action !border-0 !p-2 relative before:absolute before:-inset-0.5 before:content-['']" onClick={onClose} aria-label={atWater?'离开水域':'离开布告板'}><ArrowLeft size={20}/></button>
+            <button className="fish-action !border-0 !p-2 relative before:absolute before:-inset-0.5 before:content-['']" onClick={onClose} aria-label="离开水域"><ArrowLeft size={20}/></button>
             <div className="flex-1"><div className="text-[19px] tracking-[.16em]" style={{fontFamily:"'Noto Serif SC',serif"}}>{selling?(sarNpcContentEnabled()?'艾文的收鱼摊':'鱼获回收'):'彼方水域'}</div>{tab!=='water'&&<div className="text-[8px] tracking-[.25em] text-[#8eaaa9]">WATERSIDE / SAR</div>}</div>
             <span className="fish-wallet text-[15px] tabular-nums text-[#d4c4a4]">{tab==='water'&&<Coins size={18} weight="duotone" aria-hidden/>}{state.accounts.user||0}<small className="ml-1 text-[11px]">鳞币</small></span>
             <SARFacilityGuide facility="water"/>

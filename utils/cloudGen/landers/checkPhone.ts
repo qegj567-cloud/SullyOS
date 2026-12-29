@@ -18,7 +18,7 @@ import { acceptsCloudGenResult, cancelCloudGenJob, claimCloudGenSave, listCloudG
 import type { CloudGenLander } from '../types';
 
 const HEADER = '[cloud-gen:check-phone]';
-const BUILTIN_TYPES = new Set(['chat', 'contacts', 'call', 'order', 'delivery', 'social']);
+const BUILTIN_TYPES = new Set(['contacts', 'call', 'order', 'delivery', 'social']);
 
 /** 随登记表存着的上下文。 */
 export interface CheckPhoneCloudContext {

@@ -15,11 +15,6 @@ export interface HomeSecretDraft {
     text: string;
 }
 
-export interface HomeSecretsDraftOutput {
-    homeSecretRequestId: string;
-    homeSecrets: HomeSecretDraft[];
-}
-
 export const HOME_SECRETS_PROMPT = `
 ## 本轮必须完成的创作任务：一些秘密……
 

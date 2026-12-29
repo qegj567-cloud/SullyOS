@@ -10,12 +10,13 @@ import type { DateExperienceConfig, DateExperiencePreset } from '../types';
 it('applies, duplicates, updates and deletes presets without clearing the current supplement', async () => {
     let saved = [{ id: 'a', name: '日常', content: '生活细节' }, { id: 'b', name: '冒险', content: '加快节奏' }];
     let draft = '';
+    const experience: DateExperienceConfig = { style: 'plain', tone: 'daily_warm' };
     let edit!: (value: string) => void;
     function Harness() {
         const [presets, setPresets] = useState(saved);
         const [value, setValue] = useState('');
         edit = setValue; draft = value; saved = presets;
-        return React.createElement(DateExtraPresets, { presets, value, onApply: setValue, onChange: setPresets });
+        return React.createElement(DateExtraPresets, { presets, value, experience, onApply: setValue, onChange: setPresets });
     }
     const host = document.createElement('div'); document.body.append(host);
     const root = createRoot(host);

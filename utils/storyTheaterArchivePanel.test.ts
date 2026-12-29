@@ -6,7 +6,7 @@ import type {StoryTheaterEntry} from '../types';
 import StoryArchivePanel from '../components/date/story/StoryArchivePanel';
 import {saveStoryCreationNotes} from './storyTheaterMemoryConversion';
 import {shareOrDownloadBlob} from './shareExport';
-import {regenerateStoryArchiveSummary,unpackLatestStoryArchive} from './storyTheaterArchive';
+import {regenerateStoryArchiveSummary,regenerateStoryVectorArchive,unpackLatestStoryArchive} from './storyTheaterArchive';
 import {trackEvent} from './analytics';
 import {dismissGeneration} from './generationRuns';
 vi.mock('@phosphor-icons/react',()=>({Archive:()=>null,ArrowClockwise:()=>null,ArrowLeft:()=>null,DownloadSimple:()=>null,SpinnerGap:()=>null,X:()=>null,MagnifyingGlass:()=>null}));
@@ -15,7 +15,7 @@ vi.mock('../components/date/story/StoryTheaterTheme',()=>({StoryAppearanceButton
 vi.mock('./storyTheaterMemoryConversion',async original=>({...await original<any>(),saveStoryCreationNotes:vi.fn()}));
 vi.mock('./shareExport',()=>({shareOrDownloadBlob:vi.fn().mockResolvedValue('downloaded')}));
 vi.mock('./analytics',()=>({trackEvent:vi.fn()}));
-vi.mock('./storyTheaterArchive',async original=>({...await original<any>(),regenerateStoryArchiveSummary:vi.fn(),unpackLatestStoryArchive:vi.fn()}));
+vi.mock('./storyTheaterArchive',async original=>({...await original<any>(),regenerateStoryArchiveSummary:vi.fn(),regenerateStoryVectorArchive:vi.fn(),resolveStoryVectorApis:()=>({embedding:{},llm:{}}),unpackLatestStoryArchive:vi.fn()}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let root:ReturnType<typeof createRoot>,host:HTMLDivElement,entry:StoryTheaterEntry;
 beforeEach(()=>{
@@ -32,7 +32,7 @@ const exportedText=()=>new Promise<string>((resolve,reject)=>{
 });
 const confirmButton=(text:string)=>Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(b=>b.textContent?.trim()===text) as HTMLButtonElement;
 
-function mount(){function App(){const [value,setValue]=useState(entry);return React.createElement(StoryArchivePanel,{entry:value,onUpdated:setValue,onBack:()=>{}});}act(()=>root.render(React.createElement(App)));}
+function mount(){function App(){const [value,setValue]=useState(entry);return React.createElement(StoryArchivePanel,{entry:value,userName:'小明',onUpdated:setValue,onBack:()=>{}});}act(()=>root.render(React.createElement(App)));}
 it('校对拆成的事件独立勾选与导出；共用原文按批拆开',async()=>{
  entry.archives[1].reviewItems=[{id:'dream',storyDate:'梦中',content:'幻境见花。'},{id:'waking',storyDate:'次日',content:'破晓赴约。'}];
  mount();
@@ -128,15 +128,37 @@ it('exposes unpack only on the latest summary box, respects confirmation cancel,
  await act(async()=>unpackBtn.click());
  await act(async()=>confirmButton('拆开还原').click());
  expect(unpackLatestStoryArchive).toHaveBeenCalledWith('story','two');
- expect(trackEvent).toHaveBeenCalledWith('拆开剧情事件盒',{入口:'事件盒页',结果:'成功'});
+ expect(trackEvent).toHaveBeenCalledWith('拆开剧情事件盒',{入口:'事件盒页',类型:'事件盒',结果:'成功'});
  expect(host.querySelector('[aria-label="拆开事件盒 2"]')).toBeNull();
  expect(host.querySelector('[aria-label="拆开事件盒 1"]')).not.toBeNull();
 });
-it('hides unpack and explains why when a vector archive batch follows the last summary box',()=>{
- entry.archives.push({id:'vec',strategy:'vector',fromMessageId:10,toMessageId:14,messageCount:5,createdAt:3});
+it('最新一批是独立向量时可拆开，更早的事件盒需等它拆开；条目删空也能重新总结',async()=>{
+ entry.archives.push({id:'vec',strategy:'vector',memoryNodeIds:['gone'],fromMessageId:10,toMessageId:14,messageCount:5,createdAt:3});
  mount();
  expect(host.querySelector('[aria-label="拆开事件盒 2"]')).toBeNull();
- expect(host.textContent).toContain('其后还有一批独立向量归档');
+ expect(host.querySelector('[aria-label="拆开向量批次 1"]')).not.toBeNull();
+ expect(host.querySelector<HTMLButtonElement>('[aria-label="重新总结向量批次 1"]')!.disabled).toBe(false);
+ expect(host.querySelector<HTMLInputElement>('[aria-label="选择向量批次 1"]')!.disabled).toBe(false);
+});
+it('多批重新总结逐批保存，中途失败时保留已完成的，重试只处理剩余批次',async()=>{
+ entry.archives.push({id:'vec',strategy:'vector',memoryNodeIds:['n'],fromMessageId:10,toMessageId:14,messageCount:5,createdAt:3});
+ const saved={...entry,archives:entry.archives.map(b=>b.id==='two'?{...b,summary:'第二幕新摘要'}:b)};
+ vi.mocked(regenerateStoryArchiveSummary).mockResolvedValueOnce(saved);
+ vi.mocked(regenerateStoryVectorArchive).mockRejectedValueOnce(new Error('HTTP 429')).mockResolvedValueOnce(saved);
+ mount();
+ for(const label of ['选择事件盒 2','选择向量批次 1'])act(()=>host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!.click());
+ await act(async()=>(Array.from(host.querySelectorAll('footer button')).find(b=>b.textContent==='重新总结') as HTMLButtonElement).click());
+ expect(document.body.textContent).toContain('重新总结选中的 2 批？');
+ await act(async()=>confirmButton('重新总结').click());
+ expect(host.textContent).toContain('第二幕新摘要');
+ expect(host.textContent).toContain('已重新总结 1 批，其余未变更');
+ expect(host.querySelector('[role="alert"]')).not.toBeNull();
+ expect(host.querySelector<HTMLInputElement>('[aria-label="选择事件盒 2"]')!.checked).toBe(false);
+ expect(host.querySelector<HTMLInputElement>('[aria-label="选择向量批次 1"]')!.checked).toBe(true);
+ await act(async()=>button('重试').click());
+ expect(regenerateStoryArchiveSummary).toHaveBeenCalledTimes(1);
+ expect(regenerateStoryVectorArchive).toHaveBeenCalledTimes(2);
+ expect(vi.mocked(regenerateStoryVectorArchive).mock.calls[1].slice(0,3)).toEqual(['story','vec',{embedding:{},llm:{},userName:'小明'}]);
 });
 it('停止创作纪念，取消向量化并保留选择和草稿',async()=>{
  vi.mocked(saveStoryCreationNotes).mockImplementationOnce(()=>new Promise(()=>{}));

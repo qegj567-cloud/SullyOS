@@ -25,9 +25,6 @@ import { outputLimitMessage } from './outputLimit';
 import type { ReasoningEffort } from './reasoningEffort';
 import { expandFirePackTemplate } from './amsgTemplateParts';
 
-// 连发上限的默认值与解析搬进了 amsgLimits（和其余几项上限住在一起），这里转出去给老调用方。
-export { DEFAULT_MAX_UNANSWERED_SENDS, resolveMaxUnansweredSends } from './amsgLimits';
-
 export const AMSG_STATE_NAMESPACE_PREFIX = 'amsg:char:';
 export const amsgStateNamespace = (charId: string) => `${AMSG_STATE_NAMESPACE_PREFIX}${charId}`;
 export const AMSG_FIRE_PACK_KEY = 'fire_pack';
@@ -1128,7 +1125,7 @@ const fillSlot = (text: string, slot: string, value: string) => text.split(slot)
 
 /**
  * 用 nowMs 时刻的时间信息填掉模板里的全部槽位，得到最终可发给 LLM 的 prompt。
- * taskInstruction 由排程时写进任务 metadata（见 activeMsgClient.buildTaskInstruction），
+ * taskInstruction 由排程时写进任务 metadata（见 amsgFireSchedule.buildTaskInstruction），
  * worker 读不到就先抛错，所以这里按必填收。
  *
  * 另外两块由调用方现算好传进来（都不传时对应槽位被抹平，输出与没有这回事时一致）：

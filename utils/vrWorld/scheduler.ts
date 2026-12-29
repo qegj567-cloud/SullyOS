@@ -288,15 +288,6 @@ export const VRScheduler = {
         else detachListeners();
     },
 
-    isActiveFor(charId: string): boolean {
-        return !!loadSchedules()[charId];
-    },
-
-    getIntervalMinutes(charId: string): number | null {
-        const s = loadSchedules()[charId];
-        return s ? s.intervalMs / 60000 : null;
-    },
-
     /** 下次自主登入的时刻（和调度器判断到点用同一份计算）；没有排程或还没有触发记录时为 null。 */
     getNextFireAt(charId: string): number | null {
         const s = loadSchedules()[charId];

@@ -162,7 +162,7 @@ describe('amsg2TimeAwarenessGate', () => {
     expect(mocks.cancelAllTasksForChar).toHaveBeenCalledWith('char-1', ['uuid-a', 'uuid-b']);
     expect(mocks.upsertExpiredNotices).toHaveBeenCalledTimes(1);
     expect(mocks.purgeCharCloudState).toHaveBeenCalledTimes(1);
-    expect(res.failedCount).toBe(1);
+    expect(res.toastMessage).toContain('有 1 个任务远端取消失败');
     expect(res.toastType).toBe('error');
 
     const next = res.applyToConfig(char.activeMsg2Config);
@@ -196,7 +196,7 @@ describe('amsg2TimeAwarenessGate', () => {
     expect(mocks.putCharLimits).not.toHaveBeenCalled();
     expect(mocks.cancelAllTasksForChar).not.toHaveBeenCalled();
     expect(mocks.purgeCharCloudState).not.toHaveBeenCalled();
-    expect(res.globalPaused).toBe(true);
+    expect(res.toastMessage).toContain('当前全局总开关处于暂停状态');
 
     const next = res.applyToConfig(char.activeMsg2Config);
     expect(next.enabled).toBe(false);

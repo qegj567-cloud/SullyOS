@@ -40,7 +40,7 @@ describe('私聊与记忆中的时光契约',()=>{
         const result = classifyLLMOutput(source);
         expect(result.kind).toBe('finish');
         if (result.kind !== 'finish') throw Error('分类异常');
-        expect(result.sanitizedBody).toBe('留给未来。');
+        expect(result.cleanedText).toBe('留给未来。');
         expect(result.directives.map(d=>d.type)).toEqual(['contract','contract']);
         const charId = 'contract-chat-replay';
         const receive = ()=>ChatParser.parseAndExecuteActions(source,charId,'TA',vi.fn(),undefined,'Europe/Paris',undefined,{activeMsg2:{messageId:'parcel'}});
@@ -109,9 +109,9 @@ describe('私聊与记忆中的时光契约',()=>{
         expect(await summary()).toContain('今日用户待办：晚上 画稿（预计');
         expect(await summary()).not.toContain('已经做完');
         expect(await summary()).not.toContain('冬日来信');
-        await DB.saveLifeRecordSettings({id:'main',hiddenModules:['todo']});
+        await DB.patchLifeRecordSettings({hiddenModules:['todo']});
         expect(await summary()).toBe('');
-        await DB.saveLifeRecordSettings({id:'main'});
+        await DB.patchLifeRecordSettings({hiddenModules:[]});
         char.lifeRecordTodoEnabled = false;
         expect(await summary()).toBe('');
     });

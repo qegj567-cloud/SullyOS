@@ -24,7 +24,7 @@ function Probe({ charId = 'reply-test', character }: { charId?: string; characte
         worldbookScene: 'chat.private',
         char: character ?? { id: charId, name: '甲' } as CharacterProfile, userProfile: { name: '用户' } as any,
         memoryPalaceConfig: character ? { embedding: { ...llm, dimensions: 3 }, lightLLM: llm } : undefined,
-        apiConfig: { baseUrl: 'https://example.test/v1' }, groups: [], emojis: [], categories: [],
+        apiConfig: character ? llm : { baseUrl: 'https://example.test/v1' }, groups: [], emojis: [], categories: [],
         realtimeConfig: {} as any, addToast: vi.fn(), setMessages: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
     });
     return null;
@@ -65,7 +65,7 @@ it.each([false, true])('综合档手动消化后，私聊第 50 轮即使跳过�
     const release = cloud ? lockMemoryForTurnRevision(charId) : null;
     try {
         await act(async () => {
-            await current.triggerAI([{ ...input, id }], llm);
+            await current.triggerAI([{ ...input, id }]);
             await vi.waitFor(async () => {
                 const reports = await DigestReportDB.getByCharId(charId);
                 expect(reports.map(r => r.trigger).sort()).toEqual(['auto', 'manual']);

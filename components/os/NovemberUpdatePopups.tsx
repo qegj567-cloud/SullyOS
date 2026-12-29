@@ -5,7 +5,7 @@ import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { AMSG_RECENT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from '../../utils/novemberNotices';
 import { SULLY_HELP_DESK_AVATAR } from '../../utils/sullyIdentity';
 import { trackEvent } from '../../utils/analytics';
-import { shouldOfferRelayNotice } from './RelayUpdatePopup';
+import { classifyWebDeployment } from '../../utils/deploymentSource';
 import receiptCat from '../../assets/sully-support/receipts/cat.webp';
 import silverHaloPreview from '../../assets/presets/silver-halo-preview.webp';
 import './NovemberUpdatePopups.css';
@@ -96,6 +96,12 @@ export function HelpStickersUpdatePopup({ onDone, onVisit }: NoticeActions) {
         </section>
     </NovemberNotice>;
 }
+
+/**
+ * 二改网页用不了官方中转（见 docs/amsg2-relay.md「只给官方渠道用」），就别给它们推这条。
+ * shortcut: 只按网址同步判断，APK 一律当官方；重签的二改 APK 也会看到，设置里的开关照样拦着
+ */
+export const shouldOfferRelayNotice = (href: string): boolean => classifyWebDeployment(href) !== 'unofficial';
 
 export function AmsgRecentUpdatePopup(props: NoticeActions) {
     const showRelay = typeof location === 'undefined' || shouldOfferRelayNotice(location.href);

@@ -58,6 +58,7 @@ const run = async ({ name, steps, field }, { offsetX, offsetY }) => {
   return { ok, detail: `输入框 ${Math.round(top)}–${Math.round(top + box.height)}，键盘上沿 ${Math.round(visible)}，页面顶边 ${Math.round(page)}` };
 };
 
+window.confirm = () => true; // 导出角色卡前会弹系统确认框，弹着时页面脚本停住
 const { scenario, offset } = await api('/current');
 const item = SCENARIOS.find(one => one.name === scenario);
 if (item) await run(item, offset).catch(error => ({ ok: false, detail: error.message })).then(result => api('/result', result)); // 截完图才有答复

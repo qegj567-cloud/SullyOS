@@ -1,5 +1,4 @@
 .date-writing { --writing-ink: #334155; --writing-muted: #64748b; --writing-line: #e2e8f0; --writing-field: #f1f5f9; color: var(--writing-ink); min-width: 0; }
-.date-writing--dark { --writing-ink: #eee; --writing-muted: #aaa; --writing-line: #ffffff26; --writing-field: #ffffff0a; }
 .date-writing__group { margin: 0; padding: 18px 0; border: 0; border-bottom: 1px solid var(--writing-line); min-width: 0; }
 .date-writing__group:first-child { padding-top: 0; }
 .date-writing__heading { display: block; margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--writing-ink); }
@@ -15,7 +14,7 @@
 .date-entry__style-trigger { width: 100%; min-width: 0; height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 0 17px; color: inherit; font: inherit; font-size: clamp(13px,3.8cqw,18px); background: transparent; border: 0; cursor: pointer; }
 .date-entry__style-trigger svg { width: 14px; height: 14px; flex-shrink: 0; }
 .date-style-overlay { position: fixed; inset: 0; z-index: 1200; padding: max(16px, var(--safe-top,0px)) 16px max(16px,var(--safe-bottom,0px)); display: flex; justify-content: center; align-items: center; background: #0008; color: #334155; font-family: var(--app-font, system-ui), sans-serif; }
-.date-style-panel { width: 100%; max-width: 600px; max-height: min(82dvh, 760px, calc(var(--visual-viewport-height, 100dvh) - 32px)); display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px #0003; }
+.date-style-panel { width: 100%; max-width: 600px; max-height: min(82dvh, 760px, 100%); display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px #0003; }
 .date-style-header { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 12px; }
 .date-style-header h3 { margin: 0; font-size: 17px; font-weight: 600; }
 .date-style-header p, .date-style-footer { margin: 5px 0 0; font-size: 12px; color: #64748b; line-height: 1.6; }
@@ -43,5 +42,5 @@
 @media (hover:hover) { .date-style-option:hover { background: #64748b10; } .date-style-overlay--dark .date-style-option:hover { background: #ffffff08; } }
 /* 横屏弹出键盘后把高度留给搜索框和结果 */
 :where(html[data-sully-short] body.ios-keyboard-open) .date-style-header, :where(html[data-sully-short] body.ios-keyboard-open) .date-style-footer { display: none; }
-:where(html[data-sully-short] body.ios-keyboard-open) .date-style-overlay { max-height: var(--visual-viewport-height, 100dvh); padding-block: 8px; }
-:where(html[data-sully-short] body.ios-keyboard-open) .date-style-panel { max-height: 100%; padding-top: 8px; }
+:where(html[data-sully-short] body.ios-keyboard-open) .date-style-overlay { padding-block: 8px; }
+:where(html[data-sully-short] body.ios-keyboard-open) .date-style-panel { padding-top: 8px; }

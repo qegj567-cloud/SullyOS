@@ -7,7 +7,7 @@ import { workText } from './workText';
 import './works.css';
 
 type Props = ShopContext & {
-    privateCut?: boolean; secondStop?:boolean;
+    secondStop?:boolean;
     draft?: unknown;
     onDraft: (value: Draft) => void;
     onBoundary?: (choice:'correct'|'drop') => void;
@@ -50,7 +50,7 @@ function Audience({review,reply,extra,labels}:{review:string;reply:string;extra:
         <h4>{labels[2]}</h4><p>{extra}</p>
     </div>;
 }
-export function Works({draft,onDraft,onBoundary,onComplete,privateCut=false,secondStop,...ctx}:Props){
+export function Works({draft,onDraft,onBoundary,onComplete,secondStop,...ctx}:Props){
     const {place,name,user,script,first}=ctx;
     const d=plan(draft,place);
     const done=d.finished;
@@ -92,7 +92,7 @@ export function Works({draft,onDraft,onBoundary,onComplete,privateCut=false,seco
         const warning=text.part2.replace(/^注意事项[：:　 ]+/u,'');
         return <>
             <SceneArt place={place} page={2}/>
-            <div className="ww-price"><strong>{privateCut?'一晚':'一张双人票'}</strong><span>仅此一件</span><span aria-label="推荐指数五星">★★★★★</span></div>
+            <div className="ww-price"><strong>一张双人票</strong><span>仅此一件</span><span aria-label="推荐指数五星">★★★★★</span></div>
             <Block title="商品详情"><p>{text.part1}</p></Block>
             <Block title="本店推荐"><p>{w.highlight}</p></Block>
             <Block title="规格与包装"><p>{w.spec}</p></Block>

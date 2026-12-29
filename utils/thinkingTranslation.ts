@@ -6,7 +6,6 @@ import {
     readStoredMainApi,
     resolveAuxiliaryApi,
 } from './apiSlots';
-import { throwIfAborted } from './abortSignal';
 import { DB, openDB } from './db';
 import { pickDialogueApi } from './characterApi';
 import { extractContent, safeFetchJson } from './safeApi';
@@ -136,7 +135,7 @@ export function translateThinkingMessage(
                 charName,
                 purpose: '心象翻译',
             };
-            throwIfAborted(signal);
+            signal?.throwIfAborted();
             const response = await safeFetchJson(`${api.baseUrl}/chat/completions`, {
                 method: 'POST', signal,
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
@@ -159,7 +158,7 @@ export function translateThinkingMessage(
             completed.set(message.id, translation);
             if (completed.size > 32) completed.delete(completed.keys().next().value!);
         }
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         await saveTranslation(message, translation);
         return translation;
     })();

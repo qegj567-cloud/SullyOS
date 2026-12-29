@@ -72,7 +72,7 @@ export function useGroupVoice(input: {
                 try {
                     current = await DB.saveMessageVoiceIfCurrent(msg, {
                         ...(blob ? { blob } : { remoteUrl: url }),
-                        originalText: text.originalText, spokenText: text.displaySpoken, lang, favorite: false,
+                        originalText: text.originalText, spokenText: text.displaySpoken, lang,
                     }, source);
                     if (current) checkedEmpty.current.delete(msg.id);
                 } catch (error) {

@@ -78,7 +78,7 @@ ${path.length ? '已经走过的片段：'+describePath(path) : '还在选路，
         { scene: 'apps.christmas', char: { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' }, user },
         [{ role: 'user', content: prompt }],
     );
-    if (signal.aborted) throw signal.reason;
+    signal.throwIfAborted();
     const result = await safeFetchJson(api.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
         method: 'POST', signal, __sullyFixedOutputLimit: true,
         headers: { 'Content-Type':'application/json', Authorization: 'Bearer ' + api.apiKey },

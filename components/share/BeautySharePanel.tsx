@@ -175,7 +175,7 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
     {!embedded && <button type="button" className="beauty-share-heading" disabled={busy} aria-expanded={open} onClick={() => setOpen(v => !v)}>美化分享码 <span>{open ? '收起' : surface === 'receive' ? '用码领取' : '导出 / 领取 / 我的提交'}</span></button>}
     {open && <>
       {surface !== 'receive' && <nav aria-label="美化分享">
-        {surface !== 'author' && <button disabled={busy} aria-pressed={tab === 'receive'} onClick={() => onOpenReceiver ? onOpenReceiver() : setTab('receive')}>用码领取</button>}
+        {surface !== 'author' && <button disabled={busy} aria-pressed={tab === 'receive'} onClick={() => onOpenReceiver?.()}>用码领取</button>}
         <button disabled={busy} aria-pressed={tab === 'submit'} onClick={() => setTab('submit')}>投稿获取分享码</button>
         <button disabled={busy} aria-pressed={tab === 'mine'} onClick={() => { setTab('mine'); void run(() => refresh()); }}>我的提交</button>
         <button disabled={busy} aria-pressed={tab === 'inbox'} onClick={() => {
@@ -204,10 +204,10 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
             if (!/^S-[A-F0-9]{12}$/.test(normalized)) throw Error('请输入完整的美化码（S- 开头）');
             setShare(null); setAccepted(false); setPreviewPack(null);
             const result = await beautyRequest<BeautyShare>(`/shares/${normalized}`);
-            if (!unified && result.kind !== kind) throw Error(kind === 'appearance' ? '此美化码为聊天装扮，请前往外观 App 的统一用码领取入口领取' : '此美化码为桌面主题，请前往外观 App 的统一用码领取入口领取');
+            if (!unified && result.kind !== kind) throw Error('此美化码为桌面主题，请前往外观 App 的统一用码领取入口领取');
             setShare(result);
           })}>查看说明</button>
-          {share && <><Terms metadata={share.metadata}/>{previewPack ? <BeautyPresetPreview data={previewPack}/> : <button onClick={() => run(async () => { setPreviewPack(await downloadBeauty(share, unified ? share.kind : kind)); })}>预览效果</button>}<label className="beauty-share-check"><Checkbox className={BEAUTY_CHECKBOX_CLASS} checked={accepted} onChange={next => setAccepted(next)}/>我已阅读作者的使用规范</label><button disabled={!accepted} onClick={() => run(async () => { const pack = await downloadBeauty(share, unified ? share.kind : kind); await onReceive(pack, share); trackBeauty('import','code'); setNotice(receivedMessage || (kind === 'appearance' ? '已存入外观预设，可在预设列表中选择应用。' : '已载入，请在装扮确认区选择需要应用的部分。')); })}>领取并载入预设</button></>}
+          {share && <><Terms metadata={share.metadata}/>{previewPack ? <BeautyPresetPreview data={previewPack}/> : <button onClick={() => run(async () => { setPreviewPack(await downloadBeauty(share, unified ? share.kind : kind)); })}>预览效果</button>}<label className="beauty-share-check"><Checkbox className={BEAUTY_CHECKBOX_CLASS} checked={accepted} onChange={next => setAccepted(next)}/>我已阅读作者的使用规范</label><button disabled={!accepted} onClick={() => run(async () => { const pack = await downloadBeauty(share, unified ? share.kind : kind); await onReceive(pack, share); trackBeauty('import','code'); setNotice(receivedMessage || '已载入，请在装扮确认区选择需要应用的部分。'); })}>领取并载入预设</button></>}
         </> : (tab!=='submit'||confirmedWork) && <>
           {!session ? <div>
             <p>{tab === 'inbox' ? '用投稿时的作者码和密码登录，即可查看读者给你作品的 Repo。' : '首次提交建立作者身份，当前' + DEVICE + '会记住登录。换设备时，用作者码和密码恢复。'}</p>

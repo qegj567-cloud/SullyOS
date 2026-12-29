@@ -1,17 +1,13 @@
 import type { CharacterProfile, DailySchedule, ScheduleSlot } from '../types';
 import { DB } from './db';
 import { getDailyScheduleForChar } from './dailySchedule';
+import { isScheduleGeneratingFor } from './scheduleGenerating';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from './scheduleTime';
 import { getLocalDateKey } from './localDate';
 import { extractScheduleChangeDirectives } from './scheduleChangeParse';
 import type { ExtractedScheduleChanges, ScheduleChangeDirective } from './scheduleChangeParse';
 
 export const SCHEDULE_CHANGE_EVENT = 'schedule-change-applied';
-
-// 解析层住在 utils/scheduleChangeParse.ts —— 那是零依赖叶子，worker 侧的业务标签
-// classifier 也要用它（见那份文件顶部的说明）。这里转发一道，现有调用点不用改 import。
-export type { ExtractedScheduleChanges, ScheduleChangeDirective } from './scheduleChangeParse';
-export { extractScheduleChangeDirectives } from './scheduleChangeParse';
 
 export interface AppliedScheduleChange {
     startTime: string;
@@ -33,9 +29,10 @@ export interface AppliedScheduleChangeResult extends ExtractedScheduleChanges {
     rejectedCount: number;
     /**
      * rejectedCount > 0 时说明是哪一种拒绝，给调用方拼准确的提示语用。
-     * `cross-day` 是这句话不是今天说的、整批作废；`no-slot` 是今天的表里没有能落的时段。
+     * `cross-day` 是这句话不是今天说的、整批作废；`no-slot` 是今天的表里没有能落的时段；
+     * `generating` 是今天的日程正在重新生成，旧的已作废、新的还没到。
      */
-    rejectedReason?: 'cross-day' | 'no-slot';
+    rejectedReason?: 'cross-day' | 'no-slot' | 'generating';
 }
 
 const minutesOf = (time: string): number | null => {
@@ -128,7 +125,7 @@ export const applyScheduleChanges = (
  */
 export const applyAssistantScheduleChanges = async (
     text: string,
-    char: Pick<CharacterProfile, 'id' | 'customTimezoneEnabled' | 'customTimezone'>,
+    char: Pick<CharacterProfile, 'id' | 'scheduleStyle' | 'customTimezoneEnabled' | 'customTimezone'>,
     at: Date = new Date(),
 ): Promise<AppliedScheduleChangeResult> => {
     const extracted = extractScheduleChangeDirectives(text);
@@ -150,7 +147,7 @@ export const applyAssistantScheduleChanges = async (
  */
 export const applyScheduleChangeDirectives = async (
     directives: ScheduleChangeDirective[],
-    char: Pick<CharacterProfile, 'id' | 'customTimezoneEnabled' | 'customTimezone'>,
+    char: Pick<CharacterProfile, 'id' | 'scheduleStyle' | 'customTimezoneEnabled' | 'customTimezone'>,
     at: Date = new Date(),
 ): Promise<Omit<AppliedScheduleChangeResult, keyof ExtractedScheduleChanges>> => {
     if (directives.length === 0) {
@@ -164,6 +161,12 @@ export const applyScheduleChangeDirectives = async (
         === getLocalDateKey(getScheduleWallClock(char, new Date()));
     if (!sameDay) {
         return { schedule: null, changes: [], rejectedCount: directives.length, rejectedReason: 'cross-day' };
+    }
+
+    // 重新生成期间角色没有日程（见 getScheduleKnownToChar）。走到这里的是开始生成之前就发出的话，
+    // 照旧日程改下去，新生成的那份就会整份作废。
+    if (isScheduleGeneratingFor(char)) {
+        return { schedule: null, changes: [], rejectedCount: directives.length, rejectedReason: 'generating' };
     }
 
     // 上面的日历日门槛已经保证「说出口那天」就是角色当地的今天，所以这里要的就是今天

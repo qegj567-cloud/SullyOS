@@ -11,10 +11,8 @@ export function eatingLift(time:number){
  return phase<1.05?T.MathUtils.smootherstep(phase,0,1.05):1-T.MathUtils.smootherstep(phase,1.55,2.35);
 }
 // Both palms rotate with the wheel, using the same angle as its visual effect.
-export function racingHands(hands:number[][],time:number,wheel?:ActivityPose['wheel']){
- if(wheel){const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(...wheel.axis),Math.sin(time*1.9)*.31);return [-1,1].map(sign=>new T.Vector3(sign*wheel.radius,0,0).applyQuaternion(q).add(new T.Vector3(...wheel.center)).toArray());}
- const center=hands[0].map((v,i)=>(v+hands[1][i])/2),angle=-Math.sin(time*1.9)*.31,c=Math.cos(angle),s=Math.sin(angle);
- return hands.map(p=>{const x=p[0]-center[0],y=p[1]-center[1];return [center[0]+c*x-s*y,center[1]+s*x+c*y,p[2]];});
+export function racingHands(time:number,wheel:NonNullable<ActivityPose['wheel']>){
+ const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(...wheel.axis),Math.sin(time*1.9)*.31);return [-1,1].map(sign=>new T.Vector3(sign*wheel.radius,0,0).applyQuaternion(q).add(new T.Vector3(...wheel.center)).toArray());
 }
 
 // Authored palm/grip centres, relative to the hand bone; the wrist is behind contact.
@@ -34,7 +32,7 @@ export function createFurnitureContact(rig:ReturnType<typeof bindBlankBody>,body
  return (time:number,activity:ActivityPose)=>{
   if(!body.parent||activity.hands.length!==2)return;
   const scale=activity.handScale??1,beat=activity.kind==='rhythm'?rhythmFrame(activity,time):null;
-  const hands=beat?.hands??(activity.kind==='race'?racingHands(activity.hands,time,activity.wheel):activity.hands);
+  const hands=beat?.hands??(activity.kind==='race'?racingHands(time,activity.wheel!):activity.hands);
   const enter=T.MathUtils.smootherstep(time,0,.65);
   body.updateWorldMatrix(true,true);
   for(const [i,side]of [[0,'R'],[1,'L']]as const){

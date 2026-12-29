@@ -6,7 +6,6 @@ import {createStarterHome} from '../../apps/room3d/starterHome.js';
 import {testCharacter} from './room3d-test-character';
 import {DB} from '../../utils/db';
 import {getScheduleDateKey} from '../../utils/scheduleTime';
-import {buildHomeActivityContext} from '../../utils/homeActivityContext';
 import {ChatPrompts} from '../../utils/chatPrompts';
 import {loadCharacterContextMessages} from '../../utils/chatContextRange';
 import '../../apps/room3d/homeDefinition.css';
@@ -34,7 +33,7 @@ function App(){const [saved,setSaved]=useState(read),[editor,setEditor]=useState
  const update=(patch:any)=>setSaved((prev:any)=>{const next={...prev,...patch};sessionStorage.setItem(key,JSON.stringify(next));return next;});
  const char={...base,homeDefinition:saved.definition,home3D:saved.home};
  const schedule=async(kind:string)=>{const home=editor.getState(),room=home.rooms.find((r:any)=>r.name===(kind==='直播'?'书房':'卧室'));await DB.saveDailySchedule({id:`${base.id}_${getScheduleDateKey(base)}`,charId:base.id,date:getScheduleDateKey(base),generatedAt:Date.now(),slots:[{startTime:'00:00',activity:kind,homePosition:kind==='外出'?{kind:'away'}:{kind:'home',roomId:room.id}}]} as any);setEpoch(n=>n+1);};
- const inspect=async()=>{const latest={...char,home3D:editor.getState()};await DB.saveCharacter(latest);const history=await loadCharacterContextMessages(latest);setReport(JSON.stringify({scene:editor.getHomeScene(),records:latest.home3D.records,context:buildHomeActivityContext(latest),sharedHistory:ChatPrompts.buildMessageHistory(history,50,latest,{name:'你'} as any,[]).apiMessages}));};
+ const inspect=async()=>{const latest={...char,home3D:editor.getState()};await DB.saveCharacter(latest);const history=await loadCharacterContextMessages(latest);setReport(JSON.stringify({scene:editor.getHomeScene(),records:latest.home3D.records,sharedHistory:ChatPrompts.buildMessageHistory(history,50,latest,{name:'你'} as any,[]).apiMessages}));};
  return <><Home3DEntry key={epoch} character={char} user={{name:'你'} as any} api={{baseUrl:'/__home-preview__',model:'local-preview'} as any} value={saved.home} onChange={home=>update({home})} onDefinitionChange={definition=>update({definition})} onBack={()=>update({definition:undefined})} onEditor={setEditor} beforeEnter={!saved.home?<section className="home-definition"><div className="home-definition-content"><HomePalettePicker onChoose={id=>update({home:createStarterHome(catalog,id)})}/></div></section>:undefined}/><small style={{position:'absolute',top:0,left:'50%',transform:'translateX(-50%)',fontSize:9,color:'#79876d',pointerEvents:'none',zIndex:80}}>独立预览 · 交流使用本地模拟回复</small>{qa&&editor&&<details style={{position:'absolute',top:52,right:14,zIndex:90,background:'#fffdf6',maxWidth:330,maxHeight:230,overflow:'auto',fontSize:11}}><summary>验收工具</summary>{['休息','直播','外出'].map(kind=><button key={kind} onClick={()=>void schedule(kind)}>日程：{kind}</button>)}<button onClick={()=>{failOnce=true;setReport('下一次回复模拟断网');}}>离线一次</button><button onClick={inspect}>检查记录与上下文</button><output style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{report}</output></details>}</>;
 }
 const host=document.getElementById('root')! as HTMLElement&{homeLifeRoot?:ReturnType<typeof createRoot>};

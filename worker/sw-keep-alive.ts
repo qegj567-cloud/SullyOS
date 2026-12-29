@@ -375,7 +375,6 @@ async function notifyClients(data: Record<string, any>) {
   traceSw('notify-clients', undefined, {
     type: data.type,
     charId: data.charId,
-    sessionId: data.sessionId,
     count: clients.length,
     posted,
     targets: clients.map((client) => ({
@@ -388,20 +387,6 @@ async function notifyClients(data: Record<string, any>) {
     ...(failures.length > 0 ? { failures } : {}),
     ...(matchError ? { matchError } : {}),
   });
-}
-
-function readPushPayload(event: PushEvent): any | null {
-  if (!event.data) return null;
-
-  try {
-    return event.data.json();
-  } catch {
-    try {
-      return { message: event.data?.text() };
-    } catch {
-      return null;
-    }
-  }
 }
 
 // 单例连接缓存。每条 push 都新开一条 ActiveMsg 连接且从不 close 的话, 会跟主库
@@ -582,14 +567,7 @@ async function saveContentToInbox(payload: any) {
   });
   traceSw('inbox-content-saved', payload, { bodyChars: body.length });
 
-  await notifyClients({
-    type: 'active-msg-received',
-    charId,
-    charName,
-    body: previewBody,
-    avatarUrl: payload?.avatarUrl,
-    sentAt,
-  });
+  await notifyClients({ type: 'active-msg-received', charId });
 }
 
 // emotion_update push: worker 跑完副 API 情绪评估后推回的 buff 结果. 静默写进 inbox (不弹通知、
@@ -622,7 +600,7 @@ async function saveEmotionUpdateToInbox(payload: any) {
   traceSw('inbox-emotion-saved', payload, { emotionChars: String(emotionRaw).length });
 
   // 触发客户端 flush (不带真实内容, 客户端 flush 时按 messageType 静默处理). 不 showNotification.
-  await notifyClients({ type: 'active-msg-received', charId, charName: payload?.contactName || '', body: '', emotionUpdate: true });
+  await notifyClients({ type: 'active-msg-received', charId });
 }
 
 // ─── 路由总入口 ──────────────────────────────────────────────────────────────
@@ -653,8 +631,6 @@ async function saveIncomingActiveMessage(payload: any) {
       });
       await notifyClients({
         type: 'active-msg-error',
-        code: payload?.code,
-        message: payload?.message,
         charId: payload?.metadata?.charId,
         metadata: payload?.metadata,
       });
@@ -696,12 +672,10 @@ sw.addEventListener('pushsubscriptionchange', (event: Event) => {
   });
 
   e.waitUntil((async () => {
-    let resubscribed = false;
     try {
       const applicationServerKey = e.oldSubscription?.options?.applicationServerKey;
       if (applicationServerKey) {
         await sw.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
-        resubscribed = true;
       }
     } catch (err) {
       console.warn('[amsg] pushsubscriptionchange 重订失败（主线程稍后会走完整订阅流程）', err);
@@ -711,7 +685,7 @@ sw.addEventListener('pushsubscriptionchange', (event: Event) => {
       await withInboxTx(ACTIVE_MSG_KV_STORE, 'readwrite', (store) => {
         store.put({
           id: PUSH_SUBSCRIPTION_CHANGED_KV_ID,
-          value: { changedAt: Date.now(), resubscribed },
+          value: { changedAt: Date.now() },
         });
       });
     } catch (err) {
@@ -721,7 +695,7 @@ sw.addEventListener('pushsubscriptionchange', (event: Event) => {
     }
 
     // 页面开着的话立刻处理，不用等下次启动。
-    await notifyClients({ type: 'active-msg-subscription-change', resubscribed });
+    await notifyClients({ type: 'active-msg-subscription-change' });
   })());
 });
 

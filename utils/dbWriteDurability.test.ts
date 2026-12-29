@@ -196,19 +196,7 @@ describe('其余写函数：事务失败时 reject', () => {
         });
     }
 
-    // 这两个跨表：失败放在后一张表上，前一张表的删除已经发出去了，正是旧写法会漏报的情形
-    it('deleteTracker: 连带删打卡记录失败时 reject', async () => {
-        const originalOpenCursor = IDBIndex.prototype.openCursor;
-        vi.spyOn(IDBIndex.prototype, 'openCursor').mockImplementation(function (this: IDBIndex, ...args: any[]) {
-            if (this.objectStore.name === 'tracker_entries') {
-                this.objectStore.transaction.abort();
-                return { onsuccess: null, onerror: null } as unknown as IDBRequest<IDBCursorWithValue | null>;
-            }
-            return (originalOpenCursor as any).apply(this, args);
-        });
-        await expect(DB.deleteTracker('tr-1')).rejects.toBeTruthy();
-    });
-
+    // 这个跨表：失败放在后一张表上，前一张表的删除已经发出去了，正是旧写法会漏报的情形
     it('deleteVRNovel: 连带删批注失败时 reject', async () => {
         await DB.saveVRAnnotation({ id: 'a-1', novelId: 'n-1' } as any);
         abortOn('delete', 'vr_annotations');

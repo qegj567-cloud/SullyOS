@@ -7,13 +7,9 @@ import mmdMotions from './wardrobeMmdMotions.json';
 import overteMotions from './wardrobeOverteMotions.json';
 import {constrainForearmTwist} from './forearmTwist';
 import catalog from '../../apps/room3d/chibi/wardrobeMotionCatalog.json';
-import approvedMotions from '../../apps/room3d/chibi/approvedWardrobeMotions.json';
 
 export const DEFAULT_FITTING_MOTION = 'mmd-breath' as const;
-export type WardrobeStyle='normal'|keyof typeof catalog;
-export const wardrobeMotionChoices=[{id:'normal',label:'普通站姿',group:'普通站姿'},...Object.entries(approvedMotions).map(([id,m])=>({id,label:`${m.number} · ${catalog[id as keyof typeof catalog].label}`,group:'已选动作'}))] as {id:WardrobeStyle;label:string;group:string}[];
 const allMotions={...motions,...vrmaMotions,...mmdMotions,...overteMotions};
-export function cleanWardrobeStyle(value:unknown):WardrobeStyle{return typeof value==='string'&&Object.hasOwn(approvedMotions,value)?value as WardrobeStyle:'normal';}
 
 /** Old saved boy/cute values fall back to the approved stance.
  * Retired motions live only in test/fixtures for clothing stress regressions. */
@@ -24,8 +20,8 @@ export function createWardrobePose(rig:ReturnType<typeof bindBlankBody>,style?:s
   const sign=name.startsWith('L')?1:-1;
   standing[name].setFromEuler(new T.Euler(T.MathUtils.degToRad(v[2]),-sign*T.MathUtils.degToRad(v[1]),-sign*T.MathUtils.degToRad(v[0]),'XYZ'));
  }
- // Keep archived candidates callable for asset/pose regression tests, while
- // saved UI choices are restricted by cleanWardrobeStyle to the approved set.
+ // Archived candidates stay callable for asset/pose regression tests; the
+ // fitting preview always plays DEFAULT_FITTING_MOTION.
  const selected=typeof style==='string'&&Object.hasOwn(catalog,style)?style as keyof typeof catalog:'normal';
  if(selected!=='normal'){
   const entry=catalog[selected],motionId='motionId' in entry?entry.motionId:selected;

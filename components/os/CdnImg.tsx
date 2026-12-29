@@ -1,22 +1,16 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { assetMirrors, mirrorsForUrl } from '../../utils/assetUrl';
+import { assetMirrors } from '../../utils/assetUrl';
 
 /**
  * <img>，但加载失败会自动切到下一个 CDN 镜像，全挂完才真的算失败（见 utils/assetUrl.ts）。
  * 专治 jsDelivr 被墙 / raw.githubusercontent 全球慢导致的「看不到图」。
  *
- * 用法二选一：
- *   · path：仓库相对路径（推荐），如 <CdnImg path="img/MOON.png" />
- *   · src ：完整素材 url（历史写死链接），会尽量反解成镜像链；认不出就退化成普通 <img>
+ * path 是仓库相对路径，如 <CdnImg path="img/MOON.png" />
  */
-type Props = { path?: string; src?: string } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'>;
+type Props = { path: string } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'>;
 
-const CdnImg: React.FC<Props> = ({ path, src, onError, ...rest }) => {
-    const chain = useMemo(() => {
-        if (path) return assetMirrors(path);
-        if (src) return mirrorsForUrl(src);
-        return [] as string[];
-    }, [path, src]);
+const CdnImg: React.FC<Props> = ({ path, onError, ...rest }) => {
+    const chain = useMemo(() => assetMirrors(path), [path]);
 
     const [idx, setIdx] = useState(0);
     useEffect(() => { setIdx(0); }, [chain[0]]); // 换图时从主源重来

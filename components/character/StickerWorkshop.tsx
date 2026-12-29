@@ -157,7 +157,7 @@ export default function StickerWorkshop({
     const controller = new AbortController();
     const { signal } = controller;
     const promise = import('../../utils/desktopPet/prepareReactions').then((m) =>
-      m.prepareReactions(project, false, signal),
+      m.prepareReactions(project, signal),
     );
     preparing.current = promise;
     void promise
@@ -242,7 +242,7 @@ export default function StickerWorkshop({
       const result: Sample[] = [];
       const draw = renderer ?? (await preparing.current) ??
         await (await import('../../utils/desktopPet/prepareReactions')).prepareReactions(
-          project, false, controller.signal,
+          project, controller.signal,
         );
       for (const scene of selectedScenes) {
         controller.signal.throwIfAborted();
@@ -274,7 +274,7 @@ export default function StickerWorkshop({
         }
         const { deliverStickerPack } = await import('../../utils/desktopPet/stickers');
         controller.signal.throwIfAborted();
-        const { queued, duplicate } = await deliverStickerPack(char, result, { project: snapshot, sully: false, signal: controller.signal });
+        const { queued, duplicate } = await deliverStickerPack(char, result, { project: snapshot, signal: controller.signal });
         if (queued) petEvent('寄出表情');
         if (controller.signal.aborted) return;
         setPosted(true);

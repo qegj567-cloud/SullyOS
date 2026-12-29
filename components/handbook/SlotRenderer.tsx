@@ -4,7 +4,7 @@
  * 设计:
  *  - 旧版: 每个 placement 都是 JournalFragmentCard (一段段文字)
  *  - 新版: 每个 slotRole 一种视觉 (todo 是 checklist, gratitude 是 bullet,
- *    timeline 是时间表, mood-card 是星级卡, photo-caption 是拍立得 etc.)
+ *    timeline 是时间表, mood-card 是星级卡 etc.)
  *
  *  - 不在这里做位置/旋转 (那是 JournalCanvas 的事), 只渲染卡片本体
  *  - 字号/留白 跟随 isHero / charBudget
@@ -16,7 +16,7 @@ import {
     HandbookFragment, HandbookPage, CharacterProfile, LayoutPlacement, SlotRole, SlotPayload,
 } from '../../types';
 import {
-    PAPER_TONES, HANDWRITTEN_STACK, BRUSH_STACK, SERIF_STACK, seedFloat,
+    PAPER_TONES, HANDWRITTEN_STACK, seedFloat,
 } from './paper';
 import JournalFragmentCard from './JournalFragmentCard';
 import JournalRichText from './JournalRichText';
@@ -232,47 +232,6 @@ const MoodSlot: React.FC<{
     );
 };
 
-// ─── photo-caption ───────────────────────────────────────
-const PhotoSlot: React.FC<{
-    payload?: Extract<SlotPayload, { kind: 'photo' }>;
-    authorName: string;
-}> = ({ payload, authorName }) => {
-    const caption = payload?.caption || '';
-    const src = payload?.src;
-    return (
-        <div style={{
-            background: '#fff',
-            padding: '6px 6px 8px 6px',
-            borderRadius: 4,
-            boxShadow: '0 2px 6px rgba(122,90,114,0.12), 0 1px 2px rgba(0,0,0,0.05)',
-            transform: 'rotate(-1.2deg)',
-        }}>
-            <div style={{
-                width: '100%', aspectRatio: '4 / 3',
-                background: src ? `url(${src}) center / cover` : 'repeating-linear-gradient(45deg, #f0e6ed 0 6px, #fbf3f7 6px 12px)',
-                borderRadius: 2,
-                position: 'relative',
-            }}>
-                {!src && (
-                    <div className="absolute inset-0 flex items-center justify-center" style={{
-                        ...HANDWRITTEN_STACK, fontSize: 11, color: PAPER_TONES.inkSoft,
-                    }}>
-                        贴一张今日照片
-                    </div>
-                )}
-            </div>
-            <div className="mt-1 text-center" style={{
-                ...HANDWRITTEN_STACK, fontSize: 12, color: PAPER_TONES.ink, lineHeight: 1.3,
-            }}>
-                {caption}
-            </div>
-            <div className="text-center" style={{ marginTop: 1 }}>
-                <AuthorTag name={authorName} small />
-            </div>
-        </div>
-    );
-};
-
 // ─── sticky-reaction ─────────────────────────────────────
 const StickyReactionSlot: React.FC<{
     text: string; authorName: string; skinVariant?: string;
@@ -356,7 +315,7 @@ const SlotRenderer: React.FC<SlotRendererProps> = ({ placement, fragment, page, 
     const authorName = page.charId ? (char?.name || '某角色') : userName;
     const text = fragment?.text || '';
     const payload = fragment?.payload;
-    const skin = placement.skinVariant || (fragment as any)?.skinVariant;
+    const skin = placement.skinVariant;
 
     switch (slotRole) {
         case 'hero-diary':
@@ -387,14 +346,6 @@ const SlotRenderer: React.FC<SlotRendererProps> = ({ placement, fragment, page, 
                     payload={payload?.kind === 'mood' ? payload : undefined}
                     authorName={authorName}
                     skinVariant={skin}
-                />
-            );
-
-        case 'photo-caption':
-            return (
-                <PhotoSlot
-                    payload={payload?.kind === 'photo' ? payload : { kind: 'photo', caption: text }}
-                    authorName={authorName}
                 />
             );
 

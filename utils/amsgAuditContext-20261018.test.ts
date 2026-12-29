@@ -8,7 +8,7 @@ import { ActiveMsgStore } from './activeMsgStore';
 import { catchUpMissedPushes, flushInboxToChat } from './activeMsgRuntime';
 import { applyAssistantPostProcessing } from './applyAssistantPostProcessing';
 import { processLLMRound, createFireSessionState } from '../worker/amsg/src/agentic';
-import { AMSG_OUTBOX_ADOPTED_LS_KEY, drainOutbox } from './amsgInstantChat';
+import { drainOutbox } from './amsgInstantChat';
 import { RoomPlateDB } from './memoryPalace/db';
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -118,20 +118,17 @@ it('a transfer-only answer retains replayable directives for reliable result del
 }, 20_000);
 
 it('first automatic adoption stores a genuinely missing message without acknowledging it early', async () => {
-  localStorage.removeItem(AMSG_OUTBOX_ADOPTED_LS_KEY);
   const messageId = 'audit-missing-first-adoption';
   const charId = 'audit-fresh-backlog';
   await DB.saveCharacter({ id: charId, name: '角色' } as any);
   expect(await DB.getMessagesByCharId(charId)).toHaveLength(0);
   vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([{
-    id: 1, messageId, taskUuid: 'audit-backlog-task', sessionId: 'audit-backlog-session',
-    messageIndex: 1, totalMessages: 1, createdAt: Date.now() - 60_000, deliveredAt: null,
+    messageId, taskUuid: 'audit-backlog-task', createdAt: Date.now() - 60_000,
     push: { messageId, messageKind: 'content', message: '刚发出但没有送达的问候', metadata: { charId } },
   }]);
   const acknowledge = vi.spyOn(ActiveMsgClient, 'ackOutboxMessages').mockResolvedValue(undefined);
   const result = await drainOutbox();
   expect(result.written).toBe(1);
-  expect(result.staleDropped).toBe(0);
   expect(acknowledge).not.toHaveBeenCalled();
   expect(result.ackNow).toEqual([]);
   expect((await ActiveMsgStore.listInboxMessages()).some(message => message.messageId === messageId)).toBe(true);
@@ -172,8 +169,7 @@ it('action results persist before acknowledgement and replay one transfer card a
   };
   await ActiveMsgStore.saveGlobalConfig({ workerUrl: 'https://audit.invalid' });
   vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([{
-    id: 101, messageId: payload.messageId, taskUuid: 'audit-action-task', sessionId: 'audit-action-session',
-    messageIndex: 1, totalMessages: 1, createdAt: Date.now(), deliveredAt: null, push: payload,
+    messageId: payload.messageId, taskUuid: 'audit-action-task', createdAt: Date.now(), push: payload,
   }]);
   await catchUpMissedPushes('manual');
   expect((await DB.getMessagesByCharId(charId, true)).filter(row => row.type === 'transfer')).toHaveLength(1);

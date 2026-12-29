@@ -1,14 +1,11 @@
 import {classDescriber,validateScopedCss} from './scopedCss';
 import type { JournalAppearance, JournalAppearancePresetId } from '../types';
 
-export type JournalLayoutId = 'classic' | 'postal-archive' | 'celestial-album' | 'field-dossier' | 'memory-editor';
-
 export interface JournalAppearancePreset {
     id: JournalAppearancePresetId;
     name: string;
     description: string;
     colors: [string, string, string];
-    layout: JournalLayoutId;
     css: string;
 }
 
@@ -304,7 +301,6 @@ export const JOURNAL_APPEARANCE_PRESETS: JournalAppearancePreset[] = [
         name: '原本琥珀',
         description: '保留现在的交换日记界面',
         colors: ['#f59e0b', '#fffbeb', '#1a1a1a'],
-        layout: 'classic',
         css: '',
     },
     {
@@ -312,7 +308,6 @@ export const JOURNAL_APPEARANCE_PRESETS: JournalAppearancePreset[] = [
         name: '邮局档案册',
         description: '横向信封、邮戳与打字机索引卡',
         colors: ['#a34e3d', '#f4e7cb', '#355d65'],
-        layout: 'postal-archive',
         css: LETTERPRESS_CSS,
     },
     {
@@ -320,7 +315,6 @@ export const JOURNAL_APPEARANCE_PRESETS: JournalAppearancePreset[] = [
         name: '星夜角色相册',
         description: '深蓝硬壳、金属星盘与大幅拍立得',
         colors: ['#5965cb', '#11172b', '#d7b46d'],
-        layout: 'celestial-album',
         css: SAKURA_CSS,
     },
     {
@@ -328,7 +322,6 @@ export const JOURNAL_APPEARANCE_PRESETS: JournalAppearancePreset[] = [
         name: '野外观察手册',
         description: '皮革包角、活页装订与标本索引',
         colors: ['#687849', '#f0d3a2', '#b85f3d'],
-        layout: 'field-dossier',
         css: FOREST_CSS,
     },
     {
@@ -336,7 +329,6 @@ export const JOURNAL_APPEARANCE_PRESETS: JournalAppearancePreset[] = [
         name: '午夜记忆编辑器',
         description: '蓝紫复古窗口、线路与对象检查器',
         colors: ['#718bd4', '#fbfcff', '#405487'],
-        layout: 'memory-editor',
         css: MIDNIGHT_CSS,
     },
 ];

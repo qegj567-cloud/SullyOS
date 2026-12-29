@@ -4,7 +4,6 @@ import { isVisibleChatMessage } from './chatMessageVisibility';
 const TIMESTAMP_VERSION = 1;
 export interface StoryTimelineRepairResult {
     repairedCharacterIds: string[];
-    unresolvedCount: number;
 }
 const repairs = new WeakMap<IDBDatabase, Promise<StoryTimelineRepairResult>>();
 const validTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -28,9 +27,8 @@ export const ensureStoryTimelineRepair = (db: IDBDatabase): Promise<StoryTimelin
         const transaction = db.transaction('messages', 'readwrite');
         const store = transaction.objectStore('messages');
         const repaired = new Set<string>();
-        let unresolvedCount = 0;
         let failure: unknown;
-        transaction.oncomplete = () => resolve({ repairedCharacterIds: [...repaired], unresolvedCount });
+        transaction.oncomplete = () => resolve({ repairedCharacterIds: [...repaired] });
         // error 冒泡时 transaction.error 可能尚未赋值；等 abort 确认回滚再重试。
         transaction.onerror = event => {
             failure ??= (event.target as IDBRequest | null)?.error || transaction.error;
@@ -62,7 +60,7 @@ export const ensureStoryTimelineRepair = (db: IDBDatabase): Promise<StoryTimelin
                     return;
                 }
                 const apply = (receivedAt: number | undefined) => {
-                    if (!validTime(receivedAt)) { unresolvedCount++; cursor.continue(); return; }
+                    if (!validTime(receivedAt)) { cursor.continue(); return; }
                     store.put({ ...mirror, timestamp: receivedAt, metadata: { ...mirror.metadata,
                         theaterTimelineTimestamp: mirror.metadata.theaterTimelineTimestamp ?? mirror.timestamp,
                         theaterTimestampVersion: TIMESTAMP_VERSION, theaterReceivedAt: receivedAt } });

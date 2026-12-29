@@ -12,7 +12,6 @@ export function createGuestLife(get){
  const entry=id=>get().entries.find(e=>e.id===id&&e.id!=='user'&&e.id!==get().ownerId);
  const free=(point,id)=>{const c=get();return [...c.entries.filter(e=>e.id!==id&&e.group.visible),...(c.main?[c.main]:[])].every(e=>Math.hypot(e.group.position.x-point[0],e.group.position.z-point[2])>Math.max(.65,((e.width||1)+(entry(id)?.width||1))*.4))&&[...tasks].every(([other,t])=>other===id||!t.destination||Math.hypot(t.destination[0]-point[0],t.destination[2]-point[2])>.8);};
  function cancel(id){const t=tasks.get(id),e=entry(id);if(e&&t?.seat&&e.parkedSeat){if(t.roomId===get().room.id)e.group.position.fromArray(t.front);e.parkedSeat=null;e.parkedPose=null;}tasks.delete(id);}
- function clear(){for(const id of [...tasks.keys()])cancel(id);}
  function record(e,text,t){outcomes.set(e.id,'completed');get().record(e.id,e.label,text,t.source,t.replyTo);}
  function actions(id){const c=get(),e=entry(id);if(!e?.group.visible||c.blocked||tasks.get(id)?.phase==='walk'||tasks.get(id)?.phase==='transition')return [];
   if(e.parkedSeat)return [{id:'guest:stand',kind:'stand',label:'起身',roomId:c.room.id}];
@@ -46,5 +45,5 @@ export function createGuestLife(get){
   else {e.visitor.animate(c.time-t.start,'idle','standing');if(c.time>=t.until)tasks.delete(e.id);}
   t.last=c.time;return true;
  }
- return {actions,start,animate,cancel,clear,reserved,result:id=>outcomes.get(id)||'unavailable',busy:id=>['walk','transition'].includes(tasks.get(id)?.phase),has:id=>tasks.has(id)};
+ return {actions,start,animate,cancel,reserved,result:id=>outcomes.get(id)||'unavailable',busy:id=>['walk','transition'].includes(tasks.get(id)?.phase),has:id=>tasks.has(id)};
 }

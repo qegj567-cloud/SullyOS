@@ -23,8 +23,6 @@ interface ChatHeaderShellProps {
     selectedCount: number;
     onCancelSelection: () => void;
     activeCharacter: HeaderCharacter;
-    isTyping: boolean;
-    isSummarizing: boolean;
     /** 覆盖状态区的「在线」文案（群聊传 "N 成员"）。不传 = 原行为 */
     statusText?: string;
     /** 可选的附加操作，群聊用来放置“记忆规则”帮助入口。 */
@@ -275,7 +273,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
           : 'text-indigo-500 hover:bg-indigo-50 rounded-full';
 
     // 在线状态由独立的外观设置决定，头部风格不能覆盖它。预览采样的默认「在线」与真实单聊一致归入 online。
-    const isOnlineStatus = !statusText || statusText === '在线' || statusText.toLowerCase() === 'online';
+    const isOnlineStatus = !statusText || statusText === '在线';
     const statusKindClass = isOnlineStatus ? 'sully-chat-online-status' : 'sully-chat-custom-status';
     const onlineStatusNode = statusStyle === 'pill' ? (
             <div className={`${statusKindClass} text-[9px] px-1.5 py-0.5 rounded-full font-semibold border ${isDarkHeader ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/20' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/25' : 'bg-emerald-50 text-emerald-500 border-emerald-100'}`}>

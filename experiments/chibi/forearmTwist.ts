@@ -16,9 +16,3 @@ export function constrainForearmTwist(rig:ReturnType<typeof bindBlankBody>,pose:
  pose[`${side}_twist2`]?.identity().slerp(twist,.50);
  pose[`${side}_twist3`]?.identity().slerp(twist,.75);
 }
-/** Signed rotation about axis that brings a direction nearest to target. */
-export function aimTwist(direction:T.Vector3,axis:T.Vector3,target:T.Vector3){
- const from=direction.clone().addScaledVector(axis,-direction.dot(axis)).normalize();
- const to=target.clone().addScaledVector(axis,-target.dot(axis)).normalize();
- return Math.atan2(axis.dot(from.clone().cross(to)),from.dot(to));
-}

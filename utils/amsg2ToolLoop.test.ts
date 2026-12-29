@@ -106,6 +106,7 @@ describe('排程连着撞墙就收尾', () => {
     const tracker = createAmsg2StallTracker();
     tracker.record([rejected]);
     expect(tracker.record([])).toBe(false);
-    expect(tracker.stalledRounds).toBe(1);
+    // 没清零：再撞一次墙就该收尾了。
+    expect(tracker.record([rejected])).toBe(true);
   });
 });

@@ -11,7 +11,7 @@ const host=document.createElement('div');document.body.append(host);let root:Ret
 let records:HomeRecord[]=[];let manualRevision=0;
 const scene={roomId:'r',roomName:'客厅',present:true,busy:false,activity:'休息',actions:[{id:'sit',kind:'sit',label:'坐下',roomId:'r'}]};
 const gestureEnd=vi.fn();
-const editor={playUserSpeech:vi.fn(),playHomeResponse:vi.fn(()=>true),beginHomeConversation:vi.fn(()=>gestureEnd),getHomeScene:()=>({...scene,manualRevision}),getState:()=>({records}),updateRecords:(v:HomeRecord[])=>{records=v;},performHomeAction:vi.fn(()=> 'started'),setAutonomy:vi.fn(),openPanel:vi.fn()};
+const editor={playUserSpeech:vi.fn(),playHomeResponse:vi.fn(()=>true),beginHomeConversation:vi.fn(()=>gestureEnd),getHomeScene:()=>({...scene,manualRevision}),getState:()=>({records}),updateRecords:(v:HomeRecord[])=>{records=v;},performHomeActions:vi.fn(async(_ids:string[],_replyTo?:string)=> 'completed'),setAutonomy:vi.fn(),openPanel:vi.fn()};
 async function render(panel='chat',initiative?:any){root=createRoot(host);await act(async()=>root.render(React.createElement(HomeLifePanel,{initiative,editor:editor as any,character:{id:'c',name:'Sully'} as any,user:{name:'用户'} as any,api:{baseUrl:'test',model:'test'} as any,panel,onPanel:()=>{}})));}
 async function click(text:string){await act(async()=>{const b=[...host.querySelectorAll('button')].find(e=>e.textContent===text||e.getAttribute('aria-label')===text);expect(b).toBeTruthy();b!.click();});}
 async function input(text:string){await act(async()=>{const el=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(el,text);el.dispatchEvent(new Event('input',{bubbles:true}));});}
@@ -53,17 +53,13 @@ it('homely chat is nonmodal, preserves drafts across collapse, and uses the same
 });
 it('sends, records a real reply and performs a valid action only once',async()=>{
  mocks.reply.mockResolvedValue({text:'坐下来聊聊',actionId:'sit'});await render();await input('好呀');await click('发送');
- expect(records.map(e=>e.text)).toEqual(['好呀','坐下来聊聊']);expect(records[1].replyTo).toBe(records[0].id);expect(editor.performHomeAction).toHaveBeenCalledOnce();
- await click('重新回复');expect(records).toHaveLength(2);expect(editor.performHomeAction).toHaveBeenCalledOnce();
+ expect(records.map(e=>e.text)).toEqual(['好呀','坐下来聊聊']);expect(records[1].replyTo).toBe(records[0].id);expect(editor.performHomeActions).toHaveBeenCalledOnce();
+ await click('重新回复');expect(records).toHaveLength(2);expect(editor.performHomeActions).toHaveBeenCalledOnce();
 });
 it('submits a multi-action reply as one ordered plan rather than firing all steps at once',async()=>{
- const plan=vi.fn(async(_ids:string[],_replyTo?:string)=> 'completed');(editor as any).performHomeActions=plan;
- try{
-  mocks.reply.mockResolvedValue({text:'先坐下再休息',actionIds:['sit','sleep']});
-  await render();await input('坐下再睡吧');await click('发送');
-  expect(plan).toHaveBeenCalledOnce();expect(plan.mock.calls[0][0]).toEqual(['sit','sleep']);
-  expect(editor.performHomeAction).not.toHaveBeenCalled();
- }finally{delete (editor as any).performHomeActions;}
+ mocks.reply.mockResolvedValue({text:'先坐下再休息',actionIds:['sit','sleep']});
+ await render();await input('坐下再睡吧');await click('发送');
+ expect(editor.performHomeActions).toHaveBeenCalledOnce();expect(editor.performHomeActions.mock.calls[0][0]).toEqual(['sit','sleep']);
 });
 it('keeps a failed user turn and retries without duplicating it',async()=>{
  mocks.reply.mockRejectedValueOnce(Error('断网')).mockResolvedValueOnce({text:'我在这里'});await render();await input('在吗');await click('发送');
@@ -80,7 +76,7 @@ it('retrying an older unanswered message excludes later messages from the reply 
 });
 
 it('a delayed model reply cannot override a newer manual interaction',async()=>{
- let resolve!:(value:any)=>void;mocks.reply.mockReturnValue(new Promise(r=>{resolve=r;}));await render();await input('坐下吧');await click('发送');manualRevision++;await act(async()=>resolve({text:'好',actionId:'sit'}));expect(records).toHaveLength(2);expect(editor.performHomeAction).not.toHaveBeenCalled();
+ let resolve!:(value:any)=>void;mocks.reply.mockReturnValue(new Promise(r=>{resolve=r;}));await render();await input('坐下吧');await click('发送');manualRevision++;await act(async()=>resolve({text:'好',actionId:'sit'}));expect(records).toHaveLength(2);expect(editor.performHomeActions).not.toHaveBeenCalled();
 });
 it('animates the request and spoken reply, but never animates history regeneration',async()=>{
  let resolve!:(value:any)=>void;mocks.reply.mockReturnValue(new Promise(r=>{resolve=r;}));await render();await input('聊聊吧');await click('发送');

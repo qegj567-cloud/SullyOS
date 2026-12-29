@@ -257,7 +257,6 @@ export async function mountVectorPet(container,raw){
       else if(model && onFinish && (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches))onFinish();
       else current.play(name==='touch'?'press':name,dir,onFinish);
     },
-    setExpression(value){feedback?.setExpression(value);},
     setTalking(value){root.classList.toggle('pet-speaking',value);},
     dispose(){feedback?.dispose();root.remove();},
   };

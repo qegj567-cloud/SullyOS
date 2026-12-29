@@ -3,7 +3,6 @@ import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
-import { processImage } from '../utils/file';
 import { readAssistantMessage } from '../utils/assistantThinking';
 import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
 import { describeGenerationError } from '../utils/generationRuns';
@@ -15,7 +14,7 @@ import { packageHas } from '../utils/iosPackage';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
-import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning, X } from '@phosphor-icons/react';
+import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, X } from '@phosphor-icons/react';
 
 
 // --- Simple Markdown Renderer for Web Content ---
@@ -173,7 +172,7 @@ const BrowserApp: React.FC = () => {
 
     // --- Navigation Logic ---
 
-    const navigate = (url: string, newEntry: boolean = true) => {
+    const navigate = (url: string) => {
         let targetUrl = url;
         
         // Smart URL handling
@@ -187,12 +186,10 @@ const BrowserApp: React.FC = () => {
         setCurrentUrl(targetUrl);
         setUrlInput(targetUrl);
         
-        if (newEntry) {
-            const newHistory = history.slice(0, historyIndex + 1);
-            newHistory.push(targetUrl);
-            setHistory(newHistory);
-            setHistoryIndex(newHistory.length - 1);
-        }
+        const newHistory = history.slice(0, historyIndex + 1);
+        newHistory.push(targetUrl);
+        setHistory(newHistory);
+        setHistoryIndex(newHistory.length - 1);
 
         if (targetUrl === 'home://start') {
             cancelLoad();
@@ -536,8 +533,6 @@ Generate realistic results linking to hypothetical URLs.`;
                 
                 {currentUrl === 'home://start' ? renderStartPage() : (
                     <div className="p-4 pb-24 min-h-full">
-                        {isRealNet && !searchResults && <div className="text-xs text-green-700 font-bold bg-green-50 p-2 rounded mb-4 flex items-center gap-2 border border-green-100"><Lightning size={12} weight="fill" /> 已连接 Brave Search 实时网络</div>}
-                        
                         <GenerationStatus className="mb-4" onRetry={handleRefresh}
                             layout={content || searchResults ? 'inline' : 'block'}
                             generation={{ running: isLoading, label: '正在打开页面', failure, stop: cancelLoad, dismiss: () => setFailure(null) }} />
@@ -552,9 +547,7 @@ Generate realistic results linking to hypothetical URLs.`;
             <div className="sully-side-bleed short-kb:hidden h-12 bg-slate-50 border-t border-slate-200 flex justify-between items-center px-6 pb-safe shrink-0 z-20">
                 <button onClick={handleBack} disabled={historyIndex <= 0} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                 <button onClick={handleForward} disabled={historyIndex >= history.length - 1} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform rotate-180"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
-                <button className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg></button>
                 <button onClick={() => navigate('home://start')} className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125-1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" /></svg></button>
-                <button className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 3.75V16.5L12 14.25 7.5 16.5V3.75m9 0H18A2.25 2.25 0 0 1 20.25 6v12A2.25 2.25 0 0 1 18 20.25H6A2.25 2.25 0 0 1 3.75 18V6A2.25 2.25 0 0 1 6 3.75h1.5m9 0h-9" /></svg></button>
             </div>
 
             {/* Settings Modal */}

@@ -7,7 +7,6 @@ import {
   Archive,
   ArrowLeft,
   ArrowCounterClockwise,
-  ArrowUUpLeft,
   Briefcase,
   CaretDown,
   CaretLeft,
@@ -29,7 +28,7 @@ import {
   Trash,
   X,
 } from '@phosphor-icons/react';
-import type { APIConfig, ApiPreset, CharacterProfile, ChatTheme, DialogueApiConfig, Emoji, EmojiCategory, GroupProfile, Message, RealtimeConfig, UserProfile } from '../../types';
+import type { APIConfig, ApiPreset, CharacterProfile, ChatTheme, DialogueApiConfig, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, UserProfile } from '../../types';
 import { OSPreviewProvider, useOS } from '../../context/OSContext';
 import ApiSlotEditor from '../../components/settings/ApiSlotEditor';
 import { describeDialogueApi } from '../../utils/characterApi';
@@ -120,7 +119,6 @@ interface CollaborationWindowProps {
   groups: GroupProfile[];
   emojis: Emoji[];
   emojiCategories: EmojiCategory[];
-  recentChatMessages: Message[];
   realtimeConfig?: RealtimeConfig;
   chatCollaborationEnabled: boolean;
   requestedPreviewAssetId?: string | null;
@@ -526,7 +524,7 @@ const ApiSettingsPanel: React.FC<{
   onToggleChatCollaboration: (enabled: boolean) => void;
   onPreviewTheme: (theme: CollaborationUiTheme) => void;
   onAppearanceApplied: (appearance: CollaborationAppearance) => void;
-  onSave: (settings: CollaborationSettings, options?: { silent?: boolean }) => Promise<void>;
+  onSave: (settings: CollaborationSettings) => Promise<void>;
   onClose: () => void;
 }> = ({
   settings,
@@ -581,7 +579,7 @@ const ApiSettingsPanel: React.FC<{
     const stamped: CollaborationSettings = { ...nextDraft, id: 'main', updatedAt: Date.now() };
     latestDraftRef.current = stamped;
     setAutoSaveNote(note);
-    void latestOnSaveRef.current(stamped, { silent: true });
+    void latestOnSaveRef.current(stamped);
   }, []);
 
   const commitDraftChange = useCallback(
@@ -591,7 +589,7 @@ const ApiSettingsPanel: React.FC<{
       latestDraftRef.current = stamped;
       setDraft(stamped);
       setAutoSaveNote(note);
-      void latestOnSaveRef.current(stamped, { silent: true });
+      void latestOnSaveRef.current(stamped);
     },
     [],
   );
@@ -618,7 +616,7 @@ const ApiSettingsPanel: React.FC<{
       if (validateCollaborationCss(cssText).isValid) {
         cssDirtyRef.current = false;
         const stamped: CollaborationSettings = { ...latestDraftRef.current, id: 'main', updatedAt: Date.now() };
-        void latestOnSaveRef.current(stamped, { silent: true });
+        void latestOnSaveRef.current(stamped);
       }
     }
   }, []);
@@ -1303,7 +1301,6 @@ const CollaborationThinkingBlock: React.FC<{ chain: string }> = ({ chain }) => {
 interface CollaborationVoiceUiState {
   loading?: boolean;
   playing?: boolean;
-  url?: string;
 }
 
 const CollaborationVoiceBar: React.FC<{
@@ -1704,7 +1701,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   groups,
   emojis,
   emojiCategories,
-  recentChatMessages,
   realtimeConfig,
   chatCollaborationEnabled,
   requestedPreviewAssetId,
@@ -1966,15 +1962,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     if (libraryOpen) void refreshLibrary();
   }, [libraryOpen, refreshLibrary]);
 
-  const refreshSessions = useCallback(async (preferredId?: string | null) => {
-    const next = await CollaborationStore.listSessions(character.id);
-    setSessions(next);
-    const preferred = preferredId === undefined ? activeSessionId : preferredId;
-    if (preferred && next.some(session => session.id === preferred)) setActiveSessionId(preferred);
-    else setActiveSessionId(next.find(session => !session.archivedAt)?.id || null);
-    return next;
-  }, [character.id, activeSessionId]);
-
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -2211,7 +2198,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     if (categoryFilter === category.id) setCategoryFilter('all');
   };
 
-  const saveSettings = async (next: CollaborationSettings, options?: { silent?: boolean }) => {
+  const saveSettings = async (next: CollaborationSettings) => {
     await CollaborationStore.saveSettings(next);
     trackEvent('保存协同设置', {
       沉浸线路: analyticsEnum(next.immersive.source, ['chat', 'preset', 'custom'], 'custom'),
@@ -2229,9 +2216,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
       });
     }
     setSettings(next);
-    if (!options?.silent) {
-      notify('协同设置已保存', 'success');
-    }
   };
 
   const handleFiles = async (files: FileList | null) => {
@@ -2438,7 +2422,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
           categories: emojiCategories,
           recentChatMessages: liveRecentChatMessages,
           mode: 'immersive',
-          chatContextLimit,
           realtimeConfig,
         });
         contextSnapshot = immersiveContext.contextSnapshot;
@@ -2453,7 +2436,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
             categories: emojiCategories,
             recentChatMessages: liveRecentChatMessages,
             mode: 'focused',
-            chatContextLimit,
             realtimeConfig,
           });
           liveChatContext = [
@@ -2465,8 +2447,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
           contextSnapshot = await buildCollaborationContextSnapshot({
             char: liveHistory.character,
             user,
-            mode: sessionAtStart.mode,
-            taskText,
             emojis,
             categories: emojiCategories,
           });
@@ -2921,7 +2901,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                 voiceState={{
                   loading: voiceLoadingIds.has(message.id),
                   playing: playingVoiceId === message.id,
-                  url: voiceAudioUrls[message.id],
                 }}
                 onPlayVoice={playCollaborationVoice}
                 onOpenAttachment={openAttachment}

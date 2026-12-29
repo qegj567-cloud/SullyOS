@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE_HINT, SYSTEM_SCOPE_REGEX, SYSTEM_SELECTOR_GROUPS, describeSystemClass } from './systemBeautyNames';
+import { SYSTEM_SCOPE_REGEX, SYSTEM_SELECTOR_GROUPS, describeSystemClass } from './systemBeautyNames';
 import { PROFILE_SCOPE, PROFILE_SELECTORS, describeProfileClass } from './chatProfileAppearance';
 import { JOURNAL_APPEARANCE_PRESETS, JOURNAL_CSS_SCOPE_REGEX, JOURNAL_CUSTOM_CSS_SELECTORS, describeJournalClass } from './journalAppearance';
 import { SCHEDULE_CSS_SCOPE_REGEX, SCHEDULE_CUSTOM_CSS_SELECTORS, describeScheduleClass } from './scheduleAppearance';
@@ -42,10 +42,6 @@ const UNLISTED: Record<string, string> = {
     'sully-phone-shell': '包着整个手机界面，登记后系统样式能选中所有应用',
     'sully-shell-content': '包着所有应用，同上',
     'special-moments': '特别时刻的应用标识，不是类名',
-    'navigation-ball-notice': '功能介绍弹窗的共用样式名，每个只出现一次',
-    'navigation-ball-notice-close': '同上',
-    'navigation-ball-notice-eyebrow': '同上',
-    'navigation-ball-notice-symbol': '同上',
     // 居家桌面只登记整体名称 homely-desktop，内部随布局调整。逐个列出：新增名字时要决定登记还是写进这里
     ...Object.fromEntries(['app-grid', 'app-search', 'apps-dots', 'apps-launch', 'avatar', 'chat', 'chat-collapse', 'chat-open', 'drawer', 'drawer-backdrop', 'empty', 'feedback',
         'heading', 'launcher', 'moments', 'music', 'music-collapse', 'music-compact', 'music-controls', 'music-cover', 'music-summary', 'music-toggle', 'music-track', 'palette-backdrop',
@@ -60,7 +56,7 @@ describe('系统界面的稳定类名', () => {
             expect(describeSystemClass(name), `${name} 缺中文说明`).toMatch(/[\u4e00-\u9fff]/);
         }
         const css = listed.map(name => `.${name}{color:red}`).join('\n');
-        expect(validateScopedCss(css, SYSTEM_SCOPE_REGEX, SYSTEM_SCOPE_HINT).errors).toEqual([]);
+        expect(validateScopedCss(css, SYSTEM_SCOPE_REGEX, '系统界面可用类名').errors).toEqual([]);
         expect(describeSystemClass('.sully-dock')).toBe('底栏');
         for (const name of ['rounded-2xl', 'constructor', '__proto__']) expect(describeSystemClass(name)).toBeUndefined();
     });

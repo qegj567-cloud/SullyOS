@@ -473,7 +473,7 @@ export const fetchWeatherForecast = async (
 /**
  * 生成天气建议
  */
-export const generateWeatherAdvice = (weather: WeatherData): string => {
+const generateWeatherAdvice = (weather: WeatherData): string => {
     const advices: string[] = [];
 
     // 温度建议

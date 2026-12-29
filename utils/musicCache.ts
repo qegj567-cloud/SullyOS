@@ -8,28 +8,21 @@ const MAX_ENTRY_CHARS = 512 * 1024;
 const MAX_TOTAL_CHARS = 2 * 1024 * 1024;
 
 /**
- * 每个 path 的默认 TTL（毫秒）。
- * 精确匹配优先于前缀匹配；没匹配上 → 不缓存（直接走网络）。
+ * 每个 path 的默认 TTL（毫秒），按完整路径匹配；没匹配上 → 不缓存（直接走网络）。
  */
-const TTL_RULES: Array<{ path: string; ttl: number; exact?: boolean }> = [
+const TTL_RULES: Array<{ path: string; ttl: number }> = [
   // 用户侧（合理地保守一点，防止登录后看到旧数据）
   { path: '/login/status',       ttl: 60 * 1000 },
-  { path: '/user/detail',        ttl: 5 * 60 * 1000 },
   { path: '/user/playlist',      ttl: 5 * 60 * 1000 },
   { path: '/user/record',        ttl: 5 * 60 * 1000 },
   { path: '/user/cloud',         ttl: 10 * 60 * 1000 },
-  { path: '/user/subcount',      ttl: 5 * 60 * 1000 },
   { path: '/likelist',           ttl: 5 * 60 * 1000 },
 
   // 歌单内容
-  { path: '/playlist/detail',    ttl: 10 * 60 * 1000 },
   { path: '/playlist/track/all', ttl: 10 * 60 * 1000 },
 
   // 歌词基本不会改
   { path: '/lyric',              ttl: 24 * 60 * 60 * 1000 },
-
-  // 榜单半小时够了
-  { path: '/toplist',            ttl: 30 * 60 * 1000 },
 
   // CDN 链接一般 ~20min 内有效，给短点避免点进去放不出来
   { path: '/song/url',           ttl: 90 * 1000 },
@@ -63,9 +56,6 @@ const stableStringify = (v: any): string => {
 const getTtl = (path: string): number | null => {
   for (const r of TTL_RULES) {
     if (r.path === path) return r.ttl;
-  }
-  for (const r of TTL_RULES) {
-    if (path.startsWith(r.path)) return r.ttl;
   }
   return null;
 };
@@ -162,7 +152,6 @@ export async function cachedCall<T = any>(
  * 按路径前缀清除。旧账号迟到的失效请求不能清除新账号的数据。
  * 用例：
  *   toggleLike 后       → invalidate('/likelist', cfg.cookie)
- *   签到后              → invalidate('/user/subcount', cfg.cookie)
  *   登录 / 登出 / 换账号 → clearAll()
  */
 export function invalidate(pathPrefix: string, cookie?: string) {

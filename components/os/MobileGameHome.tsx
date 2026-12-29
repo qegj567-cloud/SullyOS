@@ -27,7 +27,6 @@ const PAL = {
     hot: 'var(--mg-hot)',     // 强调深（+ / NEW / 高光）
     peri: 'var(--mg-peri)',   // 邻色
     mist: 'var(--mg-mist)',   // 极浅底
-    cloud: 'var(--mg-cloud)', // 近白底
 };
 
 // 方案 → 手游皮肤整套 CSS 变量。明暗两套：亮色=现在的梦幻粉彩（透壁纸），
@@ -45,7 +44,6 @@ const makeMgVars = (st: TgStyle): React.CSSProperties => {
             '--mg-hot': hsl(accH, gold ? 54 : 66, 64),
             '--mg-peri': hsl(h - 37, 38, 70),
             '--mg-mist': hsl(h, sat(22), 18),
-            '--mg-cloud': hsl(h, sat(22), 23),
             '--mg-card': hsl(h, sat(24), 14, 0.72),
             '--mg-card-line': hsl(h, 40, 72, 0.3),
             '--mg-tile': hsl(h, sat(24), 17),
@@ -72,7 +70,6 @@ const makeMgVars = (st: TgStyle): React.CSSProperties => {
         '--mg-hot': hsl(accH, 73, 69),
         '--mg-peri': hsl(h - 37, sat(59), 78),
         '--mg-mist': hsl(h, sat(44), 95),
-        '--mg-cloud': hsl(h, sat(56), 98),
         '--mg-card': 'rgba(255,255,255,0.62)',
         '--mg-card-line': hsl(h, 42, 76, 0.32),
         '--mg-tile': hsl(h, sat(60), 99),

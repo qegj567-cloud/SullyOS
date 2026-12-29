@@ -59,9 +59,6 @@ export function DateTicketIcon({ choice }: { choice: DateEntryChoice }) {
     </svg>;
 }
 
-export function DateFlourish({ footer = false }: { footer?: boolean }) {
-    return footer ? <svg className="date-entry__footer-art" viewBox="0 0 390 85" fill="none" aria-hidden="true" focusable="false">
-        <path d="M-12 60C104-17 178 92 305 47C350 32 375 20 405-5" stroke="currentColor" strokeWidth=".5" />
-        <path d="M309 46Q318 36 326 20M316 38Q312 29 319 23Q322 32 316 38ZM323 27Q322 17 331 12Q332 22 323 27Z" stroke="currentColor" strokeWidth=".5" fill="currentColor" fillOpacity=".6" />
-    </svg> : <svg className="date-entry__flourish" viewBox="0 0 200 30" fill="none" aria-hidden="true" focusable="false"><path d="M4 25C73-20 139 47 196 4" stroke="currentColor" strokeWidth=".7" /></svg>;
+export function DateFlourish() {
+    return <svg className="date-entry__flourish" viewBox="0 0 200 30" fill="none" aria-hidden="true" focusable="false"><path d="M4 25C73-20 139 47 196 4" stroke="currentColor" strokeWidth=".7" /></svg>;
 }

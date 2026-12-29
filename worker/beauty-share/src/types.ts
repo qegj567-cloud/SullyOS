@@ -5,12 +5,12 @@ export interface Statement {
   run(): Promise<{ meta: { changes: number } }>;
 }
 export interface Env {
-  CATALOG_REFRESH?: {
+  CATALOG_REFRESH: {
     idFromName(name: string): unknown;
     get(id: unknown): { fetch(request: Request): Promise<Response> };
   };
   /** Dedicated public snapshots bucket, NEVER the private FILES bucket. */
-  CATALOG?: {
+  CATALOG: {
     put(key: string, value: string | ArrayBuffer, options?: unknown): Promise<unknown>;
     head(key: string): Promise<{customMetadata?:Record<string,string>} | null>;
     delete(key: string): Promise<unknown>;

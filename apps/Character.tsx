@@ -10,8 +10,8 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import { generateAvatar } from '../utils/defaultAvatar';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
-import { AppID, CharacterProfile, CharacterExportData, UserImpression, MemoryFragment, type Worldbook } from '../types';
-import { SlidersHorizontal, SpeakerHigh, Books, BookOpen } from '@phosphor-icons/react';
+import { AppID, CharacterProfile, CharacterExportData, MemoryFragment, type Worldbook } from '../types';
+import { SlidersHorizontal, SpeakerHigh, Books } from '@phosphor-icons/react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../components/os/Modal';
 import Switch from '../components/os/Switch';
 import SegmentedControl from '../components/os/SegmentedControl';
@@ -50,7 +50,6 @@ import { writeBackToCharacter } from '../utils/characterWriteBack';
 import { runGeneration } from '../utils/generationRuns';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
 import { isStillBusy } from '../utils/requestFailure';
-import { throwIfAborted } from '../utils/abortSignal';
 import { failureText, memoryRunKey, partialFailure, recallRunInput, rememberRunInput } from '../utils/memoryRuns';
 import { useGeneration } from '../hooks/useGeneration';
 import { useRunInputs } from '../hooks/useRunInputs';
@@ -266,7 +265,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
 
       setIsLoadingVoices(true);
       try {
-          const result = await fetchMiniMaxVoices(minimaxApiKey, 'all');
+          const result = await fetchMiniMaxVoices(minimaxApiKey);
           setVoiceOptions({
               system: result.system_voice,
               voice_cloning: result.voice_cloning,
@@ -861,7 +860,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
 
             for (let i = 0; i < dates.length; i++) {
                 const date = dates[i];
-                throwIfAborted(gen.signal);
+                gen.signal.throwIfAborted();
                 gen.progress(`正在总结 ${date}（${i + 1} / ${dates.length}）`);
                 // 停在这一天也接得上：已完成的日期不再重跑，免得同一天记两份
                 rememberPending([...failedDates, ...dates.slice(i)]);
@@ -899,7 +898,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
                     if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));
                     const summary = extractContent(data).replace(/^["']|["']$/g, '').trim();
                     if (!summary) throw new Error('模型返回空内容。请重试，或更换模型。');
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     // 每完成一天就写入：几十天要跑很久，中途停止、刷新或后面出错都不影响已完成的
                     const fragment: MemoryFragment = { id: `mem-${Date.now()}-${Math.random()}`, date, summary, mood: 'auto' };
                     if (!await writeBackToCharacter(updateCharacter, targetId, latest => ({ memories: [...(latest.memories || []), fragment] }))) {
@@ -912,7 +911,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
                     rememberPending([...failedDates, ...dates.slice(i + 1)]);
                 } catch (e) {
                     // 单天失败不影响后面的日期，最后一并说明；停止、未同意向服务商发送则整批结束
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     if (isProviderConsentDeclined(e)) throw e;
                     console.warn(`[批量总结] ${date} 未完成`, e);
                     failedDates.push(date);
@@ -924,7 +923,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
             }
 
             rememberPending(failedDates);
-            throwIfAborted(gen.signal);
+            gen.signal.throwIfAborted();
             if (failedDates.length) throw partialFailure({ done: okCount, failed: failedDates.length, unit: '天', error: lastError, which: failedDates });
             addToast(`批量总结完成，已生成 ${okCount} 条记忆`, 'success');
         });
@@ -972,10 +971,6 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           const currentProfileJSON = (type === 'initial') ? "null" : (normalizedCurrentImpression ? JSON.stringify(normalizedCurrentImpression, null, 2) : "null");
           const isInitialGeneration = type === 'initial' || !normalizedCurrentImpression;
           
-          const summaryInstruction = isInitialGeneration 
-              ? "用一段话（100字以内）概括你对TA的【宏观整体印象】。不要局限于最近的对话，而是定义TA本质上是个什么样的人，以及TA对你意味着什么。必须第一人称。"
-              : "基于旧的总结，结合新发现，更新你对TA的【宏观整体印象】。请保持长期视角的连贯性，除非发生了重大转折，否则不要因为一两句闲聊就彻底推翻对TA的本质判断。必须第一人称。";
-              
           const listInstruction = isInitialGeneration ? `"项目1", "项目2"` : `"保留旧项目", "新项目"`;
           const changesInstruction = isInitialGeneration ? "" : `"描述变化1", "描述变化2"`;
 
@@ -1141,10 +1136,7 @@ ${isInitialGeneration ? `
       // 角色身上的图（Q 版形象 sprites、见面皮肤 dateSkinSets）存的是令牌，令牌只有本机认得，
       // 原样导出对方只会拿到一串死字符串、图全空。所以先在一份深拷贝上把令牌换回内嵌的 data URL
       // （resolveBlobRefsDeep 是原地改的，绝不能拿 formData 去喂，那等于把用户自己的角色图改没了）。
-      const portableData: CharacterExportData =
-          typeof structuredClone === 'function'
-              ? structuredClone(exportData)
-              : JSON.parse(JSON.stringify(exportData));
+      const portableData: CharacterExportData = structuredClone(exportData);
       const skipped = await embedCardBackgrounds(portableData, picked);
       try {
           await resolveBlobRefsDeep(portableData);

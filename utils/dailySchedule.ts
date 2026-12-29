@@ -1,5 +1,5 @@
 import { CharacterProfile, DailySchedule, ScheduleSlot } from '../types';
-import { contractSlotsForDay, overlayContractSlots, stripContractSlots } from './contractAppointments';
+import { byStartTime, contractSlotsForDay, overlayContractSlots, stripContractSlots } from './contractAppointments';
 import { DB } from './db';
 import { getLocalDateKey } from './localDate';
 import { fnv1a32Hex } from './memoryPalace/trace';
@@ -92,6 +92,15 @@ export async function updateShownSchedule(shown: DailySchedule, change: (latest:
         return changed && stripContractSlots(changed);
     });
     return saved && overlayContractSlots(saved, fixed);
+}
+
+/**
+ * 用户手动添加的普通时段，按开始时间归位。同一时刻已有时段（含固定约定）时返回 null：
+ * 「正在进行」只认同一时刻的最后一条，固定约定会盖住普通时段，加进去也看不到或不生效。
+ */
+export function addDailyScheduleSlot(schedule: DailySchedule, slot: ScheduleSlot): DailySchedule | null {
+    if (schedule.slots.some(existing => byStartTime(existing, slot) === 0)) return null;
+    return { ...schedule, slots: [...schedule.slots, slot].sort(byStartTime) };
 }
 
 export function editDailyScheduleSlot(schedule: DailySchedule, index: number, edits: ScheduleSlot): DailySchedule {

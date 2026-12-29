@@ -16,7 +16,6 @@ import {
     type SARGachaState,
 } from '../../utils/vrWorld/sarGacha';
 import { drawSARModuleWithPayment, ensureSARCommerce, newSARPurchaseId, readSARCommerceView, SAR_EXTRA_DRAW_PRICE } from '../../utils/vrWorld/sarCommerce';
-import { FISHING_MARKET_STORAGE_KEY } from '../../utils/vrWorld/fishingMarket';
 
 const ACCENT_COLORS: Record<SARModuleAccent, string> = {
     blue: '#79b8ef',
@@ -201,12 +200,11 @@ export const SARGachaOverlay: React.FC<{
         let live = true;
         const refresh = () => { try { const value = readSARCommerceView(); if (live) { applySnapshot(value); } } catch (cause) { if(live)setError(cause instanceof Error ? cause.message : '余额读取失败'); } };
         void ensureSARCommerce().then(value => { if(live){applySnapshot(value);setReady(true);} }).catch(cause=>{if(live)setError(cause.message);});
-        const onStorage = (event: StorageEvent) => { if(event.key === FISHING_MARKET_STORAGE_KEY)refresh(); };
-        window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',onStorage);window.addEventListener('focus',refresh);
+        window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('focus',refresh);
         const onVisibility = () => { setPageVisible(!document.hidden); if (!document.hidden) refresh(); };
         document.addEventListener('visibilitychange', onVisibility);
         const timer = window.setInterval(() => { if (!document.hidden) refresh(); },30000);
-        return()=>{live=false;document.removeEventListener('visibilitychange',onVisibility);window.clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',onStorage);window.removeEventListener('focus',refresh);};
+        return()=>{live=false;document.removeEventListener('visibilitychange',onVisibility);window.clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('focus',refresh);};
     },[applySnapshot]);
     const [result, setResult] = useState<SARModuleDefinition | null>(null);
     const [firstCopy, setFirstCopy] = useState(false);

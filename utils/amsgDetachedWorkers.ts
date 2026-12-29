@@ -63,14 +63,3 @@ export const rememberDetachedWorker = (url: string | undefined | null): void => 
     // 写不进去就算了：这本账是给用户的提示，不该因为存储满了而打断正在进行的操作。
   }
 };
-
-/** 用户已经把那台清干净了（或者确认不用管了），从备忘里划掉。 */
-export const forgetDetachedWorker = (url: string): void => {
-  try {
-    const remaining = readDetachedWorkers().filter((record) => record.url !== url);
-    if (remaining.length === 0) localStorage.removeItem(LS_KEY);
-    else localStorage.setItem(LS_KEY, JSON.stringify(remaining));
-  } catch {
-    /* 同上，失败无所谓 */
-  }
-};

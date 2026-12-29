@@ -16,7 +16,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { callMcdTool, isMcdConfigured } from '../../utils/mcdMcpClient';
 import { autoFixProposalCodesByName } from '../../utils/mcdToolBridge';
 import { mcdItemEmoji } from '../../utils/mcdEmoji';
-import type { McdCartItem } from '../chat/McdCard';
 import TokenImg from '../os/TokenImg';
 
 interface McdMiniAppProps {
@@ -24,7 +23,6 @@ interface McdMiniAppProps {
     onClose: () => void;
     /** 角色信息, 用于显示头像/名字 (实际 LLM 调用在主聊天 pipeline) */
     char?: any;
-    userProfile?: any;
     /** 主聊天的消息历史, 我们 filter fromMcdMiniApp:true 显示在小程序内 */
     messages?: any[];
     /** 主聊天是否正在生成中 (loading 指示) */
@@ -129,7 +127,7 @@ const ModeStep: React.FC<{ onPick: (t: 1 | 2) => void }> = ({ onPick }) => (
 
 // ========== Step 2: 选地址 / 门店 ==========
 
-interface AddressItem { addressId: string; storeCode?: string; beCode?: string; fullAddress?: string; storeName?: string; phone?: string; contactName?: string; }
+interface AddressItem { addressId: string; fullAddress?: string; phone?: string; contactName?: string; }
 interface StoreItem { storeCode: string; beCode?: string; storeName: string; address?: string; distance?: any; }
 
 const AddressStep: React.FC<{ orderType: 1 | 2; onPick: (ctx: OrderContext) => void; onBack: () => void }> = ({ orderType, onPick, onBack }) => {
@@ -1090,7 +1088,7 @@ const InAppChat: React.FC<{
 
 // ========== 主组件 ==========
 
-const McdMiniApp: React.FC<McdMiniAppProps> = ({ open, onClose, char, userProfile, messages, isTyping, onSendMessage, onStateChange, onConfirmOrder }) => {
+const McdMiniApp: React.FC<McdMiniAppProps> = ({ open, onClose, char, messages, isTyping, onSendMessage, onStateChange, onConfirmOrder }) => {
     const [step, setStep] = useState<Step>('mode');
     const [orderType, setOrderType] = useState<1 | 2 | null>(null);
     const [ctx, setCtx] = useState<OrderContext | null>(null);

@@ -107,7 +107,7 @@ export async function restoreBlobsFromZip(
         while (end < entries.length && end - start < 4) {
             const entry = entries[end];
             const size = zip.file(blobEntryPath(entry.id))?.uncompressedSize;
-            if (size === undefined || size !== entry.size || byteTotal + size > 1024 * 1024) break;
+            if (size !== entry.size || byteTotal + size > 1024 * 1024) break;
             byteTotal += size;
             end++;
         }

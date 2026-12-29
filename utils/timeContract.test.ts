@@ -91,12 +91,12 @@ it('同一份打卡状态只能提交一次，见证与私聊通知一起落库�
     const next = applyHabitCheckIn(task,'2026-12-02',2);
     const writes = await Promise.allSettled([DB.saveTask(next,task), DB.saveTask(next,task)]);
     expect(writes.filter(w=>w.status === 'fulfilled')).toHaveLength(1);
-    expect(await DB.saveTaskWitness(next,'读完了','witness-role','见证通知')).toBe(true);
-    expect(await DB.saveTaskWitness(next,'重复','witness-role','重复通知')).toBe(false);
+    expect(await DB.saveTaskWitness(next,'读完了')).toBe(true);
+    expect(await DB.saveTaskWitness(next,'重复')).toBe(false);
     const saved = (await DB.getAllTasks()).find(t=>t.id===task.id)!;
     expect(saved.witnessNote).toBe('读完了');
     await DB.deleteTask(task.id);
-    expect(await DB.saveTaskWitness(saved,'迟到','witness-role','迟到通知')).toBe(false);
+    expect(await DB.saveTaskWitness(saved,'迟到')).toBe(false);
     const messages = await DB.getMessagesByCharId('witness-role',true);
     expect(messages.map(m=>[m.type,m.metadata.contractCard.body])).toEqual([['contract_card','读完了']]);
     for (const m of messages) await DB.deleteMessage(m.id!);

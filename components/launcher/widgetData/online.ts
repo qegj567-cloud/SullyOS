@@ -34,7 +34,7 @@ import {
 
 // ==================== 天气 ====================
 
-export type WidgetWeatherState =
+type WidgetWeatherState =
     | { status: 'off' }
     | { status: 'loading' }
     | { status: 'empty' }

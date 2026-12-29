@@ -37,7 +37,7 @@ const {outputFiles}=await build({
       'export const usePetSettlement=noop,useLocalChatter=noop,useLocalBackHandler=noop,PaperSkiff=noop,PetEnsemble=noop,useBlobRefUrl=noop;',
       'export const blobToDataUrl=noop,getBlobForRef=noop,isBlobRef=noop;',
       'export const recordLookSync=noop,recordScreenshotRestore=noop;',
-      'export const petChat=noop,openPetChat=noop,petEvent=noop,visitCare=noop,savePetCard=noop,appLabel=noop,blocked=noop,comment=noop,capturePetView=noop,recordPetPerformance=noop;',
+      'export const petChat=noop,openPetChat=noop,petEvent=noop,savePetCard=noop,appLabel=noop,blocked=noop,comment=noop,capturePetView=noop,recordPetPerformance=noop;',
     ].join('\n')}));
   }}],
 });

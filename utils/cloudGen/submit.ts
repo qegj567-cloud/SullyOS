@@ -16,7 +16,6 @@
  * 引用，Worker 到点填回（见 docs/amsg2-chat-blobs.md）。Anthropic 原生协议由 Worker 的出口转换。仍然不同的两处登记在 docs/amsg2-overview.md 的有意差异表里。
  */
 
-import { throwIfAborted } from '../abortSignal';
 import { cloudApiCallLogId, recordCloudApiCall, settleCloudApiCall } from '../apiCallLog';
 import {
   CLOUD_GEN_KIND,
@@ -148,7 +147,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
       try {
         await ActiveMsgClient.ensureChatBlobs(blobs, signal);
       } catch (error) {
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         const megabytes = ([...blobs.values()].reduce((sum, part) => sum + part.length, 0) / 1024 / 1024).toFixed(1);
         console.warn(`${HEADER} ${purpose} 的图片没能备齐（共 ${blobs.size} 段、约 ${megabytes} MB），这次在本机生成`, error);
         return local('submit-failed');
@@ -166,7 +165,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   const logId = cloudApiCallLogId(jobId);
 
   // 前面几步（问 Worker、补传图片）期间停止的这一轮不能再登记：用户随后发起的下一轮可能已经登记了。
-  throwIfAborted(signal);
+  signal?.throwIfAborted();
   // 上面那次在飞判断之后又等过网络（带图时可能几十秒），别的一件可能已经先登记。再看一次，到登记之间不能有 await。
   const taken = occupied();
   if (taken) return taken;
@@ -222,8 +221,6 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
         ...(input.dateRerollReplaces ? { dateRerollReplaces: input.dateRerollReplaces } : {}),
       }),
       credRow,
-      // 每次都覆盖云端那行：本机记的「上次传过什么」靠不住（别的入口、别的设备会改云端那行）。
-      forceCredUpload: true,
       ...(supersedesUuid ? { supersedesUuid } : {}),
       ...(signal ? { signal } : {}),
       metadata: { [CLOUD_GEN_PURPOSE_META_KEY]: purpose, ...(subject === undefined ? {} : { [CLOUD_GEN_SUBJECT_META_KEY]: subject }) },

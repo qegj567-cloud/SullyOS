@@ -80,7 +80,7 @@ export function useLatestNovel(staticPreview: boolean): WidgetNovel | null {
     }, [staticPreview, novels, characters]);
 }
 
-export interface WidgetSong { title: string; style: string; status: SongSheet['status']; collaborator: Collaborator | null }
+interface WidgetSong { title: string; style: string; status: SongSheet['status']; collaborator: Collaborator | null }
 
 /** 最近动过的那首歌（OSContext 里已经在内存）。没有歌返回 null。 */
 export function useLatestSong(staticPreview: boolean): WidgetSong | null {
@@ -99,9 +99,9 @@ export function useLatestSong(staticPreview: boolean): WidgetSong | null {
     }, [staticPreview, songs, characters]);
 }
 
-export interface WidgetVRCard { room: string; activity: string; at: number }
+interface WidgetVRCard { room: string; activity: string; at: number }
 
-export type WidgetVRRecent =
+type WidgetVRRecent =
     | { status: 'off' }
     | {
         status: 'ready';
@@ -163,14 +163,14 @@ export function useVRRecent(char: CharacterProfile | null, staticPreview: boolea
     };
 }
 
-export interface WidgetMusicRoom { title: string; artists: string; by: string; vibe: string }
+interface WidgetMusicRoom { title: string; artists: string; by: string }
 
 /** 听歌房在放的歌。返回 undefined = 还在读，null = 没在放。 */
 export function useVRMusicRoom(staticPreview: boolean): WidgetMusicRoom | null | undefined {
     const value = useRefreshingRead<WidgetMusicRoom | null>(staticPreview ? null : 'music', async () => {
         const playing = (await DB.getVRMusicRoom())?.nowPlaying;
         if (!playing?.song) return null;
-        return { title: playing.song.name || '', artists: playing.song.artists || '', by: playing.charName || '', vibe: playing.vibe?.trim() || '' };
+        return { title: playing.song.name || '', artists: playing.song.artists || '', by: playing.charName || '' };
     }, ['vr-session-done']);
     return staticPreview ? PREVIEW_MUSIC_ROOM : value;
 }

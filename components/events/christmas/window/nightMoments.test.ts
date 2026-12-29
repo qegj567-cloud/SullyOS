@@ -32,7 +32,7 @@ describe('窗边的第六分钟',()=>{
         expect(quietAfter(talk)).toBeTruthy();
     });
     it('keeps the long answer without requiring cinema, and respects a skipped replay',()=>{
-        const scene=conversationText({...t,scripts:{5:{'talk.alone':'完整回答'}}},{step:'thought',thought:'alone',watched:false},'乙',true);
+        const scene=conversationText({...t,scripts:{5:{'talk.alone':'完整回答'}}},{step:'thought',thought:'alone',watched:false},'乙');
         expect(scene.voice).toBe('完整回答');
         expect(scene.query).not.toContain('没什么用了');
     });

@@ -74,10 +74,10 @@ export function Banter({pair,chat,chosen,reply,place='cafe'}:Dialogue){
     };
     const cue=replyCue(current);
     const line=`${place}.${cue}` as FaceLine;
-    return <aside className="fm-dialogue" data-dialogue={place} data-demo={pair.demo||undefined} ref={area}>
+    return <aside className="fm-dialogue" data-dialogue={place} ref={area}>
         <div className="fm-setting">
             <Vista place={place}/>
-            <Portrait line={line} mood={current==='tease'?(pair.demo?'盯':'shy'):current?'happy':'normal'}/>
+            <Portrait line={line} mood={current==='tease'?'shy':current?'happy':'normal'}/>
         </div>
         <DialogueLines pair={pair} chat={chat} current={current} pick={pick}/>
     </aside>;

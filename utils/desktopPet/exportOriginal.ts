@@ -15,7 +15,7 @@ export function createOriginalRenderer(signal: AbortSignal) {
       return;
     const scene = reactions.find((s) => s.pose === source.pose);
     if (!scene) return;
-    const key = source.projectRef + '|' + source.sully;
+    const key = source.projectRef;
     signal.throwIfAborted();
     if (key !== lastKey || !project) {
       const blob = await getBlobForRef(source.projectRef);
@@ -26,7 +26,7 @@ export function createOriginalRenderer(signal: AbortSignal) {
       lastKey = key;
       draw = undefined;
     }
-    draw ??= await prepareReactions(project, source.sully, signal);
+    draw ??= await prepareReactions(project, signal);
     return drawReaction(scene, draw, signal, 'apng');
   };
 }

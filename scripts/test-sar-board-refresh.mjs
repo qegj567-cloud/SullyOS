@@ -20,7 +20,6 @@ await context.route('**/*', async route => {
     return ['127.0.0.1', 'localhost'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 200, body: '', headers: { 'access-control-allow-origin': '*' } });
 });
 const refresh = () => page.getByRole('button', { name: '刷新布告板', exact: true });
-const view = name => page.evaluate(name => window.facilityQA.setView(name), name);
 try {
     await page.goto(`${process.env.SAR_QA_URL || 'http://127.0.0.1:5183'}/test/fixtures/sar-facilities.html?facility=board`);
     await page.waitForFunction(() => window.facilityQA?.os.characters.length >= 60);
@@ -61,7 +60,6 @@ try {
     await page.waitForFunction(() => window.facilityQA.os.characters.find(char => char.id === 'qa-facility-0').vrState.activityMode === 'manual');
     await refresh().click();await page.waitForFunction(()=>!document.querySelector('[aria-label="刷新布告板"]').disabled);assert.equal(modelCalls.length,3);
     assert.equal(await page.evaluate(() => window.facilityTripCalls.length), 2, 'when nobody is roaming a refresh stays with NPCs');
-    assert.equal(await page.evaluate(() => localStorage.getItem('vr_sar_board_llm_enabled_v1')), null, 'no separate model permission required');
     await page.setViewportSize({ width: 320, height: 640 });
     await page.screenshot({ path: `${out}/board-320.png`, animations: 'disabled' });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

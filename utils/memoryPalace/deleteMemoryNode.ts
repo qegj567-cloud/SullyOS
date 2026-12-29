@@ -32,6 +32,28 @@ export interface DeleteMemoryNodeOptions {
     remoteVectorConfig?: RemoteVectorConfig;
 }
 
+/** deleteMemoryNodeInTx 要用到的表，调用方开事务时带上 */
+export const MEMORY_NODE_DELETE_STORES = ['memory_nodes', 'memory_vectors', 'memory_links', 'event_boxes'];
+
+/**
+ * 在调用方的事务里删掉一条记忆：节点、向量、两端的关联边、事件盒里的引用。
+ * 返回因此改动过的盒摘要节点（没有则为 null），提交后由调用方同步云端。
+ */
+export async function deleteMemoryNodeInTx(tx: IDBTransaction, node: MemoryNode): Promise<MemoryNode | null> {
+    const summary = (await detachFromEventBoxInTx(tx, node))?.summary ?? null;
+
+    const links = tx.objectStore('memory_links');
+    const [asSource, asTarget] = await Promise.all([
+        txRequest(links.index('sourceId').getAllKeys(IDBKeyRange.only(node.id))),
+        txRequest(links.index('targetId').getAllKeys(IDBKeyRange.only(node.id))),
+    ]);
+    for (const key of new Set([...asSource, ...asTarget])) links.delete(key);
+
+    tx.objectStore('memory_vectors').delete(node.id);
+    tx.objectStore('memory_nodes').delete(node.id);
+    return summary;
+}
+
 /**
  * 彻底删除一条记忆。返回删掉的节点；节点本来就不存在时返回 null、什么都不做。
  */
@@ -45,10 +67,9 @@ export async function deleteMemoryNode(
     let archiveChanged = false;
 
     await runMemoryTransaction(
-        ['memory_nodes', 'memory_vectors', 'memory_links', 'event_boxes', 'characters'],
+        [...MEMORY_NODE_DELETE_STORES, 'characters'],
         async tx => {
-            const nodes = tx.objectStore('memory_nodes');
-            const node = await txRequest<MemoryNode | undefined>(nodes.get(nodeId));
+            const node = await txRequest<MemoryNode | undefined>(tx.objectStore('memory_nodes').get(nodeId));
             if (!node) return;
 
             const characters = tx.objectStore('characters');
@@ -59,17 +80,7 @@ export async function deleteMemoryNode(
                 archiveChanged = true;
             }
 
-            summary = (await detachFromEventBoxInTx(tx, node))?.summary ?? null;
-
-            const links = tx.objectStore('memory_links');
-            const [asSource, asTarget] = await Promise.all([
-                txRequest(links.index('sourceId').getAllKeys(IDBKeyRange.only(nodeId))),
-                txRequest(links.index('targetId').getAllKeys(IDBKeyRange.only(nodeId))),
-            ]);
-            for (const key of new Set([...asSource, ...asTarget])) links.delete(key);
-
-            tx.objectStore('memory_vectors').delete(nodeId);
-            nodes.delete(nodeId);
+            summary = await deleteMemoryNodeInTx(tx, node);
             deleted = node;
         },
     );

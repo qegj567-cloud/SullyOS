@@ -64,7 +64,7 @@ function useWidgetRead<T>(key: string | null, read: () => Promise<T>, subscribe:
     return loaded && loaded.key === key ? loaded.value : undefined;
 }
 
-export type MemoryNoteState =
+type MemoryNoteState =
     | { status: 'noChar' | 'off' | 'loading' | 'empty' }
     | { status: 'ready'; note: MemoryNoteView };
 

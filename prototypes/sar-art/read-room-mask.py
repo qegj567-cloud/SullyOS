@@ -45,6 +45,7 @@ while marked:
             if p in marked: marked.remove(p); queue.append(p)
     if len(group)>20: centres.append([round(sum(p[0] for p in group)/len(group),2),round(sum(p[1] for p in group)/len(group),2)])
 centres.sort(key=lambda p:p[1])
-result={'width':w,'height':h,'rows':rows,'candidates':candidates,'hotspots':dict(zip(['board','modules','cabinet','gacha','water'],centres))}
+result={'width':w,'height':h,'candidates':candidates,'hotspots':dict(zip(['board','modules','cabinet','gacha','water'],centres))}
 Path('utils/vrWorld/sarRoomMask.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')
+Path('test/fixtures/sarRoomZones.json').write_text(json.dumps(rows,separators=(',',':')),encoding='utf-8')
 print(json.dumps({'dimensions':[w,h],'candidates':len(candidates),'hotspots':result['hotspots']},ensure_ascii=False))

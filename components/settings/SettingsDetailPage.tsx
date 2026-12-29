@@ -8,8 +8,6 @@ interface Props {
   isOpen: boolean;
   hidden?: boolean;
   title: string;
-  /** 已不显示：顶栏和设置首页一样只留标题，调用方传了也不影响。 */
-  sectionLabel?: string;
   className?: string;
   onClose: () => void;
   children: React.ReactNode;

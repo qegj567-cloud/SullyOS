@@ -18,9 +18,8 @@ const MINUTE_MS = 60_000;
  * pending  还没到点，倒计时往下走
  * firing   已过名义时间但还在送达宽限内——正在发或正在被闸拦，这会儿最值得盯
  * expired  一次性任务过点超过宽限还没动静
- * cancelled 已取消（清单里短暂存在，取消后就被移除）
  */
-export type Amsg2DebugTaskState = 'pending' | 'firing' | 'expired' | 'cancelled';
+export type Amsg2DebugTaskState = 'pending' | 'firing' | 'expired';
 
 export interface Amsg2DebugTaskView {
   task: ActiveMsg2TaskRecord;
@@ -102,7 +101,6 @@ const resolveState = (
   occurrenceMs: number | null,
   nowMs: number,
 ): Amsg2DebugTaskState => {
-  if (task.status !== 'scheduled') return 'cancelled';
   // 活/死一律问 isPendingTask，别在这里重写判定——两边一旦走岔，面板就会骗人。
   if (!isPendingTask(task, nowMs)) return 'expired';
   return occurrenceMs != null && nowMs >= occurrenceMs ? 'firing' : 'pending';
@@ -112,7 +110,6 @@ const STATE_ORDER: Record<Amsg2DebugTaskState, number> = {
   firing: 0,
   pending: 1,
   expired: 2,
-  cancelled: 3,
 };
 
 /**
@@ -146,7 +143,6 @@ export const buildAmsg2DebugTasks = (
     if (byState !== 0) return byState;
     const at = a.occurrenceMs ?? Number.MAX_SAFE_INTEGER;
     const bt = b.occurrenceMs ?? Number.MAX_SAFE_INTEGER;
-    const dead = a.state === 'expired' || a.state === 'cancelled';
-    return dead ? bt - at : at - bt;
+    return a.state === 'expired' ? bt - at : at - bt;
   });
 };

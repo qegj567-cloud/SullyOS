@@ -2,15 +2,14 @@
 .sully-life-folio dialog.lf-edit[open] { margin: auto; }
 .lf-edit {
   --edit-gap: clamp(16px, 5vw, 23px);
-  --edit-height: var(--visual-viewport-height, 100dvh);
   --edit-accent: var(--lf-crimson);
   --edit-muted: var(--lf-muted);
   position: fixed;
-  inset: 0 0 var(--keyboard-inset, 0px);
+  inset: 0;
   width: min(420px, calc(100% - 24px));
   max-width: none;
   max-height: 90vh;
-  max-height: min(90dvh, calc(var(--edit-height) - 24px));
+  max-height: 90dvh;
   margin: auto;
   padding: 0;
   overflow: hidden;

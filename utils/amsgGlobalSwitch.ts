@@ -32,8 +32,6 @@ export interface AmsgGlobalSwitchScope {
 export interface AmsgGlobalToggleResult {
   ok: boolean;
   enabled: boolean;
-  cronPaused?: boolean;
-  cronResumed?: boolean;
   cronNotice?: string;
   errorMessage?: string;
 }
@@ -138,7 +136,7 @@ export async function setAmsg2GlobalEnabled(
       // 用户此前已在维护面板手动暂停过后台任务时，记录并保留手动暂停原状，避免总开关恢复时误将其重新打开。
       if (priorCron?.supported && priorCron.enabled === false) {
         if (!readMasterPausedCron()) writeManualPausedCron(true);
-        return { ok: true, enabled: false, cronPaused: true };
+        return { ok: true, enabled: false };
       }
 
       try {
@@ -152,14 +150,13 @@ export async function setAmsg2GlobalEnabled(
           // 紧随其后排在同一队列里的开启步骤才能据此把触发器加回。
           writeMasterPausedCron(true);
           writeManualPausedCron(false);
-          return { ok: true, enabled: false, cronPaused: true };
+          return { ok: true, enabled: false };
         }
         // Worker 明确返回失败（如缺 CF_API_TOKEN、旧版 404 或 CF 写入报错）时，云端定时触发保持原样未动。
         writeMasterPausedCron(false);
         return {
           ok: true,
           enabled: false,
-          cronPaused: false,
           cronNotice: '本机已暂停所有云端连接；未能通知 Worker 暂停定时触发，云端已排任务可能仍会按原计划运行。',
         };
       } catch {
@@ -168,7 +165,6 @@ export async function setAmsg2GlobalEnabled(
         return {
           ok: true,
           enabled: false,
-          cronPaused: false,
           cronNotice: '本机已暂停所有云端连接；无法连接 Worker 以暂停定时触发，云端已排任务可能仍会按原计划运行。',
         };
       }
@@ -197,7 +193,6 @@ export async function setAmsg2GlobalEnabled(
       return { ok: true, enabled: true };
     }
 
-    let cronResumed = false;
     if (current.initializedAt) {
       let cloudCron: Awaited<ReturnType<typeof ActiveMsgClient.getCronTriggerState>>;
       try {
@@ -239,16 +234,15 @@ export async function setAmsg2GlobalEnabled(
               timeoutMs: 10_000,
               source: 'master',
             });
-            if (cronRes.ok) {
-              cronResumed = true;
-            } else if (cronRes.code === 'CF_TOKEN_MISSING' || cronRes.code === 'NOT_FOUND') {
+            if (!cronRes.ok) {
+              if (cronRes.code !== 'CF_TOKEN_MISSING' && cronRes.code !== 'NOT_FOUND') {
+                return {
+                  ok: false,
+                  enabled: false,
+                  errorMessage: `未能恢复云端后台定时触发（${cronRes.message}），主动消息 2.0 未成功开启，请稍后重试。`,
+                };
+              }
               writeMasterPausedCron(false);
-            } else {
-              return {
-                ok: false,
-                enabled: false,
-                errorMessage: `未能恢复云端后台定时触发（${cronRes.message}），主动消息 2.0 未成功开启，请稍后重试。`,
-              };
             }
           } catch {
             return {
@@ -280,11 +274,7 @@ export async function setAmsg2GlobalEnabled(
     await ActiveMsgStore.saveGlobalConfig({ enabled: true });
     ActiveMsgClient.resetSessionCache();
     resetInstantChatReprobeCooldown();
-    return {
-      ok: true,
-      enabled: true,
-      ...(cronResumed ? { cronResumed: true } : {}),
-    };
+    return { ok: true, enabled: true };
   });
 
   if (outcome.ok && myEpoch === switchEpoch) {

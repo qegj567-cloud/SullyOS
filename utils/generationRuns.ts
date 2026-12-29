@@ -4,14 +4,13 @@
  *
  * 切换用户空间会重新加载页面（docs/user-spaces.md），这里的状态随之清空，key 里不用带空间。
  */
-import { throwIfAborted } from './abortSignal';
 import { httpStatusAction, textErrorAdvice, type ErrorAdvice } from './errorSelfCheck';
 import { trackGenerationOutcome } from './generationAnalytics';
 import { STOP_TAP_GRACE_MS } from './groupChat/roundRegistry';
 import { isOutputLimitError, outputLimitShortMessage, shortenOutputLimitText } from './outputLimit';
 import { watchLlmRetry } from './llmRetryNotice';
 import { isProviderConsentDeclined } from './providerConsent';
-import { logShownInPlace, markSignalShownInPlace, readFailureAdvice, type RequestFailure } from './requestFailure';
+import { isNetworkErrorText, logShownInPlace, markSignalShownInPlace, readFailureAdvice, type RequestFailure } from './requestFailure';
 
 /** 一轮生成的停止句柄。见面（utils/meetingGeneration.ts）也用它。 */
 export class GenerationTurn {
@@ -39,7 +38,7 @@ export class GenerationTurn {
 
     /** 结果已完整到手、准备写库时调用：之后不能再停。已经停止的抛错，写库不会执行。返回是否第一次调用。 */
     commit(): boolean {
-        throwIfAborted(this.signal);
+        this.signal.throwIfAborted();
         if (this.closed) return false;
         this.closed = true;
         this.onCommit?.();
@@ -61,7 +60,7 @@ export class GenerationTurn {
         });
         try {
             const result = await Promise.race([task, cancelled]);
-            throwIfAborted(this.signal);
+            this.signal.throwIfAborted();
             return result;
         } finally {
             this.signal.removeEventListener('abort', abort);
@@ -194,7 +193,7 @@ export function describeGenerationError(error: unknown): ErrorAdvice | null {
     const status = (error as RequestFailure | null)?.httpStatus ?? Number(text.match(/(?:^(?=[45]\d{2} [A-Za-z])|API Error|HTTP)\s*:?\s*(\d{3})/i)?.[1]);
     if (status) return { title: 'API 请求失败', action: httpStatusAction(status, text) };
     if (name === 'TimeoutError' || /timed?\s?out|timeout/i.test(text)) return { title: 'API 响应超时', action: httpStatusAction(408) };
-    if (/Failed to fetch|Load failed|NetworkError|network connection/i.test(text)) return { title: 'API 请求失败', action: httpStatusAction(0) };
+    if (isNetworkErrorText(text)) return { title: 'API 请求失败', action: httpStatusAction(0) };
     return { title: '生成失败', action: '请重试。反复出现时，请在设置的「本次运行错误记录」中复制日志，反馈给糯米机作者。' };
 }
 

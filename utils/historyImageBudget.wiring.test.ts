@@ -9,8 +9,7 @@ const read = (file: string) => readFileSync(path.resolve(__dirname, '..', file),
 describe('history images stay within the private-chat budget', () => {
   it.each([
     ['apps/CallApp.tsx', /return fitChatImagesToBudget\(\[\.\.\.apiMessages,/, 1],
-    ['utils/avatarTouch.ts', /const apiMessages = await fitChatImagesToBudget\(ChatPrompts\.buildMessageHistory\(/g, 2],
-    ['utils/companionStartup.ts', /const apiMessages = await fitChatImagesToBudget\(ChatPrompts\.buildMessageHistory\(/g, 1],
+    ['utils/avatarTouch.ts', /const apiMessages = await fitChatImagesToBudget\(ChatPrompts\.buildMessageHistory\(/g, 1],
     ['utils/datePrompts.ts', /const conversation = await fitChatImagesToBudget\(\[\.\.\.historyMsgs,/, 1],
   ])('%s budgets its history images', (file, pattern, count) => {
     const source = read(file);

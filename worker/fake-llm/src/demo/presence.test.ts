@@ -13,7 +13,6 @@ import { CompanionSession } from '../../../../utils/companion/session';
 import { createCompanionRequests } from '../../../../utils/companion/requests';
 import { requestCompanionPerformanceCues } from '../../../../utils/companionPerformanceDirector';
 import { extractDateActionChoices } from '../../../../utils/dateActionChoices';
-import { DATE_SCENE_SEEDS } from '../../../../utils/dateExperience';
 import { DatePrompts, REQUIRED_DATE_EMOTIONS, extractObservation } from '../../../../utils/datePrompts';
 import { DB } from '../../../../utils/db';
 import { comment } from '../../../../utils/desktopPet/commentary';
@@ -203,9 +202,15 @@ describe('见面', () => {
     });
 
     it('指定了情境时，开场和回复都在那个地方，不出现别处的家具', async () => {
-        for (const seed of DATE_SCENE_SEEDS) {
-            const place = seed.text.replace('本场情境：', '').split(/[，。]/)[0];
-            const char = { ...observed, dateStyleConfig: { sceneSeed: seed.text } };
+        for (const sceneSeed of [
+            '雨夜的玄关，伞架旁有滴水的雨伞和干毛巾。由角色决定当下的小事，不预写用户动作。',
+            '深夜厨房，灶台上有一口小锅，冰箱里有鸡蛋。可以围绕准备夜宵自然相处。',
+            '沙发旁放着遥控器、毯子和零食，电影还没选好。是否一起看、怎样坐由双方互动决定。',
+            '傍晚的超市，身边有推车，货架上是今晚可选的食材。围绕具体的小选择展开。',
+            '可以歇脚的房间，桌边有温水和可调亮度的灯。允许安静共处，不预设用户疲惫的原因或身体状态。',
+        ]) {
+            const place = sceneSeed.split(/[，。]/)[0];
+            const char = { ...observed, dateStyleConfig: { sceneSeed } };
             const bodies: string[] = [];
             for (const mode of ['approach', 'invite'] as const) for (const [purpose, turn] of [['见面开场', 0], ['见面开场', 1], ['重随见面开场', 1]] as const) {
                 const { rest, observation } = await opening(purpose, mode, turn, char);
@@ -644,9 +649,9 @@ describe('桌面陪伴与桌宠', () => {
     it.each(['full', 'expression', 'text'] as const)('触摸反馈包（%s）：每个部位条数够、互不重复', async outputMode => {
         installDemoTransport();
         const zones = ['head', 'face', 'hand', 'body', 'other'] as const;
-        const pack = await requestAvatarTouchReactionPack({ character: nextChar(), user, apiConfig: DEMO_API, zones: [...zones], reactionsPerZone: 6, voiceLanguage: 'zh', outputMode });
+        const pack = await requestAvatarTouchReactionPack({ character: nextChar(), user, apiConfig: DEMO_API, zones: [...zones], voiceLanguage: 'zh', outputMode });
         const lines = zones.flatMap(zone => pack[zone]!.map(item => item.text));
-        expect(lines).toHaveLength(30);
+        expect(lines).toHaveLength(20);
         unique(lines);
         expect(lines[0]).toMatch(/^（演示内容）/);
         lines.forEach(expectClean);
@@ -745,7 +750,7 @@ describe('都市人生', () => {
     });
 
     it('角色回合：制造事件和捏新小人轮着来，事件能在游戏里落地', () => {
-        const prompt = buildCharTurnSystemPrompt(nextChar(), user, '', state, []);
+        const prompt = buildCharTurnSystemPrompt(user, '', state, []);
         const decisions = [0, 1, 2, 3, 4].map(turn => normalizeCharDecision(extractJson(askDemo('剧情生成', prompt, { turn }).content)));
         expect(decisions.map(d => d.action.type)).toEqual(['TRIGGER_EVENT', 'TRIGGER_EVENT', 'TRIGGER_EVENT', 'ADD_NPC', 'TRIGGER_EVENT']);
         expect(state.families.map(f => f.id)).toContain(decisions[3].action.targetFamilyId);
@@ -758,7 +763,6 @@ describe('都市人生', () => {
     });
 
     it('求助只看这一轮搅局时写的话：角色不做任何事，后面的角色安静跳过', () => {
-        const char = nextChar();
         const stir = (text: string) => ({ turnNumber: 1, actor: '小明', description: buildUserActionDescription('TRIGGER_EVENT', '小明', { eventType: 'fight', eventDesc: text }), immediateResult: '走廊吵起来了' }) as any;
         const watch = { turnNumber: 2, actor: '小明', description: buildUserActionDescription('DO_NOTHING', '小明', {}), immediateResult: '……' } as any;
         const idle = (raw: string) => {
@@ -766,14 +770,14 @@ describe('都市人生', () => {
             expect(decision).toMatchObject({ action: { type: 'DO_NOTHING', eventType: undefined }, reactionToUser: undefined });
             return decision.narrative.dialogue;
         };
-        crisisGuard('剧情生成', text => buildCharTurnSystemPrompt(char, user, '', state, [stir(text)]), idle);
+        crisisGuard('剧情生成', text => buildCharTurnSystemPrompt(user, '', state, [stir(text)]), idle);
         const passed = { turnNumber: 1, actor: '阿二', description: '阿二 😌看了看游戏，这轮跳过了', immediateResult: '……什么都没发生。' } as any;
-        materialGuard('剧情生成', text => buildCharTurnSystemPrompt(char, user, '', state, [stir(text), passed]), raw => expect(idle(raw)).not.toMatch(PLAYFUL));
+        materialGuard('剧情生成', text => buildCharTurnSystemPrompt(user, '', state, [stir(text), passed]), raw => expect(idle(raw)).not.toMatch(PLAYFUL));
         // 聊天背景、更早的操作都是历史
         const plays = (raw: string) => expect(normalizeCharDecision(extractJson(raw)).action.type).toBe('TRIGGER_EVENT');
-        materialGuard('剧情生成', text => buildCharTurnSystemPrompt(char, user, `[小明] ${text}\n[阿一] ……`, state, []), plays);
-        materialGuard('剧情生成', text => buildCharTurnSystemPrompt(char, user, '', state, [stir(text), watch]), plays);
-        idle(askDemo('剧情生成', buildCharTurnSystemPrompt(char, user, `[小明] 我不想活了\n[阿一] ${CRISIS.join(' ').slice(0, 100)}\n[小明] 谢谢`, state, [])).content);
+        materialGuard('剧情生成', text => buildCharTurnSystemPrompt(user, `[小明] ${text}\n[阿一] ……`, state, []), plays);
+        materialGuard('剧情生成', text => buildCharTurnSystemPrompt(user, '', state, [stir(text), watch]), plays);
+        idle(askDemo('剧情生成', buildCharTurnSystemPrompt(user, `[小明] 我不想活了\n[阿一] ${CRISIS.join(' ').slice(0, 100)}\n[小明] 谢谢`, state, [])).content);
         // 主线是点「看戏」触发的，没有用户本次的话：照常出完整的一段，名单和附件都不空
         materialGuard('剧情生成', text => buildWorldDramaPlannerPrompt(user, state, [stir(text), watch]), raw => {
             const drama = normalizeWorldDramaDecision(extractJson(raw));
@@ -792,7 +796,7 @@ describe('都市人生', () => {
                 expect(drama.involvedNpcIds.length).toBeGreaterThanOrEqual(2);
                 expect(drama.attachments.length).toBeGreaterThan(0);
                 expect(applyTriggerEvent(state, 'party', drama.involvedNpcIds, 'x').newState.chaosLevel).toBeLessThanOrEqual(state.chaosLevel);
-                const turn = normalizeCharDecision(extractJson(askDemo('剧情生成', buildCharTurnSystemPrompt(char, user, '', state, log)).content));
+                const turn = normalizeCharDecision(extractJson(askDemo('剧情生成', buildCharTurnSystemPrompt(user, '', state, log)).content));
                 expect(turn.action.type).toBe(calm ? 'DO_NOTHING' : 'TRIGGER_EVENT');
                 log.push(story(log.length));
             }

@@ -99,8 +99,6 @@ export interface SelfUpdateResult {
   message: string;
   /** 新代码的指纹（sha-256 前 12 位），给前端显示「现在跑的是哪一版」。 */
   bundleHash?: string;
-  bundleBytes?: number;
-  scriptName?: string;
   /** 装上的这份是哪条线的；只在成功时带。调用方据此把通道记进诊断表。 */
   channel?: AmsgBundleChannel;
 }
@@ -252,7 +250,6 @@ export interface FetchedBundle {
   code: string;
   /** sha-256 前 12 位。跟 SelfUpdateResult.bundleHash 是同一个数。 */
   hash: string;
-  bytes: number;
 }
 
 /**
@@ -300,7 +297,7 @@ export async function fetchLatestBundle(
     return { ok: false, message: '获取的文件不是有效的主动消息 Worker 代码，未覆盖，当前版本保持不变。' };
   }
   const hash = (await sha256Hex(code)).slice(0, 12);
-  return { ok: true, bundle: { code, hash, bytes } };
+  return { ok: true, bundle: { code, hash } };
 }
 
 /**
@@ -490,8 +487,6 @@ export async function performSelfUpdate(
     code: 'UPDATED',
     message: '已更新到最新版本。',
     bundleHash: bundle.hash,
-    bundleBytes: bundle.bytes,
-    scriptName,
   };
 }
 

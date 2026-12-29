@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
-import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot, ApiPreset, APIConfig } from '../../types';
+import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot } from '../../types';
 import ScheduleCard from '../schedule/ScheduleCard';
 import EmotionSettingsPanel from './EmotionSettingsPanel';
 import GenerationStatus from '../os/GenerationStatus';
@@ -75,7 +75,6 @@ interface ChatModalsProps {
     selectedEmoji: {name: string, url: string} | null;
     selectedCategory: EmojiCategory | null;
     activeCharacter: CharacterProfile;
-    messages: Message[];
     allHistoryMessages?: Message[];
     historyLoaded?: boolean;
     onWaterlineSaved?: () => void;
@@ -150,8 +149,11 @@ interface ChatModalsProps {
     // Schedule
     scheduleData?: DailySchedule | null;
     isScheduleGenerating?: boolean;
+    /** 今天已有日程、角色正在回复：TA 可能在回复里改日程，这时用户不能改也不能重新生成。 */
+    isReplyHoldingSchedule?: boolean;
     /** 用户自己点的那次重新生成：停止、失败原因和重试。 */
     scheduleGeneration?: GenerationView;
+    onScheduleAdd?: (slot: ScheduleSlot) => Promise<boolean>;
     onScheduleEdit?: (index: number, slot: ScheduleSlot) => void;
     onScheduleDelete?: (index: number) => void;
     onScheduleReroll?: () => void;
@@ -177,8 +179,6 @@ interface ChatModalsProps {
     } | null;
     onForceVectorize?: () => void;
     // Emotion (embedded under schedule modal, synced on/off with scheduleStyle)
-    apiPresets?: ApiPreset[];
-    onAddApiPreset?: (name: string, config: APIConfig) => void;
     onSaveEmotion?: (config: { enabled: boolean }) => void;
     onClearBuffs?: () => void;
 }
@@ -283,7 +283,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     newEmojiName, setNewEmojiName, onRenameEmoji,
     archivePrompts, selectedPromptId, setSelectedPromptId,
     editingPrompt, setEditingPrompt, archiveGeneration,
-    selectedMessage, selectedEmoji, selectedCategory, activeCharacter, messages,
+    selectedMessage, selectedEmoji, selectedCategory, activeCharacter,
     allHistoryMessages = [], historyLoaded, onWaterlineSaved,
     contextRangeSnapshot,
     onTransfer, onSaveSettings,
@@ -296,12 +296,12 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     htmlModeEnabled, onToggleHtmlMode, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
     chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited,
-    scheduleData, isScheduleGenerating, scheduleGeneration, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
+    scheduleData, isScheduleGenerating, isReplyHoldingSchedule, scheduleGeneration, onScheduleAdd, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
     onScheduleStyleChange, onScheduleModeChange, onPlayTheater,
     isScheduleFeatureEnabled, onToggleScheduleFeature,
     isMemoryPalaceEnabled, vectorizeGeneration, vectorizePendingCount,
     retainRecentForVectorize, setRetainRecentForVectorize, vectorizeResult, onForceVectorize,
-    apiPresets, onAddApiPreset, onSaveEmotion, onClearBuffs,
+    onSaveEmotion, onClearBuffs,
 }) => {
     const [visibilitySelection, setVisibilitySelection] = useState<Set<string>>(new Set());
     // 日程面板里已经写着「正在生成」，顶部的胶囊收起；关掉面板后还在跑的会再出现
@@ -1163,7 +1163,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     <div className="flex gap-2">
                                         <button
                                             onClick={() => onScheduleStyleChange('lifestyle')}
-                                            disabled={isScheduleGenerating}
+                                            disabled={isScheduleGenerating || isReplyHoldingSchedule}
                                             data-selected={(activeCharacter?.scheduleStyle || 'lifestyle') === 'lifestyle' || undefined} className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
                                                 (activeCharacter?.scheduleStyle || 'lifestyle') === 'lifestyle'
                                                     ? 'bg-primary/10 border-primary/40 text-primary-text'
@@ -1175,7 +1175,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                         </button>
                                         <button
                                             onClick={() => onScheduleStyleChange('mindful')}
-                                            disabled={isScheduleGenerating}
+                                            disabled={isScheduleGenerating || isReplyHoldingSchedule}
                                             data-selected={activeCharacter?.scheduleStyle === 'mindful' || undefined} className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
                                                 activeCharacter?.scheduleStyle === 'mindful'
                                                     ? 'bg-primary/10 border-primary/40 text-primary-text'
@@ -1212,23 +1212,23 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 schedule={scheduleData || null}
                                 character={activeCharacter}
                                 compact={false}
+                                onAdd={onScheduleAdd}
                                 onEdit={onScheduleEdit}
                                 onDelete={onScheduleDelete}
                                 onReroll={onScheduleReroll}
                                 onCoverImageChange={onScheduleCoverChange}
                                 onPlayTheater={onPlayTheater}
                                 isGenerating={isScheduleGenerating}
+                                locked={isScheduleGenerating || isReplyHoldingSchedule}
                             />
                             <p className="text-xs text-slate-500 text-center mt-3 leading-relaxed sully-chat-dialog-note">
-                                点击日程项可编辑 · 长按可删除
+                                {isScheduleGenerating ? '生成期间无法修改日程' : isReplyHoldingSchedule ? '角色回复期间无法修改日程' : '点击日程项可编辑 · 长按可删除'}
                             </p>
 
                             {/* 情绪 / 意识流 API — 与日程强制同步 */}
-                            {activeCharacter && apiPresets && onAddApiPreset && onSaveEmotion && onClearBuffs && (
+                            {activeCharacter && onSaveEmotion && onClearBuffs && (
                                 <EmotionSettingsPanel
                                     char={activeCharacter}
-                                    apiPresets={apiPresets}
-                                    addApiPreset={onAddApiPreset}
                                     onSave={onSaveEmotion}
                                     onClearBuffs={onClearBuffs}
                                 />

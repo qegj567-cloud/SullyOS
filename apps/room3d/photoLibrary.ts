@@ -1,9 +1,9 @@
 import poses from './chibi/photoPoseCatalog.json';
 import {selectedMotions,loadSelectedMotion,type SelectedClip} from './chibi/selectedMotions';
 import photoPairs from './chibi/photoPairCatalog.json';
-export interface PhotoEntry {id:string;label:string;kind:'pose'|'motion'|'pair';category:string;duration:number;participants:number;thumbnail?:string;defaultTime?:number;photoOnly?:boolean}
+export interface PhotoEntry {id:string;label:string;kind:'pose'|'motion'|'pair';category:string;duration:number;participants:number;thumbnail?:string;defaultTime?:number}
 export const photoLibrary:PhotoEntry[]=[
- ...photoPairs.map(p=>({...p,kind:'pair' as const,participants:2,photoOnly:true})),
+ ...photoPairs.map(p=>({...p,kind:'pair' as const,participants:2})),
  ...poses.map(p=>({...p,kind:'pose' as const})),
  ...selectedMotions.map(p=>({...p,kind:p.participants===2?'pair' as const:'motion' as const,thumbnail:undefined})),
 ];

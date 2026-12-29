@@ -42,8 +42,8 @@ try{
     await button('回顾没有名字的角色卡').click();assert.deepEqual(await page.evaluate(()=>window.qaLastReplay),{npc:'aiven',sceneId:'A1-E01'});await button('关闭回放入口').click();
     // Storage broadcasts refresh this global record without changing the selected NPC.
     await page.evaluate(async()=>{const {readFishingMarketState,saveFishingMarketState}=await import('/utils/vrWorld/fishingMarket.ts');const state=readFishingMarketState();state.sarFamiliarity.npcs.aiven.completed['A3-01']={at:Date.now(),flags:{}};saveFishingMarketState(state);});
-    assert.equal((await page.evaluate(()=>JSON.parse(window.render_game_to_text()))).npc,'aiven');
-    await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).completed.includes('A3-01'));
+    await page.locator('.sar-roster-memory.is-complete[data-scene-id="A3-01"]').waitFor({state:'attached'});
+    assert.equal(await page.getByRole('button',{name:/02\s*艾文\s*Aiven/}).getAttribute('aria-pressed'),'true');
     await page.getByRole('navigation',{name:'图鉴页面'}).getByRole('button',{name:'收藏',exact:true}).click();await page.getByRole('heading',{name:'收集图鉴',exact:true}).waitFor();assert.equal(await page.getByRole('combobox',{name:'图鉴主人'}).inputValue(),'qa-visitor');
     await button('名册').click();await portraitReady('凯恩');await page.keyboard.press('Escape');await page.getByText('已返回随身仓库',{exact:true}).waitFor();
     for(const width of [320,1100]){

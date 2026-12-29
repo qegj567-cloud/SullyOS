@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CaretDown, LockKey, Play, Star } from '@phosphor-icons/react';
-import { FISHING_MARKET_STORAGE_KEY, readFishingMarketState } from '../../utils/vrWorld/fishingMarket';
+import { readFishingMarketState } from '../../utils/vrWorld/fishingMarket';
 import { CAIAN_SCENES } from '../../utils/vrWorld/sarFamiliarity/caian';
 import { AIVEN_SCENES } from '../../utils/vrWorld/sarFamiliarity/aiven';
 import { freshFamiliarity, type FamiliarityProgress, type FamiliarityState } from '../../utils/vrWorld/sarFamiliarity/storageTypes';
@@ -56,20 +56,13 @@ export function SARFamiliarityRoster({ onOpenScene }: { onOpenScene: (npc: Famil
     },[reviewEnabled]);
     useEffect(() => {
         const refresh = () => { try { setState(readFishingMarketState().sarFamiliarity || freshFamiliarity()); setError(''); } catch (e) { setError(e instanceof Error ? e.message : '名册暂时无法读取'); } };
-        const storage = (event: StorageEvent) => { if (!event.key || event.key === FISHING_MARKET_STORAGE_KEY) refresh(); };
-        refresh(); window.addEventListener('vr-fishing-market-updated', refresh); window.addEventListener('storage', storage); window.addEventListener('focus', refresh);
-        return () => { window.removeEventListener('vr-fishing-market-updated', refresh); window.removeEventListener('storage', storage); window.removeEventListener('focus', refresh); };
+        refresh(); window.addEventListener('vr-fishing-market-updated', refresh); window.addEventListener('focus', refresh);
+        return () => { window.removeEventListener('vr-fishing-market-updated', refresh); window.removeEventListener('focus', refresh); };
     }, []);
     useEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [npc, tab]);
     const profile = PROFILES[npc], progress = state.npcs[npc], scenes = SCENES[npc];
     const completedCount = scenes.filter(scene => progress.completed[scene.id]).length;
     const events = scenes.filter(scene => scene.kind === 'event'), eggs = scenes.filter(scene => scene.kind === 'easter' || scene.kind === 'encounter');
-    useEffect(() => {
-        const target = window as Window & { render_game_to_text?: () => string };
-        const render = () => JSON.stringify({ mode: 'sar-familiarity-roster', npc, tab, stars: progress.stars, completed: scenes.filter(scene => progress.completed[scene.id]).map(scene => scene.id), total: scenes.length, error });
-        target.render_game_to_text = render;
-        return () => { if (target.render_game_to_text === render) delete target.render_game_to_text; };
-    }, [npc, tab, state, error]);
     const row = (scene: FamiliarityScene, index: number) => <MemoryRow key={scene.id} scene={scene} index={index} progress={progress} onOpen={() => { if (!error && (progress.completed[scene.id] || canPreviewFamiliarityEvent(scene))) onOpenScene(npc, scene.id); }}/>;
     return <section className="sar-familiarity-roster" ref={root}>
         <main className="sar-roster-scroll" ref={scroll}>

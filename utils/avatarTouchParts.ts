@@ -94,9 +94,3 @@ export const resolveAvatarTouchTarget = (
   if (genericBody) return { zone: 'body', part: 'body' };
   return { zone: 'other', part: 'other' };
 };
-
-export const normalizeAvatarTouchZone = (
-  rawAreas: string[],
-  fallbackY?: number,
-  fallbackX?: number,
-): AvatarTouchZone => resolveAvatarTouchTarget(rawAreas, fallbackY, fallbackX).zone;

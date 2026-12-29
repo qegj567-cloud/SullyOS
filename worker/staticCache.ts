@@ -29,11 +29,11 @@ export function isPublicExternalAsset(url: URL): boolean {
   if (url.hostname === 'fonts.googleapis.com') return url.pathname === '/css2';
   if (url.hostname === 'fonts.gstatic.com') return url.pathname.startsWith('/s/');
   if (['cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net'].includes(url.hostname)) {
-    return url.pathname.startsWith('/gh/qegj567-cloud/SullyOS-assets@') || /^\/npm\/katex@0\.16\.(9|11)\/dist\//.test(url.pathname);
+    return url.pathname.startsWith('/gh/qegj567-cloud/SullyOS-assets@');
   }
   if (url.hostname === 'raw.githubusercontent.com') return url.pathname.startsWith('/qegj567-cloud/SullyOS-assets/');
   if (url.hostname === 'cdn.statically.io') return url.pathname.startsWith('/gh/qegj567-cloud/SullyOS-assets/');
-  return url.hostname === 'unpkg.com' && url.pathname.startsWith('/katex@0.16.9/dist/');
+  return false;
 }
 
 export function createStaticCache(deps: CacheDependencies) {

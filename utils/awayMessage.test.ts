@@ -54,7 +54,7 @@ beforeEach(() => {
   }));
   vi.spyOn(DB, 'ensureHomeContextMessages').mockResolvedValue(undefined);
   vi.spyOn(DB, 'getRecentMessagesByCharId').mockImplementation(async (_id, limit) => rows.slice(-limit));
-  vi.spyOn(DB, 'getMessagesFromId').mockImplementation(async (_id, fromId) => ({ messages: rows.filter(row => row.id >= fromId), totalCount: rows.length }));
+  vi.spyOn(DB, 'getMessagesFromId').mockImplementation(async (_id, fromId) => ({ messages: rows.filter(row => row.id >= fromId) }));
   vi.spyOn(DB, 'getEmojis').mockResolvedValue([]);
   vi.spyOn(DB, 'getEmojiCategories').mockResolvedValue([]);
   saved = [];

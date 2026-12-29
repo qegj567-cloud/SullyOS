@@ -101,9 +101,8 @@ const runXml = (
   options: { bold?: boolean; italic?: boolean; code?: boolean; link?: boolean } = {},
 ): string => {
   const font = options.code ? 'Consolas' : 'Aptos';
-  const eastAsia = options.code ? 'Microsoft YaHei' : 'Microsoft YaHei';
   const properties = [
-    `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${eastAsia}"/>`,
+    `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="Microsoft YaHei"/>`,
     options.bold ? '<w:b/><w:bCs/>' : '',
     options.italic ? '<w:i/><w:iCs/>' : '',
     options.code ? '<w:shd w:val="clear" w:color="auto" w:fill="EEF1F5"/><w:sz w:val="20"/>' : '',
@@ -132,7 +131,7 @@ const markdownBlockXml = (block: CollaborationMarkdownBlock): string => {
     return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="8" w:color="CBD5E1"/></w:pBdr><w:spacing w:after="160"/></w:pPr></w:p>';
   }
   if (block.type === 'code') {
-    return (block.text.split('\n').length ? block.text.split('\n') : ['']).map(line => (
+    return block.text.split('\n').map(line => (
       `<w:p><w:pPr><w:ind w:left="240"/><w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/><w:spacing w:after="0"/></w:pPr>${runXml(line || ' ', { code: true })}</w:p>`
     )).join('');
   }

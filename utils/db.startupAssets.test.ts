@@ -33,7 +33,7 @@ describe('启动只读桌面外观用到的资源', () => {
         for (const row of startup) expect(row.data).toBe(`data:${row.id}`);
 
         // 内容和顺序都与「整表读出来再按消费方条件筛」完全一致
-        const all = await DB.getAllAssets();
+        const all = await DB.getRawStoreData('assets');
         expect(startup).toEqual(all.filter(row => usedAtStartup(row.id)));
     });
 });

@@ -40,32 +40,8 @@ function Bridge(){const [request,setRequest]=React.useState(0);return <CreatorRo
  poseHandles=createPoseHandles(scene,camera,renderer.domElement,bodies.map(b=>b.rig!),poseEditor,render);
  w.poseHandles=()=>poseHandles!.toggle();
  w.clothes=()=>{outfit.setVisible(!outfit.meshes[0].visible);draw();};
- w.outfitCheck=()=>({triangles:outfit.triangles,meshes:outfit.meshes.map(m=>{m.geometry.computeBoundingBox();return {name:m.name,bounds:m.geometry.boundingBox,vertices:m.geometry.attributes.position.count};})});
- const storageKey='tiny-t-pose-face-placement-v1';
- const placement={eyes:{x:0,y:-16},mouth:{x:0,y:-16}};
- try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');
-  for(const part of ['eyes','mouth'] as const)for(const axis of ['x','y'] as const){const value=saved?.[part]?.[axis];if(Number.isFinite(value))placement[part][axis]=T.MathUtils.clamp(value,-80,80);}
- }catch{/* A missing or invalid draft uses the initial face placement. */}
- const controls=document.querySelector('#face-controls')!;
- const applyPlacement=()=>{bodies[0].setFacePlacement(placement);try{localStorage.setItem(storageKey,JSON.stringify(placement));}catch{}draw();};
- for(const [part,label] of [['eyes','眼睛'],['mouth','嘴巴']] as const){
-  const group=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=label;group.append(legend);
-  for(const [axis,label] of [['x','左右'],['y','上下']] as const){
-   const row=document.createElement('label');row.textContent=label;
-   const slider=document.createElement('input'),number=document.createElement('input');slider.type='range';number.type='number';
-   for(const input of [slider,number]){input.min='-80';input.max='80';input.step='1';input.value=String(placement[part][axis]);input.dataset.part=part;input.dataset.axis=axis;input.setAttribute('aria-label',`${legend.textContent}${label}${input===number?'数值':''}`);}
-   const update=(value:number)=>{placement[part][axis]=T.MathUtils.clamp(value,-80,80);slider.value=number.value=String(placement[part][axis]);applyPlacement();};
-   slider.oninput=()=>update(slider.valueAsNumber);number.oninput=()=>{if(Number.isFinite(number.valueAsNumber))update(number.valueAsNumber);};
-   row.append(slider,number);group.append(row);
-  }controls.append(group);
- }
- const reset=document.createElement('button');reset.textContent='重置五官位置';reset.onclick=()=>{
-  for(const part of ['eyes','mouth'] as const)placement[part]={x:0,y:-16};
-  controls.querySelectorAll('input').forEach(input=>input.value=input.dataset.axis==='y'?'-16':'0');applyPlacement();
- };controls.append(reset);bodies[0].setFacePlacement(placement);
  w.pose=(_motion='idle',yaw=0)=>{currentYaw=yaw;draw();};
  w.rigPose=(pose:string)=>{currentPose=pose;draw(false);poseEditor!.usePreset();draw();};
- w.poseSnapshot=()=>poseEditor!.snapshot();
  w.skeleton=()=>{skeletons.forEach(h=>h.visible=!h.visible);draw();};
 
  w.exportRig=async()=>{const body=bodies[1],position=body.root.position.clone(),visible=body.root.visible;try{body.rig!.setPose('bind');body.root.position.set(0,0,0);body.root.visible=true;body.root.updateMatrixWorld(true);const glb=await new GLTFExporter().parseAsync(body.root,{binary:true,onlyVisible:true});return Array.from(new Uint8Array(glb as ArrayBuffer));}finally{body.root.position.copy(position);body.root.visible=visible;draw();}};
@@ -73,13 +49,6 @@ function Bridge(){const [request,setRequest]=React.useState(0);return <CreatorRo
  w.face=()=>{const close=camera.zoom===1;camera.zoom=close?2.1:1;bodies[1].root.visible=!close;camera.position.set(close?-1.65:0,close?4.5:2.65,7);camera.lookAt(camera.position.x,camera.position.y,0);camera.updateProjectionMatrix();draw();};
  const resize=()=>{const width=document.querySelector('#stage')!.clientWidth,height=Math.max(450,innerHeight-document.querySelector('header')!.offsetHeight),aspect=width/height,half=Math.max(3.15,3.65/aspect);renderer.setSize(width,height);camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();draw();};
  window.addEventListener('resize',resize);resize();
- w.bodyCheck=()=>{
-  const mesh=bodies[1].root.getObjectByName('chibi-body') as T.Mesh;
-  const p=mesh.geometry.getAttribute('position');let finite=true;
-  for(let i=0;i<p.count;i++)finite&&=Number.isFinite(p.getX(i)+p.getY(i)+p.getZ(i));
-  const face=bodies[0].root.getObjectByName('chibi-body') as T.Mesh;const faceTexture=(face.material as T.MeshStandardMaterial[])[0].map!;
-  return {finite,rig:bodies[1].rig!.inspect(),faceTextureSize:[faceTexture.image.width,faceTexture.image.height],vertices:p.count,triangles:mesh.geometry.index!.count/3,onePiece:true};
- };
  draw();w.bodyReady=true;
 }}/>;}
 createRoot(document.querySelector('#bridge')!).render(<Bridge/>);

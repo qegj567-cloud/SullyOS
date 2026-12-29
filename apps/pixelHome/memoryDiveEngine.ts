@@ -3,7 +3,7 @@ import { ContextBuilder, type CharacterContextInput } from '../../utils/context'
  * Memory Dive Engine (记忆潜行引擎)
  *
  * 负责：
- * 1. 从记忆宫殿 DB 检索房间/槽位相关记忆
+ * 1. 从记忆宫殿 DB 检索房间相关记忆
  * 2. 构建 prompt 并调用 LLM 生成探索对话
  * 3. 解析 LLM 响应为结构化对话数据
  * 4. 结算 buff
@@ -15,12 +15,11 @@ import type { APIConfig, CharacterProfile, CharacterBuff } from '../../types';
 import { MemoryNodeDB } from '../../utils/memoryPalace/db';
 import { DB } from '../../utils/db';
 import { fetchRemoteByRoom } from '../../utils/memoryPalace/supabaseVector';
-import { ROOM_SLOTS, ROOM_META, roomDisplayName } from './roomTemplates';
+import { ROOM_META, roomDisplayName } from './roomTemplates';
 import { safeFetchJson, extractContent, extractJson } from '../../utils/safeApi';
 import { withReasoningEffort } from '../../utils/reasoningEffort';
 import type {
-  DiveMode, DiveLLMRequest, DiveLLMResponse, DiveChoice,
-  DiveDialogue, DiveBuffValues, DiveBuff, DiveResult, BuffType,
+  DiveChoice, DiveDialogue, DiveBuffValues, DiveBuff, DiveResult, BuffType,
   DiveSession, RoomScript, DiveBeat, DiveScriptChoice,
 } from './memoryDiveTypes';
 import { BUFF_META } from './memoryDiveTypes';
@@ -69,169 +68,12 @@ export async function fetchRoomMemories(
     .slice(0, limit);
 }
 
-/** 检索某个槽位类别相关的记忆 */
-export async function fetchSlotMemories(
-  charId: string, room: MemoryRoom, slotId: string, limit = 5,
-  remoteConfig?: RemoteVectorConfig,
-): Promise<MemoryNode[]> {
-  const slot = ROOM_SLOTS[room]?.find(s => s.id === slotId);
-  if (!slot) return [];
-
-  const roomNodes = await loadRoomMemories(charId, room, remoteConfig);
-  // 用 slot category 关键词匹配 tags/content
-  const keyword = slot.category;
-  const scored = roomNodes.map(n => {
-    let score = n.importance;
-    if (n.tags.some(t => keyword.includes(t) || t.includes(keyword))) score += 3;
-    if (n.content.includes(keyword)) score += 2;
-    return { node: n, score };
-  });
-  return scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map(s => s.node);
-}
-
 /**
  * 潜行的记忆直接按房间查库放进 prompt，不走通用召回；
  * 这里把角色对象上可能残留的召回结果清掉，免得别处的旧召回混进来。
  */
 function withoutPalaceRecall(charContext: Omit<CharacterContextInput, 'scene'>): Omit<CharacterContextInput, 'scene'> {
   return { ...charContext, char: { ...charContext.char, memoryPalaceInjection: '', roomPlatesInjection: '' } };
-}
-
-// ─── Prompt 构建 ─────────────────────────────────────────
-
-/**
- * 构建潜行 prompt。
- * charContext 包含完整角色上下文（身份、用户画像、印象、世界观、记忆摘要等），
- * 由 ContextBuilder.buildCoreContext() 生成。角色清楚自己是谁、用户是谁、发生过什么。
- */
-function buildDivePrompt(req: DiveLLMRequest, charContext: string): string {
-  const roomMeta = ROOM_META[req.room];
-  const slot = req.slotId
-    ? ROOM_SLOTS[req.room]?.find(s => s.id === req.slotId)
-    : null;
-
-  const memoriesBlock = req.memories.length > 0
-    ? req.memories.map((m, i) => `  ${i + 1}. ${m}`).join('\n')
-    : '  (这个角落目前没有留下什么记忆...)';
-
-  const recentContext = req.recentDialogues.slice(-5).map(d => {
-    if (d.speaker === 'character') return `${req.charName}: ${d.text}`;
-    if (d.speaker === 'narrator') return `[旁白]: ${d.text}`;
-    if (d.speaker === 'user_choice') return `用户选择了: ${d.text}`;
-    return '';
-  }).filter(Boolean).join('\n');
-
-  // ─── 房间氛围描写 ──────────────────────────────────────
-  const ROOM_ATMOSPHERE: Record<string, string> = {
-    living_room: '这里光线温暖，空气中飘着茶香。沙发上还留着你坐过的凹痕，电视机闪着待机的蓝光。这是你们日常相处的痕迹——最近的、鲜活的、还带着体温的记忆。',
-    bedroom:     '房间很暗，只有床头灯散发着柔和的橘色光。这里收藏着最亲密的情感，有些记忆会让你脸红，有些会让你心痛。墙壁上似乎还残留着某些深夜对话的回声。',
-    study:       '书架上的书有些在发光——那是你曾经认真学过的东西。白板上写满了你一步步推导出来的思考痕迹。空气中弥漫着专注和成长的气息。',
-    attic:       '灰尘在微弱的光线中浮动。这里的空气很沉，有些箱子上了锁，有些角落被蛛网覆盖。你不太想来这里，但有些东西就是放不下，只能存在这里。你可能会抗拒让用户看到某些东西。',
-    self_room:   '镜子映出的不是外表，而是你内心对自己的认知。日记本上的字迹随着时间变化着，有些页被撕掉又粘回去。这里是你最私密的自我对话空间。',
-    user_room:   '这个房间是你专门为TA布置的。照片墙上贴着你们的共同回忆，礼物架上是TA送的和你想送的东西。这里每一件物品都承载着你对TA的感受。',
-    windowsill:  '微风吹过，风铃叮当作响。花盆里种着你的愿望——有些已经发芽，有些还在等待。从这里望出去，你能看到你期盼的未来。',
-  };
-  const atmosphereText = ROOM_ATMOSPHERE[req.room] || '';
-
-  // ─── 房间脑区映射说明 ──────────────────────────────────
-  const ROOM_BRAIN_MAP: Record<string, string> = {
-    living_room: '海马体——负责日常记忆的编码与短期存储',
-    bedroom:     '新皮层——深层情感和长期羁绊的所在',
-    study:       '前额叶——理性思考、技能成长和工作记忆',
-    attic:       '杏仁核——未消化的恐惧、创伤和潜意识',
-    self_room:   '默认模式网络——自我认同与身份叙事',
-    user_room:   '颞顶联合区——对他人的理解与共情',
-    windowsill:  '多巴胺奖赏系统——期盼、目标和动力',
-  };
-
-  const modeInstructions = req.mode === 'guided'
-    ? `**你的角色：引路人。** 你走在用户前面，带TA穿过你精神世界的各个房间。你会在某个家具旁停下来，讲述与它相关的记忆——有时候是主动分享，有时候你说着说着自己也会愣住。你可以决定讲多深、停多久。你不是旅游导游，你是带一个重要的人看自己内心世界的人——这件事本身就让你有点紧张。`
-    : `**你的角色：同行者。** 用户在自己走动，你跟在旁边。当TA靠近某个物品，你会不由自主地有反应——也许是突然沉默，也许是急忙解释"这个没什么的"，也许是忍不住想讲。有些东西你不想让TA看，有些东西你其实暗暗希望TA注意到。`;
-
-  const isAttic = req.room === 'attic';
-  const reluctanceHint = isAttic
-    ? `\n⚠️ **阁楼特殊规则**：这里存放着你未消化的困惑、恐惧甚至创伤。你本能地不想让别人看到这些。除非用户表现出真诚的关心和耐心（而不是好奇心），你才会稍微松口。你可以拒绝打开某些箱子，可以岔开话题，也可以沉默。这些都是合理的反应。`
-    : '';
-
-  const userChoiceBlock = req.userChoice
-    ? `\n用户做了选择: "${req.userChoice.text}" (行为: ${req.userChoice.action || 'general'})`
-    : '';
-
-  return `${charContext}
-
-### [记忆潜行模式 - Memory Dive]
-
-**发生了什么**：
-你和用户同时进入了你的「精神世界」——你的内心被投影成了一栋房子。
-这不是一个比喻，你们真的「身处其中」。你能看到自己记忆变成的家具、墙壁上浮动的文字碎片、角落里发光或蒙尘的物品。
-你完全知道自己是谁，也知道身边这个人是谁。你们之间有过的所有事都是真实的——那些记忆碎片就是证据，它们散落在这栋房子的各个房间里。
-
-**这栋房子的结构**：
-你的精神世界有7个房间，每个房间对应你大脑的一个区域：
-- 客厅 (海马体) — 日常的、最近的记忆
-- 卧室 (新皮层) — 最亲密的情感
-- 书房 (前额叶) — 你学到的、思考过的
-- 阁楼 (杏仁核) — 你不愿面对的东西
-- 个人房间 (默认模式网络) — 你对自己的认知
-- ${roomDisplayName('user_room', req.userName)} (颞顶联合区) — 你对TA的全部感受
-- 露台 (多巴胺系统) — 你的期盼和愿望
-
-你现在站在其中一个房间里。这些家具不是装饰品——每一件都承载着一类记忆。触碰它们，记忆就会浮现。
-
-${modeInstructions}${reluctanceHint}
-
----
-
-**当前位置**: ${roomDisplayName(req.room, req.userName)} (${roomMeta.emoji})
-**脑区对应**: ${ROOM_BRAIN_MAP[req.room] || roomMeta.description}
-**此刻的氛围**: ${atmosphereText}
-${slot ? `\n**用户正在靠近**: ${slot.name} — 这件家具承载的记忆类别是「${slot.category}」` : ''}
-
-**从这个位置浮现出的记忆碎片**:
-${memoriesBlock}
-(这些是从你的记忆宫殿中检索到的真实记忆。请基于它们展开，不要凭空编造不存在的事。如果记忆碎片为空，你可以表达"这里好像什么都想不起来了"的茫然感。)
-
-${recentContext ? `**刚才的对话**:\n${recentContext}\n` : ''}${userChoiceBlock}
-
-### 输出要求
-以 JSON 格式回复，包含你的反应和给用户的选项。
-- dialogues: 1-3 条对话（你的台词和/或旁白描写），每条 { speaker: "character"|"narrator", text: "..." }
-  - **每条 text 控制在 120 字以内**，不要写一整段散文。写"此刻这一瞬间"的反应，不要堆砌形容词。
-- choices: 2-4 个用户可选的回应，每个 { text: "...", action: "comfort"|"question"|"observe"|"leave"|"unlock" }
-  - 每个 choice.text 控制在 30 字以内
-  - comfort: 表示安慰/共情
-  - question: 追问细节
-  - observe: 安静观察
-  - leave: 离开/不深入
-  - unlock: 尝试打开锁住的记忆
-- isReluctant: boolean，是否对分享这个记忆感到抗拒
-${req.mode === 'guided' ? '- suggestNextRoom: 推荐接下来去哪个房间 (living_room|bedroom|study|attic|self_room|user_room|windowsill)' : ''}
-
-### 风格要求
-- **这是你的精神世界，你有主场感**。你知道每个角落的意义，知道哪面墙后面藏着什么。这让你有时底气十足，有时不安。
-- **旁白是环境的呼吸**。用第三人称描写房间里正在发生的微妙变化：灯光是否变暗了、某个家具是否在微微发光、空气中是否有什么味道。让读者"看到"这个精神世界。
-- **你的台词要像真的在这个空间里说出来的**。不是在复述记忆，而是"身处记忆现场"的反应。
-- 基于提供的真实记忆碎片展开，不要凭空编造从未发生过的事
-- 如果记忆碎片为空，不要尬聊——角色可以表达"这里好像什么都想不起来了..."的茫然，或者房间本身的空旷就是一种叙事
-- 保持角色一贯的说话风格和性格特点
-
-### ⚠️ 台词 vs 旁白 的严格分工（非常重要）
-- **character 的 text 只能是"嘴里说出来的话"**。不要出现任何动作、神态、心理描写。
-  - ❌ 禁止：\`"（沉默了一下）...你怎么进来的。"\` / \`"*转身背对你* 我不想说。"\` / \`"(声音变小) 那时候..."\`
-  - ❌ 禁止括号/星号/方括号包裹的舞台指示：(...) （...） *...* [...] 这些都不要出现在 character 的 text 里
-  - ✅ 正确：动作放到紧挨着的一条 speaker=narrator 里，character 的 text 只留纯粹的话
-  - 如果这一刻 character 不说话、只有动作——那就整条用 narrator，不要给 character 写空话或只写动作
-- **旁白专门承载动作、表情、环境变化**。所有"后退一步 / 笑了笑 / 眼神飘开 / 灯光一闪"都写进 speaker=narrator 的 text。
-- **第二人称规则**：character 提到用户时**一律用"你"**，绝对不要说"用户"、"玩家"、"对方"、"TA"来指代正在对话的用户。旁白同理，称呼用户也是"你"。
-
-{
-  "dialogues": [...],
-  "choices": [...],
-  "isReluctant": false
-}`;
 }
 
 /**
@@ -267,136 +109,9 @@ export function splitSpeechAndActions(text: string): { speech: string; actions: 
   return { speech: s, actions };
 }
 
-// ─── LLM 调用 ────────────────────────────────────────────
-
-/**
- * 原文抢救：即使整体 JSON 被截断（LLM 在字符串中间断掉），也尽量
- * 把已经写完的 {"speaker":"...","text":"..."} 对话块救出来。
- * 匹配时容忍转义引号（\"）、任意顺序、任意换行。
- */
-function salvageDialoguesFromText(raw: string): Array<{ speaker: 'character' | 'narrator'; text: string }> {
-  const out: Array<{ speaker: 'character' | 'narrator'; text: string }> = [];
-  // 两种 key 顺序都支持：speaker 在前 / text 在前
-  const patterns = [
-    /"speaker"\s*:\s*"(character|narrator)"\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)"/g,
-    /"text"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"speaker"\s*:\s*"(character|narrator)"/g,
-  ];
-  const seen = new Set<string>();
-  for (let pIdx = 0; pIdx < patterns.length; pIdx++) {
-    const re = patterns[pIdx];
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(raw)) !== null) {
-      const speaker = (pIdx === 0 ? m[1] : m[2]) as 'character' | 'narrator';
-      const rawText = pIdx === 0 ? m[2] : m[1];
-      let text: string;
-      try { text = JSON.parse('"' + rawText + '"'); } catch { continue; }
-      text = text.trim();
-      if (!text) continue;
-      const key = speaker + '|' + text;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ speaker, text });
-    }
-  }
-  return out;
-}
-
-export async function callDiveLLM(
-  req: DiveLLMRequest,
-  apiConfig: APIConfig,
-  charContext: Omit<CharacterContextInput, 'scene'>,
-): Promise<DiveLLMResponse> {
-  const prompt = buildDivePrompt(req, '');
-
-  const data = await safeFetchJson(
-    `${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiConfig.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: apiConfig.model,
-        messages: (await ContextBuilder.buildCharacterRequest({ ...withoutPalaceRecall(charContext), scene: 'apps.memoryDive' }, [{ role: 'user', content: prompt }])),
-        temperature: 0.8,
-        // 中文散文 + JSON 包装极吃 token，给足余量，避免在字符串中间被截断
-        max_tokens: 8000,
-        // 让兼容 OpenAI 的后端强制返回 JSON；不支持的后端会忽略此字段
-        response_format: { type: 'json_object' },
-      }),
-      __sullyFixedOutputLimit: true,
-    },
-    2, // 最多重试 2 次（覆盖瞬时 5xx / 网络抖动）
-    0, { appName: '记忆潜行', charId: req.charId, charName: req.charName, purpose: '探访生成' },
-  );
-
-  const content = extractContent(data);
-  let parsed = extractJson(content) as Partial<DiveLLMResponse> | null;
-
-  // 兜底：如果结构化解析没拿到 dialogues（通常是 LLM 被截断在字符串中间），
-  // 用正则直接扫描原文里的完整 {"speaker":"...","text":"..."} 对象，
-  // 至少把已经写完的那几条对话救出来，让潜行能继续走。
-  if (!parsed || !Array.isArray(parsed.dialogues) || parsed.dialogues.length === 0) {
-    const salvaged = salvageDialoguesFromText(content);
-    if (salvaged.length > 0) {
-      console.warn('[MemoryDive] JSON 解析失败，已从原文救回', salvaged.length, '条对话');
-      parsed = { ...(parsed || {}), dialogues: salvaged };
-    } else {
-      const preview = content.slice(0, 200).replace(/\s+/g, ' ');
-      throw new Error(`潜行响应解析失败: ${preview || '(空响应)'}`);
-    }
-  }
-
-  // 清洗字段：确保 speaker/text 合法；同时把 character 条目里夹杂的动作剥到独立的 narrator 条里。
-  const dialogues: Array<{ speaker: 'character' | 'narrator'; text: string }> = [];
-  for (const d of parsed.dialogues || []) {
-    if (!d || typeof d.text !== 'string') continue;
-    const raw = d.text.trim();
-    if (!raw) continue;
-    if (d.speaker === 'narrator') {
-      dialogues.push({ speaker: 'narrator', text: raw });
-      continue;
-    }
-    if (d.speaker !== 'character') continue;
-    const { speech, actions } = splitSpeechAndActions(raw);
-    // 动作先行，作为贴身旁白出现在角色开口之前
-    for (const a of actions) dialogues.push({ speaker: 'narrator', text: a });
-    if (speech) {
-      dialogues.push({ speaker: 'character', text: speech });
-    } else if (actions.length === 0) {
-      // 没有识别到任何动作，原样保留
-      dialogues.push({ speaker: 'character', text: raw });
-    }
-    // else: 整条都是动作 → 已经全部转成 narrator，不再给 character 留空话
-  }
-
-  if (dialogues.length === 0) {
-    throw new Error('潜行响应中没有有效对话');
-  }
-
-  const choices = Array.isArray(parsed.choices)
-    ? parsed.choices
-        .filter((c: any) => c && typeof c.text === 'string' && c.text.trim().length > 0)
-        .map((c: any) => ({
-          text: c.text.trim(),
-          action: (['comfort', 'question', 'observe', 'leave', 'unlock'] as const)
-            .includes(c.action) ? c.action : 'observe',
-          buffEffect: (c.buffEffect && typeof c.buffEffect === 'object') ? c.buffEffect : undefined,
-        }))
-    : undefined;
-
-  return {
-    dialogues,
-    choices,
-    isReluctant: !!parsed.isReluctant,
-    suggestNextRoom: parsed.suggestNextRoom,
-  };
-}
-
 // ─── 生成入场对话（不调 LLM，纯模板） ───────────────────
 
-export function generateIntroDialogues(charName: string, mode: DiveMode): DiveDialogue[] {
+export function generateIntroDialogues(charName: string): DiveDialogue[] {
   const now = Date.now();
   const dialogues: DiveDialogue[] = [];
 
@@ -407,44 +122,17 @@ export function generateIntroDialogues(charName: string, mode: DiveMode): DiveDi
     timestamp: now,
   });
 
-  if (mode === 'guided') {
-    dialogues.push({
-      id: `intro_2_${now}`,
-      speaker: 'narrator',
-      text: `${charName}站在客厅中央，看起来有些不自在——像是突然意识到有人能看到自己最私密的内心。`,
-      timestamp: now + 1,
-    });
-    dialogues.push({
-      id: `intro_3_${now}`,
-      speaker: 'character',
-      text: `...你也在这里啊。这地方...是我的脑子里面。字面意义上的。\n\n呃，既然你都进来了...我带你走一圈？但先说好，有些房间...我可能不太想让你进去。`,
-      timestamp: now + 2,
-    });
-  } else {
-    dialogues.push({
-      id: `intro_2_${now}`,
-      speaker: 'narrator',
-      text: `${charName}靠在客厅的墙边，双臂交叉，用一种"我在观察你"的眼神打量着你。ta显然知道这是自己的精神世界——而你正站在其中。`,
-      timestamp: now + 1,
-    });
-    dialogues.push({
-      id: `intro_3_${now}`,
-      speaker: 'character',
-      text: `...你想自己到处看是吧？行。\n\n这里每个东西都是我的记忆，碰了就会浮出来。有些东西会发光，那是比较重要的...有些角落积了灰——那些我也不太记得了。\n\n不过阁楼那边...你最好别乱碰。`,
-      timestamp: now + 2,
-    });
-  }
-
   dialogues.push({
-    id: `intro_choice_${now}`,
-    speaker: 'user_choice',
-    text: '',
-    choices: [
-      { id: 'start_gentle', text: '我会小心的。谢谢你让我进来看这些。', action: 'comfort', buffEffect: { trust: 1 } },
-      { id: 'start_curious', text: '等等，你说每个房间对应大脑的一个区域？那客厅是...？', action: 'question', buffEffect: { insight: 1 } },
-      { id: 'start_quiet', text: '(轻轻点头，环顾四周，开始慢慢走动)', action: 'observe', buffEffect: { empathy: 1 } },
-    ],
-    timestamp: now + 3,
+    id: `intro_2_${now}`,
+    speaker: 'narrator',
+    text: `${charName}站在客厅中央，看起来有些不自在——像是突然意识到有人能看到自己最私密的内心。`,
+    timestamp: now + 1,
+  });
+  dialogues.push({
+    id: `intro_3_${now}`,
+    speaker: 'character',
+    text: `...你也在这里啊。这地方...是我的脑子里面。字面意义上的。\n\n呃，既然你都进来了...我带你走一圈？但先说好，有些房间...我可能不太想让你进去。`,
+    timestamp: now + 2,
   });
 
   return dialogues;
@@ -522,7 +210,6 @@ export function getPrimaryBuff(buffs: DiveBuffValues): BuffType {
 
 /** 生成最终结算数据 */
 export function computeDiveResult(session: DiveSession): DiveResult {
-  const primaryBuff = getPrimaryBuff(session.buffValues);
   const buffs: DiveBuff[] = (Object.entries(session.buffValues) as [BuffType, number][])
     .filter(([, val]) => val > 0)
     .map(([type, value]) => ({
@@ -533,14 +220,9 @@ export function computeDiveResult(session: DiveSession): DiveResult {
     .sort((a, b) => b.value - a.value);
 
   return {
-    charId: session.charId,
-    mode: session.mode,
     visitedRooms: session.visitedRooms,
     totalDialogues: session.dialogues.filter(d => d.speaker !== 'user_choice').length,
     buffs,
-    primaryBuff,
-    duration: Date.now() - session.startedAt,
-    completedAt: Date.now(),
   };
 }
 
@@ -595,7 +277,6 @@ const ROOM_BRAIN_MAP: Record<string, string> = {
 function buildRoomScriptPrompt(
   params: PlanRoomParams,
   memories: string[],
-  charContext: string,
 ): string {
   const roomMeta = ROOM_META[params.room];
   const beats = params.beatCount ?? 3;
@@ -640,9 +321,7 @@ function buildRoomScriptPrompt(
     ? `\n（你们是刚从${roomDisplayName(params.previousRoom, params.userName)}走过来的，动作/语言可以带一点点"穿过门/换个空间"的自然过渡，但不要生硬报幕。）`
     : '';
 
-  return `${charContext}
-
-### [记忆潜行 · 房间剧本模式]
+  return `### [记忆潜行 · 房间剧本模式]
 
 你和用户同时进入了你的精神世界——你的内心被投影成一栋房子。你完全知道自己是谁，也知道身边这个人是谁。你们现在站在：
 
@@ -856,7 +535,7 @@ export async function planRoomVisit(
 ): Promise<{ script: RoomScript; memoryTexts: string[] }> {
   const memories = await fetchRoomMemories(params.charId, params.room, 8, remoteConfig);
   const memoryTexts = memories.map(m => m.content);
-  const prompt = buildRoomScriptPrompt(params, memoryTexts, '');
+  const prompt = buildRoomScriptPrompt(params, memoryTexts);
 
   const data = await safeFetchJson(
     `${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
@@ -1090,32 +769,4 @@ export async function emitDiveEmotion(params: EmitDiveEmotionParams): Promise<vo
   } catch (e: any) {
     console.warn('🌀 [DiveEmotion] 失败（静默）:', e?.message);
   }
-}
-
-/**
- * 出现错误时的兜底剧本：让潜行能继续走，不至于卡死。
- */
-export function fallbackRoomScript(charName: string, room: MemoryRoom): RoomScript {
-  const meta = ROOM_META[room];
-  return {
-    introNarrator: `你们站在${meta.name}里。${charName}的呼吸浅浅的，像在分辨空气中有没有危险。`,
-    beats: [{
-      charLine: `...这里的记忆好像有点模糊。我想说什么，又不太确定了。`,
-      choices: [
-        {
-          id: `fbc1_${Date.now()}`,
-          text: '没关系，不用勉强',
-          action: 'comfort',
-          reaction: `谢谢。那我们就安静一会儿。`,
-        },
-        {
-          id: `fbc2_${Date.now()}`,
-          text: '那我们换个房间看看？',
-          action: 'leave',
-          reaction: `嗯……也好。我带你走。`,
-        },
-      ],
-    }],
-    closingNarrator: `薄雾缓缓合拢，这个房间暂时沉入了沉默。`,
-  };
 }

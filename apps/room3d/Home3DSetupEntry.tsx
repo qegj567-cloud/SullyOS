@@ -5,6 +5,7 @@ import HomeFigureStudio from '../../components/character/HomeFigureStudio';
 import {isHomeDefinition} from './homeDefinition';
 import {isScheduleFeatureOn, generateDailyScheduleForChar} from '../../utils/scheduleGenerator';
 import {getDailyScheduleForChar} from '../../utils/dailySchedule';
+import {isCharReplying} from '../../utils/amsgInstantChat';
 import {hasHomeSchedulePositions} from '../../utils/homeSchedule';
 import {createStarterHome} from './starterHome.js';
 import {HomePalettePicker} from './HomePalettePicker';
@@ -57,6 +58,8 @@ export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home
     const schedule = useGeneration(`home-schedule:${char?.id}`, {onSettled: outcome => {if (outcome === 'done') setRetry(n => n + 1);}});
     const regenerate = () => char && schedule.run('正在生成日程', async gen => {
         if (!apiConfig.apiKey || !apiConfig.baseUrl || !apiConfig.model) throw Error('尚未配置聊天 API。请先在设置中配置，再补全日程。');
+        // 角色可能在回复里改日程，新生成的那份就会作废，白调用一次
+        if (isCharReplying(char.id)) throw Error('该角色正在回复。请稍后再试。');
         // 本机已有一轮在跑（多半是聊天页发起的）时会等它的结果，不另发一份
         const result = await generateDailyScheduleForChar(char, userProfile, apiConfig, true, gen.signal);
         // 失败会原样抛出；没有结果只剩云端正在生成这一种

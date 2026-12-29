@@ -296,7 +296,7 @@ describe('登记表', () => {
         const known = [
             'os_api_config', 'os_api_presets', 'check_phone_api', 'study_api_config', 'world_home_api', 'vr_world_api', 'os_memory_palace_config',
             'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'push_vapid_v1', 'aetheros.mcp.servers', 'sullyos_custom_app_proxy_v1',
-            'sully_music_cfg_v1', USER_LOCATION_STORAGE_KEY, 'browser_brave_key', 'sully_firecrawl_api_key', 'sully_firecrawl_api_key_v1',
+            'sully_music_cfg_v1', USER_LOCATION_STORAGE_KEY, 'browser_brave_key', 'sully_firecrawl_api_key_v1',
             'sully:tikhub:key:v1', 'sully_video_parse_key_v1', 'vr_po_admin_token', 'aetheros.luckin.mcpToken', 'aetheros.mcd.mcpToken',
             'sully-beauty-author-identity-v1', 'sully-beauty-author-session-v1', 'amsg2_pending_llm_creds', 'amsg2_llm_cred_fingerprints',
             // 按名字规律共用的 API 配置键

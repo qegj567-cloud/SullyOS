@@ -22,7 +22,7 @@ import { extractContent } from './safeApi';
 import { requestCompletion } from './chatCompletion';
 
 // ── Endpoint config ──
-// Same Cloudflare Worker that hosts /netease, /xhs, /webdav etc. — address comes
+// Same Cloudflare Worker that hosts /netease, /webdav etc. — address comes
 // from the central config (utils/proxyWorker.ts); users can point it at their own
 // self-hosted worker via 「设置 → 网络代理 (Worker)」.
 const workerBase = (): string => getProxyWorkerUrl();
@@ -76,16 +76,14 @@ export interface VoicePreset {
   label: string;
   emoji: string;
   tags: string;
-  /** When set, this preset is auto-picked from a CharacterProfile.gender. */
-  autoFromGender?: 'male' | 'female';
 }
 
 export const VOICE_PRESETS: VoicePreset[] = [
   { id: 'auto',         label: '随风格', emoji: '🎲', tags: '' },
-  { id: 'female-sweet', label: '甜美女声', emoji: '🎀', tags: 'female vocal, sweet, clear, bright', autoFromGender: 'female' },
+  { id: 'female-sweet', label: '甜美女声', emoji: '🎀', tags: 'female vocal, sweet, clear, bright' },
   { id: 'female-soft',  label: '气声女声', emoji: '🌸', tags: 'female vocal, breathy, soft, whisper' },
   { id: 'female-rock',  label: '摇滚女声', emoji: '🔥', tags: 'female vocal, powerful, rock, energetic' },
-  { id: 'male-deep',    label: '磁性男声', emoji: '🎙️', tags: 'male vocal, deep, mellow, husky', autoFromGender: 'male' },
+  { id: 'male-deep',    label: '磁性男声', emoji: '🎙️', tags: 'male vocal, deep, mellow, husky' },
   { id: 'male-high',    label: '高亢男声', emoji: '⚡', tags: 'male vocal, high pitch, clear, bright' },
   { id: 'male-soft',    label: '气声男声', emoji: '🌊', tags: 'male vocal, breathy, soft, intimate' },
   { id: 'child',        label: '童声',     emoji: '🍬', tags: 'child vocal, innocent, light' },
@@ -94,14 +92,6 @@ export const VOICE_PRESETS: VoicePreset[] = [
 
 export const getVoicePreset = (id: string | undefined | null): VoicePreset =>
   VOICE_PRESETS.find(p => p.id === id) || VOICE_PRESETS[0];
-
-/** Pick a sensible default voice from a character's gender. Falls back to 'auto'. */
-export const inferVoicePresetFromGender = (gender: string | undefined): string => {
-  const g = (gender || '').toLowerCase();
-  if (g === 'female' || g === 'f' || g === '女' || g.includes('female')) return 'female-sweet';
-  if (g === 'male' || g === 'm' || g === '男' || g.includes('male')) return 'male-deep';
-  return 'auto';
-};
 
 interface CacheEntry {
   blob: Blob;
@@ -363,11 +353,6 @@ export function buildAceStepLyrics(lines: SongLine[]): string {
 export interface AceStepInput {
   tags: string;
   lyrics: string;
-  duration?: number; // seconds; -1 = auto
-  scheduler?: string;
-  guidance_scale?: number;
-  infer_step?: number;
-  seed?: number;
 }
 
 export interface SynthesizeOptions {
@@ -541,11 +526,6 @@ export async function synthesizeSong(
     input: {
       tags: input.tags,
       lyrics: input.lyrics,
-      ...(typeof input.duration === 'number' ? { duration: input.duration } : {}),
-      ...(input.scheduler ? { scheduler: input.scheduler } : {}),
-      ...(typeof input.guidance_scale === 'number' ? { guidance_scale: input.guidance_scale } : {}),
-      ...(typeof input.infer_step === 'number' ? { infer_step: input.infer_step } : {}),
-      ...(typeof input.seed === 'number' ? { seed: input.seed } : {}),
     },
   };
 

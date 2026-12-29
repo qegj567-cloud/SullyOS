@@ -16,7 +16,7 @@ import {
 import type { HandbookLayout, HandbookPage } from '../types';
 import { LAYOUT_TEMPLATES } from './handbookLayouts';
 
-const templateId = Object.keys(LAYOUT_TEMPLATES)[0];
+const templateId = 'quiet-day'; // 没有聊天记录时自动选到的版式
 const charSlot = LAYOUT_TEMPLATES[templateId].pages.flat()
     .find(s => s.eligibleAuthors.includes('char') && s.slotRole !== 'sticky-reaction')!;
 
@@ -37,7 +37,6 @@ const compose = (selectedCharIds: string[]) => composePageV2({
     characters: chars,
     userProfile: { name: '小明' } as any,
     apiConfig: { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm' },
-    forcedTemplateId: templateId,
 });
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -112,7 +111,7 @@ describe('手账生成：停止与补写', () => {
     const valid = JSON.stringify([{ slotId: charSlot.id, text: '今天下雨了' }]);
     const composeWith = (selectedCharIds: string[], signal: AbortSignal) => composePageV2({
         date: '2026-12-18', selectedCharIds, characters: chars, userProfile: { name: '小明' } as any,
-        apiConfig: { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm' }, forcedTemplateId: templateId, signal,
+        apiConfig: { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm' }, signal,
     });
 
     it('写到第二位时停止：第一位的留下，不再请求后面的人', async () => {

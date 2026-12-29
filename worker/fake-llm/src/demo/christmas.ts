@@ -350,7 +350,7 @@ function dateFinal(ctx: DemoCtx): string | null {
     if (!id) return null;
     const gift = dateField(ctx, '玩家送给你的礼物');
     const present = dateField(ctx, '你给玩家的回礼":\\{"礼物');
-    const final = localFinal(id, datePath(ctx, name), name, true, false, present ? { present, words: [] } : undefined, mentionsSelfHarm(gift) ? undefined : gift);
+    const final = localFinal(id, datePath(ctx, name), name, true, present ? { present, words: [] } : undefined, mentionsSelfHarm(gift) ? undefined : gift);
     return JSON.stringify({ ...final, message: DEMO_MARK + final.message });
 }
 
@@ -467,7 +467,7 @@ const WINDOW_JOBS: Record<string, (packet: WindowPacket, ctx: DemoCtx) => object
     '5': packet => {
         const trip = windowTrip(packet);
         const calm = isCrisisInput(trip.gift);
-        const said = (state: Omit<TalkState, 'step'>) => calm ? CALM_TALK : conversationText(trip, { step: state.meaning ? 'future' : 'thought', ...state }, '', false).voice;
+        const said = (state: Omit<TalkState, 'step'>) => calm ? CALM_TALK : conversationText(trip, { step: state.meaning ? 'future' : 'thought', ...state }, '').voice;
         return {
             ...WINDOW_GLASS,
             ...under('talk', {

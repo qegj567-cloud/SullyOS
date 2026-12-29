@@ -1,5 +1,5 @@
 import type { AvatarEmotion, AvatarFace } from './avatarPerformance';
-import type { CharacterProfile, SkinSet } from '../types';
+import type { CharacterProfile } from '../types';
 
 export const COMPANION_DATE_EMOTION_KEYS = ['normal', 'happy', 'angry', 'sad', 'shy'] as const;
 
@@ -100,11 +100,6 @@ const pickSprite = (sprites: Record<string, string>, keys: readonly string[]): s
   if (direct) return sprites[direct];
   return usableSpriteEntries(sprites)[0]?.[1];
 };
-
-export const findCompanionDateSkin = (
-  character: CharacterProfile,
-  outfitId: string,
-): SkinSet | undefined => character.dateSkinSets?.find(skin => skin.id === outfitId);
 
 /** Date mode keeps its existing framing; uploaded images no longer inherit it. */
 export const companionPortraitConfig = (character?: CharacterProfile | null) => {

@@ -8,7 +8,7 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
 import {
-    LifeSimState, SimAction, SimActionType, SimEventType,
+    LifeSimState, SimAction, SimActionType,
     CharacterProfile, SimNPC, APIConfig, DialogueApiConfig,
 } from '../types';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
@@ -30,7 +30,6 @@ import { getLifeSimToneEmoji } from '../utils/lifeSimTone';
 import { extractJson, extractContent } from '../utils/safeApi';
 import { requestCompletion } from '../utils/chatCompletion';
 import { withReasoningEffort } from '../utils/reasoningEffort';
-import { throwIfAborted } from '../utils/abortSignal';
 import { dismissGeneration, getGenerationState, stopGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { generationText, useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
@@ -39,8 +38,8 @@ import TokenImg from '../components/os/TokenImg';
 import { DB } from '../utils/db';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
-    Buildings, ArrowCounterClockwise, Gear, Star, Hourglass,
-    MaskHappy, UserPlus, Eye, UsersThree, MaskSad, HeartHalf, Lightning,
+    Buildings, ArrowCounterClockwise, Gear, Star,
+    MaskHappy, UserPlus, Eye, UsersThree, MaskSad, HeartHalf,
 } from '@phosphor-icons/react';
 import { twemojiUrl } from '../utils/twemoji';
 
@@ -53,9 +52,9 @@ function emojiToCodepoint(emoji: string): string {
     }
     return codepoints.join('-');
 }
-function TwemojiImg({ emoji, size = 16, className = '' }: { emoji: string; size?: number; className?: string }) {
+function TwemojiImg({ emoji, size = 16 }: { emoji: string; size?: number }) {
     const cp = emojiToCodepoint(emoji);
-    return <img src={twemojiUrl(cp)} alt={emoji} width={size} height={size} className={`inline-block ${className}`} style={{ verticalAlign: 'middle' }} draggable={false} />;
+    return <img src={twemojiUrl(cp)} alt={emoji} width={size} height={size} className="inline-block" style={{ verticalAlign: 'middle' }} draggable={false} />;
 }
 
 // 子组件
@@ -105,7 +104,7 @@ let archiveProgress: { city: number; turn: number; summary: string; sentTo: Set<
 // ── 主组件 ──────────────────────────────────────────────────────
 
 const LifeSimApp: React.FC = () => {
-    const { apiConfig, apiPresets, characters, userProfile, closeApp, addToast } = useOS();
+    const { apiConfig, apiPresets, characters, userProfile, closeApp } = useOS();
 
     const [gameState, setGameState] = useState<LifeSimState | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -397,7 +396,7 @@ const LifeSimApp: React.FC = () => {
         const canUseApi = !!(resolvedApiConfig?.baseUrl && resolvedApiConfig?.model);
 
         for (const [index, charId] of initialState.charQueue.entries()) {
-            throwIfAborted(gen.signal);
+            gen.signal.throwIfAborted();
             const char = characters.find(c => c.id === charId);
             if (!char) continue;
             const s = await updateState(current => current.createdAt === city && current.turnNumber === turn
@@ -412,7 +411,7 @@ const LifeSimApp: React.FC = () => {
                         rawMessages as any, char.name, userProfile.name || '你', rawMessages.length
                     );
                     await injectMemoryPalace(char, undefined, chatHistory || undefined);
-                    const systemPrompt = buildCharTurnSystemPrompt(char, userProfile, chatHistory, s, s.actionLog);
+                    const systemPrompt = buildCharTurnSystemPrompt(userProfile, chatHistory, s, s.actionLog);
                     const raw = await callCharAI(
                         resolvedApiConfig,
                         systemPrompt, gen.signal, { char, user: userProfile }
@@ -442,7 +441,7 @@ const LifeSimApp: React.FC = () => {
             try {
                 decision = await gen.wait(decide());
             } catch (error) {
-                throwIfAborted(gen.signal);
+                gen.signal.throwIfAborted();
                 // 失败不写成剧情：轮回到用户，剩下的角色留在队列里，重试时从这名角色接着走
                 await updateState(current => current.createdAt === city && current.turnNumber === turn
                     ? { ...current, isProcessingCharTurn: false, currentActorId: 'user', charQueue: initialState.charQueue.slice(index) } : null);
@@ -1125,10 +1124,10 @@ const LifeSimApp: React.FC = () => {
                 {/* Retro tab bar as titlebar */}
                 <div className="retro-titlebar" style={{ padding: 0 }}>
                     {([
-                        ['npcs', '住户', UsersThree],
-                        ['drama', '动态', MaskSad],
-                        ['relations', '关系', HeartHalf],
-                    ] as const).map(([tab, label, Icon]) => (
+                        ['npcs', UsersThree],
+                        ['drama', MaskSad],
+                        ['relations', HeartHalf],
+                    ] as const).map(([tab, Icon]) => (
                         <button key={tab} onClick={() => { trackEvent('切换城市面板标签', { tab }); setActiveTab(tab as any); }}
                             className="flex items-center gap-1 px-3 py-2"
                             style={{
@@ -1202,7 +1201,6 @@ const LifeSimApp: React.FC = () => {
                 <LifeSimSettingsPanel
                     characters={characters}
                     selectedCharIds={resolveParticipantCharIds(gameState)}
-                    apiPresets={apiPresets}
                     useIndependentApiConfig={!!gameState.useIndependentApiConfig}
                     independentApiConfig={gameState.independentApiConfig}
                     onToggleChar={handleToggleParticipantChar}

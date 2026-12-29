@@ -46,6 +46,7 @@ import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
 import { isStandaloneDisplayMode } from './iosStandalone';
+import { readBrowserEngineTier } from './browserEngine';
 import { loadMcpServers, getMcpUseNativeTools, getMcpAllowCloudDestructive } from './mcpClient';
 import { getLuckinToken, isLuckinEnabled } from './luckinMcpClient';
 import { getMcdToken, isMcdEnabled } from './mcdMcpClient';
@@ -96,6 +97,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     storageQuotaBytes: number | null;
     persistedStorage: boolean | null;
     standalone: boolean;
+    browserEngine: string;
 }> {
     const messageCounts = await Promise.all(
         characters.map(c => DB.countMessagesByCharId(c.id).catch(() => 0)),
@@ -114,6 +116,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
         // 用通用的「装成 PWA 独立窗口」判定，不只认 iOS——配合 umami 自带的
         // 系统字段，查询时就能分出 iOS 全屏、安卓全屏还是桌面装机。
         standalone: isStandaloneDisplayMode(),
+        browserEngine: readBrowserEngineTier(),
     };
 }
 
