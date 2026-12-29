@@ -301,7 +301,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     />;
 
     if (view === 'vectors' && activeEntry) return <StoryVectorMemoryPanel entry={activeEntry} onBack={() => setView('session')} />;
-    if (view === 'archives' && activeEntry) return <StoryArchivePanel entry={activeEntry} onBack={() => setView('session')} onUpdated={reflectEntry} />;
+    if (view === 'archives' && activeEntry) return <StoryArchivePanel entry={activeEntry} masks={masks} onBack={() => setView('session')} onUpdated={reflectEntry} />;
 
     if ((view === 'session' || view === 'review') && activeEntry) {
         const preset = presets.find(item => item.id === activeEntry.presetId) || BUILTIN_NIGHT_SCREENING_PRESET;
@@ -400,7 +400,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                 <p className='mt-4 text-sm font-semibold break-words'>「{deletingEntry.title}」{deletingLine && ` · ${deletingLine}`}</p>
                 <p className='mt-2 text-xs leading-6 text-slate-600'>这条线的楼层、事件盒、关系备注和专属记忆会一起删除。{deletingEntry.branch ? '主线、其他分支和从这里分出的子分支都会保留。' : deletingLine ? '所有分支都会保留。' : ''}</p>
                 {deletingEntry.writesToCharacterMemory && <p className='mt-2 text-xs leading-5 text-amber-700'>同步到角色聊天记录里的剧情陪伴记录也会删除；已经被记忆宫殿总结成长期记忆的内容不会受影响。</p>}
-                {deletingEntry.archives.some(archive => storyArchiveRecipientIds(archive).length > 0) && <p className='mt-2 text-xs leading-5 text-amber-700'>已保存的创作纪念和旧版手动转入的记忆会保留，可到对应角色的记忆页面管理。</p>}
+                {deletingEntry.archives.some(archive => storyArchiveRecipientIds(archive).length > 0) && <p className='mt-2 text-xs leading-5 text-amber-700'>已经转给角色的记忆和创作纪念会保留，可到对应角色的记忆页面管理。</p>}
                 <p className='mt-2 text-xs leading-5 text-slate-400'>其它剧情、普通聊天与角色原有向量记忆不会受影响。删除后无法恢复。</p>
                 <div className='mt-5 grid grid-cols-2 gap-3'><button disabled={deletingStory} onClick={() => setDeletingEntry(null)} className='h-12 rounded-2xl border border-slate-200 bg-white text-xs font-bold text-slate-600 disabled:opacity-30'>取消</button><button disabled={deletingStory} onClick={() => void confirmDeleteEntry()} className='h-12 rounded-2xl bg-rose-600 text-white text-xs font-bold disabled:opacity-40'>{deletingStory ? <SpinnerGap size={17} className='mx-auto animate-spin' /> : deleteLabel}</button></div>
             </div>

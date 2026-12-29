@@ -3265,7 +3265,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   memories: nextMemories,
                   ...(nextHide > currentHide ? { hideBeforeMessageId: nextHide } : {}),
               });
-              DB.saveCharacter(next).then(() => {
+              // 剧情转化已把角色记忆和回执一起提交，不能用 React 的旧快照再写一次。
+              const saved = detail.alreadyPersisted ? Promise.resolve() : DB.saveCharacter(next);
+              saved.then(() => {
                   markAmsgStateDirty({
                       char: next,
                       userProfile: userProfileRef.current,

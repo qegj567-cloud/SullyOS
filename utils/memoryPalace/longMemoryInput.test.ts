@@ -90,6 +90,15 @@ describe('long scene extraction', () => {
         fetchJson.mockResolvedValueOnce(reply('[{"content":"第一批","room":"living_room"}]')).mockRejectedValueOnce(new Error('network'));
         await expect(extractMemoriesFromBuffer([message('甲'.repeat(13000)), message('乙'.repeat(13000), 2)], 'c', '角色', config)).rejects.toThrow('network');
     });
+    it.each([
+        reply('[{"content":"第一幕","room":"living_room"},{"content":"第二幕"}]'),
+        reply('[{"content":"第一幕","room":"living_room"},{"content":"第二幕'),
+        reply('[{"content":"第一幕","room":"living_room"}]', 'content_filter'),
+    ])('角色转化拒绝只提取出一部分的档案，留给用户重试', async response => {
+        fetchJson.mockResolvedValue(response);
+        await expect(extractMemoriesFromBuffer([message('第一、二幕')], 'c', '角色',
+            { ...config, requireCompleteExtraction: true })).rejects.toThrow();
+    });
 });
 
 describe('external memory cleaning', () => {

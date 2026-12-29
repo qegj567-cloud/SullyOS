@@ -7,6 +7,15 @@ const source = readFileSync(
     'utf8',
 ).replace(/\r\n?/g, '\n');
 
+it('剧情记忆转化只上报入口和固定结果', () => {
+    const usage = readFileSync(new URL('./storyTheaterUsage.ts', import.meta.url), 'utf8');
+    expect(usage.match(/trackEvent\('[^\r\n]+/g)).toEqual([
+        "trackEvent('打开剧情记忆转化');",
+        "trackEvent('转化剧情角色记忆', { 结果: '成功' });",
+        "trackEvent('转化剧情角色记忆', { 结果: '失败' });",
+    ]);
+});
+
 const archivedBlock = source.slice(
     source.indexOf('const archived = mirrorArchived(message, entry);'),
     source.indexOf("if (message.role === 'user') return <section", source.indexOf('const archived = mirrorArchived(message, entry);')),

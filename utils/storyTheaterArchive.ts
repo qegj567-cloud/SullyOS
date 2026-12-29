@@ -183,7 +183,7 @@ function formatConvertedMemoryNotice(
     const convertedIds = storyArchiveRecipientIds(archive);
     if (convertedIds.length === 0) return '';
     const names = convertedIds.map(id => characters.find(item => item.id === id)?.name || getCharNameById(id) || '对应角色');
-    return `此前已转化给 ${names.join('、')} 的角色记忆仍保留在神经链接或记忆宫殿中，不会自动撤回；后续若重新转化可能产生重复记录。`;
+    return `此前单独保存给 ${names.join('、')} 的角色记忆或创作纪念会保留。重新归档后再保存给同一角色可能产生重复记录。`;
 }
 
 export function buildUnpackStoryArchiveConfirmMessage(

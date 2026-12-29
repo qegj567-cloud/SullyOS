@@ -1,8 +1,8 @@
 import { throwIfAborted } from './abortSignal';
-import type { CharacterProfile, StoryTheaterArchive, StoryTheaterEntry } from '../types';
+import type { CharacterProfile, StoryMemoryReceipt, StoryTheaterEntry } from '../types';
 import { openDB } from './db';
 import { getLocalDateKey } from './localDate';
-import { storySummaryBoxes, type StorySummaryBox } from './storySummaryBoxes';
+import { storyReceipt, storySummaryBoxes, withStoryReceipt, type StorySummaryBox } from './storySummaryBoxes';
 import { makeStoryTheaterId, storyTheaterThreadId } from './storyTheater';
 import { storyVectorTimelineItems } from './storyTheaterVectorMemory';
 import { vectorizeAndStore } from './memoryPalace/vectorStore';
@@ -11,7 +11,6 @@ import { bm25Index } from './memoryPalace/bm25Index';
 import { notifyMemoryNodesChanged } from './memoryPalace/nodeChanges';
 import type { EmbeddingConfig, MemoryNode, RemoteVectorConfig } from './memoryPalace/types';
 
-type Receipt = NonNullable<StoryTheaterArchive['memoryConversions']>[string];
 export type StorySource = StorySummaryBox & { label: string };
 export interface CreationNote { source: StorySource; note: string }
 
@@ -37,29 +36,38 @@ export function creationNoteText(entry: StoryTheaterEntry, { source, note }: Cre
         '」' + source.label + '。以下是作品摘记，不能当作现实经历或现实时间。\n' + note.trim();
 }
 
-const stores = ['story_theaters', 'characters', 'memory_nodes'];
-async function verifySources(tx: IDBTransaction, entry: StoryTheaterEntry, recipient: CharacterProfile, notes: CreationNote[]) {
-    const ids = new Set(notes.flatMap(({ source }) => source.strategy === 'vector' ? source.memoryNodeIds || [] : []));
+export const storySourceStores = ['story_theaters', 'characters', 'memory_nodes'];
+/** Re-read the exact sources shown to the user, both before the request and in the write transaction. */
+export async function readStorySources(tx: IDBTransaction, entry: StoryTheaterEntry, recipient: CharacterProfile, sources: StorySource[]) {
+    const ids = new Set(sources.flatMap(source => source.strategy === 'vector' ? source.memoryNodeIds || [] : []));
     const [fresh, char, nodes] = await Promise.all([
         txRequest<StoryTheaterEntry | undefined>(tx.objectStore('story_theaters').get(entry.id)),
         txRequest<CharacterProfile | undefined>(tx.objectStore('characters').get(recipient.id)),
         Promise.all([...ids].map(id => txRequest<MemoryNode | undefined>(tx.objectStore('memory_nodes').get(id)))),
     ]);
-    if (!fresh || fresh.writesToCharacterMemory !== false || fresh.title !== entry.title ||
+    if (!fresh || fresh.writesToCharacterMemory === true || fresh.title !== entry.title ||
         fresh.branch?.name !== entry.branch?.name || !fresh.characterIds.includes(recipient.id) ||
-        !char?.memoryPalaceEnabled || char.name !== recipient.name || char.id.startsWith('story-theater:')) {
-        throw new Error('请核对虚构剧情与接收角色，角色需已开启记忆宫殿');
+        !char || char.name !== recipient.name || char.id.startsWith('story-theater:')) {
+        throw new Error('请核对虚构剧情与接收角色');
     }
     const current = new Map(storySources(fresh, nodes.filter((n): n is MemoryNode => !!n)).map(s => [s.id, s]));
-    for (const { source } of notes) {
+    for (const source of sources) {
         const row = current.get(source.id);
-        if (row?.memoryConversions?.[char.id]) throw new Error('已保存过这份来源，请重新选择');
         if (!row?.summary?.trim() || row.summary !== source.summary || row.label !== source.label ||
             row.batchId !== source.batchId || row.reviewItemId !== source.reviewItemId || row.strategy !== source.strategy ||
             row.fromMessageId !== source.fromMessageId || row.toMessageId !== source.toMessageId ||
             JSON.stringify(row.memoryNodeIds) !== JSON.stringify(source.memoryNodeIds)) {
             throw new Error('剧情来源已变化或无法核实，请重新打开档案');
         }
+    }
+    return { entry: fresh, recipient: char, sources: current };
+}
+
+async function verifyCreationNotes(tx: IDBTransaction, entry: StoryTheaterEntry, recipient: CharacterProfile, notes: CreationNote[]) {
+    const { entry: fresh, recipient: char, sources } = await readStorySources(tx, entry, recipient, notes.map(note => note.source));
+    if (!char.memoryPalaceEnabled) throw new Error('接收纪念的角色需已开启记忆宫殿');
+    for (const { source } of notes) {
+        if (storyReceipt(sources.get(source.id)!, char.id, 'creationNote')) throw new Error('已保存过这份来源，请重新选择');
     }
     return fresh;
 }
@@ -73,7 +81,7 @@ export async function saveStoryCreationNotes(entry: StoryTheaterEntry, recipient
         notes.some(n => !n.note.trim() || n.note.length > 400)) throw new Error('请为选中的每份档案填写 1–400 字摘记，来源不可重复');
     if (!embedding?.baseUrl?.trim() || !embedding.model?.trim() || !embedding.apiKey?.trim()) throw new Error('请先配置 Embedding API');
     const db = await openDB();
-    await verifySources(db.transaction(stores, 'readonly'), entry, recipient, notes);
+    await verifyCreationNotes(db.transaction(storySourceStores, 'readonly'), entry, recipient, notes);
     throwIfAborted(signal);
     const now = Date.now();
     const nodes = notes.map((draft): MemoryNode => ({
@@ -87,8 +95,8 @@ export async function saveStoryCreationNotes(entry: StoryTheaterEntry, recipient
     // Receipts enforce source-level uniqueness, including between tabs. Two different
     // chapters may use nearly identical titles, so cosine similarity cannot decide this.
     await vectorizeAndStore(nodes, signal ? { ...embedding, signal } : embedding, remote, { skipDedup: true, commit: async entries => {
-        await runMemoryTransaction([...stores, 'memory_vectors'], async tx => {
-            const fresh = await verifySources(tx, entry, recipient, notes);
+        await runMemoryTransaction([...storySourceStores, 'memory_vectors'], async tx => {
+            const fresh = await verifyCreationNotes(tx, entry, recipient, notes);
             throwIfAborted(signal);
             const archives = fresh.archives.slice();
             for (const [index, { node, vector }] of entries.entries()) {
@@ -97,13 +105,9 @@ export async function saveStoryCreationNotes(entry: StoryTheaterEntry, recipient
                 const batch = archives[batchIndex];
                 tx.objectStore('memory_nodes').add(withAddedAt(node));
                 tx.objectStore('memory_vectors').add({ ...vector, vector: vecForStorage(vector.vector) });
-                const receipt: Receipt = { date: getLocalDateKey(new Date(now)), convertedAt: now, destination: 'palace',
+                const receipt: StoryMemoryReceipt = { date: getLocalDateKey(new Date(now)), convertedAt: now, destination: 'palace',
                     memoryIds: [node.id], skipped: 0, creationNote: true };
-                const mark = <T extends Pick<StoryTheaterArchive, 'memoryConversions'>>(row: T) =>
-                    ({ ...row, memoryConversions: { ...row.memoryConversions, [recipient.id]: receipt } });
-                archives[batchIndex] = source.reviewItemId
-                    ? { ...batch, reviewItems: batch.reviewItems!.map(item => item.id === source.reviewItemId ? mark(item) : item) }
-                    : mark(batch);
+                archives[batchIndex] = withStoryReceipt(batch, source.reviewItemId, recipient.id, 'creationNote', receipt);
             }
             updated = { ...fresh, archives, updatedAt: now };
             tx.objectStore('story_theaters').put(updated);

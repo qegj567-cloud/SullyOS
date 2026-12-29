@@ -3,11 +3,9 @@ import type { EventBox, MemoryDateRange, MemoryNode } from './types';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function localDayNumber(date: Date): number {
-    return Math.floor(Date.UTC(
-        date.getFullYear(),
-        date.getMonth(),
-        date.getDate(),
-    ) / DAY_MS);
+    // Date.UTC treats the years 0–99 as 1900–1999.
+    const day = new Date(0);
+    return day.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
 }
 
 function calendarDate(date: Date): string {
@@ -16,7 +14,7 @@ function calendarDate(date: Date): string {
 
 export function isValidMemoryTimestamp(ts: unknown): ts is number {
     return typeof ts === 'number'
-        && ts > 0
+        && ts !== 0 // zero is the missing-date sentinel in older records
         && Number.isFinite(ts)
         && !Number.isNaN(new Date(ts).getTime());
 }

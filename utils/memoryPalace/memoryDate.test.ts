@@ -22,6 +22,15 @@ describe('记忆日期与距今时间', () => {
             .toBe('2026年7月28日（今天）');
     });
 
+    it('早于 1970 年的真实往事能合盒，公元 99 年跨到 100 年仍按两个日历日算', () => {
+        const start = new Date('0099-12-31T12:00:00').getTime();
+        const end = new Date('0100-01-01T12:00:00').getTime();
+        const today = new Date('0100-01-02T12:00:00').getTime();
+        expect(formatMemoryDateWithDistance(start, today)).toBe('99年12月31日（距今约2天）');
+        expect(formatMemoryDateRange(start, end, today)).toBe('99年12月31日至100年1月1日（距今约1～2天）');
+        expect(formatMemoryDateRange(0, end, today)).toBe('日期不详');
+    });
+
     it('未来日期明确写成多少天后', () => {
         const memoryDate = new Date(2026, 7, 2, 12, 0, 0).getTime();
         expect(formatMemoryDateWithDistance(memoryDate, now))
