@@ -729,7 +729,7 @@ export async function extractMemoriesFromBuffer(
 
     const request = buildExtractionRequest(messages, charId, charName, charContext, userName, relatedMemories, pinnedMemories, storyTimes, storyMemory);
     const requireComplete = request.parse.fictional || !!llmConfig.requireCompleteExtraction;
-    const applyParams = request.parse.fictional ? withReasoningEffort : withMemoryLlmParams;
+    const body = { model: llmConfig.model, messages: request.messages, ...request.params, stream: false };
 
     const responseInfo: LlmResponseInfo = {};
     try {
@@ -746,12 +746,9 @@ export async function extractMemoriesFromBuffer(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(applyParams({
-                    model: llmConfig.model,
-                    messages: request.messages,
-                    ...request.params,
-                    stream: false,
-                }, llmConfig)),
+                body: JSON.stringify(request.parse.fictional
+                    ? withReasoningEffort(body, llmConfig)
+                    : withMemoryLlmParams(body, llmConfig)),
             },
             2, 180_000, extractionApiMeta(charId, charName)
         );
