@@ -197,6 +197,9 @@ describe('iOS 包的界面不提安卓和浏览器', () => {
     });
 
     it('小红书链接解析失败的提示不提包里没有的小红书配置', () => {
-        expect(readFileSync('apps/Chat.tsx', 'utf8')).toContain("${packageHas('xiaohongshu') ? '，并检查网络代理与小红书 Lite 配置' : ''}");
+        const chat = readFileSync('apps/Chat.tsx', 'utf8');
+        expect(chat).toContain('小红书短链展开失败，${shortLinkError}。原消息已保留');
+        expect(chat).not.toContain('检查网络代理与小红书 Lite 配置');
+        expect(chat).toContain("const xhsServer = packageHas('xiaohongshu') &&");
     });
 });

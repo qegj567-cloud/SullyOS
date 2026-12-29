@@ -57,8 +57,9 @@ import { generateSlotTheater, isSameSlot, THEATER_KEY_PREFIX, theaterGenerationK
 import TheaterPlayer from '../components/schedule/TheaterPlayer';
 import { buildSARMemoryBoundaryInstruction, formatMessageWithTime, normalizeMessageContent } from '../utils/messageFormat';
 import { getRoomLabel, ROOM_COLORS, ROOM_TEXT_COLORS, type MemoryRoom } from '../utils/memoryPalace/types';
-import { sendSharedXhsNote } from '../utils/sendSharedXhsNote';
-import { extractWebpageContent, detectFirstUrl, detectXhsShortUrl, extractXhsShareTitle, isXhsUrl, extractXhsNoteLink, expandShortUrl, type ExtractedWebpage } from '../utils/webpageExtractor';
+import { retrySharedXhsNote, sendSharedXhsNote } from '../utils/sendSharedXhsNote';
+import { resolveSharedXhsLink } from '../utils/xhsShareRead';
+import { extractWebpageContent, detectFirstUrl, detectXhsShortUrl, extractXhsShareTitle, isXhsUrl, extractXhsNoteLink, type ExtractedWebpage } from '../utils/webpageExtractor';
 import { isVideoShareUrl, parseVideoShareUrl } from '../utils/videoParser';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { isImageValue, migrateDataUrlToRef, putImageBlob, putImageBlobDeduped, useBlobRefUrl } from '../utils/blobRef';
@@ -1741,20 +1742,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // 同时识别桌面/旧版 xhslink.com 与手机版新版 xhslink.cn。
             const xhsShortUrl = detectXhsShortUrl(text);
             if ((xhsFullNoteId || xhsShortUrl) && await decideLinkCard('xhsCards')) {
-                let sourceLink = xhsFullNote;
-                let shortLinkError = '';
-                // 短链（xhslink.com / xhslink.cn）不含 id/token —— 先经 sfworker 展开成真实链接再提取。
-                if (!sourceLink && xhsShortUrl) {
-                    try {
-                        const finalUrl = await expandShortUrl(xhsShortUrl);
-                        sourceLink = extractXhsNoteLink(finalUrl);
-                        if (!sourceLink) shortLinkError = '短链返回的页面中未找到笔记地址';
-                        if (isDevDebugAvailable()) console.log('[卡片调试] 小红书短链展开 →', finalUrl, '| noteId =', sourceLink?.noteId);
-                    } catch (e) {
-                        console.warn('xhslink 短链展开失败:', e);
-                        shortLinkError = e instanceof Error ? e.message : '短链展开失败';
-                    }
-                }
+                const { link: sourceLink, error: shortLinkError } = await resolveSharedXhsLink(text);
                 // 兼容旧版「【标题 | 小红书】」和新版「标题 ... 短链 打开【小红书】」。
                 // 不能直接取第一个【】块：新版唯一的括号内容是应用名，会把卡片标题错误写成“小红书”。
                 const titleFromText = extractXhsShareTitle(text);
@@ -1763,21 +1751,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 // 告诉用户如何排查。此前这里完全静默，表现就是“角色能分享、用户分享不了”。
                 if (sourceLink) {
                     const config = realtimeConfig?.xhsMcpConfig;
-                    const note = await sendSharedXhsNote({
+                    await sendSharedXhsNote({
                         link: sourceLink, title: titleFromText, serverUrl: config?.enabled ? config.serverUrl : undefined,
                         charId: char.id, metadata, originalShareText: text, originalShareUrl: detectFirstUrl(text) || xhsShortUrl || undefined,
                     }, addToast);
-                    // F12 调试（仅开发分支）：打印卡片存了啥 + 角色实际会读到的文本。
-                    if (isDevDebugAvailable()) {
-                        console.log('[卡片调试] 小红书卡片·metadata =', note);
-                        console.log('[卡片调试] 小红书卡片·角色将读到 =\n' + normalizeMessageContent(
-                            { type: 'xhs_card', role: 'user', content: note.title || '小红书笔记', metadata: { xhsNote: note } } as any,
-                            char.name, userProfile.name,
-                        ));
-                    }
                     xhsCardCreated = true;
                 } else {
-                    addToast(`小红书链接解析失败，原消息已保留。通常是网络或代理导致短链无法展开：请尝试开启或关闭网络代理工具、切换 Wi‑Fi/流量${packageHas('xiaohongshu') ? '，并检查网络代理与小红书 Lite 配置' : ''}。${shortLinkError ? `（${shortLinkError}）` : ''}`, 'error');
+                    trackEvent('私聊小红书短链展开失败');
+                    addToast(`小红书短链展开失败，${shortLinkError}。原消息已保留，可改发完整笔记网址。`, 'error');
                 }
             }
 
@@ -1868,6 +1849,22 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         });
         await reloadMessages(visibleCountRef.current);
     }, [char, reloadMessages]);
+
+    const xhsServer = packageHas('xiaohongshu') && realtimeConfig?.xhsMcpConfig?.enabled
+        ? realtimeConfig.xhsMcpConfig.serverUrl : undefined;
+    const retryXhsCard = useCallback(async (msg: Message) => {
+        if (!xhsServer || msg.charId !== char?.id) return;
+        const result = await retrySharedXhsNote(msg, xhsServer);
+        if (!result) return;
+        if (result.message) {
+            const updated = result.message;
+            setMessages(rows => rows.map(row => row.id === updated.id && row.charId === updated.charId
+                && row.timestamp === updated.timestamp ? updated : row));
+            addToast('已补回笔记详情', 'success');
+        } else {
+            addToast(result.error, 'info');
+        }
+    }, [xhsServer, char?.id, addToast]);
 
     const restoreLibraryCard = useCallback(async (msg: Message) => {
         if (char?.id !== msg.charId) return;
@@ -4069,6 +4066,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onResolveLifeRecord={handleResolveLifeRecord}
                     onOpenCollaborationFile={handleOpenCollaborationFile}
                     onRestoreLibraryCard={restoreLibraryCard}
+                    onRetryXhsCard={xhsServer ? retryXhsCard : undefined}
                     thinkingChainOptions={thinkingChainOptions}
                 />
                 {browsingHistory && <ChatHistoryEdge direction="newer" hasMore={hasNewerHistoryWindow} onExtend={historyWindow.extend} />}

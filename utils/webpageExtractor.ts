@@ -18,6 +18,7 @@ import { getProxyWorkerUrl } from './proxyWorker';
 import { getVideoParseKey } from './videoParser';
 import { getFirecrawlApiKey, scrapeWebpageWithFirecrawl } from './firecrawl';
 import { formatUnknownError } from './errorSelfCheck';
+import { classifyXhsFailure, type XhsFailure } from './xhsDiagnostics';
 import { DEVICE } from './platformWording';
 
 // sfworker：项目自带的通用代理 Worker（小红书签名 / 网易云 weapi / Brave 搜索 / WebDAV /
@@ -219,23 +220,34 @@ export function extractXhsNoteId(text: string): string | null {
  * 经 sfworker 展开短链（xhslink.com / xhslink.cn 等），返回跟随 HTTP 重定向后的最终 URL。
  * 小红书短链不含 note id / xsec_token，展开后才拿得到。
  */
-export async function expandShortUrl(url: string): Promise<string> {
-  const res = await fetch(`${sfworkerUrl()}/expand-url`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
-    // 小红书短链在部分网络/代理组合下会一直挂起。及时失败，交给聊天页给出
-    // 可操作的网络提示，避免用户看到“发送后什么都没发生”。
-    signal: AbortSignal.timeout(12_000),
-  });
-  const text = await res.text().catch(() => '');
-  let parsed: any = null;
-  try { parsed = text ? JSON.parse(text) : null; } catch { /* non-json */ }
-  if (!res.ok || !parsed?.success) {
-    const errMsg = formatUnknownError(parsed?.error ?? parsed, '');
-    throw new Error(errMsg || `短链展开失败 (HTTP ${res.status})`);
+export class ShortLinkError extends Error {
+  constructor(readonly failure: XhsFailure, cause: unknown) {
+    super('短链展开失败', { cause });
   }
-  return String(parsed?.data?.finalUrl || url);
+}
+
+export async function expandShortUrl(url: string): Promise<string> {
+  const signal = AbortSignal.timeout(12_000);
+  let http: number | undefined;
+  try {
+    const res = await fetch(`${sfworkerUrl()}/expand-url`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }), signal, __sullyHandlesFailure: true,
+    } as RequestInit);
+    http = res.status;
+    const parsed = await res.json();
+    if (!res.ok || !parsed?.success || typeof parsed.data?.finalUrl !== 'string') {
+      const upstream = /^(?:展开失败: )?短链服务返回 HTTP (\d{3})$/.exec(String(parsed?.error));
+      const failure = classifyXhsFailure({ error: parsed?.error, http_status: upstream?.[1] }, http, 'invalid');
+      throw new ShortLinkError(failure, parsed?.error);
+    }
+    return parsed.data.finalUrl;
+  } catch (error) {
+    if (error instanceof ShortLinkError) throw error;
+    // 部分浏览器到点只报 AbortError。用这次请求自己的 signal 区分超时和中断。
+    throw new ShortLinkError(signal.aborted ? { reason: 'timeout', http }
+      : classifyXhsFailure(error, http, 'network'), error);
+  }
 }
 
 /** sfworker /fetch-webpage 的返回：reader=已渲染提取的干净正文；raw=原始 HTML 待前端解析。 */
