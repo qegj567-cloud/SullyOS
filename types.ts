@@ -2573,7 +2573,24 @@ export interface StoryArchiveReviewDraft {
     sourceDigest: string;
 }
 
-export interface StoryTheaterArchive {
+export interface StoryMemoryReceipt {
+    creationNote?: true;
+    /** 新转入的真实往事写 true。勾选虚构及无标记的旧转化沿用剧情经历。 */
+    asRealPast?: true;
+    date: string;
+    convertedAt: number;
+    destination: 'palace' | 'neural';
+    memoryIds: string[];
+    skipped: number;
+}
+
+export interface StoryArchiveReceipts {
+    /** 旧版本也用这个位置保存过带 creationNote 标记的纪念。 */
+    memoryConversions?: Record<string, StoryMemoryReceipt>;
+    creationNotes?: Record<string, StoryMemoryReceipt>;
+}
+
+export interface StoryTheaterArchive extends StoryArchiveReceipts {
     /** 本次提取的原始节点。供分叉时区分共有前情和分叉后的独立向量。 */
     memoryNodeIds?: string[];
     id: string;
@@ -2584,18 +2601,9 @@ export interface StoryTheaterArchive {
     /** summary 策略的事件盒正文；vector 策略留空，由独立 charId 分区召回。 */
     summary?: string;
     /** Text-box events in narrative order. Vector events resolve from memoryNodeIds so edits/deletions stay effective. */
-    reviewItems?: (StoryArchiveReviewItem & { memoryConversions?: StoryTheaterArchive['memoryConversions'] })[];
+    reviewItems?: (StoryArchiveReviewItem & StoryArchiveReceipts)[];
     reviewedVector?: boolean;
     createdAt: number;
-    /** 用户主动转为角色记忆的回执；与聊天高水位无关，随整机备份保留。 */
-    memoryConversions?: Record<string, {
-        creationNote?: true;
-        date: string;
-        convertedAt: number;
-        destination: 'palace' | 'neural';
-        memoryIds: string[];
-        skipped: number;
-    }>;
 }
 
 /** 剧场里用户所扮演的身份；已有角色按 characterId 动态读取，自定义身份来自面具箱。 */

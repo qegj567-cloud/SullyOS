@@ -210,7 +210,7 @@ export const createStoryTheaterDraft = (now: number = Date.now()): StoryTheaterE
 
 export const storyActorContextLimit = (value?: number) => Math.trunc(clampNumber(value ?? 100, 0, 500, 100));
 
-/** 旧存档保留显式选择的输入开关。只有真实时间陪伴能向角色日常写入。 */
+/** 旧存档保留显式选择的输入开关。真实时间陪伴自动写入日常，虚构剧情由用户手动转入。 */
 export const normalizeStoryTheater = (entry: StoryTheaterEntry): StoryTheaterEntry => {
     const writesToCharacterMemory = !entry.branch && entry.writesToCharacterMemory === true;
     const archiveAfter = Math.round(clampNumber(entry.archiveAfter, 2, 200, 40));

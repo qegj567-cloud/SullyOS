@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArrowClockwise, ArrowLeft, DownloadSimple, SpinnerGap } from '@phosphor-icons/react';
-import type { StoryTheaterEntry } from '../../../types';
+import type { StoryTheaterEntry, StoryTheaterMask } from '../../../types';
 import { useOS } from '../../../context/OSContext';
 import { creationNoteText, saveStoryCreationNotes, storySources } from '../../../utils/storyTheaterMemoryConversion';
+import { storyReceipt, storyArchiveRecipientIds } from '../../../utils/storySummaryBoxes';
+import { trackStoryConversionOpen } from '../../../utils/storyTheaterUsage';
+import StoryRoleMemoryPanel, { resumeStoryMemoryBatch, type StoryMemoryBatch } from './StoryRoleMemoryPanel';
 import { listStoryVectorMemories } from '../../../utils/storyTheaterVectorMemory';
 import type { MemoryNode } from '../../../utils/memoryPalace/types';
 import { shareOrDownloadBlob } from '../../../utils/shareExport';
@@ -18,17 +21,20 @@ import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 
 interface Props {
     entry: StoryTheaterEntry;
+    masks?: StoryTheaterMask[];
     onBack: () => void;
     onUpdated: (entry: StoryTheaterEntry) => void;
 }
-export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
+export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated }: Props) {
     const { characters, apiConfig, memoryPalaceConfig, remoteVectorConfig, addToast } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const actors = characters.filter(char => entry.characterIds.includes(char.id));
     const [charId, setCharId] = useState('');
     const [selected, setSelected] = useState<string[]>([]);
     const [notes, setNotes] = useState<Record<string, string>>({});
-    const [writing, setWriting] = useState(false);
+    const [page, setPage] = useState<'list' | 'notes' | 'conversion'>('list');
+    const [resume, setResume] = useState<StoryMemoryBatch>();
+    const writing = page === 'notes';
     const [search, setSearch] = useState('');
     const [vectors, setVectors] = useState<MemoryNode[]>([]);
     const generation = useGeneration(`story-archive:${entry.id}`, { onSettled: outcome => {
@@ -59,9 +65,20 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
     const char = actors.find(c => c.id === charId && c.memoryPalaceEnabled);
     const visible = boxes.filter(row => (row.label + ' ' + (row.summary || '')).toLowerCase().includes(search.trim().toLowerCase()));
     const chosen = boxes.filter(row => selected.includes(row.id) && row.summary?.trim());
-    const eligible = chosen.filter(row => !row.memoryConversions?.[charId]);
+    const eligible = chosen.filter(row => !storyReceipt(row, charId, 'creationNote'));
     const drafts = eligible.map(source => ({ source, note: notes[source.id] || '' }));
     const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
+    const openConversion = () => {
+        const previous = resumeStoryMemoryBatch(entry.id, actors.map(actor => actor.id), boxes, selected);
+        if (previous) setSelected(Object.keys(previous.dates));
+        setResume(previous);
+        generation.dismiss();
+        setRetryBox(null);
+        setError('');
+        setStatus('');
+        setPage('conversion');
+        trackStoryConversionOpen();
+    };
     const unpack=async(id:string)=>{
         if(running.current||generation.running)return;
         const target=boxes.find(b=>b.id===id);
@@ -134,13 +151,13 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
         });
         if (!updated) return;
         onUpdated(updated);
-        setWriting(false); setSelected([]); setCharId(''); setNotes({});
+        setPage('list'); setSelected([]); setCharId(''); setNotes({});
         setStatus('已保存 ' + drafts.length + ' 条创作纪念。剧情仍然独立。');
     };
     const exportSelected = async () => {
         if (!chosen.length) return;
         try {
-            const content = ['剧情档案 · ' + entry.title, ...chosen.map(row => '\n===== ' + row.label + ' =====\n' + row.summary)].join('\n');
+            const content = ['剧情档案 · ' + entry.title, ...chosen.map(row => '\n===== ' + row.label + ' · ' + row.messageCount + ' 层原文 =====\n' + row.summary)].join('\n');
             const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
             const outcome = await shareOrDownloadBlob({ blob, fileName: entry.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + '-剧情档案.txt',
                 nativeChunked: true, shareTitle: '剧情档案' });
@@ -149,12 +166,16 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
     };
     const back = async () => {
         if (unpacking) return;
-        if (writing) { setWriting(false); setError(''); }
+        if (page !== 'list') { setPage('list'); setError(''); generation.dismiss(); }
         else if (!Object.values(notes).some(note => note.trim()) || await requestConfirm({
             title: '放弃未保存的摘记？', message: '退出档案后将丢弃这次填写的创作纪念，原剧情保留。', confirmText: '放弃摘记', variant: 'warning',
         })) onBack();
     };
     useLocalBackHandler(() => { void back(); return true; }, 55);
+    if (page === 'conversion') return <StoryRoleMemoryPanel
+        key={entry.id} entry={entry} masks={masks} sources={boxes} selected={selected} resume={resume} onSelect={setSelected}
+        generation={generation} onBack={() => void back()} onUpdated={onUpdated}
+    />;
     return <div className="flex h-full w-full flex-col bg-stone-100 text-slate-800">
         <header className="sully-side-bleed story-safe-header shrink-0 border-b border-slate-200">
             <div className="flex h-16 short:h-11 items-center gap-3 px-4">
@@ -205,7 +226,7 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
                         {visible.map(box => {
                             const latest = box === latestSummary;
                             const unpackable = latest && latestUnpackable?.archive.id === box.batchId;
-                            const recipients = Object.keys(box.memoryConversions || {}).map(id => actors.find(a => a.id === id)?.name || '原角色');
+                            const recipients = storyArchiveRecipientIds(box);
                             return <section key={box.id} className="space-y-2 border-t border-slate-200 pt-3">
                                 <label className="flex min-h-10 items-center gap-2">
                                     <input type="checkbox" className="h-5 w-5 accent-violet-700" disabled={busy || !box.summary?.trim()}
@@ -215,7 +236,15 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
                                 {box.summary ? <details className="ml-7"><summary className="cursor-pointer break-words text-violet-700">{box.summary.slice(0, 56)}{box.summary.length > 56 && '…'}</summary>
                                     <p className="whitespace-pre-wrap break-words py-2">{box.summary}</p></details> :
                                     <p>{box.strategy === 'vector' ? '没有能核对来源的向量条目。' : '暂无摘要，可从原文重新总结。'}</p>}
-                                {!!recipients.length && <p>已单独保存给 {recipients.join('、')}。此处的更改不会更新角色记忆。</p>}
+                                {recipients.map(id => {
+                                    const name = actors.find(actor => actor.id === id)?.name || '原角色';
+                                    const memory = storyReceipt(box, id, 'memory');
+                                    const note = storyReceipt(box, id, 'creationNote');
+                                    return <div key={id} className="ml-7 text-slate-600">
+                                        {memory && <p>{name} · {memory.asRealPast ? '真实往事' : '剧情经历'} · {memory.date} · {memory.memoryIds.length} 条记忆{memory.skipped > 0 && ' · 去重跳过 ' + memory.skipped + ' 条'}</p>}
+                                        {note && <p>{name} · 已存创作纪念 · {note.date}</p>}
+                                    </div>;
+                                })}
                                 <div className="ml-7 flex flex-wrap gap-2">
                                     {box.strategy === 'summary' && !box.reviewItemId && <button disabled={busy} onClick={() => void regenerate(box.id)}
                                         aria-label={'重新总结' + box.label} className="inline-flex min-h-11 items-center gap-2 text-violet-700">
@@ -233,14 +262,19 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
                 </>}
             </div>
         </main>
-        {!!boxes.length && <footer className="sully-side-bleed story-safe-footer flex shrink-0 gap-3 border-t border-slate-200 px-5 pt-3 text-xs">
+        {!!boxes.length && <footer className="sully-side-bleed story-safe-footer flex shrink-0 gap-2 border-t border-slate-200 px-3 pt-3 text-xs">
             {writing ? <button disabled={busy || !char || !drafts.length || drafts.some(d => !d.note.trim())} onClick={() => void save()}
                 className="min-h-11 flex-1 rounded-xl bg-violet-700 text-white disabled:opacity-30">核对并保存 {drafts.length} 条纪念</button> : <>
-                <button disabled={busy || !chosen.length} onClick={() => void exportSelected()} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-violet-700 text-white disabled:opacity-30">
+                <button disabled={busy || !chosen.length} onClick={() => void exportSelected()} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 text-violet-700 disabled:opacity-30">
                     <DownloadSimple size={17} />导出选中</button>
-                {!entry.writesToCharacterMemory && <button disabled={busy || !chosen.length}
-                    onClick={() => { setWriting(true); setError(''); setStatus(''); trackEvent('预览剧情创作纪念'); }}
-                    className="min-h-11 rounded-xl border border-slate-300 px-4 disabled:opacity-30">写创作纪念</button>}
+                {!entry.writesToCharacterMemory && <>
+                    <button disabled={busy || !chosen.length}
+                        onClick={() => { generation.dismiss(); setPage('notes'); setError(''); setStatus(''); trackEvent('预览剧情创作纪念'); }}
+                        className="min-h-11 flex-1 rounded-xl border border-slate-300 disabled:opacity-30">写创作纪念</button>
+                    <button disabled={busy || !boxes.some(box => box.summary?.trim())}
+                        onClick={openConversion}
+                        className="min-h-11 flex-1 rounded-xl bg-violet-700 px-1 font-semibold text-white disabled:opacity-30">转为角色记忆</button>
+                </>}
             </>}
         </footer>}
         {confirmDialog}

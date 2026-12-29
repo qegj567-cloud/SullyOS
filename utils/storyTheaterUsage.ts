@@ -1,6 +1,16 @@
 import type { StoryTheaterEntry } from '../types';
+import { trackEvent } from './analytics';
 import { openDB } from './db';
 import { STORY_TOPICS, storyMemorySettings } from './storyMemorySettings';
+
+export function trackStoryConversionOpen() {
+    trackEvent('打开剧情记忆转化');
+}
+
+export function trackStoryConversionResult(result: 'success' | 'failure') {
+    if (result === 'success') trackEvent('转化剧情角色记忆', { 结果: '成功' });
+    if (result === 'failure') trackEvent('转化剧情角色记忆', { 结果: '失败' });
+}
 
 /** Count settings in this space without retaining story text, drafts or identities. */
 export async function readStoryTheaterUsage() {

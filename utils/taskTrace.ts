@@ -112,6 +112,7 @@ export interface StepTrace {
     facts: Record<string, string | number>;
 }
 const STEP_KINDS = {
+    storyRoleMemory: { key: 'sullyos_notice_story_role_memory_progress_v1', title: '上次剧情记忆转化中断', source: '虚构剧场', advice: '在剧情档案选回接收角色，选择未转化的档案即可继续。' },
     storyFork: { key: 'sullyos_notice_story_fork_progress_v1', title: '上次剧情分支创建中断', source: '虚构剧场', advice: '回到虚构剧场的时间轴查看分支。未保存的分支可以从原楼层重新创建。' },
     pictureScan: { key: 'sullyos_notice_picture_scan_progress_v1', title: '上次图片扫描中断', source: '空间管家', advice: '扫描仅查看本机图片。可重新打开空间管家扫描。' },
     pictureClean: { key: 'sullyos_notice_picture_clean_progress_v1', title: '上次图片清理中断', source: '空间管家', advice: '重新扫描，核对已处理的位置。已确认并完成的清理不会自动撤销。' },

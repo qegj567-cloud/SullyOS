@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
-import type { StoryTheaterArchive, StoryTheaterEntry } from '../types';
+import type { StoryMemoryReceipt, StoryTheaterArchive, StoryTheaterEntry } from '../types';
 import { DB, openDB } from './db';
 import { encodeVectorsForBackup, EventBoxDB, MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
 import type { MemoryNode } from './memoryPalace/types';
@@ -13,6 +13,7 @@ import { currentStoryAnchor } from './storyChronology';
 import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 import { storyWorldFacts } from './storyWorld';
+import { storyReceipt, storySummaryBoxes, withStoryReceipt } from './storySummaryBoxes';
 
 async function seed(legacy = false) {
     const entry = createStoryTheaterDraft();
@@ -195,8 +196,16 @@ describe('fictional story branches', () => {
 
     it('restores a saved family, private vector, inherited floor dates and unconfirmed edits from a real ZIP', async () => {
         const { entry, ids } = await seed();
+        const note: StoryMemoryReceipt = { creationNote: true, date: '2026-12-27', convertedAt: 27, destination: 'palace', memoryIds: ['note'], skipped: 0 };
+        entry.archives[0].reviewItems = [{ id: 'scene', content: '相识', storyDate: '除夕', memoryConversions: { actor: note } }];
+        await DB.saveStoryTheater(entry);
         await saveStoryTheaterPreservingArchives({ ...entry, carryCharacterMemory: true, characterContextLimits: { actor: 0 } });
         const fork = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[4], name: '梦回', storyDate: '除夕' });
+        const [inherited] = storySummaryBoxes(fork.archives);
+        expect(storyReceipt(inherited, 'actor', 'creationNote')).toEqual(note);
+        expect(storyReceipt(inherited, 'actor', 'memory')).toBeUndefined();
+        const past: StoryMemoryReceipt = { asRealPast: true, date: '2018-02-15', convertedAt: 28, destination: 'neural', memoryIds: ['fragment'], skipped: 0 };
+        fork.archives[0] = withStoryReceipt(fork.archives[0], 'scene', 'actor', 'memory', past);
         expect(fork).toMatchObject({ carryCharacterMemory: true, writesToCharacterMemory: false, characterContextLimits: { actor: 0 } });
         await saveStoryTheaterPreservingArchives({ ...entry, carryCharacterMemory: false });
         const rows = await floors(fork);
@@ -228,6 +237,12 @@ describe('fictional story branches', () => {
         expect(family[1]).toMatchObject({ carryCharacterMemory: true, writesToCharacterMemory: false, characterContextLimits: { actor: 0 } });
         expect(family[1].pendingArchiveReview).toEqual(fork.pendingArchiveReview);
         expect(family[1].storyMemory).toEqual(fork.storyMemory);
+        const [restoredBox] = storySummaryBoxes(family[1].archives);
+        expect(storyReceipt(restoredBox, 'actor', 'memory')).toEqual(past);
+        expect(storyReceipt(restoredBox, 'actor', 'creationNote')).toEqual(note);
+        const [originalBox] = storySummaryBoxes(family[0].archives);
+        expect(storyReceipt(originalBox, 'actor', 'memory')).toBeUndefined();
+        expect(originalBox.memoryConversions?.actor).toEqual(note);
         expect(storyWorldFacts(family[1], await floors(fork))).toEqual([
             { topic: 'status', key: '阿云', value: '驿使', fixed: true },
             { topic: 'items', key: '玉佩', value: '由阿云保管' }, { topic: 'relations', key: '甲→乙', value: '结盟' },

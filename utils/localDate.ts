@@ -5,7 +5,8 @@ export function getLocalDateKey(date: Date = new Date()): string {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    const yearText = year >= 0 ? String(year).padStart(4, '0') : String(year);
+    return `${yearText}-${month}-${day}`;
 }
 
 /**
@@ -27,7 +28,9 @@ export function parseLocalDateKey(key: string): Date | null {
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
-    const parsed = new Date(year, month - 1, day, 0, 0, 0, 0);
+    // Including a time without a UTC offset parses local midnight, even for years 0001–0099.
+    if (year === 0) return null;
+    const parsed = new Date(key + 'T00:00:00');
     if (
         parsed.getFullYear() !== year
         || parsed.getMonth() !== month - 1
@@ -46,15 +49,9 @@ export function addLocalDays(key: string, amount: number): string {
 
 /** Calendar-day difference (to - from), independent of DST day length. */
 export function getCalendarDayDifference(fromKey: string, toKey: string): number | null {
-    const fromMatch = DATE_KEY_RE.exec(fromKey);
-    const toMatch = DATE_KEY_RE.exec(toKey);
-    if (!fromMatch || !toMatch || !parseLocalDateKey(fromKey) || !parseLocalDateKey(toKey)) return null;
-    const utcDay = (match: RegExpExecArray) => Date.UTC(
-        Number(match[1]),
-        Number(match[2]) - 1,
-        Number(match[3]),
-    );
-    return Math.round((utcDay(toMatch) - utcDay(fromMatch)) / 86_400_000);
+    if (!parseLocalDateKey(fromKey) || !parseLocalDateKey(toKey)) return null;
+    const utcDay = (key: string) => Date.parse(key + 'T00:00:00Z');
+    return Math.round((utcDay(toKey) - utcDay(fromKey)) / 86_400_000);
 }
 
 /** Local [start, end) bounds. The duration may be 23/25 hours across DST. */

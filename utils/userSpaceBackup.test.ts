@@ -25,6 +25,7 @@ import { canMigrateLocalKey } from './independentUserRemap';
 import { MIRRORED_KEYS } from './lsMirror';
 import { SELF_PET_ID } from './desktopPet/self';
 import { releasedPets } from './desktopPet/petRecord';
+import { storyReceipt } from './storySummaryBoxes';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -39,16 +40,20 @@ it('迁入独立用户时虚构剧情的分支、草稿和实际向量片共用�
     const original = await openSpaceDB('default');
     const thread = 'story-theater:child';
     const root = { id: 'root', title: '原剧情', writesToCharacterMemory: false, archives: [] };
+    const past = { date: '2020-02-03', convertedAt: 42, destination: 'palace', memoryIds: ['past-node'], skipped: 0, asRealPast: true };
+    const note = { date: '2026-12-28', convertedAt: 43, destination: 'palace', memoryIds: ['note-node'], skipped: 0, creationNote: true };
     const child = { ...root, id: 'child', title: '分支剧情',
         branch: { rootId: 'root', parentId: 'root', name: '梦境', storyDate: '十年前', forkFloor: 0 },
-        archives: [{ id: 'archive', strategy: 'vector', fromMessageId: 12, toMessageId: 12, memoryNodeIds: ['memory'] }],
+        archives: [{ id: 'archive', strategy: 'vector', fromMessageId: 12, toMessageId: 12, memoryNodeIds: ['memory'],
+            memoryConversions: { actor: past }, creationNotes: { actor: note } }],
         pendingArchiveReview: { id: 'pending', fromMessageId: 13, toMessageId: 13,
             items: [{ id: 'review-1', content: '保留的草稿', storyDate: '立春' }] },
     };
-    await commitSpaceRows(original, { story_theaters: [root, child], messages: [12, 13].map(id => ({
+    await commitSpaceRows(original, { characters: [{ id: 'actor', name: '演员' }], story_theaters: [root, child], messages: [12, 13].map(id => ({
         id, charId: thread, role: 'assistant', content: '原文', timestamp: id, type: 'text',
         metadata: { source: 'story_theater', theaterId: 'child', theaterStoryDate: '立春' },
-    })), memory_nodes: [{ id: 'memory', charId: thread, content: '独立记忆' }],
+    })), memory_nodes: [{ id: 'memory', charId: thread, content: '独立记忆' },
+        { id: 'past-node', charId: 'actor', content: '往事' }, { id: 'note-node', charId: 'actor', content: '纪念' }],
     memory_vectors: [{ memoryId: 'memory', charId: thread, dimensions: 2, vector: new Uint8Array(new Float32Array([1, 2]).buffer) }] });
     const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'all')).arrayBuffer());
     const [imported] = await importUserSpaces(zip, false, { asNewUsers: true });
@@ -60,6 +65,15 @@ it('迁入独立用户时虚构剧情的分支、草稿和实际向量片共用�
     expect(nextRoot.id).not.toBe('root');
     expect(next.branch).toEqual({ ...child.branch, rootId: nextRoot.id, parentId: nextRoot.id });
     expect(next.pendingArchiveReview).toEqual(child.pendingArchiveReview);
+    const [actor] = await readSpaceStore(restored, 'characters');
+    expect(actor.id).not.toBe('actor');
+    const converted = storyReceipt(next.archives[0], actor.id, 'memory')!;
+    const keptNote = storyReceipt(next.archives[0], actor.id, 'creationNote')!;
+    for (const [actual, old, content] of [[converted, past, '往事'], [keptNote, note, '纪念']] as const) {
+        expect(actual.memoryIds).not.toEqual(old.memoryIds);
+        expect(actual).toEqual({ ...old, memoryIds: actual.memoryIds });
+        expect(await readSpaceRow(restored, 'memory_nodes', actual.memoryIds[0])).toMatchObject({ charId: actor.id, content });
+    }
     const nextThread = 'story-theater:' + next.id;
     expect((await readSpaceRow(restored, 'messages', 13)).charId).toBe(nextThread);
     expect((await readSpaceRow(restored, 'messages', 12)).metadata.theaterId).toBe(next.id);

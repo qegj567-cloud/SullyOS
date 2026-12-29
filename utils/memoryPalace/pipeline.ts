@@ -151,6 +151,8 @@ import {
 export interface LightLLMConfig {
     /** Manual wizard: compression must not start another plate request. */
     deferPlateMaintenance?: boolean;
+    /** Archival transfers mark a whole source complete. A partial model reply must be retried. */
+    requireCompleteExtraction?: boolean;
     /** 本次运行的停止信号，请求都带上它；不随配置保存 */
     signal?: AbortSignal;
     baseUrl: string;

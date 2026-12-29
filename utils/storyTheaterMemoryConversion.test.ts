@@ -5,7 +5,7 @@ import { DB } from './db';
 import { MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
 import { getEmbeddings } from './memoryPalace/embedding';
 import { creationNoteText, saveStoryCreationNotes, storySources } from './storyTheaterMemoryConversion';
-import { storySummaryBoxes, storyArchiveRecipientIds } from './storySummaryBoxes';
+import { storyReceipt, storySummaryBoxes, storyArchiveRecipientIds } from './storySummaryBoxes';
 import { createStoryTheaterDraft, normalizeStoryTheater, storyTheaterThreadId } from './storyTheater';
 import { getLocalDateKey } from './localDate';
 
@@ -49,7 +49,7 @@ describe('虚构剧场与日常记忆单向隔离', () => {
         expect(await DB.getCharacter(char.id)).toMatchObject({ memories: char.memories, hideBeforeMessageId: 88 });
         expect(localStorage.getItem('mp_lastMsgId_' + char.id)).toBe('77');
         expect(updated.archives[0].summary).toBe(entry.archives[0].summary);
-        expect(updated.archives[0].memoryConversions![char.id]).toMatchObject({ creationNote: true, date: getLocalDateKey(new Date(node.createdAt)), memoryIds: [node.id] });
+        expect(storyReceipt(updated.archives[0], char.id, 'creationNote')).toMatchObject({ creationNote: true, date: getLocalDateKey(new Date(node.createdAt)), memoryIds: [node.id] });
         await expect(save()).rejects.toThrow('已保存');
         expect(getEmbeddings).toHaveBeenCalledTimes(1);
     });
@@ -63,14 +63,14 @@ describe('虚构剧场与日常记忆单向隔离', () => {
             .rejects.toMatchObject({name:'AbortError'});
         expect(vi.mocked(getEmbeddings).mock.calls.at(-1)![1].signal).toBe(controller.signal);
         expect(await palace()).toEqual([]);
-        expect((await read()).archives[0].memoryConversions).toBeUndefined();
+        expect(storyReceipt((await read()).archives[0], char.id, 'creationNote')).toBeUndefined();
     });
     it('逐项登记校对拆分的事件，同一批相似摘记也分别保留', async () => {
         entry.archives[0].reviewItems = [{ id: 'a', content: '交还信物。', storyDate: '登基前夕' }, { id: 'b', content: '前往海岛。', storyDate: '四年后' }];
         await DB.saveStoryTheater(entry);
         const updated = await save();
         const boxes = storySummaryBoxes(updated.archives);
-        expect(boxes.every(b => b.memoryConversions?.[char.id])).toBe(true);
+        expect(boxes.every(b => storyReceipt(b, char.id, 'creationNote'))).toBe(true);
         expect(storyArchiveRecipientIds(updated.archives[0])).toEqual([char.id]);
         expect(await palace()).toHaveLength(2);
         expect(getEmbeddings).toHaveBeenCalledTimes(1);
@@ -126,7 +126,7 @@ describe('虚构剧场与日常记忆单向隔离', () => {
         try { await expect(save()).rejects.toThrow('disk full'); } finally { spy.mockRestore(); }
         expect(await palace()).toHaveLength(0);
         expect(await MemoryVectorDB.getAllByCharId(char.id)).toHaveLength(0);
-        expect((await read()).archives.every(a => !a.memoryConversions)).toBe(true);
+        expect((await read()).archives.every(a => !storyReceipt(a, char.id, 'creationNote'))).toBe(true);
         await save();
         expect(await palace()).toHaveLength(2);
     });
