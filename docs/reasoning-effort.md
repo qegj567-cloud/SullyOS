@@ -44,11 +44,21 @@ API 预设和每一处单独填写的 API，在「高级」里都有「推理强
 
 ## 带工具的请求
 
-点单、MCP 这类带工具的请求不指定强度。私聊开着主动消息 2.0 时常驻排程工具，只在会退回的模型上不指定（`thinkingGate.ts` 的 `modelRejectsEffortWithTools`：Gemini，以及 GPT-5.4 起的 OpenAI 模型）。值为 `none` 时不受影响。
+规则只在 `thinkingGate.ts` 的 `effortBlockedByTools`：
+
+| 模型 | 点单、MCP | 私聊常驻的主动消息 2.0 排程工具 |
+|------|-----------|--------------------------------|
+| Gemini | 照发（旧 Worker 除外，见「云端」） | 照发（旧 Worker 除外） |
+| GPT-5.4 起的 OpenAI 模型 | 不指定 | 不指定 |
+| 其余 | 不指定 | 照发 |
+
+值为 `none` 时不受影响。
+
+Gemini 照发，是因为强度由用户亲手选定，开着 2.0 就悄悄不发，等于设置失效。有的 Gemini 接口不收「思考参数 + 工具」，由下面的去掉重发处理：同一地址、模型和档位，去掉后成功的，本次打开期间不再带。中转把报错改写成别的文字、认不出与参数有关时不会重发，需要把强度改回「自动」。强度为「自动」时，心象的那组思考参数在 Gemini 带工具时仍不发。
 
 ## 接口不认时
 
-接口明说不认思考参数时，公共网络出口会去掉它们再发一次，见 [`anthropic-messages.md`](./anthropic-messages.md#思考参数)。
+接口不认思考参数时，公共网络出口会去掉它们再发一次，见 [`anthropic-messages.md`](./anthropic-messages.md#思考参数)。
 
 有的中转收到强度后不转发也不报错，例如原版 one-api 转 Claude、Gemini 时。这种情况从响应里看不出来。
 
@@ -57,8 +67,9 @@ API 预设和每一处单独填写的 API，在「高级」里都有「推理强
 - 即时对话：强度换算后的字段随任务的 `llmExtraBody` 走，与本机同一份。
 - 定时类：字段冻在任务行上，改 API 设置后随凭据同步刷新。
 - 情绪评估：凭据表只有三个字段，强度跟着评估配置（即时对话）或 fire_pack（定时类）走，由 Worker 换算。定时类在下一次上传 fire_pack 时更新。
-- 未更新的 Worker：OpenAI 兼容接口照常生效；Anthropic 原生接口的「最高」按模型默认处理，情绪评估不带强度，接口不认时也不会去掉重发。
+- 早于 `2026-12-29.1` 的 Worker：接口只说参数无效、没提思考参数时不会去掉重发，整条云端回复会失败。因此交给它的请求，Gemini 带工具时不指定强度（`activeMsgClient.ts` 的 `workerRetriesRejectedEffort`，没读到版本也按旧的算）；更新 Worker 后，新的即时对话立即带上，已排好的任务在下次刷新凭据时补上。本机生成不受影响。
+- 不认识推理强度的 Worker：OpenAI 兼容接口照常生效；Anthropic 原生接口的「最高」按模型默认处理，情绪评估不带强度，接口不认时也不会去掉重发。
 
 ## 验证与依据
 
-`utils/reasoningEffort.test.ts` 覆盖换算、归属、心象与工具的边界；去掉重发在 `utils/thinkingCompat.test.ts`。档位表依据 2026 年 12 月的官方文档，没有用真实 Key 逐家实测：[OpenAI](https://developers.openai.com/api/docs/guides/reasoning)、[Claude](https://platform.claude.com/docs/en/build-with-claude/effort)、[Gemini](https://aistudio.google.com/docs/openai)、[DeepSeek](https://api-docs.deepseek.com/guides/thinking_mode)、[智谱](https://docs.bigmodel.cn/cn/guide/capabilities/thinking)、[Kimi](https://platform.kimi.com/docs/api/chat)、[方舟](https://docs.volcengine.com/docs/82379/1449737)、[百炼](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions)、[xAI](https://docs.grok.com/docs/guides/reasoning)、[OpenRouter](https://openrouter.ai/docs/use-cases/reasoning-tokens)、[MiniMax](https://platform.minimax.io/docs/api-reference/text-openai-api)。
+`utils/reasoningEffort.test.ts` 覆盖换算、归属、心象与工具的边界；去掉重发在 `utils/thinkingCompat.test.ts`。档位表依据 2026 年 12 月的官方文档，没有用真实 Key 逐家实测。Gemini 3.1 Pro、3.8 Flash 和 4 系经一家反代 AI Studio 的中转测过带工具指定强度，请求正常且档位生效；Google 官方接口没有测过。依据：[OpenAI](https://developers.openai.com/api/docs/guides/reasoning)、[Claude](https://platform.claude.com/docs/en/build-with-claude/effort)、[Gemini](https://aistudio.google.com/docs/openai)、[DeepSeek](https://api-docs.deepseek.com/guides/thinking_mode)、[智谱](https://docs.bigmodel.cn/cn/guide/capabilities/thinking)、[Kimi](https://platform.kimi.com/docs/api/chat)、[方舟](https://docs.volcengine.com/docs/82379/1449737)、[百炼](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions)、[xAI](https://docs.grok.com/docs/guides/reasoning)、[OpenRouter](https://openrouter.ai/docs/use-cases/reasoning-tokens)、[MiniMax](https://platform.minimax.io/docs/api-reference/text-openai-api)。

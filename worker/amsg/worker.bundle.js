@@ -446,7 +446,7 @@ var withThinkingSummary = (thinking, model) => {
 };
 var CARRIES_THINKING = /"(?:reasoning_effort|thinking)"\s*:/;
 var REJECTED_STATUSES = /* @__PURE__ */ new Set([400, 422]);
-var MENTIONS_THINKING = /reasoning|thinking|effort|budget_tokens|display/i;
+var MAY_BE_THINKING = /reasoning|thinking|effort|budget_tokens|display|contains an invalid argument/i;
 var rejected = /* @__PURE__ */ new Set();
 var stripThinkingParams = (body) => {
   const { reasoning_effort: _effort, thinking: _thinking, ...next } = body;
@@ -483,7 +483,7 @@ async function sendWithThinkingFallback(url, body, send) {
   const response = await send();
   if (!REJECTED_STATUSES.has(response.status)) return response;
   const reason = await response.clone().text();
-  const request = MENTIONS_THINKING.test(reason) ? parseThinkingBody(url, body) : null;
+  const request = MAY_BE_THINKING.test(reason) ? parseThinkingBody(url, body) : null;
   if (!request) return response;
   const { parsed, key } = request;
   console.warn("[\u601D\u8003\u53C2\u6570] \u63A5\u53E3\u4E0D\u63A5\u53D7\uFF0C\u53BB\u6389\u540E\u91CD\u53D1", {
@@ -1593,6 +1593,12 @@ var parseToolConfig = (value) => {
   }
 };
 
+// utils/thinkingGate.ts
+var effortBlockedByTools = (input) => {
+  if (/gemini/i.test(input.model)) return !!input.staleWorker && (input.toolModeActive || !!input.amsg2ToolsInjected);
+  return input.toolModeActive || !!input.amsg2ToolsInjected && /\bgpt-?(?:5\.(?:[4-9]|\d\d)|[6-9])/i.test(input.model);
+};
+
 // utils/reasoningEffort.ts
 var REASONING_EFFORTS = ["min", "low", "medium", "high", "max"];
 var normalizeReasoningEffort = (value) => REASONING_EFFORTS.find((effort) => effort === value);
@@ -1676,11 +1682,12 @@ function reasoningFields(value, input) {
   };
 }
 function withReasoningEffort(body, api) {
+  const model = String(body.model ?? "");
   const fields = reasoningFields(api.reasoningEffort, {
-    model: String(body.model ?? ""),
+    model,
     baseUrl: api.baseUrl,
     maxTokens: body.max_tokens ?? 8e3,
-    blockedByTools: !!body.tools?.length
+    blockedByTools: effortBlockedByTools({ model, toolModeActive: !!body.tools?.length })
   });
   if (!fields) return body;
   const next = { ...body, ...fields.body };
@@ -16703,7 +16710,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-29";
+var AMSG_BUNDLE_VERSION = "2026-12-29.1";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

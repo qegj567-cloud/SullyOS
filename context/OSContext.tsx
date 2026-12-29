@@ -1414,7 +1414,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
               // /chat/completions 是可能已经开始计费的请求。拿到任何 HTTP 响应后都不在
               // 这里重发：中转站可能在返回错误前已经把任务交给上游，重发会让用户
-              // 只看到一条调用记录却被扣两到三次。唯一的例外在 fetchLlm 里：接口明说不认思考参数的
+              // 只看到一条调用记录却被扣两到三次。唯一的例外在 fetchLlm 里：接口不认思考参数的
               // 400 / 422 在生成之前退回、不计费，去掉参数重发一次（utils/thinkingCompat.ts）。已知模型的采样参数仍在发送前清理；
               // 未知兼容问题和流式 4xx 原样交给调用方。服务繁忙时的自动重试在 safeFetchJson 里，每次各记一条。
               // 流式升级的响应归一化：SSE 攒齐拼回标准 chat.completion JSON——

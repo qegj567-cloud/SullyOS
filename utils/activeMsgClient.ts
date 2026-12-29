@@ -728,8 +728,8 @@ const resolveApiConfig = (char: CharacterProfile, apiConfig: APIConfig) => {
 const resolveFireLlmParams = resolveScheduledLlmParams;
 
 /** 任务行上的模型参数补丁：null 表示清掉旧值（开思考时不带温度、没开思考时不带思考参数）。 */
-const resolveTaskLlmParamUpdates = (char: CharacterProfile, api: APIConfig): Record<string, unknown> => {
-  const llm = resolveFireLlmParams(char, api);
+const resolveTaskLlmParamUpdates = async (char: CharacterProfile, api: APIConfig): Promise<Record<string, unknown>> => {
+  const llm = resolveFireLlmParams(char, api, !await workerRetriesRejectedEffort());
   return { temperature: llm.temperature ?? null, maxTokens: llm.maxTokens, llmExtraBody: llm.extraBody ?? null };
 };
 
@@ -751,6 +751,9 @@ const CHAT_BLOBS_MIN_BUNDLE = '2026-12-03.3';
  */
 const INSTANT_DEDUPE_MIN_BUNDLE = '2026-12-20';
 
+/** 接口只说参数无效、没点名思考参数时，Worker 会去掉推理强度重发的最低 bundle 版本。 */
+const EFFORT_RETRY_MIN_BUNDLE = '2026-12-29.1';
+
 /**
  * 那台 Worker 的 bundle 是不是至少 minBundle。版本读 /config-check 体检记下的那份
  * （rememberWorkerBundleVersion），而且只认记给当前这个 Worker 地址的：换过地址之后旧的
@@ -769,6 +772,9 @@ const workerBundleAtLeast = async (minBundle: string): Promise<boolean> => {
 
 /** 那台 Worker 认不认模板里的到点标记（世界书概率条目 {{AMSG_WB_IF}}、回执块 {{AMSG_NOTICES}}）。 */
 const workerSupportsTemplateMarkers = (): Promise<boolean> => workerBundleAtLeast(WORLDBOOK_ROLLS_MIN_BUNDLE);
+
+/** 那台 Worker 遇到笼统的拒收会不会去掉推理强度重发；不会的话，Gemini 带工具时不带强度（见 effortBlockedByTools）。 */
+export const workerRetriesRejectedEffort = (): Promise<boolean> => workerBundleAtLeast(EFFORT_RETRY_MIN_BUNDLE);
 
 // 定时类到点的工具环境（思考门用，见 dialogueLlmParams.resolveScheduledLlmParams）：读的是
 // 浏览器里的 MCP 设置，那份文件进了 worker bundle、不能自己读，在这里注册进去。
@@ -3927,7 +3933,7 @@ export const ActiveMsgClient = {
       }
       // 温度、输出上限、思考参数与本地私聊同一套（见 dialogueLlmParams）。冻在任务行里，
       // 改 API 设置时由 refreshCharPendingAiTaskCredentials 一并刷新。
-      const llm = resolveFireLlmParams(char, activeApi);
+      const llm = resolveFireLlmParams(char, activeApi, !await workerRetriesRejectedEffort());
       if (llm.temperature !== undefined) payload.temperature = llm.temperature;
       payload.maxTokens = llm.maxTokens;
       if (llm.extraBody) payload.llmExtraBody = llm.extraBody;
@@ -5333,7 +5339,7 @@ export const ActiveMsgClient = {
       await this.putLlmCredentials(emotionRow ? [credRow, emotionRow] : [credRow]);
     }
     // 模型参数跟凭据一起刷：任务行里冻的是排程那一刻的值，改了温度之后下一次到点就该用新的。
-    const llmUpdates = resolveTaskLlmParamUpdates(params.char, resolveApiConfig(params.char, params.apiConfig));
+    const llmUpdates = await resolveTaskLlmParamUpdates(params.char, resolveApiConfig(params.char, params.apiConfig));
     let updated = 0;
     let failed = 0;
     for (const uuid of aiTaskUuids) {

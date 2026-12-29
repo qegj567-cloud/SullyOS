@@ -1798,7 +1798,7 @@ const GroupChat: React.FC = () => {
 
         try {
             const groupMembers = characters.filter(c => group.members.includes(c.id));
-            // 本群带 MCP 工具时照私聊的工具模式整包处理，思考参数让步。
+            // 本群带 MCP 工具时照私聊的工具模式整包处理，心象那组思考参数让步。
             const groupMcpActive = buildMcpOpenAITools(group.id).tools.length > 0;
             const npcs = activeGroupNpcs(group);
             const npcRoster = buildGroupNpcRosterBlock(npcs);

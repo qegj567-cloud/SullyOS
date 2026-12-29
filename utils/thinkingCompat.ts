@@ -32,7 +32,11 @@ export const withThinkingSummary = (thinking: Record<string, unknown> | undefine
 const CARRIES_THINKING = /"(?:reasoning_effort|thinking)"\s*:/;
 /** 400 / 422 是服务商在生成之前退回的，不计费，去掉参数重发不会扣两次。 */
 const REJECTED_STATUSES = new Set([400, 422]);
-const MENTIONS_THINKING = /reasoning|thinking|effort|budget_tokens|display/i;
+/**
+ * 报错里提到思考参数，或者只说「参数无效」、不说是哪一个（Google 的 Request contains an invalid argument）。
+ * 不认 INVALID_ARGUMENT 这个状态名：Google 的密钥无效、内容超长也用它，那些去掉思考参数没有用。
+ */
+const MAY_BE_THINKING = /reasoning|thinking|effort|budget_tokens|display|contains an invalid argument/i;
 /** 本次打开期间被退回过的组合，之后直接不带，免得每轮都先撞一次。不含密钥。 */
 const rejected = new Set<string>();
 
@@ -56,7 +60,7 @@ const parseThinkingBody = (url: string, body: string): { parsed: any; key: strin
     parsed.thinking?.type, !!parsed.tools?.length]) };
 };
 
-/** 发一次对话请求；接口明说不认思考参数时，去掉这几个参数再发一次。其余失败原样交回。 */
+/** 发一次对话请求；接口不认思考参数时，去掉这几个参数再发一次。其余失败原样交回。 */
 export async function sendWithThinkingFallback(
   url: string,
   body: unknown,
@@ -71,7 +75,7 @@ export async function sendWithThinkingFallback(
   const response = await send();
   if (!REJECTED_STATUSES.has(response.status)) return response;
   const reason = await response.clone().text();
-  const request = MENTIONS_THINKING.test(reason) ? parseThinkingBody(url, body) : null;
+  const request = MAY_BE_THINKING.test(reason) ? parseThinkingBody(url, body) : null;
   if (!request) return response;
   const { parsed, key } = request;
   console.warn('[思考参数] 接口不接受，去掉后重发', {
