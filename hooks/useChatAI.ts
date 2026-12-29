@@ -1,6 +1,6 @@
 import { resolveDialogueApi } from '../utils/characterApi';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
-import { resolveAuxiliaryApi } from '../utils/apiSlots';
+import { resolveAuxiliaryApi, resolveMemoryApi } from '../utils/apiSlots';
 import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancellation';
 import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
@@ -24,8 +24,7 @@ import type { DigestResult } from '../utils/memoryPalace';
 // UI 钩子工具 propose_cart_items。MCP 实际调用都在 McdMiniApp 组件内做, useChatAI
 // 不 import callMcdTool / isMcdConfigured。
 import { MCD_PROPOSE_TOOL, autoFixProposalCodesByName } from '../utils/mcdToolBridge';
-// 瑞幸: 与麦当劳同构, 只读 LuckinMiniApp 快照注入 + propose_cart_items UI 钩子工具
-import { LUCKIN_PROPOSE_TOOL, autoFixProposalCodesByName as autoFixLuckinProposalCodesByName, fetchOpenAIToolsForLuckin, inferCardKind as inferLuckinCardKind } from '../utils/luckinToolBridge';
+import { fetchOpenAIToolsForLuckin, inferCardKind as inferLuckinCardKind } from '../utils/luckinToolBridge';
 import { callLuckinTool } from '../utils/luckinMcpClient';
 import { omitCoordinates } from '../utils/luckinLocation';
 import { callMcpTool, getMcpUseNativeTools, hasWorkerUnreachableMcpServer } from '../utils/mcpClient';
@@ -486,8 +485,6 @@ interface UseChatAIProps {
     updateUserProfile: (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => void;
     /** 麦当劳小程序当前快照 (cart/menu/nutrition); open=true 时把这段实时状态追加到 system prompt 末尾, 让 char 协同选餐 */
     mcdMiniAppRef?: MutableRefObject<import('../utils/mcdToolBridge').McdMiniAppSnapshot | undefined>;
-    /** 瑞幸小程序当前快照 (cart/menu); 与麦当劳同构 */
-    luckinMiniAppRef?: MutableRefObject<import('../utils/luckinToolBridge').LuckinMiniAppSnapshot | undefined>;
     /** 瑞幸聊天点单模式 (点"瑞一杯"激活): 角色直接调真实 8 工具 + 注入定位/提示词 */
     luckinChatRef?: MutableRefObject<import('../utils/luckinToolBridge').LuckinChatState | undefined>;
 }
@@ -510,7 +507,6 @@ export const useChatAI = ({
     updateCharacter,
     updateUserProfile,
     mcdMiniAppRef,
-    luckinMiniAppRef,
     luckinChatRef,
     homePhoneContext,
     worldbookScene,
@@ -721,7 +717,7 @@ export const useChatAI = ({
         let replyOutcome: { failed: boolean; error?: unknown } | undefined;
         let friendFeedMainTask: Awaited<ReturnType<typeof prepareFriendFeedMainTask>>;
         let stickerDelivery: Awaited<ReturnType<typeof import('../utils/desktopPet/stickerDelivery').prepareStickerDelivery>>;
-        // amsg2 工具在三个工具循环（麦当劳 / 瑞幸 / 通用）里都可能出现，执行方式完全一样，
+        // amsg2 工具在麦当劳小程序及瑞幸聊天／通用 MCP 的工具循环里都可能出现，执行方式完全一样，
         // 只有各自的 loopMessages 不同。正文协议的排程也走这同一个执行器（同名同参去重、
         // 连发上限都在执行器里判），只是结果不以 tool 消息回喂。
         const executeAmsg2Call = async (
@@ -848,13 +844,11 @@ export const useChatAI = ({
             const mcdMiniSnap = mcdMiniAppRef?.current;
             const mcdMiniOpen = !!mcdMiniSnap?.open;
             const mcdInheritMeta = mcdMiniOpen ? { fromMcdMiniApp: true } : undefined;
-            const luckinMiniSnap = luckinMiniAppRef?.current;
-            const luckinMiniOpen = !!luckinMiniSnap?.open;
 
             // ─── 即时对话的路由在构建 payload 之前就定下来 ───
             // 走云端的那份 prompt 不烤前端时效段（时钟/节日/天气/热搜/MCP 说明由 worker
             // fire 时独家供给），本地那份照旧全量。判定材料和下面的 payload.flags 同源：
-            // luckinChatActive / mcdActive / luckinActive 就是由这三个值算出来的
+            // luckinChatActive / mcdActive 来自聊天点单状态和麦当劳窗口快照
             // （skipPromptBuild 那个 dev 开关下 flags 会整片置 false，那时只有这边的 ref 是准的）。
             const luckinChatOn = !!luckinChatRef?.current?.active;
             // 本机 / 内网的 MCP 服务器（docs/mcp-client.md 教用户填的 http://localhost:18061
@@ -887,8 +881,7 @@ export const useChatAI = ({
                         : null;
             const instantChatVeto: string | null = sarWorkerVeto
                 ?? (luckinChatOn ? 'luckin-chat'
-                : mcdMiniOpen ? 'mcd'
-                    : luckinMiniOpen ? 'luckin'
+                    : mcdMiniOpen ? 'mcd'
                         : mcpWorkerUnreachable ? 'mcp-worker-unreachable'
                             : xhsWorkerUnreachable ? 'xhs-worker-unreachable' : null);
             const instantChatRoute = instantChatOn && !instantChatVeto;
@@ -996,7 +989,6 @@ export const useChatAI = ({
                 thinkingChain: getThinkingChainSettings(char, userProfile),
                 visionApiConfig: apiConfig.visionApi,
                 mcdMiniSnap: mcdMiniOpen ? mcdMiniSnap : undefined,
-                luckinMiniSnap: luckinMiniOpen ? luckinMiniSnap : undefined,
                 luckinChat: luckinChatOn ? luckinChatRef?.current : undefined,
                 timelyByWorker: instantChatRoute,
                 recallEntryPoint: 'chat_app',
@@ -1031,9 +1023,6 @@ export const useChatAI = ({
             }
             if (payload.flags.mcdActive) {
                 console.log(`🍔 [MCD-MiniApp] 注入协同点餐上下文 step=${mcdMiniSnap?.step} cartItems=${mcdMiniSnap?.cart?.length || 0} menuItems=${mcdMiniSnap?.menuMeals ? Object.keys(mcdMiniSnap.menuMeals).length : 0} nutrition=${mcdMiniSnap?.nutritionData ? mcdMiniSnap.nutritionData.length : 0}字`);
-            }
-            if (payload.flags.luckinActive) {
-                console.log(`☕ [Luckin-MiniApp] 注入协同点单上下文 step=${luckinMiniSnap?.step} cartItems=${luckinMiniSnap?.cart?.length || 0} menuItems=${luckinMiniSnap?.menuItems ? Object.keys(luckinMiniSnap.menuItems).length : 0}`);
             }
             const bilingualActive = payload.flags.bilingualActive;
 
@@ -1187,7 +1176,7 @@ export const useChatAI = ({
             // 思考过程展示开启时显式向后端请求 extended thinking（取值规则见 resolveDialogueLlmParams）。
             // 工具模式(点单 / MCP)下不带心象那组思考参数: "thinking + tools" 同发时有的 Gemini 接口
             // 直接 400 INVALID_ARGUMENT, 工具循环优先。用户指定的推理强度另按 effortBlockedByTools 取舍。
-            const toolModeActive = payload.flags.luckinChatActive || payload.flags.mcdActive || payload.flags.luckinActive || payload.flags.mcpChatActive;
+            const toolModeActive = payload.flags.luckinChatActive || payload.flags.mcdActive || payload.flags.mcpChatActive;
             // 主动消息 2.0 排程，两个值各管一件事：
             //   · amsg2ScheduleEnabled：角色这一轮有没有排程能力（worker 已配置 + 角色没关）。
             //     排程现状块、回执、聊天租约跟它走，两种形态都要。角色级开关关掉的一律没有——
@@ -1219,9 +1208,6 @@ export const useChatAI = ({
             if (payload.flags.mcdActive) {
                 baseReqBody.tools = [MCD_PROPOSE_TOOL];
                 baseReqBody.tool_choice = 'auto';
-            } else if (payload.flags.luckinActive) {
-                baseReqBody.tools = [LUCKIN_PROPOSE_TOOL];
-                baseReqBody.tool_choice = 'auto';
             } else if (payload.flags.luckinChatActive) {
                 // 瑞幸聊天点单: 给角色真实 8 个 MCP 工具, 自己去查门店/搜商品/定规格/算价
                 const luckinTools = await replyStep(async () => fetchOpenAIToolsForLuckin());
@@ -1237,7 +1223,7 @@ export const useChatAI = ({
                 const { tools: mcpTools, resolve } = buildMcpOpenAITools(char.id);
                 if (mcpTools.length) {
                     mcpToolResolve = resolve;
-                    const mcpOnly = !payload.flags.luckinChatActive && !payload.flags.mcdActive && !payload.flags.luckinActive;
+                    const mcpOnly = !payload.flags.luckinChatActive && !payload.flags.mcdActive;
                     if (!getMcpUseNativeTools() && mcpOnly) {
                         // 用户已明确判断当前模型/中转不支持 tools：首轮直接走正文兼容模式。
                         const compatibilityBody = buildMcpRejectedToolsFallbackBody({
@@ -1574,7 +1560,7 @@ export const useChatAI = ({
                 // 去掉 tools 后让正文协议接手：MCP 走正文假调用容错，排程改走正文协议（下面 3.6c）。
                 // 真实鉴权失败会在这次重试中再次抛出原样错误。
                 const textFallbackAllowed = (payload.flags.mcpChatActive || amsg2ToolMode === 'native')
-                    && !payload.flags.luckinChatActive && !payload.flags.mcdActive && !payload.flags.luckinActive;
+                    && !payload.flags.luckinChatActive && !payload.flags.mcdActive;
                 if (!textFallbackAllowed || !baseReqBody.tools?.length || !shouldRetryMcpWithoutTools(requestError)) throw requestError;
                 console.warn('🔌 [tools] 当前中转拒绝 tools 请求，降级为正文工具调用兼容模式');
                 // 先切形态再拼排程现状块，块尾才带得上正文协议的语法。
@@ -1815,127 +1801,6 @@ export const useChatAI = ({
                     }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: '麦当劳点餐回复' }));
                     updateTokenUsage(data, historyMsgCount, `mcd-propose-${it + 1}`);
                     // 第二轮跳过 (我们已经禁用了 tools)
-                    if (!data.choices?.[0]?.message?.tool_calls?.length) break;
-                }
-                await rescueEmptyMiniAppReply(loopMessages);
-                toolLoopHistory = loopMessages;
-            }
-
-            // 3.5 瑞幸小程序 propose_cart_items UI 钩子工具循环 (与麦当劳同构)
-            if (payload.flags.luckinActive && data.choices?.[0]?.message?.tool_calls?.length) {
-                const MAX_PROPOSE_LOOPS = 3;
-                let loopMessages = [...baseReqBody.messages];
-                for (let it = 0; it < MAX_PROPOSE_LOOPS; it++) {
-                    const toolCalls = data.choices?.[0]?.message?.tool_calls;
-                    if (!toolCalls || !toolCalls.length) break;
-                    loopMessages.push({
-                        role: 'assistant',
-                        // 空 content + tool_calls 在 Gemini 兼容层会被判 INVALID_ARGUMENT；剥除内联思考后无对白就给占位
-                        content: formatToolRoundHistoryContent(data.choices[0].message.content),
-                        tool_calls: toolCalls,
-                        ...toolTurnContinuation(data.choices[0].message),
-                    } as any);
-                    for (const tc of toolCalls) {
-                        const fname: string = tc.function?.name || '';
-                        let args: any = {};
-                        try {
-                            const raw = tc.function?.arguments ?? tc.arguments;
-                            args = typeof raw === 'string' ? (raw ? JSON.parse(raw) : {}) : (raw || {});
-                        } catch (e) {
-                            console.warn('☕ [Luckin-MiniApp] propose 参数解析失败:', e);
-                        }
-                        // 主动消息 2.0 的排程工具与点单工具会在同一批 tool_calls 里出现:
-                        // 先分流执行, 否则会落进下面的「畸形调用」分支被吃掉, 而续写请求
-                        // 又不带 tools, 角色「点单时顺手排个提醒」就永远不会生效。
-                        const route = routeMiniAppToolCall(fname, args);
-                        if (route === 'amsg2') {
-                            await replyStep(async () => runAmsg2ToolCall(tc, fname, args, loopMessages, it));
-                            continue;
-                        }
-                        if (route === 'propose') {
-                            const menu = luckinMiniSnap?.menuItems || {};
-                            const menuKeys = Object.keys(menu);
-                            if (menuKeys.length === 0) {
-                                loopMessages.push({
-                                    role: 'tool',
-                                    tool_call_id: tc.id,
-                                    content: `菜单还没加载 (用户当前在选模式 / 选门店阶段)。请先用文字陪用户聊, 等菜单加载出来、出现"当前门店在售"清单后再调 propose_cart_items, code 必须从清单里挑。`,
-                                } as any);
-                                continue;
-                            }
-                            const { fixed, fixes } = autoFixLuckinProposalCodesByName(args.items, menu);
-                            if (fixes.length) {
-                                console.log(`☕ [Luckin-MiniApp] propose 自动修 ${fixes.length} 个 code:`,
-                                    fixes.map(f => `'${f.from}' → '${f.to}' (${f.name})`).join(', '));
-                            }
-                            args.items = fixed;
-                            const invalidItems = args.items.filter((it: any) => !it?.code || !(menu as any)[it.code]);
-                            if (invalidItems.length > 0) {
-                                const sample = menuKeys.slice(0, 20).map(k => `${k}=${(menu as any)[k]?.name || ''}`).join(', ');
-                                const bad = invalidItems.map((i: any) => `'${i.code}'(${i.name || '?'})`).join(', ');
-                                loopMessages.push({
-                                    role: 'tool',
-                                    tool_call_id: tc.id,
-                                    content: `propose_cart_items 里这些 code/name 在菜单里找不到匹配: ${bad}。这些商品本店不卖, 别推。当前菜单可用 code 示例: ${sample}。请只从菜单里挑实际有的, 重新调一次 propose。`,
-                                } as any);
-                                continue;
-                            }
-                            try {
-                                await replyStep(async () => replyRun.saveMessage({
-                                    charId: char.id,
-                                    role: 'assistant',
-                                    type: 'luckin_card',
-                                    content: `${args.items.length} 件推荐`,
-                                    metadata: {
-                                        luckinCardKind: 'proposal',
-                                        luckinProposal: args,
-                                        fromLuckinMiniApp: true,
-                                    },
-                                } as any));
-                                setMessages(await replyStep(readRefreshTail));
-                            } catch (e) {
-                                replyRun.check();
-                                console.warn('☕ [Luckin-MiniApp] 保存 proposal 失败:', e);
-                            }
-                            const ackExtra = fixes.length
-                                ? ` (我帮你把 ${fixes.length} 个 code 按名字校准到了菜单里真实的 code)`
-                                : '';
-                            loopMessages.push({
-                                role: 'tool',
-                                tool_call_id: tc.id,
-                                content: `OK 已把推荐展示给用户, 用户可以点 + 加进购物车${ackExtra}`,
-                            } as any);
-                        } else {
-                            loopMessages.push({
-                                role: 'tool',
-                                tool_call_id: tc.id,
-                                content: `工具 ${fname} 调用形态不对, 期望 {items: [{code, name, qty, reason?}]}; 你这次给的是 ${JSON.stringify(args).slice(0, 200)}`,
-                            } as any);
-                        }
-                    }
-                    await runScheduleTextInToolRound(data.choices?.[0]?.message?.content, loopMessages, it);
-                    const luckinMiniLeadIn = extractToolRoundLeadIn(data.choices?.[0]?.message?.content);
-                    if (luckinMiniLeadIn) {
-                        amsg2LeadIns.push(luckinMiniLeadIn);
-                        lastSpokenData = data;
-                    }
-                    // 续写不带 tools，就是这个循环的最后一轮：加收尾提示，正文模式下不教排程语法。
-                    toolPhaseClosed = true;
-                    switchAmsg2ResultsToFinalRound();
-                    const followBody = {
-                        ...baseReqBody,
-                        messages: [...withAmsg2TaskContext(loopMessages, true), { role: 'user', content: TOOL_LOOP_FINAL_ROUND_PROMPT }],
-                    };
-                    delete followBody.tools;
-                    delete followBody.tool_choice;
-                    data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
-                        signal: replyRun.signal,
-                        method: 'POST', headers,
-                        body: JSON.stringify(followBody),
-                        // 后面有空回补救（rescue 那一跳不放行）：这里先放行，攒下的开场白不会被一个报错丢掉
-                        __sullyAllowEmptyOutput: true,
-                    }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: '瑞幸点单回复' }));
-                    updateTokenUsage(data, historyMsgCount, `luckin-propose-${it + 1}`);
                     if (!data.choices?.[0]?.message?.tool_calls?.length) break;
                 }
                 await rescueEmptyMiniAppReply(loopMessages);
@@ -2666,11 +2531,12 @@ export const useChatAI = ({
             // 使用全局配置（memoryPalaceConfig）。lightLLM 未配置时回退主 apiConfig；
             // embedding 因端点类型特殊（/embeddings），不做回退，必须显式配置。
             const mpEmb = memoryPalaceConfig?.embedding;
-            const resolvedMpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+            const resolvedMpLLM = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
             const mpLLM = {
                 baseUrl: resolvedMpLLM.baseUrl,
                 apiKey: resolvedMpLLM.apiKey || '',
                 model: resolvedMpLLM.model,
+                maxTokens: resolvedMpLLM.maxTokens,
                 ...(resolvedMpLLM.apiType ? { apiType: resolvedMpLLM.apiType } : {}),
                 ...(resolvedMpLLM.reasoningEffort ? { reasoningEffort: resolvedMpLLM.reasoningEffort } : {}),
             };

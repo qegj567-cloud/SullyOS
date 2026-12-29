@@ -29,7 +29,7 @@ import {
 import type { CloudGenSubmitInput } from './cloudGen/types';
 import { describeGenerationError } from './generationRuns';
 import { MeetingGeneration } from './meetingGeneration';
-import { createOutputLimitError, outputLimitMessageFixed } from './outputLimit';
+import { createOutputLimitError, outputLimitMessage } from './outputLimit';
 
 const input = { purpose: 'date', char: { id: 'c', name: '小明' }, subject: 'send:1' } as CloudGenSubmitInput & { subject: string };
 const put = (jobId: string, context: Partial<DateCloudContext> = {}, submittedAt = Date.now()) => putCloudGenJob({
@@ -102,8 +102,8 @@ describe('等到结论', () => {
     const turn = generateDateReplyInCloud(input, new MeetingGeneration('见面对话'));
     turn.catch(() => {});
     await flush();
-    markCloudGenJobFailed('j1', { code: 'invalid-output', message: outputLimitMessageFixed(8000) });
-    expect(describeGenerationError(await turn.catch((e) => e))).toEqual(describeGenerationError(createOutputLimitError({ fixed: true, maxTokens: 8000 })));
+    markCloudGenJobFailed('j1', { code: 'invalid-output', message: outputLimitMessage() });
+    expect(describeGenerationError(await turn.catch((e) => e))).toEqual(describeGenerationError(createOutputLimitError({ maxTokens: 16000 })));
   });
 
   it('记录不见了（落地时判定现场变了）：作废，不报错', async () => {

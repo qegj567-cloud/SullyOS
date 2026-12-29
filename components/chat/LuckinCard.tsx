@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { luckinItemEmoji } from '../../utils/luckinEmoji';
 import PayQr from '../luckin/PayQr';
-import { trackEvent } from '../../utils/analytics';
 import { tapArea } from './tapArea';
 
 /**
@@ -28,10 +27,6 @@ interface LuckinCardProps {
     result?: any;
     error?: string | null;
     kind?: 'menu' | 'order' | 'store' | 'coupon' | 'activity' | 'address' | 'generic' | 'cart' | 'candidate';
-    /** 用户在菜单上选好商品后点"发送给角色", 把购物车作为新消息发出去 */
-    onSendCart?: (items: LuckinCartItem[]) => void;
-    /** 单品候选: 用户点 💭 → 立即把这一项扔给角色让 ta 评价 (不影响购物车) */
-    onCandidate?: (item: LuckinCartItem) => void;
     /** kind='cart' 时使用 (历史消息): 之前选过的商品清单 */
     cartItems?: LuckinCartItem[];
     /** kind='candidate' 时使用 (历史消息): 候选的那一条单品 */
@@ -108,22 +103,12 @@ const extractItems = (data: any, prefKeys: string[] = ['items', 'products', 'goo
 
 // ========== 子卡片: 商品/菜单行 ==========
 
-interface MenuItemRowProps {
-    item: any;
-    qty?: number;
-    onAdd?: () => void;
-    onSub?: () => void;
-    onCandidate?: () => void;
-}
-
-const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCandidate }) => {
+const MenuItemRow: React.FC<{ item: any }> = ({ item }) => {
     const name = pickFirst<string>(item, ['name', 'productName', 'title', 'goodsName', 'commodityName', 'displayName']) || '瑞幸商品';
     const desc = pickFirst<string>(item, ['additionDesc', 'description', 'desc', 'subtitle', 'shortDesc', 'remark']);
     const price = pickFirst<any>(item, ['estimatePrice', 'estimateTotalPrice', 'currentPrice', 'price', 'salePrice', 'memberPrice', 'realPrice', 'sellPrice', 'initPrice', 'initialPrice']);
     const image = pickFirst<string>(item, ['pictureUrl', 'breviaryPicUrl', 'bigPicUrl', 'image', 'imageUrl', 'pic', 'picUrl', 'img', 'icon', 'thumbnail', 'productImage']);
     const tags: string[] = Array.isArray((item as any).tags) ? (item as any).tags : [];
-    const showStepper = !!onAdd || !!onSub;
-    const q = qty || 0;
     return (
         <div className="flex gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0 sully-chat-card-item">
             <div className="w-14 h-14 rounded-lg bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
@@ -143,38 +128,7 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCa
                         ))}
                     </div>
                 )}
-                <div className="flex items-center justify-between mt-1 gap-2">
-                    {price != null
-                        ? <div className="text-[12px] font-bold text-[#16386F] sully-chat-card-price">{fmtMoney(price)}</div>
-                        : <div className="flex-1" />}
-                    <div className="flex items-center gap-1 shrink-0">
-                        {onCandidate && (
-                            <button
-                                type="button"
-                                onClick={onCandidate}
-                                title="询问角色对此商品的看法"
-                                className="px-1.5 py-0.5 rounded-md bg-white border border-[#DDD3BC] text-[#16386F] text-[10px] font-bold active:scale-95 transition-transform sully-chat-card-action"
-                            >{tapArea('-ml-3 -mr-[52px] w-16 min-w-16', 'h-[41px] -mt-[19px] -mb-[22px]')}💭 问 ta</button>
-                        )}
-                        {showStepper && (
-                            <div className="flex items-center bg-white border border-[#DDD3BC] rounded-md">
-                                {/* z-[1]：减号的点按范围盖住右侧数字的一角，否则会被数字挡住 */}
-                                <button
-                                    type="button"
-                                    onClick={onSub}
-                                    disabled={q <= 0}
-                                    className={`z-[1] w-6 h-6 rounded-l-[5px] flex items-center justify-center text-[14px] font-bold ${q <= 0 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#F2ECDD]'} sully-chat-card-action`}
-                                >−{tapArea('-ml-[21px] -mr-[17px] w-[38px] min-w-[38px]')}</button>
-                                <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700 sully-chat-card-value">{q}</span>
-                                <button
-                                    type="button"
-                                    onClick={onAdd}
-                                    className="w-6 h-6 rounded-r-[5px] flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action"
-                                >+{tapArea('-ml-[26px] -mr-[18px] w-11 min-w-11')}</button>
-                            </div>
-                        )}
-                    </div>
-                </div>
+                {price != null && <div className="mt-1 text-[12px] font-bold text-[#16386F] sully-chat-card-price">{fmtMoney(price)}</div>}
             </div>
         </div>
     );
@@ -254,78 +208,24 @@ const StoreList: React.FC<{ data: any }> = ({ data }) => {
     );
 };
 
-// ========== 子卡片: 菜单列表 (可分页 + 可选购) ==========
+// ========== 子卡片: 菜单列表 (可分页) ==========
 
 const itemKey = (item: any, idx: number): string => {
     return String(item?.code || item?.productCode || item?.skuCode || item?.goodsCode || item?.id || `idx-${idx}`);
 };
 
-const itemToCart = (item: any): LuckinCartItem => ({
-    code: pickFirst<string>(item, ['skuCode', 'code', 'productCode', 'goodsCode']),
-    name: pickFirst<string>(item, ['name', 'productName', 'title', 'goodsName', 'commodityName', 'displayName']) || '瑞幸商品',
-    price: pickFirst<any>(item, ['estimatePrice', 'currentPrice', 'price', 'salePrice', 'memberPrice', 'realPrice', 'sellPrice', 'initialPrice']),
-    image: pickFirst<string>(item, ['pictureUrl', 'breviaryPicUrl', 'bigPicUrl', 'image', 'imageUrl', 'pic', 'picUrl', 'img', 'icon', 'thumbnail', 'productImage']),
-    qty: 1,
-});
-
-const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items: LuckinCartItem[]) => void; onCandidate?: (item: LuckinCartItem) => void }> = ({ items, pageSize = 6, onSendCart, onCandidate }) => {
+const MenuList: React.FC<{ items: any[]; pageSize?: number }> = ({ items, pageSize = 6 }) => {
     const [page, setPage] = useState(0);
-    const [selected, setSelected] = useState<Record<string, number>>({});
 
     const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
     const safePage = Math.min(page, totalPages - 1);
     const start = safePage * pageSize;
     const shown = items.slice(start, start + pageSize);
 
-    const change = (k: string, delta: number) => {
-        setSelected(s => {
-            const cur = s[k] || 0;
-            const next = Math.max(0, Math.min(20, cur + delta));
-            const out = { ...s };
-            if (next === 0) delete out[k]; else out[k] = next;
-            return out;
-        });
-    };
-
-    const cart = useMemo(() => {
-        const out: LuckinCartItem[] = [];
-        items.forEach((it, i) => {
-            const k = itemKey(it, i);
-            const q = selected[k];
-            if (q && q > 0) out.push({ ...itemToCart(it), qty: q });
-        });
-        return out;
-    }, [selected, items]);
-
-    const totalCount = cart.reduce((sum, c) => sum + c.qty, 0);
-    const totalPrice = cart.reduce((sum, c) => {
-        const p = typeof c.price === 'string' ? parseFloat(c.price) : (typeof c.price === 'number' ? c.price : 0);
-        return sum + (isFinite(p) ? p * c.qty : 0);
-    }, 0);
-
-    const handleSend = () => {
-        if (!cart.length || !onSendCart) return;
-        onSendCart(cart);
-        setSelected({});
-        trackEvent('把瑞幸购物车发给角色');
-    };
-
     return (
         <div>
             <div className="bg-white/70 rounded-lg overflow-hidden border border-[#EFE9DC]">
-                {shown.map((it, idx) => {
-                    const globalIdx = start + idx;
-                    const k = itemKey(it, globalIdx);
-                    const q = selected[k] || 0;
-                    return <MenuItemRow
-                        key={k}
-                        item={it}
-                        qty={q}
-                        onAdd={onSendCart ? () => change(k, 1) : undefined}
-                        onSub={onSendCart ? () => change(k, -1) : undefined}
-                        onCandidate={onCandidate ? () => onCandidate({ ...itemToCart(it), qty: 1 }) : undefined}
-                    />;
-                })}
+                {shown.map((item, index) => <MenuItemRow key={itemKey(item, start + index)} item={item} />)}
                 {totalPages > 1 && (
                     <div className="flex items-center justify-between gap-2 px-2 py-1.5 border-t border-[#EFE9DC] bg-[#FAF7F0]/60">
                         <button
@@ -347,24 +247,6 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                     </div>
                 )}
             </div>
-            {onSendCart && totalCount > 0 && (
-                <div className="mt-2 flex items-center gap-2 bg-[#F2ECDD]/90 rounded-lg p-2 border border-[#DDD3BC] sully-chat-card-footer">
-                    <div className="flex-1 min-w-0">
-                        <div className="text-[10px] text-[#0B1F3A]/70 sully-chat-card-note">已选 {totalCount} 件</div>
-                        {totalPrice > 0 && <div className="text-[14px] font-bold text-[#0B1F3A] sully-chat-card-price">{fmtMoney(totalPrice)}</div>}
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => { setSelected({}); trackEvent('清空瑞幸购物车'); }}
-                        className="text-[10px] text-[#16386F] px-2 py-1.5 active:scale-95 sully-chat-card-action"
-                    >{tapArea('-ml-3 -mr-8 w-11 min-w-11')}清空</button>
-                    <button
-                        type="button"
-                        onClick={handleSend}
-                        className="px-3 py-1.5 bg-[#0B1F3A] text-white text-[11px] font-bold rounded-lg shadow active:scale-95 transition-transform sully-chat-card-action"
-                    >发送给角色 →</button>
-                </div>
-            )}
         </div>
     );
 };
@@ -656,7 +538,7 @@ const UnrecognizedDiag: React.FC<{ data: any; toolName: string }> = ({ data, too
 
 // ========== 主入口 ==========
 
-const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, kind = 'generic', onSendCart, onCandidate, cartItems, candidateItem }) => {
+const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, kind = 'generic', cartItems, candidateItem }) => {
     if (kind === 'cart' && cartItems && cartItems.length) {
         return (
             <div className="sully-chat-card-face w-72 rounded-2xl overflow-hidden border border-[#E6DFCF] shadow-sm bg-gradient-to-br from-[#FAF7F0] to-[#F2EEE3]">
@@ -755,7 +637,7 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
                         {isSingleProduct(result) ? (
                             <SingleProductCard data={result} />
                         ) : effectiveKind === 'menu' && menuItems && menuItems.length > 0 && itemsHaveDisplayFields ? (
-                            <MenuList items={menuItems} onSendCart={onSendCart} onCandidate={onCandidate} />
+                            <MenuList items={menuItems} />
                         ) : effectiveKind === 'address' && result ? (
                             <AddressList data={result} />
                         ) : effectiveKind === 'order' && result ? (

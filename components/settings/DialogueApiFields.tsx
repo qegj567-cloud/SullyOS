@@ -189,7 +189,7 @@ export default function DialogueApiFields({
                 min={1}
                 step={1}
                 value={value.maxTokens ?? ''}
-                placeholder="跟随全局，默认 8000"
+                placeholder="留空使用当前功能的默认设置"
                 onChange={(e) => {
                   const raw = e.target.value.trim();
                   if (!raw) {
@@ -203,7 +203,7 @@ export default function DialogueApiFields({
                 className={FIELD_CLASS}
               />
               <span className={`block ${FIELD_HELP_CLASS}`}>
-                限制一次回复的输出量，不是历史消息条数。较小值可减少预留额度，过小可能截断回复；历史输入超限仍需调整上下文或归档。
+                限制一次请求的输出量。普通见面跟随角色的对话 API，记忆宫殿和群聊话题盒跟随记忆 API。额度过小可能截断回复；历史输入超限仍需调整上下文或归档。
               </span>
             </label>
             <div>

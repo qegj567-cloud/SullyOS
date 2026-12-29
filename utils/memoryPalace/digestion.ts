@@ -34,7 +34,7 @@ import { isMemoryAddedAfter } from './memoryDate';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
-import { withReasoningEffort } from '../reasoningEffort';
+import { withMemoryLlmParams } from './requestParams';
 import { describeOutputLimit } from '../outputLimit';
 import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
 import { getCloudGenJob } from '../cloudGen/registry';
@@ -460,8 +460,7 @@ async function callDigestLLM(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({ model: llmConfig.model, messages, ...params, stream: false }, llmConfig)),
-                __sullyFixedOutputLimit: true,
+                body: JSON.stringify(withMemoryLlmParams({ model: llmConfig.model, messages, ...params, stream: false }, llmConfig)),
             },
             2, 120_000, digestApiMeta(charId, charName)
         );
@@ -1200,7 +1199,7 @@ ${memoryContext}
 严格 JSON 格式回复：
 {"style": "emotional", "ruminationTendency": 0.3, "reasoning": "理由"}`;
 
-    console.log(`🎭 [PersonalityDetect] ${charId} → 调用 LLM（model=${llmConfig.model}, max_tokens=8000）`);
+    console.log(`🎭 [PersonalityDetect] ${charId} → 调用 LLM（model=${llmConfig.model}）`);
     try {
         const data = await safeFetchJson(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
@@ -1211,7 +1210,7 @@ ${memoryContext}
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({
+                body: JSON.stringify(withMemoryLlmParams({
                     model: llmConfig.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -1222,7 +1221,6 @@ ${memoryContext}
                     max_tokens: 8000,
                     stream: false,
                 }, llmConfig)),
-                __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '人格审视' }
         );

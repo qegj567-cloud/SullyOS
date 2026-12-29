@@ -23,6 +23,7 @@ import { readRecallRuntimeSnapshot } from './trace';
 import { hasRelativeTime, hasMatchingRelativeSource, relativeTimeEnabled } from './relativeTime';
 import { getLocalDateKey } from '../localDate';
 import { withReasoningEffort } from '../reasoningEffort';
+import { withMemoryLlmParams } from './requestParams';
 
 function generateId(): string {
     return `mn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -622,15 +623,15 @@ ${fictionalDates ? '如果原文只有操作指令、没有任何剧情发生，
 }
 
 /** 解析一次提取响应。截断、格式不对时抛错，由调用方留痕。 */
-export function parseExtractionResponse(data: any, input: ExtractionParseInput): BufferExtractionResult {
+export function parseExtractionResponse(data: any, input: ExtractionParseInput, requireComplete = input.fictional): BufferExtractionResult {
     const { messages, charId, relatedMemories, pinnedMemories, includeEntities, linkDates, fictional } = input;
-    const reply = fictional ? extractContent(data) : data.choices?.[0]?.message?.content || '';
+    const reply = requireComplete ? extractContent(data) : data.choices?.[0]?.message?.content || '';
     if (isOutputLimitReason(readFinishReason(data))) {
         throw new Error(EXTRACTION_TRUNCATED_MESSAGE);
     }
-    if (fictional && data.choices?.[0]?.finish_reason === 'content_filter') throw new Error('剧情记忆提取被上游拦截');
-    const parsed = fictional ? parseCompleteExternalMemoryReply(reply) : safeParseJsonArray(reply);
-    if (fictional && !parsed.every(validStoryExtractionItem)) {
+    if (requireComplete && readFinishReason(data) === 'content_filter') throw new Error('剧情记忆提取被上游拦截');
+    const parsed = requireComplete ? parseCompleteExternalMemoryReply(reply) : safeParseJsonArray(reply);
+    if (requireComplete && !parsed.every(validStoryExtractionItem)) {
         throw new Error('模型返回了缺少事件正文或 room 的条目，本批未归档');
     }
 
@@ -727,7 +728,8 @@ export async function extractMemoriesFromBuffer(
     }
 
     const request = buildExtractionRequest(messages, charId, charName, charContext, userName, relatedMemories, pinnedMemories, storyTimes, storyMemory);
-    const { fictional } = request.parse;
+    const requireComplete = request.parse.fictional || !!llmConfig.requireCompleteExtraction;
+    const body = { model: llmConfig.model, messages: request.messages, ...request.params, stream: false };
 
     const responseInfo: LlmResponseInfo = {};
     try {
@@ -736,7 +738,7 @@ export async function extractMemoriesFromBuffer(
             {
                 signal: llmConfig.signal,
                 __sullyResponseInfo: responseInfo,
-                __sullyTimeoutIncludesBody: fictional,
+                __sullyTimeoutIncludesBody: requireComplete,
                 // 下面自己认「达到输出上限」并给了专门的处理
                 __sullyAllowEmptyOutput: true,
                 method: 'POST',
@@ -744,18 +746,15 @@ export async function extractMemoriesFromBuffer(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({
-                    model: llmConfig.model,
-                    messages: request.messages,
-                    ...request.params,
-                    stream: false,
-                }, llmConfig)),
+                body: JSON.stringify(request.parse.fictional
+                    ? withReasoningEffort(body, llmConfig)
+                    : withMemoryLlmParams(body, llmConfig)),
             },
             2, 180_000, extractionApiMeta(charId, charName)
         );
 
         responseInfo.bodyRead = true;
-        return parseExtractionResponse(data, request.parse);
+        return parseExtractionResponse(data, request.parse, requireComplete);
     } catch (err) {
         llmConfig.signal?.throwIfAborted(); // 用户停止不是失败，不进「查看报错」
         const report = extractionFailureReport(llmConfig, responseInfo, messages.length, charName, err);

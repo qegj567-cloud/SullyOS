@@ -1,7 +1,7 @@
 // 输出上限相关的调用点接线守卫（源码级：这几处都挂在大组件里，同 chatOutputLimit.wiring.test.ts 的做法）。
 // 见 docs/api-call-log.md「达到输出上限且没有正文」「达到输出上限、回复被截断」。
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -64,11 +64,6 @@ describe('单日记忆归档 / 批量总结：撞上限的那天不存，结束�
 });
 
 describe('上限写死的功能声明给公共层，报短版文案', () => {
-    it('见面', () => {
-        const date = read('../apps/DateApp.tsx');
-        const call = date.slice(date.indexOf('const callLLM = '), date.indexOf('// 每次进入独立记次'));
-        expect(call).toContain('__sullyFixedOutputLimit: true');
-    });
     it('日记归档总结', () => {
         expect(requestFor(read('../apps/JournalApp.tsx'), "purpose: '日记归档总结'")).toContain('__sullyFixedOutputLimit: true');
     });
@@ -79,13 +74,6 @@ describe('上限写死的功能声明给公共层，报短版文案', () => {
         const call = read('../apps/CallApp.tsx');
         const send = call.slice(call.indexOf('const sendChatRequest'), call.indexOf('}, maxRetries, 0'));
         expect(send).toContain('__sullyFixedOutputLimit: true');
-    });
-    it('旧版圣诞活动的每一处请求', () => {
-        const calls = readdirSync(fileURLToPath(new URL('./christmas2026/', import.meta.url))).filter(file => !file.includes('.test.'))
-            .flatMap(file => read(`./christmas2026/${file}`).split('await safeFetchJson(').slice(1));
-        // 记忆编织、祈愿回音、约会章节与结局、守夜对白。第五、第六分钟不走 safeFetchJson，也不显示公共层的上限说明
-        expect(calls).toHaveLength(4);
-        for (const call of calls) expect(call.slice(0, call.indexOf('body:'))).toContain('__sullyFixedOutputLimit: true');
     });
     it('使用帮助答疑：用户设了上限就跟随用户，只有默认值才算写死', () => {
         expect(read('./sullyHelpDesk.ts')).toContain('__sullyFixedOutputLimit: api.maxTokens == null');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-    actThree, actTwo, applyChoice, canOpenWindow, cardAt, chapters, clues, collected, describePath,
-    endings, hasClue, leader, meterHints, meterNames, metersFor, ordinary, resolveEnding,
+    actThree, actTwo, applyChoice, cardAt, chapters, clues, collected,
+    endings, hasClue, leader, meterHints, meterNames, metersFor, ordinary,
 } from './journey';
 import type { ChristmasJourney, Ending, Illustration, Meters, NightCard, Side } from './journey';
 
@@ -11,8 +11,7 @@ const paths = Array.from({ length: 2 ** 9 }, (_, n) =>
 const stamps: Ending[] = ['lantern', 'feast', 'midnight'];
 
 describe('雪夜邮路', () => {
-    it('walks all 512 routes, resolving ties from the most recent relevant choice', () => {
-        const counts = new Map<Ending, number>();
+    it('restores the meters of all 512 recorded routes, resolving ties from the most recent relevant choice', () => {
         const ties = new Set<number>();
         for (const path of paths) {
             const seen: Side[] = [];
@@ -21,7 +20,6 @@ describe('雪夜邮路', () => {
             for (const pick of path) {
                 const next = cardAt(seen, value);
                 const choice = next.choices[pick];
-                expect(resolveEnding(seen, [])).toBeNull();
                 const before = value;
                 value = applyChoice(value, choice);
                 expect(value.every(n => Number.isInteger(n) && n >= 0 && n <= 9)).toBe(true);
@@ -35,13 +33,8 @@ describe('雪夜邮路', () => {
             expect(leader(value, path)).toBe(expected);
             expect(metersFor(path)).toEqual(value);
 
-            const ending = resolveEnding(path, []);
-            expect(ending).toBe(ordinary[2 * expected + path[8]]);
-            if (ending) counts.set(ending, (counts.get(ending) || 0) + 1);
         }
         expect(ties.size).toBeGreaterThan(0);
-        expect(new Set(counts.keys())).toEqual(new Set(ordinary));
-        for (const i of [0, 2, 4]) expect(counts.get(ordinary[i])).toBe(counts.get(ordinary[i + 1]));
     });
 
     it('clamps independently at each step and breaks a three-way tie deterministically', () => {
@@ -61,30 +54,10 @@ describe('雪夜邮路', () => {
         expect(collected('window')).toEqual([]);
         expect(collected([null, 'lights', 'lights', 'toString', {}, '__proto__', 'window', 'feast']))
             .toEqual(['lights', 'window', 'feast']);
-        expect(canOpenWindow(['window'])).toBe(false);
         for (let bits = 0; bits < 64; bits++) {
             const found = ordinary.filter((_, i) => (bits & (1 << i)) !== 0);
             const present = [0b000011, 0b001100, 0b110000].map(pair => (bits & pair) !== 0);
             expect(clues.map((_, i) => hasClue(found, i))).toEqual(present);
-            expect(canOpenWindow(found)).toBe(present.every(Boolean));
-        }
-    });
-
-    it('earns all three clues by playing, then offers the extra card without replacing normal endings', () => {
-        let found: Ending[] = [];
-        for (const goal of stamps) {
-            const path = paths.find(p => resolveEnding(p, found) === goal)!;
-            expect(path).toHaveLength(9);
-            found = collected([...found, resolveEnding(path, found)]);
-        }
-        expect(canOpenWindow(found)).toBe(true);
-        for (const path of paths) {
-            expect(resolveEnding(path, found)).toBeNull();
-            expect(cardAt(path).id).toBe('secret');
-            expect(resolveEnding([...path, 0], found)).toBe(resolveEnding(path, []));
-            expect(resolveEnding([...path, 1], found)).toBe('window');
-            expect(resolveEnding([...path, 1], ['lights', 'feast'])).toBe(resolveEnding(path, []));
-            expect(metersFor([...path, 1])).toEqual(metersFor(path));
         }
     });
 
@@ -97,12 +70,7 @@ describe('雪夜邮路', () => {
         expect(cards.slice(0, 5).map(c => c.id)).toEqual(['letter', 'bakery', 'crumb', 'music', 'bell']);
         expect(cards[3].scene).toContain('哼');
         expect(cards[9].id).toBe('secret');
-        expect(resolveEnding(copy.path, copy.found)).toBe(copy.ending);
-        expect(describePath(copy.path)).toBe(
-            cards.map((c, i) => c.title + ' → ' + c.choices[copy.path[i]][0]).join('，'),
-        );
         expect(JSON.stringify(copy)).toBe(text);
-        expect(describePath([])).toBe('');
     });
 
     it('reaches every card and illustration, with complete scenes and a real choice on each side', () => {

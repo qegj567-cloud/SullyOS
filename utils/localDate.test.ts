@@ -40,6 +40,17 @@ describe('local calendar dates', () => {
         expect(autumn && autumn.end - autumn.start).toBe(25 * 60 * 60 * 1000);
     });
 
+    it('round-trips the year of an old memory across storage and date arithmetic', () => {
+        for (const key of ['0004-02-29', '0099-12-31', '0900-10-11', '1940-01-01']) {
+            const date = parseLocalDateKey(key)!;
+            expect(getLocalDateKey(date)).toBe(key);
+            expect(getLocalDayRange(key)?.start).toBe(date.getTime());
+        }
+        expect(addLocalDays('0099-12-31', 1)).toBe('0100-01-01');
+        expect(getCalendarDayDifference('0099-12-31', '0100-01-01')).toBe(1);
+        expect(parseLocalDateKey('0099-02-29')).toBeNull();
+    });
+
     it('virtual day changes at 06:00 and handles month boundaries', () => {
         process.env.TZ = 'Asia/Shanghai';
         expect(getVirtualDayKey(new Date(2026, 2, 1, 5, 59))).toBe('2026-02-28');

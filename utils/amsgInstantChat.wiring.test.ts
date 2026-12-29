@@ -162,10 +162,10 @@ describe('useChatAI 的分流接缝', () => {
     // MCP 地址够不着，这一轮留在本地是对的。哪一种没留痕，都是「开关亮着、消息照常出来」的
     // 静默分流，用户查无可查。
     const routing = routingSrc();
-    // 点单那三个来源和 payload.flags 同源，只是算得更早；SAR 那一条看的是模块计划 +
+    // 聊天点单和麦当劳窗口这两个来源和 payload.flags 同源，只是算得更早；SAR 那一条看的是模块计划 +
     // 那台 Worker 的 bundle 结论（见下面那条专门的用例）。
     for (const source of [
-      'luckinChatRef?.current?.active', 'mcdMiniOpen', 'luckinMiniOpen',
+      'luckinChatRef?.current?.active', 'mcdMiniOpen',
       'sarModulePlan.requiresEnvelope', 'instantChatReadiness.workerBundleCurrent === false',
     ]) {
       expect(routing).toContain(source);

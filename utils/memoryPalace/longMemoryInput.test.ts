@@ -18,11 +18,13 @@ describe('long scene extraction', () => {
     it('向量归档只请求所选分类，不把不合设置的条目写入本分支', async () => {
         const charId = storyTheaterThreadId('novel');
         const floor = { ...message('渡口交还玉佩'), charId, metadata: { source: 'story_theater' } };
-        const extract = () => extractMemoriesFromBuffer([floor], charId, '渡口', config, undefined, undefined, [], [],
+        const extract = () => extractMemoriesFromBuffer([floor], charId, '渡口', { ...config, maxTokens: 1234 }, undefined, undefined, [], [],
             new Map(), { record: ['plot', 'items'], recall: [], depth: 'balanced' });
         fetchJson.mockResolvedValueOnce(reply('[{"content":"【物品去向】玉佩交还。","room":"living_room"}]'));
         expect((await extract()).memories[0].content).toBe('【物品去向】玉佩交还。');
-        const guide = JSON.parse(String(fetchJson.mock.calls[0][1]?.body)).messages[0].content;
+        const request = JSON.parse(String(fetchJson.mock.calls[0][1]?.body));
+        expect(request.max_tokens).toBe(12000);
+        const guide = request.messages[0].content;
         expect(guide).toContain('【物品去向】');
         expect(guide).not.toContain('【场景变化】');
         fetchJson.mockResolvedValueOnce(reply('[{"content":"【场景变化】离开渡口。","room":"living_room"}]'));
@@ -89,6 +91,15 @@ describe('long scene extraction', () => {
     it('rejects the whole multi-request extraction if a later batch fails', async () => {
         fetchJson.mockResolvedValueOnce(reply('[{"content":"第一批","room":"living_room"}]')).mockRejectedValueOnce(new Error('network'));
         await expect(extractMemoriesFromBuffer([message('甲'.repeat(13000)), message('乙'.repeat(13000), 2)], 'c', '角色', config)).rejects.toThrow('network');
+    });
+    it.each([
+        reply('[{"content":"第一幕","room":"living_room"},{"content":"第二幕"}]'),
+        reply('[{"content":"第一幕","room":"living_room"},{"content":"第二幕'),
+        reply('[{"content":"第一幕","room":"living_room"}]', 'content_filter'),
+    ])('角色转化拒绝只提取出一部分的档案，留给用户重试', async response => {
+        fetchJson.mockResolvedValue(response);
+        await expect(extractMemoriesFromBuffer([message('第一、二幕')], 'c', '角色',
+            { ...config, requireCompleteExtraction: true })).rejects.toThrow();
     });
 });
 

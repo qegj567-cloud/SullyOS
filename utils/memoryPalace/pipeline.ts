@@ -26,7 +26,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
 
 import type { APIConfig, CharacterAccommodationPolicy, DialogueApiConfig, MemoryPalaceWaterlineConfig, Message, StoryMemorySettings } from '../../types';
 import type { EmbeddingConfig, EventBox, MemoryNode, PersonalityStyle, RemoteVectorConfig, ScoredMemory } from './types';
-import { readStoredMainApi, resolveAuxiliaryApi } from '../apiSlots';
+import { readStoredMainApi, resolveMemoryApi } from '../apiSlots';
 import type { LlmApiType } from '../llmEndpoint';
 import { getOneShotTargetHighWaterMark } from './bufferCount';
 import {
@@ -99,7 +99,6 @@ import {
     analyzeLocalContext,
     RECALL_GATE_ROUTE_THRESHOLD,
     type LocalContextOverrides,
-    type RecallPlan,
 } from './recallRouter';
 import {
     analyzeExplicitEntitySignals,
@@ -107,11 +106,6 @@ import {
     mergeExplicitEntityCandidates,
     type ExplicitEntityAnalysis,
 } from './explicitEntityRecall';
-import {
-    buildEventBoxLightIndex,
-    lookupEventBoxLightCandidates,
-    mergeEventBoxLightCandidates,
-} from './eventBoxLightIndex';
 import { analyzeUserInteraction } from './interactionAdaptation';
 import { analyzeDeepEngagement } from './deepEngagement';
 import {
@@ -150,6 +144,8 @@ import {
 export interface LightLLMConfig {
     /** Manual wizard: compression must not start another plate request. */
     deferPlateMaintenance?: boolean;
+    /** Archival transfers mark a whole source complete. A partial model reply must be retried. */
+    requireCompleteExtraction?: boolean;
     /** 本次运行的停止信号，请求都带上它；不随配置保存 */
     signal?: AbortSignal;
     baseUrl: string;
@@ -158,7 +154,8 @@ export interface LightLLMConfig {
     apiType?: LlmApiType;
     presetId?: string;
     presetFp?: string;
-    /** 副 API 自己设的推理强度；回退到主 API 时没有（resolveAuxiliaryApi 已清掉） */
+    maxTokens?: number;
+    /** 副 API 自己设的推理强度；回退到主 API 时没有。 */
     reasoningEffort?: DialogueApiConfig['reasoningEffort'];
 }
 
@@ -172,7 +169,7 @@ export function resolveMemoryPalaceLlm(
     globalApi?: Partial<APIConfig> | null,
 ): APIConfig {
     const fallbackMain = (globalApi ?? readStoredMainApi() ?? { baseUrl: '', apiKey: '', model: '' }) as APIConfig;
-    return resolveAuxiliaryApi(lightLLM, fallbackMain);
+    return resolveMemoryApi(lightLLM, fallbackMain);
 }
 
 /**
@@ -420,8 +417,6 @@ export interface RecallRetrievalOptions {
     fictionalInput?: boolean;
     onRecallReceipt?: (ids: string[]) => void;
     explicitEntityAnalysis?: ExplicitEntityAnalysis;
-    /** 预留 Resolver 补救 query：只增加检索支路，不替换原始 user spikes。 */
-    recallPlan?: RecallPlan;
     /** 调用方专用的最终召回/格式化上限；默认聊天仍保持 15。 */
     formatterMaxOutputItems?: number;
     /** 隐去召回结果上的现实日期与「今天/距今X天」标注（用于虚构剧场与关掉线下时间感知的见面）。 */
@@ -453,7 +448,6 @@ export async function retrieveMemories(
         finally { retrieveTimings.push({ label, kind, ms: Math.round(performance.now() - t0) }); }
     };
     let explicitEntityTelemetry: RecallRetrievalTelemetry['explicitEntity'];
-    let eventBoxMetadataTelemetry: RecallRetrievalTelemetry['eventBoxMetadata'];
     try {
         // 1. 构建查询 —— per-message 多路检索策略：
         //
@@ -540,16 +534,6 @@ export async function retrieveMemories(
         });
         // 保留最后 MAX_SPIKES 条（如果超过上限，优先保留最近的）
         const effectiveSpikes = userSpikes.slice(-MAX_SPIKES);
-        const routerSpikes = recallOptions?.recallPlan?.route
-            ? recallOptions.recallPlan.queries.map((query, index) => ({
-                label: `r${index + 1}`,
-                text: query.text,
-                scope: query.scope,
-                weight: query.weight,
-                source: query.source,
-            }))
-            : [];
-        const eventBoxRouterSpikes = routerSpikes.filter(spike => spike.scope === 'event_box');
 
         const contextQuery = [queryOverride, contextTurns.map(m => m.content).join('\n')]
             .filter(Boolean)
@@ -578,9 +562,6 @@ export async function retrieveMemories(
         }
         effectiveSpikes.forEach(s => {
             console.log(`  🎯 ${s.label} (${s.text.length} 字)`);
-        });
-        routerSpikes.forEach(s => {
-            console.log(`  🧭 ${s.label} [${s.scope}|w=${s.weight.toFixed(2)}${s.source ? `|${s.source}` : ''}] (${s.text.length} 字)`);
         });
         console.log(`📄 context query (${contextQuery.length} 字，${contextTurns.length} 条 context 消息)`);
         if (fallbackQuery) console.log(`⚠️  fallback query (${fallbackQuery.length} 字)`);
@@ -662,26 +643,9 @@ export async function retrieveMemories(
             //   3. 远程向量路径不消费 allVectors，所以远程开启且没熔断时跳过
             //      allVectors 预取，避免无效 IO。
             const contextQueryTrimmed = contextQuery.trim();
-            const searchPaths = [
-                ...effectiveSpikes.map(spike => ({
-                    label: spike.label,
-                    text: spike.text,
-                    kind: 'user' as const,
-                    scope: 'memory' as const,
-                    multiplier: 1,
-                })),
-                ...routerSpikes.map(spike => ({
-                    label: spike.label,
-                    text: spike.text,
-                    kind: 'router' as const,
-                    scope: spike.scope,
-                    // Resolver 是补充信号：高权重时接近原始支路，低权重时仍保守降权。
-                    multiplier: 0.65 + 0.35 * spike.weight,
-                })),
-            ];
             // 把 rerank 的 joined query 也塞进同一次 getEmbeddings，共享 embedding RTT
             const queriesToEmbed: string[] = [
-                ...searchPaths.map(path => path.text),
+                ...effectiveSpikes.map(path => path.text),
                 ...(contextQueryTrimmed ? [contextQuery] : []),
                 ...(doRerank ? [joinedUserQuery] : []),
             ];
@@ -692,25 +656,23 @@ export async function retrieveMemories(
                 useRemoteVector
                     ? Promise.resolve(undefined)
                     : tRetrieve('MemoryVectorDB.getAllByCharId', 'IDB', MemoryVectorDB.getAllByCharId(charId)),
-                recallOptions?.explicitEntityAnalysis?.hasSignals || eventBoxRouterSpikes.length > 0
+                recallOptions?.explicitEntityAnalysis?.hasSignals
                     ? tRetrieve('EventBoxDB.getByCharId(recall)', 'IDB', EventBoxDB.getByCharId(charId))
                     : Promise.resolve(undefined),
             ]);
             explicitNodesSnapshot = allNodes;
             explicitEventBoxesSnapshot = allEventBoxes;
 
-            const pathPromises = searchPaths.map((path, i) =>
+            const pathPromises = effectiveSpikes.map((path, i) =>
                 hybridSearch(path.text, charId, embeddingConfig, PER_QUERY_TOP_K, remoteVectorConfig, {
                     queryVector: queryVectors[i],
                     allNodes,
                     allVectors,
-                }).then(pathResults => path.scope === 'event_box'
-                    ? pathResults.filter(result => Boolean(result.node.eventBoxId || result.node.isBoxSummary))
-                    : pathResults)
+                })
             );
             const contextPromise = contextQueryTrimmed
                 ? hybridSearch(contextQuery, charId, embeddingConfig, PER_QUERY_TOP_K, remoteVectorConfig, {
-                    queryVector: queryVectors[searchPaths.length],
+                    queryVector: queryVectors[effectiveSpikes.length],
                     allNodes,
                     allVectors,
                 })
@@ -775,9 +737,8 @@ export async function retrieveMemories(
 
             // ─── 调试日志：每条 spike 的完整结果 ─────────────────
             spikeResultsArr.forEach((spikeResults, idx) => {
-                const s = searchPaths[idx];
-                const icon = s.kind === 'router' ? '🧭' : '🎯';
-                console.groupCollapsed(`🏰 [Retrieve] ${icon} ${s.label} 搜命中 ${spikeResults.length} 条`);
+                const s = effectiveSpikes[idx];
+                console.groupCollapsed(`🏰 [Retrieve] 🎯 ${s.label} 搜命中 ${spikeResults.length} 条`);
                 spikeResults.forEach((r, i) => console.log(fmt(r, `#${i + 1} `)));
                 console.groupEnd();
             });
@@ -795,20 +756,14 @@ export async function retrieveMemories(
             // 合并：每条记忆取 max(所有 spike 分, context 分×折扣)
             const merged = new Map<string, ScoredMemory>();
             spikeResultsArr.forEach((spikeResults, idx) => {
-                const path = searchPaths[idx];
-                const label = path.label;
+                const label = effectiveSpikes[idx].label;
                 for (const r of spikeResults) {
-                    const weighted = path.multiplier === 1 ? r : {
-                        ...r,
-                        finalScore: r.finalScore * path.multiplier,
-                        roomScore: r.roomScore * path.multiplier,
-                    };
                     const trace = sourceTrace.get(r.node.id) ?? { spikeScores: new Map<string, number>() } as TraceEntry;
-                    trace.spikeScores.set(label, weighted.finalScore);
+                    trace.spikeScores.set(label, r.finalScore);
                     sourceTrace.set(r.node.id, trace);
                     const existing = merged.get(r.node.id);
-                    if (!existing || weighted.finalScore > existing.finalScore) {
-                        merged.set(r.node.id, weighted);
+                    if (!existing || r.finalScore > existing.finalScore) {
+                        merged.set(r.node.id, r);
                     }
                 }
             });
@@ -850,7 +805,7 @@ export async function retrieveMemories(
             });
             console.groupEnd();
 
-            console.log(`🏰 [Retrieve] 多路检索汇总：${effectiveSpikes.length} 个原始 spike + ${routerSpikes.length} 个 Resolver 补救 query + ${contextResults.length > 0 ? 'context' : '无 context'} → 合并 top ${results.length}`);
+            console.log(`🏰 [Retrieve] 多路检索汇总：${effectiveSpikes.length} 个原始 spike + ${contextResults.length > 0 ? 'context' : '无 context'} → 合并 top ${results.length}`);
         } else {
             // 冷启动兜底：仅用 fallback 单 query
             const useRemoteVector = await canSearchRemote(remoteVectorConfig, charId);
@@ -891,52 +846,6 @@ export async function retrieveMemories(
             console.groupCollapsed(`🏰 [Retrieve] 单 query 兜底命中 ${results.length} 条（无末尾 user 消息）`);
             results.forEach((r, i) => console.log(fmt(r, `#${i + 1} `)));
             console.groupEnd();
-        }
-
-        // 2.4 EventBox 本地轻索引：Resolver 的 event_box query 已经走完上面的旧 hybrid recall，
-        //     这里再补查 box.name/tags/summary/live metadata。两路合流，不替换旧结果、不额外调 API。
-        if (eventBoxRouterSpikes.length > 0) {
-            const eventBoxT0 = performance.now();
-            try {
-                if (!explicitNodesSnapshot || !explicitEventBoxesSnapshot) {
-                    [explicitNodesSnapshot, explicitEventBoxesSnapshot] = await Promise.all([
-                        MemoryNodeDB.getByCharId(charId),
-                        EventBoxDB.getByCharId(charId),
-                    ]);
-                }
-                const index = buildEventBoxLightIndex(explicitNodesSnapshot, explicitEventBoxesSnapshot);
-                const lookup = lookupEventBoxLightCandidates(index, eventBoxRouterSpikes);
-                results = mergeEventBoxLightCandidates(
-                    results,
-                    lookup.candidates,
-                    recallOptions?.recallPlan?.confidence ?? 0,
-                );
-                eventBoxMetadataTelemetry = {
-                    status: lookup.candidates.length > 0 ? 'hit' : 'miss',
-                    durationMs: Math.round(performance.now() - eventBoxT0),
-                    queryCount: eventBoxRouterSpikes.length,
-                    indexedBoxCount: index.indexedBoxCount,
-                    matchedBoxCount: lookup.matchedBoxCount,
-                    candidateCount: lookup.candidates.length,
-                    matchSources: [...new Set(lookup.candidates.map(candidate => candidate.matchSource))],
-                };
-                console.log(
-                    `📦 [EventBoxRecall] ${eventBoxMetadataTelemetry.status}: `
-                    + `${index.indexedBoxCount} indexed / ${lookup.matchedBoxCount} matched → `
-                    + `${lookup.candidates.length} additive candidates`,
-                );
-            } catch (e: any) {
-                eventBoxMetadataTelemetry = {
-                    status: 'error',
-                    durationMs: Math.round(performance.now() - eventBoxT0),
-                    queryCount: eventBoxRouterSpikes.length,
-                    indexedBoxCount: 0,
-                    matchedBoxCount: 0,
-                    candidateCount: 0,
-                    matchSources: [],
-                };
-                console.warn(`📦 [EventBoxRecall] 本地索引失败（旧召回不受影响）: ${e?.message || e}`);
-            }
         }
 
         // 2.5 明确实体路径：精确查找独立于 vector/BM25 分数，命中项保底进入 formatter。
@@ -1030,7 +939,6 @@ export async function retrieveMemories(
                 outcome: 'empty',
                 reason: 'no_results',
                 explicitEntity: explicitEntityTelemetry,
-                eventBoxMetadata: eventBoxMetadataTelemetry,
             });
             return '';
         }
@@ -1168,7 +1076,6 @@ export async function retrieveMemories(
             outcome: formatted ? 'success' : 'empty',
             reason: formatted ? undefined : 'formatted_empty',
             explicitEntity: explicitEntityTelemetry,
-            eventBoxMetadata: eventBoxMetadataTelemetry,
         });
         return formatted;
 
@@ -1178,7 +1085,6 @@ export async function retrieveMemories(
             outcome: 'error',
             reason: 'exception',
             explicitEntity: explicitEntityTelemetry,
-            eventBoxMetadata: eventBoxMetadataTelemetry,
         });
         return '';
     }
@@ -1509,22 +1415,6 @@ export async function injectMemoryPalace(
                     name: 'entity_lookup',
                     durationMs: entity.durationMs,
                     outcome: entity.status === 'error' ? 'error' : entity.status === 'miss' ? 'empty' : 'ok',
-                });
-            }
-            if (retrievalTelemetry?.eventBoxMetadata) {
-                const eventBox = retrievalTelemetry.eventBoxMetadata;
-                trace.eventBoxMetadataRecall = {
-                    status: eventBox.status,
-                    queryCount: eventBox.queryCount,
-                    indexedBoxCount: eventBox.indexedBoxCount,
-                    matchedBoxCount: eventBox.matchedBoxCount,
-                    candidateCount: eventBox.candidateCount,
-                    matchSources: eventBox.matchSources,
-                };
-                trace.stages.push({
-                    name: 'event_box_lookup',
-                    durationMs: eventBox.durationMs,
-                    outcome: eventBox.status === 'error' ? 'error' : eventBox.status === 'miss' ? 'empty' : 'ok',
                 });
             }
             trace.injection.memoryChars = char.memoryPalaceInjection?.length ?? 0;

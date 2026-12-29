@@ -372,7 +372,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const suppressNextSummaryClickRef = useRef(false);
     // 归档可能由离开前的那份页面发起，本页的状态里没有，所以也看登记的操作
     const sessionBusy = historyState !== 'ready' || sending || Boolean(memoryStatus) || mutatingMessage
-        || (!!storyTask && storyTask.kind !== 'regenerate');
+        || storyTask?.kind === 'archive' || storyTask?.kind === 'floors';
     useEffect(() => {
         if (newReviewId && !sessionBusy && entry.pendingArchiveReview?.id === newReviewId) {
             setNewReviewId('');

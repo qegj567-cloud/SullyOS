@@ -1,4 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { bm25Index } from './bm25Index';
 import { calculateEffectiveImportance } from './consolidation';
 import { hybridSearch } from './hybridSearch';
 import { vectorSearch } from './vectorSearch';
@@ -24,6 +25,22 @@ it('剧情与角色检索双向隔离，即使预载与远端候选混入了同�
             { queryVector: Float32Array.of(1, 0), allNodes, allVectors: [] });
         expect(hits.map(hit => hit.node.id)).toEqual([current.id]);
     }
+});
+
+it.each(['indexed', 'dual'])('已保存的 %s 检索模式会启用关键词索引并排除归档节点', async mode => {
+    const active = node('active', 'study');
+    const archived = { ...node('archived', 'study'), archived: true };
+    localStorage.setItem('bm25_mode', mode);
+    onTestFinished(() => {
+        localStorage.removeItem('bm25_mode');
+        bm25Index.dropAll();
+    });
+    vi.mocked(vectorSearch).mockResolvedValue([]);
+    const hits = await hybridSearch('看花', active.charId, {} as any, 15, undefined,
+        { queryVector: Float32Array.of(1, 0), allNodes: [active, archived], allVectors: [] });
+
+    expect(bm25Index.has(active.charId)).toBe(true);
+    expect(hits.map(hit => hit.node.id)).toEqual([active.id]);
 });
 
 it.each([undefined, null, '', '客厅', 'unknown-room', '__proto__', 'constructor', 'toString', 42])(

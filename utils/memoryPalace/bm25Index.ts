@@ -100,16 +100,6 @@ class BM25IndexManager {
         }
     }
 
-    /** 删除某 charId 的索引（用于 wipe / 角色切换等场景） */
-    drop(charId: string): void {
-        const idx = this.indices.get(charId);
-        if (!idx) return;
-        for (const id of idx.docMeta.keys()) {
-            this.nodeToChar.delete(id);
-        }
-        this.indices.delete(charId);
-    }
-
     /** 清空所有索引（wipe 全量数据时用） */
     dropAll(): void {
         this.indices.clear();
@@ -298,18 +288,6 @@ class BM25IndexManager {
         }
         results.sort((a, b) => b.score - a.score);
         return results;
-    }
-
-    // ─── 调试/校验 ─────────────────────────────────────
-
-    stats(charId: string): { docCount: number; postings: number; totalTokens: number } | null {
-        const idx = this.indices.get(charId);
-        if (!idx) return null;
-        return {
-            docCount: idx.docMeta.size,
-            postings: idx.postings.size,
-            totalTokens: idx.totalTokens,
-        };
     }
 }
 

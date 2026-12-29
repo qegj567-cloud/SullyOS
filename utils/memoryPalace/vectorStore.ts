@@ -7,7 +7,7 @@
  */
 
 import type { EmbeddingConfig, MemoryNode, MemoryVector, RemoteVectorConfig } from './types';
-import { MemoryNodeDB, MemoryVectorDB, ensureFloat32 } from './db';
+import { MemoryNodeDB, MemoryVectorDB, ensureFloat32, getUploadPage } from './db';
 import { cosineSimilarity } from './embedding';
 import { getMemoryEmbeddings } from './memoryEmbeddings';
 import { upsertVector as remoteUpsert } from './supabaseVector';
@@ -44,6 +44,8 @@ export async function vectorizeAndStore(
     remoteVectorConfig?: RemoteVectorConfig,
     options: {
         skipDedup?: boolean;
+        /** Limit existing semantic matches when the caller knows the memory date and meaning. */
+        dedupCandidateIds?: ReadonlySet<string>;
         /** Commit related state in the same local transaction; remote publish still follows success only. */
         commit?: VectorBatchCommit;
         /**
@@ -67,7 +69,14 @@ export async function vectorizeAndStore(
 
     // 2. 加载已有向量用于去重（EventBox summary / 迁移等场景跳过）
     const charId = nodes[0].charId;
-    const existingVectors = options.skipDedup ? [] : await MemoryVectorDB.getAllByCharId(charId);
+    let existingVectors: MemoryVector[] = [];
+    if (!options.skipDedup) {
+        if (!options.dedupCandidateIds) existingVectors = await MemoryVectorDB.getAllByCharId(charId);
+        else if (options.dedupCandidateIds.size) {
+            const candidates = await getUploadPage([...options.dedupCandidateIds]);
+            existingVectors = candidates.filter(item => item.charId === charId);
+        }
+    }
 
     const skippedIds: string[] = [];
     const entries: { node: MemoryNode; vector: MemoryVector }[] = [];

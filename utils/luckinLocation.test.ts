@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeV2Backup } from '../test/fixtures/legacyBackupWriter';
+import LuckinCard from '../components/chat/LuckinCard';
 import LuckinCheckoutCard from '../components/chat/LuckinCheckoutCard';
 import LuckinLocationModal from '../components/luckin/LuckinLocationModal';
 import { useChatAI } from '../hooks/useChatAI';
@@ -101,6 +102,19 @@ const click = async (text: string) => act(async () => {
 });
 
 describe('聊天点单', () => {
+    it('商品卡逐页显示菜单，翻页不调用点单服务', async () => {
+        const items = Array.from({ length: 7 }, (_, index) => ({ productName: '饮品' + (index + 1), skuCode: String(index + 1), price: 12 }));
+        await act(async () => { root.render(createElement(LuckinCard, { toolName: 'searchProductForMcp', kind: 'menu', result: items })); });
+
+        const names = () => [...container.querySelectorAll('.sully-chat-card-item .sully-chat-card-title')].map(element => element.textContent);
+        expect(names()).toEqual(items.slice(0, 6).map(item => item.productName));
+        await click('›');
+        expect(names()).toEqual(['饮品7']);
+        await click('‹');
+        expect(names()).toEqual(items.slice(0, 6).map(item => item.productName));
+        expect(mcpCalls).toEqual([]);
+    });
+
     it('定位由宿主填进请求，模型收到的内容和存下的消息里都没有', async () => {
         const char = { id: 'luckin-chat', name: '甲' } as CharacterProfile;
         await DB.saveCharacter(char);

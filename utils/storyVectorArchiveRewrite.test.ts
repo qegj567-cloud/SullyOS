@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StoryTheaterEntry } from '../types';
+import type { CharacterProfile, StoryTheaterEntry } from '../types';
 import { DB } from './db';
 import { EventBoxDB, MemoryLinkDB, MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
 import { deleteMemoryNode } from './memoryPalace/deleteMemoryNode';
@@ -14,6 +14,8 @@ import {
     regenerateStoryVectorArchive, runStoryAutoArchive, truncateStoryTheaterFrom, unpackLatestStoryArchive,
 } from './storyTheaterArchive';
 import { storyArchiveFloorTimes } from './storyChronology';
+import { convertStoryArchiveToMemory } from './storyRoleMemoryConversion';
+import { saveStoryCreationNotes, storySources } from './storyTheaterMemoryConversion';
 
 vi.mock('./safeApi', async original => ({ ...await original<typeof import('./safeApi')>(), safeFetchJson: vi.fn() }));
 vi.mock('./memoryPalace/memoryEmbeddings', () => ({ getMemoryEmbeddings: vi.fn() }));
@@ -69,6 +71,40 @@ beforeEach(async () => {
 });
 
 describe('重新总结独立向量批次', () => {
+    it('已校对向量重做保留两种回执，拒绝旧条目，拆批后仍可查角色侧的两份记忆', async () => {
+        const actor = { id: 'actor-' + entry.id, name: '阿棠', memoryPalaceEnabled: true, memories: [] } as unknown as CharacterProfile;
+        entry.characterIds = [actor.id];
+        entry.archives[1].reviewedVector = true;
+        await DB.saveCharacter(actor);
+        await DB.saveStoryTheater(entry);
+        const original = storySources(entry, await nodes())[1];
+        const options = { entry, source: original, recipient: actor, date: '2018-06-12',
+            userName: '用户', identityName: '用户', llm: api, embedding };
+        fetchModel.mockResolvedValueOnce(event('我守着刚落锁的城门。'));
+        const { receipt } = await convertStoryArchiveToMemory(options);
+        const noted = await saveStoryCreationNotes(entry, actor, [{ source: original, note: '我们写了守城这一幕。' }], embedding);
+        const note = noted.archives[1].creationNotes![actor.id];
+        const personal = await MemoryNodeDB.getByCharId(actor.id);
+        expect(personal.map(n => n.id).sort()).toEqual([...receipt.memoryIds, ...note.memoryIds].sort());
+
+        // Even identical prose in the regenerated batch has new source IDs.
+        fetchModel.mockResolvedValueOnce(event('城门落锁'));
+        const updated = await regenerate(1);
+        const rewritten = updated.archives[1];
+        expect(rewritten.reviewedVector).toBeUndefined();
+        expect(rewritten.memoryNodeIds).not.toEqual(original.memoryNodeIds);
+        expect(rewritten.memoryConversions?.[actor.id]).toEqual(receipt);
+        expect(rewritten.creationNotes?.[actor.id]).toEqual(note);
+        await expect(convertStoryArchiveToMemory(options)).rejects.toThrow('来源');
+        const source = storySources(updated, await nodes())[1];
+        expect((await convertStoryArchiveToMemory({ ...options, entry: updated, source })).alreadyConverted).toBe(true);
+        await expect(saveStoryCreationNotes(updated, actor, [{ source, note: '另一份摘记' }], embedding)).rejects.toThrow('已保存');
+
+        expect(buildUnpackStoryArchiveConfirmMessage(updated, rewritten, [actor])).toContain(actor.name);
+        await unpackLatestStoryArchive(entry.id, rewritten.id);
+        expect(await MemoryNodeDB.getByCharId(actor.id)).toEqual(personal);
+        expect((await DB.getCharacter(actor.id))!.memories.map(m => m.palaceMemoryId)).toEqual(receipt.memoryIds);
+    });
     it('条目删空后可从原文重新提取，不要求是最新一批，其他批次与楼层归档状态不变', async () => {
         await deleteMemoryNode(entry.archives[0].memoryNodeIds![0]);
         const before = await rows();
