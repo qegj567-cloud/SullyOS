@@ -78,7 +78,7 @@ import { buildLimitsBrief, resolveAmsgLimits } from '../utils/amsgLimits';
 import { buildToolLoopWrapUpPrompt, TOOL_LOOP_FINAL_ROUND_PROMPT } from '../utils/toolLoopFinalRound';
 import { resolveDialogueLlmParams } from '../utils/dialogueLlmParams';
 import { withReasoningEffort } from '../utils/reasoningEffort';
-import { buildEmotionEvalPrompt } from '../utils/activeMsgClient';
+import { buildEmotionEvalPrompt, workerRetriesRejectedEffort } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
 import { buildClaudeProxyCompatibilityBody, claudeProxyCompatibilityRetries, isClaudeProxyCompatibilityCandidate } from '../utils/claudeProxyCompat';
 import { LLM_RETRY_LIMIT } from '../utils/llmRetry';
@@ -125,12 +125,14 @@ export const buildDialogueRequestBase = (input: {
     thinkingActive: boolean;
     legacyToolModeActive: boolean;
     amsg2ToolsInjected: boolean;
+    staleWorker?: boolean;
 }): any => {
     const params = resolveDialogueLlmParams({
         api: { ...input.api, temperature: input.api.temperature ?? input.fallbackTemperature },
         thinkingActive: input.thinkingActive,
         legacyToolModeActive: input.legacyToolModeActive,
         amsg2ToolsInjected: input.amsg2ToolsInjected,
+        staleWorker: input.staleWorker,
     });
     return {
         // 没填模型名时原样留空（不写成空串）。
@@ -1183,9 +1185,8 @@ export const useChatAI = ({
             const apiT0 = performance.now();
             const userStream = (effectiveApi as any).stream ?? apiConfig.stream ?? false;
             // 思考过程展示开启时显式向后端请求 extended thinking（取值规则见 resolveDialogueLlmParams）。
-            // ⚠️ 工具模式(瑞幸点单/麦当劳)下绝不带 thinking/reasoning 参数: "thinking + tools" 同发
-            //    Gemini 等会直接 400 INVALID_ARGUMENT —— 表现就是"开了思考链的角色一点单就报错,
-            //    换个没开思考链的角色就好"。工具循环优先, 思考链这一轮让步。
+            // 工具模式(点单 / MCP)下不带心象那组思考参数: "thinking + tools" 同发时有的 Gemini 接口
+            // 直接 400 INVALID_ARGUMENT, 工具循环优先。用户指定的推理强度另按 effortBlockedByTools 取舍。
             const toolModeActive = payload.flags.luckinChatActive || payload.flags.mcdActive || payload.flags.luckinActive || payload.flags.mcpChatActive;
             // 主动消息 2.0 排程，两个值各管一件事：
             //   · amsg2ScheduleEnabled：角色这一轮有没有排程能力（worker 已配置 + 角色没关）。
@@ -1207,6 +1208,7 @@ export const useChatAI = ({
                 legacyToolModeActive: !!toolModeActive,
                 // 正文模式请求里没有 tools，「thinking + tools 同发被打回」无从发生。
                 amsg2ToolsInjected: amsg2ToolMode === 'native',
+                staleWorker: instantChatRoute && !await replyStep(workerRetriesRejectedEffort),
             });
             // 流式时显式要求 usage 统计随末尾 chunk 一起返回，否则 token 徽标拿不到数据
             if (userStream) {

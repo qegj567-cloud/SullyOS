@@ -75,8 +75,9 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
   名可能带点号；跨服务器还会重名。`buildMcpOpenAITools()` 返回
   `resolve: Map<暴露名, {server, toolName}>`，执行时必须经它换回真实名。
 - **本地聊天路径的 MCP 模式本轮禁 thinking**
-  （`toolModeActive`，Gemini 系 "thinking + tools" 同发会 400）——与
-  瑞幸/麦当劳既有约束一致，设置卡片里已向用户说明。
+  （`toolModeActive`，有的 Gemini 接口对 "thinking + tools" 同发回 400）——与
+  瑞幸/麦当劳既有约束一致，设置卡片里已向用户说明。用户指定了推理强度的 Gemini 照发，
+  见 [`reasoning-effort.md`](./reasoning-effort.md#带工具的请求)。
 - **即时对话路径下 MCP 由 amsg worker 云端执行**：主动消息 2.0 的即时对话（见
   `plans/amsg2-instant-chat-contract.md`）刻意不把 MCP 排除在外——worker fire 时自己解析 `tool_config`、直连用户配置的 MCP 服务器，
   工具说明块与凭据都由 worker 侧统一供给（客户端这次 POST 顺手把 `tool_config` 传上去）。

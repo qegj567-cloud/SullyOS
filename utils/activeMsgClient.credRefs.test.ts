@@ -90,6 +90,7 @@ beforeEach(() => {
   delete globalConfig.anthropicMessagesSupported;
   delete globalConfig.anthropicMessagesWorkerUrl;
   delete globalConfig.initializedAt;
+  delete globalConfig.workerBundleVersion;
   localStorage.removeItem(STARTUP_UPDATE_CHECK_STORAGE_KEY);
   forgetAllCredIds();
   reiClient.init.mockReset().mockResolvedValue(undefined);
@@ -513,6 +514,22 @@ describe('排程任务的模型参数与本地私聊一致', () => {
     await schedule(undefined, { ...CHAR, showThinkingChain: true, dialogueApi: { baseUrl: 'https://g.example/v1', apiKey: 'k', model: 'gemini-2.5-pro' } });
     expect(scheduledTask()).toMatchObject({ temperature: 0.85 });
     expect(scheduledTask()).not.toHaveProperty('llmExtraBody');
+  });
+
+  it('Gemini 指定了推理强度：Worker 会去掉重发才带，旧的或没读到版本的不带，更新后刷新存量任务时补上', async () => {
+    const dialogueApi = { baseUrl: 'https://g.example/v1', apiKey: 'k', model: 'gemini-3.8-flash', reasoningEffort: 'low' };
+    const update = vi.spyOn(ActiveMsgClient, 'updatePendingTasksRemote').mockResolvedValue({ updated: 1, failed: [] });
+    for (const [version, sent] of [[undefined, null], ['2026-12-29', null], ['2026-12-29.1', { reasoning_effort: 'low' }]] as const) {
+      Object.assign(globalConfig, { workerBundleVersion: version, anthropicMessagesWorkerUrl: globalConfig.workerUrl });
+      await schedule(undefined, { ...CHAR, dialogueApi });
+      expect(scheduledTask().llmExtraBody ?? null).toEqual(sent);
+      update.mockClear();
+      await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
+        char: { ...CHAR, dialogueApi }, apiConfig: API,
+        tasks: [{ taskUuid: 'u1', mode: 'auto' } as any], remoteTasks: [{ uuid: 'u1', credRefs: { chat: `char:${CHAR_ID}/chat` } }],
+      });
+      expect(update.mock.calls[0][1]).toMatchObject({ llmExtraBody: sent });
+    }
   });
 
   it('改了 API 设置后刷新存量任务时，模型参数一起改成新值', async () => {

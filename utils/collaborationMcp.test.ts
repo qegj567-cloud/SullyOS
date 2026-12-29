@@ -25,6 +25,13 @@ it('executes real mapped tools, returns linked results, and only exposes the fin
  const history=body(1).messages,result=history.find((m:any)=>m.role==='tool');expect(result.name).toBe(name());expect(result.tool_call_id).toBeTruthy();expect(result.content).toContain('README 内容来自工具');
  expect(delta.mock.calls).toEqual([['读到了 README。']]);expect(request.mock.calls[0][5]).toBeUndefined();expect(status).toHaveBeenCalledWith(expect.stringContaining('github'));
 });
+it('sends the configured reasoning effort alongside tools only when the model takes both',async()=>{
+ for(const [model,reasoningEffort,sent] of [['gemini-3.8-flash','low','low'],['deepseek-chat','low',undefined],['gpt-5.6-sol','high',undefined],['gpt-5.6-sol','min','none']] as const){
+  request.mockClear();request.mockResolvedValueOnce(native(name())).mockResolvedValueOnce(answer('读完了。'));
+  await turn({profile:{...profile,model,reasoningEffort}});
+  for(const index of [0,1]){expect(body(index).tools).toHaveLength(1);expect(body(index).reasoning_effort).toBe(sent);}
+ }
+});
 it('never sends the local inline_thinking field back to the API',async()=>{
  const first:any=native(name());first.choices[0].message.inline_thinking='先查资料';
  request.mockResolvedValueOnce(first).mockResolvedValueOnce(answer('读完了。'));

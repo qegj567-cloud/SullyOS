@@ -211,7 +211,7 @@ export default function DialogueApiFields({
               <SettingsSelect label="推理强度" value={value.reasoningEffort ?? 'auto'} options={REASONING_OPTIONS}
                 onChange={next => onChange({ reasoningEffort: normalizeReasoningEffort(next) })} />
               <span className={`block ${FIELD_HELP_CLASS}`}>
-                强度越高，回复越慢，用量也越多。实际档位以模型支持为准，部分模型和中转不支持调整；使用工具的回复不指定强度。
+                强度越高，回复越慢，用量也越多。实际档位以模型支持为准，部分模型和中转不支持调整；部分模型使用工具时不指定强度。
               </span>
             </div>
             <div className="flex items-center justify-between gap-3">

@@ -49,7 +49,13 @@ describe('各家模型的档位换算', () => {
     expect(withReasoningEffort(body('deepseek-chat'), { baseUrl: RELAY, reasoningEffort: 'high' }).temperature).toBe(0.8);
   });
 
-  it('带工具的请求不指定强度，明确不思考的照发', () => {
+  it('带工具时 Gemini 照发强度', () => {
+    const tools = [{ type: 'function', function: { name: 'f' } }];
+    expect(withReasoningEffort(body('pg-gemini-4-neon', { tools }), { baseUrl: RELAY, reasoningEffort: 'low' }))
+      .toMatchObject({ reasoning_effort: 'low', tools });
+  });
+
+  it('带工具的请求，其余模型不指定强度，明确不思考的照发', () => {
     const tools = [{ type: 'function', function: { name: 'f' } }];
     const original = body('gpt-5.6-sol', { tools });
     expect(withReasoningEffort(original, { baseUrl: RELAY, reasoningEffort: 'high' })).toBe(original);
@@ -107,6 +113,18 @@ describe('私聊参数', () => {
     expect(run('high', true, { legacyToolModeActive: true }).extraBody).toBeUndefined();
     expect(run('high', true, { amsg2ToolsInjected: true }).extraBody).toBeUndefined();
     expect(run('high', true, { amsg2ToolsInjected: true }, 'deepseek-chat').extraBody).toEqual({ reasoning_effort: 'high' });
+  });
+
+  it('Gemini 带着哪种工具都照发指定的强度；自动时心象那组参数仍让步', () => {
+    for (const tools of [{ amsg2ToolsInjected: true }, { legacyToolModeActive: true }]) {
+      for (const thinkingActive of [true, false]) {
+        expect(run('low', thinkingActive, tools, 'pg-gemini-4-neon').extraBody).toEqual({ reasoning_effort: 'low' });
+      }
+      expect(run(undefined, true, tools, 'pg-gemini-4-neon').extraBody).toBeUndefined();
+      // 旧 Worker 不会去掉强度重发，带着工具时让步
+      expect(run('low', true, { ...tools, staleWorker: true }, 'pg-gemini-4-neon').extraBody).toBeUndefined();
+    }
+    expect(run('low', true, { staleWorker: true }, 'pg-gemini-4-neon').extraBody).toEqual({ reasoning_effort: 'low' });
   });
 });
 

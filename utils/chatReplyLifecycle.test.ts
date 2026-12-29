@@ -31,6 +31,45 @@ function Probe({ charId = 'reply-test', character }: { charId?: string; characte
 }
 afterEach(() => { act(() => root.unmount()); vi.restoreAllMocks(); });
 
+it.each([
+    ['云端、旧 Worker', true, '2026-12-29', undefined],
+    ['云端、新 Worker', true, '2026-12-29.1', 'low'],
+    ['本机、旧 Worker', false, '2026-12-29', 'low'],
+] as const)('Gemini 开着主动消息 2.0 时的推理强度：%s', async (_name, cloud, workerBundleVersion, sent) => {
+    const { DB } = await import('./db');
+    const instant = await import('./amsgInstantChat');
+    const runtime = await import('./activeMsgRuntime');
+    const payload = await import('./chatRequestPayload');
+    const api = await import('./safeApi');
+    const { ActiveMsgStore } = await import('./activeMsgStore');
+    const charId = `effort-${cloud}-${workerBundleVersion}`;
+    const character = { id: charId, name: '甲', activeMsg2Config: { enabled: true, tasks: [] },
+        dialogueApi: { ...llm, model: 'gemini-3.8-flash', reasoningEffort: 'low' } } as unknown as CharacterProfile;
+    await DB.saveCharacter(character);
+    const input = { charId, role: 'user' as const, type: 'text' as const, content: '在吗', timestamp: Date.now() };
+    const id = await DB.saveMessage(input);
+    const workerUrl = 'https://worker.example';
+    vi.spyOn(ActiveMsgStore, 'getGlobalConfig').mockResolvedValue({ userId: 'u', workerUrl, anthropicMessagesWorkerUrl: workerUrl, workerBundleVersion } as any);
+    vi.mocked(KeepAlive.start).mockResolvedValue(undefined);
+    vi.spyOn(runtime, 'prepareInboxBeforeChat').mockResolvedValue('completed');
+    vi.spyOn(instant, 'resolveInstantChatReadiness').mockResolvedValue({ ready: cloud });
+    const send = vi.spyOn(instant, 'sendInstantChatTurn').mockResolvedValue({ ok: true, uuid: 'effort-turn' });
+    vi.spyOn(payload, 'buildChatRequestPayload').mockResolvedValue({
+        systemPrompt: '', cleanedApiMessages: [], fullMessages: [{ role: 'user', content: input.content }],
+        flags: { promptBuildSkipped: true }, volatileTailIndex: -1,
+    } as any);
+    const post = vi.spyOn(api, 'safeFetchJson').mockResolvedValue({ choices: [{ message: { content: '在。' } }] });
+    await act(async () => { root.render(createElement(Probe, { character })); });
+    await act(async () => { await current.triggerAI([{ ...input, id }]); });
+    if (cloud) {
+        expect((send.mock.calls[0][0].extraBody as any)?.reasoning_effort).toBe(sent);
+    } else {
+        const body = JSON.parse(String(post.mock.calls[0][1]?.body));
+        expect(body.tools.length).toBeGreaterThan(0);
+        expect(body.reasoning_effort).toBe(sent);
+    }
+});
+
 it.each([false, true])('综合档手动消化后，私聊第 50 轮即使跳过提取也会自动消化（即时对话 %s）', async cloud => {
     const { DB } = await import('./db');
     const instant = await import('./amsgInstantChat');

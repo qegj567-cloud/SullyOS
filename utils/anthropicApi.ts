@@ -231,7 +231,7 @@ function convertAnthropicStream(response: Response): Response {
 }
 
 /**
- * 对话请求的实际网络出口，本机和 Worker 共用。没有凭据登记，也不换服务商；唯一会再发一次的情况是接口明说
+ * 对话请求的实际网络出口，本机和 Worker 共用。没有凭据登记，也不换服务商；唯一会再发一次的情况是接口
  * 不认思考参数（400 / 422，生成之前退回、不计费），去掉这几个参数重发，见 thinkingCompat.ts。
  */
 export async function fetchLlm(resource: RequestInfo | URL, init?: LlmRequestInit, transport: typeof fetch = globalThis.fetch, browser = typeof window !== 'undefined'): Promise<Response> {
