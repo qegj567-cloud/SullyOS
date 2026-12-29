@@ -221,7 +221,7 @@ const bridgePost = async (
         : (litePlatform === 'auto' ? resolvePersistedLitePlatform() : litePlatform);
     if (requestPlatform !== 'auto') headers['x-xhs-platform'] = requestPlatform;
 
-    const requestSignal = signal ?? (diagnose ? AbortSignal.timeout?.(20_000) : undefined);
+    const requestSignal = signal ?? (diagnose ? AbortSignal.timeout(20_000) : undefined);
     let status: number | undefined;
     const fail = (error: string, cause: unknown): McpToolResult => ({
         success: false, error,
@@ -641,7 +641,7 @@ export const XhsMcpClient = {
         const mode = detectMode(serverUrl);
 
         if (mode === 'bridge') {
-            const healthSignal = signal ?? (typeof AbortSignal !== 'undefined' ? AbortSignal.timeout?.(10_000) : undefined);
+            const healthSignal = signal ?? AbortSignal.timeout(10_000);
             try {
                 const baseUrl = serverUrl.replace(/\/+$/, '').replace(/\/api$/, '');
                 // 探活必须自带超时：代理/网关把连接吞掉时裸 fetch 会一直挂着，界面永远停在
