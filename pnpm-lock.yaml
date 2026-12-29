@@ -95,9 +95,15 @@ importers:
       animal-island-ui:
         specifier: 2.1.0
         version: 2.1.0(classnames@2.5.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      canvas-roundrect-polyfill:
+        specifier: 0.0.1
+        version: 0.0.1
       classnames:
         specifier: ^2.5.1
         version: 2.5.1
+      core-js:
+        specifier: 3.52.0
+        version: 3.52.0
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -1294,6 +1300,9 @@ packages:
   caniuse-lite@1.0.30001793:
     resolution: {integrity: sha512-iwSsYWaCOoh26cV8NwNRViHlrfUvYsHDfRVcbtmw0Kg6PJIZZXwMkj1442FYLBGkeUf1juAsU3DTfxW579mrPA==}
 
+  canvas-roundrect-polyfill@0.0.1:
+    resolution: {integrity: sha512-yWq+R3U3jE+coOeEb3a3GgE2j/0MMiDKM/QpLb6h9ihf5fGY9UXtvK9o4vNqjWXoZz7/3EaSVU3IX53TvFFUOw==}
+
   canvas@2.11.2:
     resolution: {integrity: sha512-ItanGBMrmRV7Py2Z+Xhs7cT+FNt5K0vPL4p9EZ/UX/Mu7hFbkxSjKF2KVtPwX7UYWp7dRKnrTvReflgrItJbdw==}
     engines: {node: '>=6'}
@@ -1358,6 +1367,9 @@ packages:
 
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
+
+  core-js@3.52.0:
+    resolution: {integrity: sha512-mlIMGqd1XxzbdIJzEYnhj5V/z4ciyZ4V4xsw13z2ZINqviuET66XPGcqsUIWd4pcu7DIc9Ar/p9iwZV6PNDviA==}
 
   core-util-is@1.0.3:
     resolution: {integrity: sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ==}
@@ -3703,6 +3715,8 @@ snapshots:
 
   caniuse-lite@1.0.30001793: {}
 
+  canvas-roundrect-polyfill@0.0.1: {}
+
   canvas@2.11.2:
     dependencies:
       '@mapbox/node-pre-gyp': 1.0.11
@@ -3773,6 +3787,8 @@ snapshots:
     optional: true
 
   convert-source-map@2.0.0: {}
+
+  core-js@3.52.0: {}
 
   core-util-is@1.0.3: {}
 

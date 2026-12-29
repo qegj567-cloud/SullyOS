@@ -28,15 +28,14 @@ export function pageBuildMetadataPlugin(metadata: PageBuildMetadata): Plugin {
     transformIndexHtml: {
       // Add after Vite's module processing so this stays inline rather than becoming a chunk.
       order: 'post',
-      handler(html, { path }) {
+      handler(html) {
         const script = {
           tag: 'script',
           attrs: { 'data-sully-build': metadata.buildId },
           children: `Object.assign(globalThis,${json});`,
           injectTo: 'head-prepend' as const,
         };
-        if (path !== '/index.html') return [script];
-        // The startup scripts prepended earlier push the source declaration past byte 1024.
+        // The inline scripts prepended earlier push the source declaration past byte 1024.
         // Move it to the front in this final prepend, keeping all scripts in their existing order.
         return {
           html: html.replace(/<meta\s+charset=["']utf-8["']\s*\/?>/i, ''),

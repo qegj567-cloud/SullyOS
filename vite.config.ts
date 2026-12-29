@@ -6,6 +6,7 @@ import { bakeVoiceMiddleware } from './server/bake-voice-middleware';
 import { staticCachePlugin } from './scripts/static-cache-build';
 import { homeResourcePacksPlugin } from './scripts/home-resource-packs.mjs';
 import { startupRecoveryPlugin } from './scripts/startup-recovery-plugin';
+import { browserCompatPlugin } from './scripts/browser-compat-plugin';
 import { customAppSandboxPlugin } from './scripts/custom-app-sandbox-plugin';
 import { pageBuildMetadataPlugin } from './scripts/build-metadata';
 import { APP_VERSION_TAG } from './utils/appVersion';
@@ -107,6 +108,7 @@ const buildConfig = (mode: string, env: Record<string, string>): UserConfig => (
       configurePreviewServer(server) { installDoubaoAsrRelay(server.httpServer as HttpServer); },
     },
     homeResourcePacksPlugin(),
+    browserCompatPlugin(),
     startupRecoveryPlugin(appBuildId, releaseChannel, CANARY_HOST),
     pageBuildMetadataPlugin({ buildId: appBuildId, branch: gitInfo.branch, commit: gitInfo.commit, time: buildTime }),
     react(),
