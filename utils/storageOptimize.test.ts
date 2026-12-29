@@ -1853,7 +1853,7 @@ describe('气泡主题导出：分享文件里不能留令牌', () => {
         const copyName = resolved![1];
         // 二、解析的不是库里那份（resolveBlobRefsDeep 原地改对象，喂 theme 等于把用户的主题改空）
         expect(copyName).not.toBe('theme');
-        expect(body).toMatch(new RegExp(`const ${copyName} = cloneTheme\\(`));
+        expect(body).toMatch(new RegExp(`const ${copyName} = structuredClone\\(`));
         // 三、序列化进文件的是解析过的那份，不是原始入参
         expect(body).toMatch(new RegExp(`theme:\\s*${copyName}\\b`));
         expect(body.indexOf('resolveBlobRefsDeep')).toBeLessThan(body.indexOf('JSON.stringify'));
