@@ -45,7 +45,7 @@ import TokenImg from '../components/os/TokenImg';
 import { subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
 import { getScheduleCloudJob, isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, scheduleStopper, scheduleSubject, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
-import { editDailyScheduleSlot, getDailyScheduleForChar, updateShownSchedule } from '../utils/dailySchedule';
+import { addDailyScheduleSlot, editDailyScheduleSlot, getDailyScheduleForChar, updateShownSchedule } from '../utils/dailySchedule';
 import { isScheduleManual } from '../utils/scheduleFeature';
 import { getScheduleDateKey } from '../utils/scheduleTime';
 import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
@@ -150,7 +150,7 @@ import { normalizeTranslationLangLabel, isTranslationLangPreset } from '../utils
 import { trackDiaryEvent, trackEvent, noteMessageSent } from '../utils/analytics';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll } from '../utils/amsgStateSync';
 import { CUSTOM_APP_CHAT_CHANGED_EVENT } from '../utils/customApps/writes';
-import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, getInstantChatPending } from '../utils/amsgInstantChat';
+import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, getInstantChatPending, isCharReplying } from '../utils/amsgInstantChat';
 import { resolveSARModuleSpeechSource } from '../utils/vrWorld/sarModuleRuntime';
 import {
     VOICE_FAVORITES_CHANGED_EVENT,
@@ -2363,25 +2363,47 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return () => { current = false; };
     }, [modalType, profileOpen, char?.id, char?.scheduleFeatureEnabled, char?.scheduleStyle, char?.customTimezoneEnabled, char?.customTimezone, charDateKey]);
 
+    // 生成日程、角色回复期间都不让改日程，也不让重新生成：新日程写库前会比对版本，期间一动就整份作废；
+    // 角色回复时手里拿的是旧日程，这时改了时段，TA 对日程的改动会找不到时段。还没有今天的日程时不涉及回复。
+    // 面板按渲染时的状态禁用按钮；这里在写入前再查一次，挡住确认框开着时才开始的那种。
+    const isReplyHoldingSchedule = !!scheduleData?.generatedAt && (isTyping || instantChatPending);
+    const scheduleLockedNow = (): boolean => {
+        const hint = isScheduleGeneratingFor(char) ? '日程生成期间无法修改，请稍后再试。'
+            : scheduleData?.generatedAt && isCharReplying(char.id) ? '角色回复期间无法修改日程，请稍后再试。' : '';
+        if (hint) addToast(hint, 'info');
+        return !!hint;
+    };
+
     // 日程表随 fire_pack 一起上云（角色到点按它说自己在干嘛），改完要让云端那份跟上：
     // 用户把「健身」改成「在家养病」，角色晚上还说「刚从健身房回来」就穿帮了。
-    const changeScheduleSlot = async (index: number, change: (latest: DailySchedule, index: number) => DailySchedule) => {
-        const target = scheduleData?.slots[index];
-        if (!scheduleData || !target || target.contractSourceId) return;
+    const saveScheduleChange = async (shown: DailySchedule, change: (latest: DailySchedule) => DailySchedule | null, rejectedHint: string): Promise<'saved' | 'rejected' | 'failed' | 'locked'> => {
+        if (scheduleLockedNow()) return 'locked';
         let updated: DailySchedule | null;
         try {
-            updated = await updateShownSchedule(scheduleData, latest => {
-                const at = latest.slots.findIndex(slot => isSameSlot(slot, target));
-                return at < 0 ? null : change(latest, at);
-            });
+            updated = await updateShownSchedule(shown, change);
         } catch (error) {
             console.error('[Schedule] 日程修改保存失败', error);
             addToast('日程保存失败，请重试。', 'error');
-            return;
+            return 'failed';
         }
-        if (!updated) { addToast('该时段已变更，本次修改未保存。请重新操作。', 'info'); void refreshSchedule(); return; }
+        if (!updated) { addToast(rejectedHint, 'info'); void refreshSchedule(); return 'rejected'; }
         setScheduleData(prev => prev?.id === updated.id ? updated : prev);
         markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
+        return 'saved';
+    };
+    const changeScheduleSlot = async (index: number, change: (latest: DailySchedule, index: number) => DailySchedule) => {
+        const target = scheduleData?.slots[index];
+        if (!scheduleData || !target || target.contractSourceId) return;
+        await saveScheduleChange(scheduleData, latest => {
+            const at = latest.slots.findIndex(slot => isSameSlot(slot, target));
+            return at < 0 ? null : change(latest, at);
+        }, '该时段已变更，本次修改未保存。请重新操作。');
+    };
+    const handleScheduleAdd = async (slot: ScheduleSlot): Promise<boolean> => {
+        if (!scheduleData) return false;
+        const outcome = await saveScheduleChange(scheduleData, latest => addDailyScheduleSlot(latest, slot), '此时间已有日程，请更换时间。');
+        if (outcome !== 'locked') trackEvent('添加日程时段', { 结果: outcome === 'saved' ? '已添加' : outcome === 'rejected' ? '时间重复' : '保存失败' });
+        return outcome === 'saved';
     };
     const handleScheduleEdit = (index: number, slot: ScheduleSlot) => changeScheduleSlot(index, (latest, at) => editDailyScheduleSlot(latest, at, slot));
     const handleScheduleDelete = (index: number) => changeScheduleSlot(index, (latest, at) => ({ ...latest, slots: latest.slots.filter((_, i) => i !== at) }));
@@ -2478,7 +2500,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     const handleScheduleStyleChange = async (style: 'lifestyle' | 'mindful') => {
         // 正在生成时不换：旧风格那份晚落地会盖掉新风格的
-        if (!char || isScheduleGenerating) return;
+        if (!char || scheduleLockedNow()) return;
         // 生成方式是手动时只换风格，下一次由用户点生成
         const manual = isScheduleManual(char);
         if (!manual && scheduleData?.slots?.length && char.scheduleStyle !== style) {
@@ -2487,7 +2509,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 message: '今日已生成的日程将被替换。',
                 confirmText: '确认切换',
                 variant: 'warning',
-            }))) return;
+            })) || scheduleLockedNow()) return;
         }
         // 与情绪/意识流强制同步：启用日程时自动启用情绪感知
         const prevEmotion = char.emotionConfig;
@@ -4617,9 +4639,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 scheduleData={scheduleData}
                 isScheduleGenerating={isScheduleGenerating}
                 scheduleGeneration={scheduleGeneration}
+                onScheduleAdd={handleScheduleAdd}
                 onScheduleEdit={handleScheduleEdit}
                 onScheduleDelete={handleScheduleDelete}
-                onScheduleReroll={() => generateDailySchedule(char, true)}
+                isReplyHoldingSchedule={isReplyHoldingSchedule}
+                onScheduleReroll={() => { if (!scheduleLockedNow()) void generateDailySchedule(char, true); }}
                 onScheduleCoverChange={handleScheduleCoverChange}
                 onScheduleStyleChange={handleScheduleStyleChange}
                 onScheduleModeChange={mode => updateCharacter(char.id, { scheduleGenerationMode: mode })}

@@ -8,6 +8,7 @@ import { DB } from './db';
 import { safeFetchJson, extractContent, extractJson } from './safeApi';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { getDailyScheduleForChar, scheduleRevision } from './dailySchedule';
+import { currentScheduleSubject, getScheduleCloudJob, isScheduleGeneratingFor, localGenerating, notifyGate, scheduleCloudJobs, scheduleSubject, type ScheduleRound } from './scheduleGenerating';
 import { getScheduleDateKey, getScheduleWallClock } from './scheduleTime';
 import { loadCharacterContextRange } from './chatContextRange';
 import { ChatPrompts } from './chatPrompts';
@@ -16,13 +17,14 @@ import { isScheduleFeatureOn, isScheduleManual, isScheduleStoppedToday, markSche
 import {buildHomeSchedulePrompt, hasHomeSchedulePositions, parseHomePosition} from './homeSchedule';
 import type { ApiCallMeta } from './apiCallLog';
 import type { LlmApiType } from './llmEndpoint';
-import { acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, getCloudGenJob, listCloudGenJobs, subscribeCloudGenJobs } from './cloudGen/registry';
-import { CLOUD_GEN_PURPOSE_META, type CloudGenJobRecord } from './cloudGen/types';
+import { acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, getCloudGenJob } from './cloudGen/registry';
+import { CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { noticeTarget } from './noticeTarget';
 import { relayLlmRetryNotice } from './llmRetryNotice';
 import { isShownInPlace, logShownInPlace, markSignalShownInPlace } from './requestFailure';
 
 export { isScheduleFeatureOn } from './scheduleFeature';
+export { getScheduleCloudJob, isScheduleGeneratingFor, scheduleSubject, subscribeScheduleGenerating } from './scheduleGenerating';
 
 interface ApiConfig {
     baseUrl: string;
@@ -261,22 +263,6 @@ export interface ScheduleCloudContext {
     homePrompt: boolean;
 }
 
-/** 云端日程里的「同一件事」：同一天、同一种风格。换了风格就不拿上一份顶替。 */
-export const scheduleSubject = (date: string, char: Pick<CharacterProfile, 'scheduleStyle'>): string => `${date}#${char.scheduleStyle || 'lifestyle'}`;
-
-type ScheduleOwner = Pick<CharacterProfile, 'id' | 'scheduleStyle' | 'customTimezoneEnabled' | 'customTimezone'>;
-/** 现在要的那一份：角色当地今天、现在的风格。 */
-const currentScheduleSubject = (char: ScheduleOwner): string => scheduleSubject(getScheduleDateKey(char), char);
-
-const scheduleCloudJobs = (charId: string): CloudGenJobRecord[] => listCloudGenJobs().filter(r => r.purpose === 'schedule' && r.charId === charId);
-
-/** 今天这份日程的云端登记。别的日期、别的风格的不算：它们落地时会被丢弃，界面也不显示。 */
-export const getScheduleCloudJob = (char: ScheduleOwner | null | undefined): CloudGenJobRecord | null => {
-    if (!char) return null;
-    const subject = currentScheduleSubject(char);
-    return scheduleCloudJobs(char.id).filter(r => r.subject === subject).pop() ?? null;
-};
-
 /** 拼好的一次日程请求。本机直连和交云端用的是同一份。 */
 interface DailyScheduleRequest {
     fixed?: RequestedAppointment[];
@@ -492,19 +478,6 @@ export async function generateDailyScheduleForChar(
 
 // ─── 聊天里的生成：按角色的闸门、失败退避、能交云端就交云端 ───
 
-/**
- * 本机正在生成日程的角色和那一轮。按角色分开记：聊天组件切角色时是复用的，一个共用标记会让第二个角色直接被跳过。
- * 云端在飞的那份不在这里，看代跑登记表。
- */
-interface ScheduleRound {
-    subject: string; result: Promise<DailySchedule | null>; waiting: number; shownBy: number; signal: AbortSignal; abandon: () => void;
-    /** 没有人在原处等的那一轮（自动生成）怎么停，见 scheduleStopper。 */
-    stop?: () => void;
-}
-const localGenerating = new Map<string, ScheduleRound>();
-const gateListeners = new Set<() => void>();
-const notifyGate = () => { for (const cb of gateListeners) cb(); };
-
 /** 开始生成今天这份。还没结束的旧日期、旧风格那份用不上了（落地时会被丢弃），本机和云端的一起停掉。 */
 function startRound(charId: string, subject: string, work: (signal: AbortSignal) => Promise<DailySchedule | null>, stop?: () => void): ScheduleRound {
     localGenerating.get(charId)?.abandon();
@@ -592,16 +565,6 @@ export const scheduleStopper = (char: CharacterProfile): (() => void) | null => 
     if (round?.stop && round.subject === currentScheduleSubject(char)) return round.stop;
     const job = getScheduleCloudJob(char);
     return job?.status === 'running' ? () => { markScheduleStoppedToday(char); void cancelCloudGenJob(job.jobId); } : null;
-};
-
-/** 这个角色今天的日程是不是正在生成（本机在跑，或云端有一份在飞）。 */
-export const isScheduleGeneratingFor = (char: ScheduleOwner | null | undefined): boolean =>
-    !!char && (localGenerating.get(char.id)?.subject === currentScheduleSubject(char) || getScheduleCloudJob(char)?.status === 'running');
-
-export const subscribeScheduleGenerating = (cb: () => void): (() => void) => {
-    gateListeners.add(cb);
-    const unsubscribeJobs = subscribeCloudGenJobs(cb);
-    return () => { gateListeners.delete(cb); unsubscribeJobs(); };
 };
 
 /**

@@ -62,6 +62,7 @@ import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
 import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
+import { getScheduleKnownToChar } from '../utils/scheduleGenerating';
 import { isScheduleFeatureOn } from '../utils/scheduleFeature';
 import {
     CONTENT_FAVORITES_CHANGED_EVENT,
@@ -1932,7 +1933,7 @@ const GroupChat: React.FC = () => {
                         const member = groupMembers.find(m => m.id === draft.charId)!;
                         let schedule: ScheduleSlot | undefined;
                         if (isScheduleFeatureOn(member)) {
-                            const today = await getDailyScheduleForChar(member).catch(() => null);
+                            const today = await getScheduleKnownToChar(member).catch(() => null);
                             const slotIndex = today ? getCurrentScheduleSlotIndex(today.slots, member) : -1;
                             if (today && slotIndex >= 0) schedule = today.slots[slotIndex];
                         }

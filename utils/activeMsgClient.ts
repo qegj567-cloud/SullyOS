@@ -159,7 +159,7 @@ import {
 } from './amsgTaskKinds';
 import type { AmsgFireScene } from './amsgFireScene';
 import { buildSongPool } from './charMusicSchedule';
-import { getDailyScheduleForChar } from './dailySchedule';
+import { getScheduleKnownToChar } from './scheduleGenerating';
 import { getLocalDateKey } from './localDate';
 import { isScheduleFeatureOn } from './scheduleGenerator';
 import {
@@ -1319,7 +1319,7 @@ export const buildFirePack = async (
       : (emojiLibrary ? Promise.resolve(emojiLibrary) : readEmojiLibrary()),
     // 日程随包带原始表（不是渲染好的文字），worker 到点自己挑时段。总开关关掉的角色没有表。
     isScheduleFeatureOn(char)
-      ? getDailyScheduleForChar(char).catch((e) => {
+      ? getScheduleKnownToChar(char).catch((e) => {
           console.warn('[ActiveMsg2] 日程读取失败，这次不带作息表', char.id, e);
           return null;
         })

@@ -3,6 +3,7 @@ import { listUserSpaces } from './userSpaces';
 import { amsgStateNamespace } from './amsgFirePack';
 import { stoppedReplyKey } from './amsgStoppedReply';
 import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, deleteReplacedReplies, holdReplacedReplies, parseReplacesMessageIds, releaseReplacedReplies } from './chatReplyReplacement';
+import { isChatReplyActive } from './chatReplyLock';
 import { getReplyDisplayIds, isReplyStopped, markReplyStopped, replyAbortError } from './chatReplyCancellation';
 /**
  * 即时对话（instant chat）的客户端这一半。
@@ -151,6 +152,9 @@ const announcePendingChanged = (charId: string) => {
 /** 这个角色此刻还欠着一条云端回复吗（没有 = null）。 */
 export const getInstantChatPending = (charId: string): AmsgInstantChatPending | null =>
   readPendingMap()[charId] ?? null;
+
+/** 这个角色的私聊回复还没落库：本机正在生成，或云端那条还没到。离开聊天页也算。 */
+export const isCharReplying = (charId: string): boolean => isChatReplyActive(charId) || !!getInstantChatPending(charId);
 
 export const listInstantChatPendings = (): AmsgInstantChatPending[] => Object.values(readPendingMap());
 

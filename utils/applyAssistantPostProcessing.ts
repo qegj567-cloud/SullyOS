@@ -863,7 +863,9 @@ export async function applyAssistantPostProcessing(
             } else {
                 // 剩下两种才是真没落地。两种原因分开讲：一种是标签认出来了但今天的表里
                 // 没有对得上的时段，一种是标签本身就没写对，用户能做的事不一样。
-                const failureNote = result.rejectedCount > 0
+                const failureNote = result.rejectedReason === 'generating'
+                    ? '日程正在重新生成，角色对日程的修改已跳过'
+                    : result.rejectedCount > 0
                     ? '日程修改未找到匹配的时段，已跳过'
                     : '日程修改的格式无法识别，已跳过';
                 if (notifyScheduleChangeFailed) notifyScheduleChangeFailed(failureNote);

@@ -2,7 +2,7 @@ import { anniversaryHint } from './contractCard';
 import { getLocalDateKey } from './localDate';
 import { resolveCharacterUser } from './userPersona';
 import { BUILTIN_SULLY_ID, BUILTIN_SULLY_IDENTITY } from './sullyIdentity';
-import {getDailyScheduleForChar} from './dailySchedule';
+import {getScheduleKnownToChar} from './scheduleGenerating';
 import {getLastInnerState} from './emotionState';
 import { readableContextMemories } from './contextMemories';
 import { getCachedUserHolidayReminder, type UserHolidayConfig } from './userHolidays';
@@ -102,11 +102,12 @@ export const ContextBuilder = {
         options?: { skipTimeAwareness?: boolean },
     ): Promise<string> => {
         if (options?.skipTimeAwareness || !isScheduleFeatureOn(char)) return '';
-        const schedule = await (snapshot ?? getDailyScheduleForChar(char));
+        const schedule = await (snapshot ?? getScheduleKnownToChar(char));
         if (!schedule) return '';
         return buildScheduleInjection(schedule, nowInTimeZone(resolveCharTimeZone(char)), {
             includeFullDay: true, includeClock: char.timeAwarenessEnabled !== false,
-            includeChangeInstruction: allowScheduleChange,
+            // 当天只有固定约定（还没生成，或正在重新生成）时没有可改的时段，不教
+            includeChangeInstruction: allowScheduleChange && schedule.generatedAt !== 0,
         });
     },
     buildEmotionContext: (char: CharacterProfile, options?: EmotionContextOptions): string => {

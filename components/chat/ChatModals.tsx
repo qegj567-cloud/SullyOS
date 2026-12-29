@@ -149,8 +149,11 @@ interface ChatModalsProps {
     // Schedule
     scheduleData?: DailySchedule | null;
     isScheduleGenerating?: boolean;
+    /** 今天已有日程、角色正在回复：TA 可能在回复里改日程，这时用户不能改也不能重新生成。 */
+    isReplyHoldingSchedule?: boolean;
     /** 用户自己点的那次重新生成：停止、失败原因和重试。 */
     scheduleGeneration?: GenerationView;
+    onScheduleAdd?: (slot: ScheduleSlot) => Promise<boolean>;
     onScheduleEdit?: (index: number, slot: ScheduleSlot) => void;
     onScheduleDelete?: (index: number) => void;
     onScheduleReroll?: () => void;
@@ -293,7 +296,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     htmlModeEnabled, onToggleHtmlMode, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
     chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited,
-    scheduleData, isScheduleGenerating, scheduleGeneration, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
+    scheduleData, isScheduleGenerating, isReplyHoldingSchedule, scheduleGeneration, onScheduleAdd, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
     onScheduleStyleChange, onScheduleModeChange, onPlayTheater,
     isScheduleFeatureEnabled, onToggleScheduleFeature,
     isMemoryPalaceEnabled, vectorizeGeneration, vectorizePendingCount,
@@ -1160,7 +1163,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     <div className="flex gap-2">
                                         <button
                                             onClick={() => onScheduleStyleChange('lifestyle')}
-                                            disabled={isScheduleGenerating}
+                                            disabled={isScheduleGenerating || isReplyHoldingSchedule}
                                             data-selected={(activeCharacter?.scheduleStyle || 'lifestyle') === 'lifestyle' || undefined} className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
                                                 (activeCharacter?.scheduleStyle || 'lifestyle') === 'lifestyle'
                                                     ? 'bg-primary/10 border-primary/40 text-primary-text'
@@ -1172,7 +1175,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                         </button>
                                         <button
                                             onClick={() => onScheduleStyleChange('mindful')}
-                                            disabled={isScheduleGenerating}
+                                            disabled={isScheduleGenerating || isReplyHoldingSchedule}
                                             data-selected={activeCharacter?.scheduleStyle === 'mindful' || undefined} className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
                                                 activeCharacter?.scheduleStyle === 'mindful'
                                                     ? 'bg-primary/10 border-primary/40 text-primary-text'
@@ -1209,15 +1212,17 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 schedule={scheduleData || null}
                                 character={activeCharacter}
                                 compact={false}
+                                onAdd={onScheduleAdd}
                                 onEdit={onScheduleEdit}
                                 onDelete={onScheduleDelete}
                                 onReroll={onScheduleReroll}
                                 onCoverImageChange={onScheduleCoverChange}
                                 onPlayTheater={onPlayTheater}
                                 isGenerating={isScheduleGenerating}
+                                locked={isScheduleGenerating || isReplyHoldingSchedule}
                             />
                             <p className="text-xs text-slate-500 text-center mt-3 leading-relaxed sully-chat-dialog-note">
-                                点击日程项可编辑 · 长按可删除
+                                {isScheduleGenerating ? '生成期间无法修改日程' : isReplyHoldingSchedule ? '角色回复期间无法修改日程' : '点击日程项可编辑 · 长按可删除'}
                             </p>
 
                             {/* 情绪 / 意识流 API — 与日程强制同步 */}

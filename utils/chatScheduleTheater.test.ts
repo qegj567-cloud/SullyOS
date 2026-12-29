@@ -7,6 +7,7 @@ import { MusicProvider } from '../context/MusicContext';
 import { OSProvider, useOS } from '../context/OSContext';
 import Chat from '../apps/Chat';
 import { DB } from './db';
+import { acquireChatReply } from './chatReplyLock';
 import { getScheduleDateKey } from './scheduleTime';
 import { settleTurns } from './testSettle';
 
@@ -79,4 +80,54 @@ it('确认删除别的时段期间写完，刚生成的演出还在', async () =
     await answer();
     await named('删除');
     expect(await stored()).toMatchObject([{ activity: '看书', theater: { lines: [{ text: '翻过一页。' }] } }]);
+});
+
+it('添加时段：时间重复时表单保留，改时间后存进日程；添加和修改都不能留空时间或活动', async () => {
+    const fill = async (selector: string, value: string) => {
+        const input = document.querySelector<HTMLInputElement>(`.sully-schedule-item ${selector}`)!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    };
+    const save = () => [...document.querySelectorAll<HTMLButtonElement>('.sully-schedule-item button')].find(button => button.textContent === '保存');
+    await named('添加时段');
+    expect(save()!.disabled).toBe(true);
+    await fill('input[type="time"]', '23:59'); await fill('input[placeholder="活动"]', '健身');
+    await act(async () => save()!.click()); await settle(50);
+    expect(await stored()).toHaveLength(2);
+    expect(save()).toBeTruthy();
+    await fill('input[type="time"]', '15:00');
+    await act(async () => save()!.click()); await settle(50);
+    expect(await stored()).toMatchObject([{ activity: '看书' }, { startTime: '15:00', activity: '健身' }, { activity: '散步' }]);
+    expect(save()).toBeUndefined();
+
+    const row = [...document.querySelectorAll<HTMLElement>('.sully-schedule-item')].find(item => item.textContent?.includes('健身'))!;
+    await act(async () => row.click());
+    expect(save()!.disabled).toBe(false);
+    await fill('input[placeholder="活动"]', ' ');
+    expect(save()!.disabled).toBe(true);
+    await fill('input[placeholder="活动"]', '游泳'); await fill('input[type="time"]', '');
+    expect(save()!.disabled).toBe(true);
+});
+
+it('角色回复期间不能改日程也不能重新生成；确认框开着时才开始回复的，确认后也不执行', async () => {
+    const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent!.trim() === name)!;
+    let release!: () => void;
+    const startReply = () => act(async () => { release = acquireChatReply('c1')!; });
+    try {
+        await askDelete('散步');
+        await startReply();
+        await named('删除');
+        expect(await stored()).toHaveLength(2);
+        expect([button('添加时段').disabled, button('↻ 重新生成').disabled]).toEqual([true, true]);
+        expect(document.body.textContent).toContain('角色回复期间无法修改日程');
+        await act(async () => release());
+        expect([button('添加时段').disabled, button('↻ 重新生成').disabled]).toEqual([false, false]);
+
+        await named('↻ 重新生成');
+        await startReply();
+        await click(item => item.textContent!.trim() === '重新生成', '确认重新生成');
+        expect(requests).toHaveLength(0);
+    } finally { await act(async () => release()); }
 });

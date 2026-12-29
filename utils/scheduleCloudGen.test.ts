@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile, DailySchedule, UserProfile } from '../types';
 import { DB } from './db';
 import { editDailyScheduleSlot, getDailyScheduleForChar, scheduleRevision } from './dailySchedule';
+import { ContextBuilder } from './context';
 import { applyScheduleChangeDirectives } from './scheduleChange';
+import { getScheduleKnownToChar } from './scheduleGenerating';
 import { isScheduleStoppedToday } from './scheduleFeature';
 import { noticeTarget } from './noticeTarget';
 import { getScheduleDateKey } from './scheduleTime';
@@ -264,6 +266,27 @@ describe('落地规则', () => {
         expect(await land(reply(PAYLOAD), job)).toMatchObject({ failed: { code: 'schedule-changed' } });
         expect((await getDailyScheduleForChar(char))!.slots.map(s => s.activity).join()).toBe(kept);
         expect(isScheduleRetryBackedOff(char.id, getScheduleDateKey(char))).toBe(false);
+    });
+
+    it('重新生成期间角色没有日程：提示词里只剩固定约定，也改不了日程；停止后旧日程恢复', async () => {
+        const { char, old, job } = await regenerate('hidden-while-running');
+        await DB.saveAnniversary({ id: 'kept-booking', charId: char.id, title: '约', date: old.date,
+            appointment: { charId: char.id, activity: '一起看展', time: '08:00', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } } as any);
+        const clocked = { ...char, timeAwarenessEnabled: true };
+        const prompt = () => ContextBuilder.buildCurrentScheduleContext(clocked, true);
+        expect(await prompt()).toMatch(/睡觉[\s\S]*CHANGE_SCHEDULE/);
+
+        putCloudGenJob(job);
+        expect((await getScheduleKnownToChar(char))!.slots).toEqual([expect.objectContaining({ activity: '一起看展' })]);
+        const during = await prompt();
+        expect(during).toContain('一起看展');
+        expect(during).not.toMatch(/旧安排|睡觉|CHANGE_SCHEDULE/);
+        expect(await applyScheduleChangeDirectives([{ startTime: '23:00', activity: '陪你聊天' }], char))
+            .toMatchObject({ changes: [], rejectedCount: 1, rejectedReason: 'generating' });
+
+        await cancelCloudGenJob(job.jobId);
+        expect(await prompt()).toMatch(/睡觉[\s\S]*CHANGE_SCHEDULE/);
+        expect((await DB.getDailySchedule(char.id, old.date))!.slots).toEqual(old.slots);
     });
 
     it('等待期间只看了小剧场、换了看板图、定了约定：不算改过，照常覆盖', async () => {

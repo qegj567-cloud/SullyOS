@@ -30,7 +30,7 @@ import { buildChatRequestPayload } from '../chatRequestPayload';
 import { safeFetchJson, extractContent } from '../safeApi';
 import { withReasoningEffort } from '../reasoningEffort';
 import { processNewMessagesWithAutoArchive } from '../memoryPalace/autoArchive';
-import { getDailyScheduleForChar } from '../dailySchedule';
+import { getScheduleKnownToChar } from '../scheduleGenerating';
 import {
     worldTimeLabel, buildWorldSystemAddendum, buildWorldCharTurn, buildNpcTurn,
     parseCharBeat, parseNpcScene, realObserveTarget, formatRealClock, migrateWorldDaySegs,
@@ -326,7 +326,7 @@ export function buildWorldCardMeta(world: WorldProfile, beat: WorldCharBeat, rou
 async function buildFullDayScheduleBlock(world: WorldProfile, char: CharacterProfile): Promise<string> {
     if ((world.timeMode ?? 'real') === 'sim') return '';
     try {
-        const s = await getDailyScheduleForChar(char);
+        const s = await getScheduleKnownToChar(char);
         if (!s?.slots?.length) return '';
         const lines = s.slots
             .map(x => `- ${x.startTime} ${x.activity}${x.location ? `（${x.location}）` : ''}`)

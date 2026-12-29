@@ -43,7 +43,7 @@ import { isAmsg2EnabledForChar } from './amsg2Tasks';
 import { getCharNameById } from './charNameRegistry';
 import { getLocalDateKey } from './localDate';
 import { groupTopicSummaryText } from './groupChat/topicBoxes';
-import { getDailyScheduleForChar } from './dailySchedule';
+import { getScheduleKnownToChar } from './scheduleGenerating';
 import { formatRelativeAge } from './groupChat/relativeTime';
 import { isBlobRef } from './blobRef';
 import { voiceLanguagePromptLabel } from './voiceLanguage';
@@ -481,7 +481,7 @@ export const ChatPrompts = {
         //    总开关关闭时跳过查询与注入，确保不额外调用任何 LLM 依赖链
         const scheduleFeatureOn = !forFirePack && isScheduleFeatureOn(char);
         const schedulePromise: Promise<DailySchedule | null> = scheduleFeatureOn
-            ? getDailyScheduleForChar(char).catch(e => {
+            ? getScheduleKnownToChar(char).catch(e => {
                 console.error('Failed to load daily schedule:', e);
                 return null;
             })
