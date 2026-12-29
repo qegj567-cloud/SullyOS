@@ -42,10 +42,7 @@
 .xn-album h3{color:#edcc8d}
 .xn-album button:not(.xmas-vigil__primary-btn){font-size:12px;padding:6px;width:49%;margin-right:1%;min-height:38px}
 .xn-album button.xmas-vigil__primary-btn{margin-top:12px}
-.xn-cost{position:absolute;top:calc(54px + var(--safe-top,0px));left:0;right:0;z-index:21;display:flex;justify-content:center;gap:6px;align-items:center;text-align:center;pointer-events:none;font-size:12px;color:#ffe6b4;text-shadow:0 1px 4px black}
-.xn-cost button,.xn-link{appearance:none;pointer-events:auto;background:transparent;border:0;color:#f2d293;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:4px;padding:7px}
-.xn-cost button{padding:6px 8px;background:#192332ce;border-radius:6px}
-.xn-cost + .xmas-vigil__gesture-hint{top:calc(95px + var(--safe-top,0px))}
+.xn-link{appearance:none;pointer-events:auto;background:transparent;border:0;color:#f2d293;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:4px;padding:7px}
 .xmas-vigil:is([data-stage=post],[data-stage=ending]) .xmas-vigil__canvas{filter:brightness(.56)}
 .xmas-vigil:is([data-stage=post],[data-stage=ending]){overflow-y:auto}
 .xn-cover-meta{color:#f1ce94;letter-spacing:.27em;font-size:11px;font-family:Georgia,serif;margin:0 0 15px}

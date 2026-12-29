@@ -6,7 +6,7 @@ import { isDialogueApiReady } from '../../../utils/christmas2026/prompts';
 import { type DateBook, type DateMemory, type Draft, newDraft, pathOf, readDateBook } from '../../../utils/christmas2026/dateBook';
 import { TreeScene, Credits, AfterCredits, FiveMinutes, TwoGuides } from './SnowFilm';
 import { DateDirector, currentCard, giftStep, requestNames, type DateSnapshot } from '../../../utils/christmas2026/dateDirector';
-import { type DateCard, type GlassReply, type DateTurn, type Side, chapterNames, meterLabels, endingKeys, timeAt, routeHints, statsFor } from '../../../utils/christmas2026/dateGame';
+import { type DateCard, type DateTurn, type Side, chapterNames, meterLabels, endingKeys, timeAt, routeHints, statsFor } from '../../../utils/christmas2026/dateGame';
 import { shareOrDownloadBlob } from '../../../utils/shareExport';
 import { createDateCard } from '../../../utils/christmasChatCard';
 import TokenImg from '../../os/TokenImg';
@@ -21,7 +21,7 @@ type Props = {
     char:CharacterProfile; user:UserProfile; apiConfig:APIConfig;
     sample?:{ memories:string[]; invite:string };
     onClose:()=>void;
-    onSave:(book:DateBook)=>void;
+    onSave:(book:DateBook)=>void|Promise<void>;
     confirmAttempt?:(id:string,slot:number)=>Promise<boolean>;
     onReturn:(payload:{card:ReturnType<typeof createDateCard>;message:string})=>Promise<void>|void;
     onToast?:(message:string,type?:'info'|'success'|'error')=>void;
@@ -242,7 +242,6 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
     const [book,setBook]=useState(()=>readDateBook(char.specialMomentRecords?.christmas_2026));
     const [old]=useState(()=>readDateBook(char.specialMomentRecords?.christmas_2026,true));
     const savedGlass=useRef(book.glass);
-    const glassAnswer=useRef<GlassReply|undefined>(undefined);
     const [credits,roll]=useState<DateMemory>();
     const [epilogue,after]=useState<DateMemory>();
     const [view,update]=useState<DateSnapshot>();
@@ -370,19 +369,18 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
             save({...book,routes:{...book.routes,[memory.ending]:memory}});
             after(undefined);
         }} close={()=>after(undefined)}/></div>,document.body);
-    if (glass) return <ChristmasVigilSession char={char} user={user} apiConfig={apiConfig}
+    if (glass) return <ChristmasVigilSession char={char} user={user}
         sessionMode="glass" glassDrawing={book.glass} glassReply={d?.glassReply}
-        onGlassReply={r=>{glassAnswer.current=r;}}
         onClose={()=>setGlass(false)} onToast={onToast}
-        onPersistRecord={({replaySnapshot:{userPrayerText,userStrokes}})=>{
-            const drawing={userPrayerText,userStrokes,reply:glassAnswer.current};
+        onSaveGlass={async drawing=>{
             const saved={...book,glass:drawing};
-            onSave(saved);savedGlass.current=drawing;
-            setBook(saved);setError(false);
+            await onSave(saved);
+            savedGlass.current=drawing;
+            setBook(previous=>({...previous,glass:drawing}));
+            setError(false);
         }}/>;
     const paintTogether=<button type="button" className="xd-link" data-date="glass" onClick={()=>{
         if(sound.musicPlaying) sound.toggleMusic();
-        glassAnswer.current=undefined;
         setGlass(true);
     }}>一起画玻璃</button>;
     if(credits)return createPortal(<div className="xd-root"><Credits sample={!!sample} memory={credits} user={user.name} name={char.name} sound={sound} back={stopCredits}/></div>,document.body);

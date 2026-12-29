@@ -77,7 +77,7 @@
 - 云端跑不了这一轮时可以转本地，但界面必须标明「本机生成」，并留下 trace。代码里认的情况在 `utils/amsgInstantChat.ts` 的 `resolveInstantChatReadiness` 和 `hooks/useChatAI.ts`，目前有这几种：
   - Worker 太旧，或者绑定没接上（`worker-outdated`）；
   - 这一刻连不上 Worker（`worker-unreachable`）；
-  - 这一轮用到了只能在本机跑的东西：瑞幸 / 麦当劳小程序、Worker 连不上的 MCP 服务器（`mcp-worker-unreachable`）或小红书服务器（`xhs-worker-unreachable`）、遇到旧 Worker 或没探到版本的 SAR 模块。
+  - 这一轮用到了只能在本机跑的东西：瑞幸聊天点单、麦当劳小程序、Worker 连不上的 MCP 服务器（`mcp-worker-unreachable`）或小红书服务器（`xhs-worker-unreachable`）、遇到旧 Worker 或没探到版本的 SAR 模块。
 - 云端生成（日程、人格模拟、梦境、见面、记忆提取、事件压缩、认知消化、门牌整理、哔哔、查手机的代跑）转本机的情况在 `utils/cloudGen/types.ts` 的 `CloudGenLocalReason`：Worker 太旧或不认识这个用途（`worker-unsupported`）、这一刻问不到（`worker-unreachable`）、消息里有文本和图片以外的内容（`unsupported-content`）、带图的请求超过体积上限（`content-too-large`）、交任务时确定失败（`submit-failed`，含图片查缺或补传失败）、任务建了但起跳器没叫醒（`kick-failed`，先撤回再转本机）、同一角色同一功能的另一件事正在云端跑、这件不能同时交（`occupied`：见面、记忆整理一次只做一件，还不会分开排的 Worker 上各功能都是）。记忆整理遇到 `occupied` 不转本机，这一次先不做或排队。没开 2.0、这个功能的云端生成关着、这套 API 没配齐、模型地址是本机或局域网的（`api-unreachable`，云端连不到，判断是 `isWorkerReachableUrl`），或哔哔的请求可能带 Apple 健康摘要而「云端生成也带健康数据」关着，按用户的选择走本机。Worker 类、内容类和提交类的都进埋点「云端生成」。
 - 按设计只在本机跑、不算回退的：见面的感知开场和重掷开场白，手动发起的记忆提取、认知消化的审视（尾声的门牌整理照常交云端）、事件盒重新整合、分步维护、旧记忆迁移和历史回填门牌。手动整理开始前，云端正好有同一件事的一份时先等它，见下一节。
 - 用户想上云却没上成的几种（Worker 太旧、连不上、SAR 遇到旧 Worker 或没探到版本、MCP 或小红书服务器连不上），输入框上方会弹提示条（`components/chat/InstantChatRouteNotice.tsx`）。点单小程序这类本来就该在本地的不弹。

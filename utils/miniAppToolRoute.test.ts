@@ -1,5 +1,5 @@
 // utils/miniAppToolRoute.test.ts
-// 小程序（麦当劳 / 瑞幸）点单模式下，这一轮请求里除了 propose_cart_items，还挂着主动消息
+// 麦当劳小程序点单模式下，这一轮请求里除了 propose_cart_items，还挂着主动消息
 // 2.0 的排程工具。小程序的工具循环原本把「不是 propose_cart_items 的一律当畸形调用回错」，
 // 于是角色在点单时想排个定时消息，调用会被吃掉当报错，紧接着的续写请求又把 tools 删了，
 // 排程永远走不到执行器。这里钉住分流：amsg2 工具必须被认出来，不能落进 malformed。

@@ -48,18 +48,6 @@ export type {
     ExplicitEntitySignal,
     ExplicitEntitySignalSource,
 } from './explicitEntityRecall';
-export {
-    buildEventBoxLightIndex,
-    lookupEventBoxLightCandidates,
-    mergeEventBoxLightCandidates,
-    normalizeEventBoxIndexText,
-} from './eventBoxLightIndex';
-export type {
-    EventBoxLightCandidate,
-    EventBoxLightIndex,
-    EventBoxLightLookupResult,
-    EventBoxLightMatchSource,
-} from './eventBoxLightIndex';
 export { hybridSearch } from './hybridSearch';
 export { spreadActivation } from './activation';
 export { applyPriming, checkRumination } from './priming';
@@ -82,13 +70,10 @@ export type { PartialDateDraft, PartialDatePatch } from './memoryDateEdit';
 export type { LightLLMConfig, PipelineResult, DiaryIngestResult } from './pipeline';
 export { retrieveMemories, injectMemoryPalace, processNewMessages, getMemoryPalaceHighWaterMark, ingestDiaryToPalace } from './pipeline';
 export { RECALL_PIPELINE_VERSION, readRecallRuntimeSnapshot } from './trace';
-export type { EventBoxMetadataRecallTrace, RecallEntryPoint, RecallFailureReason, RecallOutcome, RecallTrace, RecallRetrievalTelemetry } from './trace';
+export type { RecallEntryPoint, RecallFailureReason, RecallOutcome, RecallTrace, RecallRetrievalTelemetry } from './trace';
 export {
     analyzeLocalContext,
-    evaluateLocalRecallGate,
     renderLocalContextGuidance,
-    normalizeRecallPlan,
-    runLightRecallRouter,
 } from './recallRouter';
 export {
     analyzeUserInteraction,
@@ -144,15 +129,7 @@ export type {
 export type {
     ContextSignals,
     LocalContextAnalysis,
-    LocalRecallGateResult,
     RecallGateFeatures,
-    RecallPlan,
-    RecallQuery,
-    RecallQueryScope,
-    RecallQuerySource,
-    RecallRouterExecutionResult,
-    RecallRouterExecutionStatus,
-    RecallRouterTrace,
 } from './recallRouter';
 export {
     DEFAULT_MEMORY_PALACE_WATERLINE,

@@ -1,23 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { APIConfig, CharacterProfile, UserProfile } from '../../../types';
+import { CharacterProfile, UserProfile } from '../../../types';
 import { trackEvent } from '../../../utils/analytics';
 import {
-    answerChristmasPrayer,
     ChristmasFrostGlyph,
     ChristmasKeepsake,
     ChristmasKeepsakeMotif,
     ChristmasPrayerEcho,
     ChristmasVigilBundle,
     createChristmasFallbackBundle,
-    detectPrior2026Seasons,
-    isDialogueApiReady,
-    prepareChristmasVigilBundle,
 } from '../../../utils/christmas2026/prompts';
-import {
-    ChristmasEventChatCard,
-    createChristmasEventChatCard,
-} from '../../../utils/christmasChatCard';
 import { shareOrDownloadBlob } from '../../../utils/shareExport';
 import TokenImg from '../../os/TokenImg';
 import { ChristmasSoundToggle, useChristmasSoundscape } from './ChristmasSoundscape';
@@ -25,23 +17,20 @@ import './ChristmasVigilEvent.css';
 import { NightCardView, NightEnding, Postmarks } from './NightCards';
 import { paintWinterScene } from './winterScene';
 import { chooseGlassReply, glassLayout, paintGlassPair, type GlassReply, type GlassLayout } from './GlassArt';
-import { cardAt, collected, endings, resolveEnding, type ChristmasJourney, type Side } from '../../../utils/christmas2026/journey';
-import { NightQueue, offlineStatus, prepareNextLines, type Readings } from '../../../utils/christmas2026/nightQueue';
+import type { GlassDrawing } from '../../../utils/christmas2026/dateBook';
+import { collected, endings, type ChristmasJourney, type Side } from '../../../utils/christmas2026/journey';
 
 export const CHRISTMAS_RECORD_KEY = 'christmas_2026';
-export type ChristmasSessionMode = 'fresh' | 'replay' | 'glass';
 
 export type ChristmasStage =
     | 'post'
     | 'ending'
     | 'cover'
-    | 'loading'
     | 'act1_arrival'
     | 'act1_wipe'
     | 'act2_frost_creep'
     | 'act2_candles'
     | 'act3_prayer'
-    | 'act3_answering'
     | 'act3_echo'
     | 'act4_vigil';
 
@@ -69,25 +58,15 @@ export interface ChristmasReplaySnapshot {
     journey?: ChristmasJourney;
 }
 
-export interface ChristmasReturnPayload {
-    message: string;
-    card: ChristmasEventChatCard;
-    replaySnapshot: ChristmasReplaySnapshot;
-}
-
 interface ChristmasVigilSessionProps {
     char: CharacterProfile;
     user: UserProfile;
-    apiConfig: APIConfig;
-    sessionMode?: ChristmasSessionMode;
-    glassDrawing?: Pick<ChristmasReplaySnapshot,'userStrokes'|'userPrayerText'> & {reply?:GlassReply};
+    sessionMode: 'glass' | 'replay';
+    glassDrawing?: GlassDrawing;
     glassReply?: GlassReply;
-    onGlassReply?: (reply:GlassReply) => void;
-    replaySnapshot?: ChristmasReplaySnapshot | null;
+    onSaveGlass?: (drawing: GlassDrawing) => void | Promise<void>;
+    replaySnapshot?: ChristmasReplaySnapshot;
     onClose: () => void;
-    onCollectJourney?: (journey: ChristmasJourney) => void;
-    onPersistRecord?: (payload: ChristmasReturnPayload) => void | Promise<void>;
-    onReturnToChat?: (payload: ChristmasReturnPayload) => Promise<void> | void;
     onToast?: (message: string, type?: 'info' | 'success' | 'error') => void;
 }
 
@@ -124,9 +103,6 @@ const KEEPSAKE_Y_RATIO = 0.64;
 const SILL_TOP_RATIO = 0.75;
 const CHAR_CANDLE_DEFAULT_X = 0.63;
 const USER_CANDLE_START_X = 0.21;
-
-const createRunId = (): string =>
-    globalThis.crypto?.randomUUID?.() || `xmas-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
 function createSnowParticles(): SnowParticle[] {
     const list: SnowParticle[] = [];
@@ -531,35 +507,24 @@ function drawReplyStar(ctx: CanvasRenderingContext2D, p: FrostPoint, w: number, 
 export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
     char,
     user,
-    apiConfig,
-    sessionMode = 'fresh',
-    glassDrawing, glassReply, onGlassReply,
-    replaySnapshot = null,
+    sessionMode,
+    glassDrawing, glassReply, onSaveGlass,
+    replaySnapshot,
     onClose,
-    onCollectJourney,
-    onPersistRecord,
-    onReturnToChat,
     onToast,
 }) => {
     const userName = (user.name || '你').trim() || '你';
-    const priorSeasons = useMemo(() => detectPrior2026Seasons(char), [char]);
-    const apiReady = useMemo(() => isDialogueApiReady(apiConfig, char), [apiConfig, char]);
 
     // 可从约会页单独打开。与邮路和重温存档隔离，画完直接回到来时的页面。
     const glass = sessionMode === 'glass';
     const [stage, setStage] = useState<ChristmasStage>(glass ? (glassDrawing ? 'act4_vigil' : 'act3_prayer') : 'cover');
-    const [loadingPhase, setLoadingPhase] = useState<'recalling' | 'weaving'>('recalling');
-    const [apiConfirmOpen, setApiConfirmOpen] = useState(false);
 
-    const [bundle, setBundle] = useState<ChristmasVigilBundle>(() =>
-        replaySnapshot?.bundle || createChristmasFallbackBundle(char, user, priorSeasons),
-    );
-    const [runId, setRunId] = useState<string>(() => replaySnapshot?.runId || createRunId());
+    const [bundle] = useState(() => replaySnapshot?.bundle || createChristmasFallbackBundle(char, user));
 
     const replay = sessionMode === 'replay';
     const archive = char.specialMomentRecords?.[CHRISTMAS_RECORD_KEY]?.customData;
-    const [found, setFound] = useState(() => collected(archive?.journey?.found ?? replaySnapshot?.journey?.found ?? archive?.replaySnapshot?.journey?.found));
-    const [journey, setJourney] = useState<ChristmasJourney | undefined>(() => {
+    const found = collected(archive?.journey?.found ?? replaySnapshot?.journey?.found ?? archive?.replaySnapshot?.journey?.found);
+    const [journey] = useState<ChristmasJourney | undefined>(() => {
         const saved = replaySnapshot?.journey;
         if (!saved || !collected([saved.ending]).length || !Array.isArray(saved.path) ||
             ![9,10].includes(saved.path.length) || !saved.path.every(v => v===0 || v===1)) return;
@@ -567,29 +532,19 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
             ? saved.lines.slice(0,10).map(v => typeof v==='string' ? v.slice(0,60) : '') : undefined};
     });
     const [path, setPath] = useState<Side[]>([]);
-    const [lines, setLines] = useState<Readings>({});
-    const readLines = useRef<string[]>([]);
     const [album, showAlbum] = useState(false);
-    const [cost, setCost] = useState(offlineStatus);
-    const queue = useRef<NightQueue>();
-    const vigil = useRef<Promise<ChristmasVigilBundle | undefined>>();
     const mounted = useRef(true);
-    const stored = useRef<ChristmasReturnPayload>();
+    const stored = useRef<GlassDrawing>();
     const [saveFailed, setSaveFailed] = useState(false);
-    const [keptId, keep] = useState<ChristmasKeepsake['id'] | undefined>(replaySnapshot?.keptId);
-    const held = bundle.keepsakes.find(k => k.id === keptId);
+    const held = bundle.keepsakes.find(k => k.id === replaySnapshot?.keptId);
     const heldRef = useRef(held);
     heldRef.current = held;
     const [inspected, inspect] = useState<ChristmasKeepsake>();
     const [showAll, revealAll] = useState(false);
     useEffect(() => {
         mounted.current = true;
-        return () => { mounted.current = false; queue.current?.stop(true); };
+        return () => { mounted.current = false; };
     }, []);
-    const leave = () => {
-        queue.current?.stop(true);
-        onClose();
-    };
 
     // Act 1 keepsakes state
     const [revealedKeepsakes, setRevealedKeepsakes] = useState<Record<string, boolean>>({});
@@ -616,7 +571,6 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
     const [recordSaved, setRecordSaved] = useState<boolean>(sessionMode === 'replay' || Boolean(originalGlass));
     const [ambientWhisper, setAmbientWhisper] = useState<string>('');
     const [isExportingCard, setIsExportingCard] = useState<boolean>(false);
-    const [isReturningChat, setIsReturningChat] = useState<boolean>(false);
 
     // Active bottom dialogue queue
     const [dialogue, setDialogue] = useState<DialogueQueue | null>(null);
@@ -728,68 +682,14 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
         }
     };
 
-    /** 构建通关返回载荷并在进入第四幕时立即持久化，彻底消除「无结局界面会不会没存档」的焦虑 */
-    const buildReturnPayload = useCallback(
-        (finalEcho: ChristmasPrayerEcho): ChristmasReturnPayload => {
-            const snapshot: ChristmasReplaySnapshot = {
-                version: 1,
-                runId,
-                bundle,
-                userCandleX: userCandleXRef.current,
-                charCandleX: charCandleXRef.current,
-                userPrayerText: userPrayerTextRef.current.trim(),
-                userStrokes: userStrokesRef.current,
-                echo: finalEcho,
-                completedAt: Date.now(),
-                keptId, journey,
-            };
-            const card = createChristmasEventChatCard({
-                runId,
-                charName: char.name,
-                charAvatar: char.avatar,
-                userName,
-                timestamp: snapshot.completedAt,
-                relationFrame: bundle.relationFrame,
-                keepsakeLabels: bundle.keepsakes.filter(k => readKeepsakes[k.id]).map(k => k.label),
-                keptLabel: held?.label,
-                endingTitle: journey ? endings[journey.ending][0] : undefined,
-                twoCandlesLine: bundle.twoCandlesLines[bundle.twoCandlesLines.length - 1] || '',
-                charWindowWord: bundle.charWindowMark.word,
-                userPrayerText: snapshot.userPrayerText,
-                userDrewFrost: snapshot.userStrokes.length > 0,
-                charFrostWord: finalEcho.charFrostWord,
-                echoLines: finalEcho.replyLines,
-            });
-            return {
-                message: finalEcho.returnChatMessage || bundle.fallbackPrayerEcho.returnChatMessage,
-                card,
-                replaySnapshot: snapshot,
-            };
-        },
-        [bundle, char.avatar, char.name, runId, userName, readKeepsakes, held, keptId, journey],
-    );
-
-    const saveNight = async (payload: ChristmasReturnPayload) => {
+    const saveGlass = async (drawing: GlassDrawing) => {
         setSaveFailed(false);
         try {
-            if (glass && art.current) onGlassReply?.(art.current);
-            await onPersistRecord?.(payload);
-            if (!mounted.current || (glass && stored.current !== payload)) return;
-            setRecordSaved(Boolean(onPersistRecord));
-            if (glass) return;
-            trackEvent('完成圣诞特别活动守夜', {
-                模式: bundle.source === 'llm' ? '模型记忆' : '基础守夜',
-                祈愿方式: payload.card.userPrayerText ? '写字留痕' : payload.card.userDrewFrost ? '无言指痕' : '静坐留白',
-            });
+            await onSaveGlass?.(drawing);
+            if (mounted.current && stored.current === drawing) setRecordSaved(Boolean(onSaveGlass));
         } catch {
-            if (mounted.current && (!glass || stored.current === payload)) setSaveFailed(true);
+            if (mounted.current && stored.current === drawing) setSaveFailed(true);
         }
-    };
-    const enterAct4Vigil = (finalEcho: ChristmasPrayerEcho) => {
-        setStage('act4_vigil');
-        if (replay || stored.current) return;
-        stored.current = buildReturnPayload(finalEcho);
-        void saveNight(stored.current);
     };
 
     // Act 2A timer fallback: if user watches frost creep back for 7s after wiping, gently proceed to candles
@@ -817,77 +717,18 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
         return () => timers.forEach(t => window.clearTimeout(t));
     }, [stage, bundle, glass]);
 
-    const prepareLines = (q: NightQueue, chapter: 1|2, choices: Side[]) => {
-        void q.run(chapter === 1 ? 0 : 1, signal => prepareNextLines(char,user,apiConfig,chapter,choices,signal),
-            data => Object.keys(data).length > 0).then(data => {
-            if (data && !q.stopped && mounted.current) setLines(prev => ({...prev, ...data}));
-        });
-    };
-
-    const startFreshVigil = (online: boolean) => {
-        if (replay || stage !== 'cover' || queue.current) return;
-        sound.unlock();
-        setApiConfirmOpen(false);
-        setRunId(createRunId());
-        setStage('post');
-        if (online && apiReady) {
-            const q = new NightQueue(setCost);
-            queue.current = q;
-            prepareLines(q, 1, []);
-        }
-        trackEvent('进入圣诞特别活动', { 模式: online && apiReady ? '模型生成' : '离线守夜' });
-    };
-
-    const pickCard = (side: Side, line: string) => {
+    const pickCard = (side: Side) => {
         const next = [...path, side];
-        readLines.current.push(line);
         setPath(next);
-        sound.triggerKeepsakeGlow(path.length%3);
-        if (replay) {
-            if (journey && next.length === journey.path.length) setStage('ending');
-            return;
-        }
-        const q = queue.current;
-        if (q && !q.stopped) {
-            if (next.length === 3) prepareLines(q, 2, next);
-            if (next.length === 6) {
-                vigil.current = q.run(2, signal => prepareChristmasVigilBundle({
-                    char, user, globalApi: apiConfig, signal,
-                    onPhase: phase => { if (!q.stopped && mounted.current) setLoadingPhase(phase); },
-                }), data => data.source === 'llm');
-            }
-        }
-        const ending = resolveEnding(next,found);
-        if (!ending) return;
-        const updated: ChristmasJourney = {
-            ending, path: next, found: collected([...found, ending]), lines: readLines.current.slice(),
-        };
-        setJourney(updated);
-        setFound(updated.found);
-        setStage('ending');
-        sound.triggerCandleHarmony();
-        try { onCollectJourney?.(updated); }
-        catch { onToast?.('暂时没能收好邮戳，回到窗边后会再试一次。','error'); }
+        sound.triggerKeepsakeGlow(path.length % 3);
+        if (journey && next.length === journey.path.length) setStage('ending');
     };
-    const startAnotherRoute = () => {
-        queue.current?.stop();
-        vigil.current = undefined;
-        setLines({});
-        setPath([]);
-        setJourney(undefined);
-        readLines.current = [];
-        setStage('post');
-    };
-    const goToWindow = async () => {
+
+    const goToWindow = () => {
         sound.unlock();
-        setStage('loading');
-        const prepared = replay ? replaySnapshot?.bundle : await vigil.current;
-        if (!mounted.current) return;
-        const next = prepared ?? bundle;
-        setBundle(next);
         fillFrostLayer(.8);
         setStage('act1_arrival');
-        openDialogue(next.arrivalLines, () => setStage('act1_wipe'));
+        openDialogue(bundle.arrivalLines, () => setStage('act1_wipe'));
     };
     const startReplayFromBeginning = () => {
         sound.unlock();
@@ -896,8 +737,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
         if (journey) {
             setStage('post');
         } else {
-            setJourney(undefined);
-            void goToWindow();
+            goToWindow();
         }
     };
 
@@ -905,7 +745,6 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
     const jumpReplayToVigilWindow = useCallback(() => {
         sound.unlock();
         if (replaySnapshot) {
-            setBundle(replaySnapshot.bundle);
             setUserCandleX(replaySnapshot.userCandleX);
             setUserPrayerText(replaySnapshot.userPrayerText);
             setUserStrokes(replaySnapshot.userStrokes || []);
@@ -927,7 +766,6 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
         openDialogue(item.charLines, () => inspect(item), item.label);
     };
     const holdKeepsake = () => {
-        if (!replay) keep(inspected?.id);
         setStage('act2_frost_creep');
         inspect(undefined);
     };
@@ -1009,7 +847,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
         const pt = toNormPoint(e);
         const curStage = stageRef.current;
 
-        if (curStage === 'loading' || curStage === 'act1_wipe' || curStage === 'act2_frost_creep') {
+        if (curStage === 'act1_wipe' || curStage === 'act2_frost_creep') {
             e.preventDefault();
             e.currentTarget.setPointerCapture?.(e.pointerId);
             pointerModeRef.current = 'wipe';
@@ -1184,8 +1022,8 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
         fillFrostLayer(.76);
         ephemeralStrokesRef.current = [];
         if (persist) {
-            stored.current = buildReturnPayload(result);
-            void saveNight(stored.current);
+            stored.current = { userStrokes, userPrayerText: userPrayerText.trim(), reply };
+            void saveGlass(stored.current);
         }
         openDialogue(reply.words, () => setStage('act4_vigil'));
     };
@@ -1201,7 +1039,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
         fillFrostLayer(.76);
         setStage('act3_prayer');
     };
-    const handleSubmitPrayer = async () => {
+    const handleSubmitPrayer = () => {
         if (answering.current || stage !== 'act3_prayer') return;
         if (glass) {
             if ((!userStrokes.length && !userPrayerText.trim()) || activeStrokeRef.current) return;
@@ -1209,35 +1047,16 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
             playGlass(chooseGlassReply(char.id + userName, userStrokes, userPrayerText, glassReply), true);
             return;
         }
+        const result = replaySnapshot?.echo;
+        if (!result) return;
         answering.current = true;
         sound.unlock();
-        setStage('act3_answering');
-        const options = { char, user, globalApi:apiConfig, bundle, userPrayerText, userDrewStroke: userStrokes.length>0, keptId };
-        const q = queue.current;
-        let answered = replay ? replaySnapshot?.echo : undefined;
-        if (!glass && !replay && q && !q.stopped && userPrayerText.trim()) {
-            answered = await q.run(3,signal => answerChristmasPrayer({...options,signal}),result => result.source === 'live');
-        }
-        const result = answered ?? await answerChristmasPrayer({...options,offline:true});
-        if (!mounted.current) return;
         setEcho(result);
         sound.triggerPrayerEcho();
         setStage('act3_echo');
-        openDialogue(result.replyLines, () => enterAct4Vigil(result));
+        openDialogue(result.replyLines, () => setStage('act4_vigil'));
     };
 
-    const handleReturnChatClick = async () => {
-        if (isReturningChat || !stored.current || !recordSaved || replay) return;
-        setIsReturningChat(true);
-        try {
-            await onReturnToChat?.(stored.current);
-            trackEvent('圣诞守夜带着记录回私聊');
-        } catch {
-            // 父级已提示，可携同一次守夜的 runId 重试。
-        } finally {
-            if (mounted.current) setIsReturningChat(false);
-        }
-    };
 
     const handleExportPostcard = async () => {
         if (isExportingCard) return;
@@ -1525,7 +1344,6 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
             // 7. Act 3 & Act 4 Luminous Frost Traces & Words on the Glass
             const showFrostMarks =
                 curStage === 'act3_prayer' ||
-                curStage === 'act3_answering' ||
                 curStage === 'act3_echo' ||
                 curStage === 'act4_vigil';
 
@@ -1625,7 +1443,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                 }
 
                 // Etched user prayer text & char's answering frost word once submitted
-                if (!glass && (curStage === 'act3_answering' || curStage === 'act3_echo' || curStage === 'act4_vigil')) {
+                if (!glass && (curStage === 'act3_echo' || curStage === 'act4_vigil')) {
                     const pText = userPrayerTextRef.current.trim();
                     if (pText) {
                         ctx.save();
@@ -1683,7 +1501,6 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                 curStage === 'cover' ||
                 curStage === 'act2_candles' ||
                 curStage === 'act3_prayer' ||
-                curStage === 'act3_answering' ||
                 curStage === 'act3_echo' ||
                 curStage === 'act4_vigil';
 
@@ -1771,11 +1588,6 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
     // Compute live tactile gesture whisper text
     const gestureHint = useMemo(() => {
         if (dialogue) return '';
-        if (stage === 'loading') {
-            return loadingPhase === 'recalling'
-                ? '正在从今年的共同记忆里辨认雪夜……（可以先用手指擦擦窗霜）'
-                : '正在点亮窗台上的烛火……';
-        }
         if (stage === 'act1_wipe') {
             if (inspected) return '';
             return Object.keys(revealedKeepsakes).length ? '轻点亮起的小物，听听它的故事' : '在窗台的三处微光上擦一擦';
@@ -1798,24 +1610,19 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
         }
         if (stage === 'act3_prayer') {
             if (glass) return userStrokes.length ? '' : '先在窗上画一笔，或写句话';
-            return replay ? '这是那晚留下的霜窗' : '可以写一句话，画一笔，或者留白。';
-        }
-        if (stage === 'act3_answering') {
-            return `${char.name} 正在听见霜上的痕迹……`;
+            return '这是那晚留下的霜窗';
         }
         return '';
     }, [
         inspected,
         glass,
         userStrokes.length,
-        replay,
         candleDragging,
         candlesSettled,
         char.name,
         charCandleX,
         dialogue,
         hadTurbulenceOnce,
-        loadingPhase,
         readKeepsakes,
         revealedKeepsakes,
         stage,
@@ -1863,7 +1670,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                     <button
                         type="button"
                         className="xmas-vigil__exit-btn"
-                        onClick={leave}
+                        onClick={onClose}
                         aria-label={glass ? '返回圣诞约会' : '退出圣诞守夜'}
                     >
                         <span>{glass ? '返回约会' : '离开'}</span>
@@ -1875,21 +1682,9 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                 </div>
             </header>
 
-            {cost.stage !== 'local' && (
-                <div className="xn-cost" role="status" aria-live="polite">
-                    <span>{cost.stage === 'running' ? 'API '+cost.count+'/4 · '+cost.current+'生成中'
-                        : cost.stage === 'stopped' ? '已停用 API · 本局离线'
-                        : 'API '+cost.count+'/4 · '+(cost.fallback?'已用本地内容补足':cost.count===4 || stage==='act4_vigil' || stage==='act3_echo' ? '本局调用结束':cost.count===3?'还可写字回信':'等待下一章')}</span>
-                    {((cost.stage !== 'stopped' && cost.count < 4 && stage!=='act4_vigil' && stage!=='act3_echo') || cost.stage==='running')
-                        ? <button type="button" data-night="stop" onClick={()=>queue.current?.stop()}>停止调用</button> : null}
-                </div>
-            )}
-
-            {stage==='post' && !album && <NightCardView key={path.length} path={path} name={char.name}
-                line={replay ? journey?.lines?.[path.length] : lines[cardAt(path).id]}
-                replay={replay ? journey?.path[path.length] : undefined} onPick={pickCard}/>}
-            {stage==='ending' && journey && <NightEnding run={{...journey,found}} onNext={goToWindow}
-                onAgain={replay ? undefined : startAnotherRoute} onBook={()=>showAlbum(true)}/>}
+            {stage==='post' && journey && !album && <NightCardView key={path.length} path={path} name={char.name}
+                line={journey.lines?.[path.length]} replay={journey.path[path.length]} onPick={pickCard}/>}
+            {stage==='ending' && journey && <NightEnding run={{...journey,found}} onNext={goToWindow} onBook={()=>showAlbum(true)}/>}
             {album && <Postmarks found={found} close={()=>showAlbum(false)}/>}
 
             {/* Tactile Gesture Whisper */}
@@ -1907,35 +1702,22 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                         <h1 className="xmas-vigil__title">雪夜有回音</h1>
                         <p className="xmas-vigil__lead">平安夜，一封没有地址的信。<br/>和 {char.name} 一起，找到收信的人。</p>
                         <div className="xmas-vigil__cover-actions">
-                            {sessionMode === 'replay' && replaySnapshot ? (
-                                <>
-                                    <button
-                                        type="button"
-                                        className="xmas-vigil__primary-btn"
-                                        data-christmas-action="replay-jump-vigil"
-                                        onClick={jumpReplayToVigilWindow}
-                                    >
-                                        <span>直接回到那扇守夜窗</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="xmas-vigil__ghost-btn"
-                                        data-christmas-action="replay-from-start"
-                                        onClick={startReplayFromBeginning}
-                                    >
-                                        <span>从头重温那晚（不调用模型）</span>
-                                    </button>
-                                </>
-                            ) : (
-                                <button
-                                    type="button"
-                                    className="xmas-vigil__primary-btn"
-                                    data-christmas-action="open-api-confirm"
-                                    onClick={() => setApiConfirmOpen(true)}
-                                >
-                                    <span>拆开第一封信</span>
-                                </button>
-                            )}
+                            <button
+                                type="button"
+                                className="xmas-vigil__primary-btn"
+                                data-christmas-action="replay-jump-vigil"
+                                onClick={jumpReplayToVigilWindow}
+                            >
+                                <span>直接回到那扇守夜窗</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="xmas-vigil__ghost-btn"
+                                data-christmas-action="replay-from-start"
+                                onClick={startReplayFromBeginning}
+                            >
+                                <span>从头重温那晚（不调用模型）</span>
+                            </button>
                             <button type="button" className="xn-link" data-night="album" onClick={()=>showAlbum(true)}>
                                 邮戳册 · {found.length} / 7
                             </button>
@@ -1970,7 +1752,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                 {stage==='act1_wipe' && !dialogue && (inspected ? (
                     <div className="xmas-vigil__vigil-dock">
                         <button type="button" className="xmas-vigil__primary-btn" data-night="keep" onClick={holdKeepsake}>
-                            {replay ? '回到那晚的烛光里' : '把「'+inspected.label+'」留在手边'}
+                            回到那晚的烛光里
                         </button>
                         <button type="button" className="xn-link" onClick={()=>inspect(undefined)}>再看看别的</button>
                     </div>
@@ -2018,7 +1800,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                     <div className="xmas-vigil__prayer-sheet">
                         <p className="xmas-vigil__prayer-invite">
                             <strong style={{ color: '#f2ce8d', fontWeight: 600 }}>{char.name}：</strong>
-                            {glass ? '你先画，我来补上另一半。' : replay ? '那一晚' : bundle.charWindowMark.inviteLine}
+                            {glass ? '你先画，我来补上另一半。' : '那一晚'}
                         </p>
                         {replay ?
                             <p className="xmas-vigil__prayer-invite">{userPrayerText || (userStrokes.length?'在窗上画了一笔。':'一起静静坐了一会儿。')}</p>
@@ -2056,9 +1838,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                                 disabled={glass && !userStrokes.length && !userPrayerText.trim()}
                                 onClick={() => void handleSubmitPrayer()}
                             >
-                                {glass ? '画好了，换你' : replay ? '重听那晚的回音' : userPrayerText.trim()
-                                    ? queue.current && !queue.current.stopped ? '写下这句话 · 调用 1 次 API' : '写下这句话'
-                                    : userStrokes.length ? '留住这一笔' : '就这样坐一会儿'}
+                                {glass ? '画好了，换你' : '重听那晚的回音'}
                             </button>
                         </div>
                     </div>
@@ -2082,18 +1862,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                             ) : <p className="xmas-vigil__vigil-note">
                                 试试在窗上画一笔，或轻碰一盏烛火
                             </p>}
-                            {saveFailed && <button type="button" className="xn-link" onClick={()=>stored.current && void saveNight(stored.current)}>未能留存 · 重试</button>}
-                            {sessionMode === 'fresh' && onReturnToChat && recordSaved && (
-                                <button
-                                    type="button"
-                                    className="xmas-vigil__primary-btn"
-                                    data-christmas-action="return-to-chat"
-                                    disabled={isReturningChat}
-                                    onClick={() => void handleReturnChatClick()}
-                                >
-                                    <span>{isReturningChat ? '正在写进私聊……' : '把守夜卡片带回聊天'}</span>
-                                </button>
-                            )}
+                            {saveFailed && <button type="button" className="xn-link" onClick={()=>stored.current && void saveGlass(stored.current)}>未能留存 · 重试</button>}
                             <div className="xmas-vigil__vigil-row">
                                 <button
                                     type="button"
@@ -2121,46 +1890,6 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                 )}
             </div>
 
-            {/* Transparent API Call Count Confirmation Modal */}
-            {apiConfirmOpen && (
-                <div
-                    className="xmas-vigil__modal-backdrop"
-                    onMouseDown={e => {
-                        if (e.target === e.currentTarget) setApiConfirmOpen(false);
-                    }}
-                >
-                    <div className="xmas-vigil__confirm-card" role="dialog" aria-modal="true" aria-labelledby="xmas-api-confirm-title">
-                        <h3 id="xmas-api-confirm-title" className="xmas-vigil__confirm-title">
-                            今晚怎么走？
-                        </h3>
-                        <p className="xmas-vigil__confirm-desc">
-                            {apiReady
-                                ? '角色版最多 4 次对话请求，按服务商计费。前两章各准备下一章对白，第三章准备窗边回忆，写字再用 1 次。会发送角色设定、选择、近期聊天、回忆和写下的话。记忆召回可能另计向量费用。可随时停止，已发出的请求仍可能计费。'
-                                : '常规九张牌，集齐线索还有隐藏章。左右划动，或轻点两侧选项。每个选择都会把信送往不同的地方。全程 0 次 API 调用。'}
-                        </p>
-                        {archive?.replaySnapshot && <p className="xmas-vigil__confirm-desc">走到守夜窗时会替换上次的回放，收集过的结局都保留。</p>}
-                        {apiReady && <button type="button" className="xn-link" data-night="offline" onClick={()=>startFreshVigil(false)}>玩离线版 · 0 次调用</button>}
-                        <div className="xmas-vigil__confirm-actions">
-                            <button
-                                type="button"
-                                className="xmas-vigil__ghost-btn"
-                                data-christmas-action="cancel-api-confirm"
-                                onClick={() => setApiConfirmOpen(false)}
-                            >
-                                先等等
-                            </button>
-                            <button
-                                type="button"
-                                className="xmas-vigil__primary-btn"
-                                data-christmas-action="confirm-start-vigil"
-                                onClick={() => startFreshVigil(apiReady)}
-                            >
-                                {apiReady ? '同意并开始' : '出发'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 

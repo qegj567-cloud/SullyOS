@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterProfile, SpecialMomentRecord, UserProfile } from '../../types';
-import type { ChristmasReturnPayload } from '../../components/events/christmas/ChristmasVigilEvent';
+import type { ChristmasReplaySnapshot } from '../../components/events/christmas/ChristmasVigilEvent';
 import { places } from '../../components/events/christmas/fifth/catalog';
 import { sampleShop } from '../../components/events/christmas/fifth/fifthSamples.testdata';
 import { addCompanion, point, recordMark, restoreSheet, strokeLimit, type Drawing } from '../../components/events/christmas/fifth/marks';
 import { handSketch } from '../../components/events/christmas/fifth/handArt';
 import { squareBounds } from '../../components/events/christmas/window/glassView';
-import { createChristmasEventChatCard } from '../christmasChatCard';
 import { openBackupZip } from '../backupZipReader';
 import { stripSensitiveCardFields } from '../characterCard';
 import { DB, openSpaceDB } from '../db';
@@ -15,7 +14,7 @@ import { cloneCharacterForSpace, commitSpaceRows, readSpaceStore } from '../user
 import { saveUserSpaces } from '../userSpaces';
 import { canVisit, fifthLaneOf, finishNight, makeNight, nextStop, openMarketNight, readAlbum, readSavedNight, resumeNightRoute, saveAlbum, type Album, type Night } from './fifthBook';
 import { createChristmasFallbackBundle } from './prompts';
-import { completedChristmasRecord, readChristmasReplay } from './records';
+import { readChristmasReplay } from './records';
 
 const role: CharacterProfile = { id: 'fifth-role', name: '小灯', memories: [], avatar: '', description: '', systemPrompt: '' };
 const guest: UserProfile = { name: '云朵', avatar: '', bio: '' };
@@ -45,7 +44,14 @@ function fixture() {
         parcel:{...active.parcel!,letter:n===1?'那天的纸船。'.repeat(2400)+'\n小灯':active.parcel!.letter+'\n第'+n+'封'} });
     album = { ...album, active };
     const peer: Album = { ...empty, active: makeNight(another, false, true) };
+    const bundle = createChristmasFallbackBundle(role, guest);
+    const replaySnapshot: ChristmasReplaySnapshot = {
+        version: 1, runId: 'vigil', completedAt: 55, userCandleX: .3, charCandleX: .65,
+        userPrayerText: '晚安', userStrokes: [[{x:.3,y:.4}]], bundle,
+        echo: { ...bundle.fallbackPrayerEcho, source: 'fallback' },
+    };
     const older: SpecialMomentRecord = { content: '旧版守夜', timestamp: 55, customData: {
+        replaySnapshot,
         windowV1: { [lane]: { version: 1, past: [], humor: 'gentle' } },
         dateBook: { routes: {}, glass: { userPrayerText: '旧窗画' } }, snowFilm: { routes: {}, draft: { id: '旧电影' } },
     } };
@@ -205,24 +211,6 @@ describe('第五分钟 · 角色存档与回看', () => {
         expect(read(verbose).active).toEqual(verbose);
     });
 
-    it('重新完成《雪夜有回音》时只更新旧守夜，保留两位访客的第五分钟、窗边和旧约会', () => {
-        const { record, album, peer, older } = fixture();
-        const bundle = createChristmasFallbackBundle(role, guest);
-        const payload: ChristmasReturnPayload = {
-            message: '明天见。', card: createChristmasEventChatCard({
-                runId: 'vigil', charName: role.name, userName: guest.name, timestamp: 71, keepsakeLabels: ['烛光', '纸杯', '橘子'],
-                twoCandlesLine: '两盏灯。', charWindowWord: '雪', userPrayerText: '', userDrewFrost: false,
-                charFrostWord: '礼物', echoLines: ['下雪了。'],
-            }),
-            replaySnapshot: { version: 1, runId: 'vigil', completedAt: 71, userCandleX: .3, charCandleX: .65,
-                userPrayerText: '', userStrokes: [], bundle, echo: { ...bundle.fallbackPrayerEcho, source: 'fallback' } },
-        };
-        const saved = completedChristmasRecord(record, payload);
-        expect(readChristmasReplay(saved.customData?.replaySnapshot)).toEqual(payload.replaySnapshot);
-        expect(saved.customData).toMatchObject(older.customData!);
-        expect(readAlbum(saved, lane)).toEqual(album);
-        expect(readAlbum(saved, another)).toEqual(peer);
-    });
 });
 
 describe('第五分钟 · 真实备份 ZIP 与 IndexedDB 往返', () => {
@@ -242,6 +230,7 @@ describe('第五分钟 · 真实备份 ZIP 与 IndexedDB 往返', () => {
             expect(restored?.valentine_2026.content).toBe('另一个节日');
             const record = restored?.christmas_2026;
             expect(record).toMatchObject(older);
+            expect(readChristmasReplay(record?.customData?.replaySnapshot)).toEqual(older.customData?.replaySnapshot);
             expect(readAlbum(record, lane)).toEqual(album);
             expect(readAlbum(record, another)).toEqual(peer);
         }

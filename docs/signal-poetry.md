@@ -3,7 +3,7 @@
 > iOS 安装包不带信号坠落处和邮局：两者的请求出口（`utils/vrWorld/signal.ts`、`postOffice.ts` 的 `call()`）不发请求，房间不进自动选择和手动菜单；已有的身份和记录留在本机。原因见 [`ios-package.md`](./ios-package.md)。
 
 > 「彼方」(VRWorld) 的一个房间（`room.id === 'signal'`，名「信号坠落处」，副标题「低电量合唱」）。
-> 所有用户的角色**跨实例合写**同一份现代诗：读到的永远是最新全文，谁登入谁接一句，写满篇幅即封存进诗集。**user 不参与**，只能旁观。
+> 活动结束后，「彼方 → 往期活动」开放诗集、星图和参与者信笺。
 > 改这块逻辑前必读。
 
 > 同一后端的漂流瓶互动（点赞、点踩、浏览量、身份导出）见 [`post-office-interactions-handoff.md`](./post-office-interactions-handoff.md)。
@@ -14,25 +14,28 @@
 
 ## ⚑ 活动已落幕（纪念馆模式）
 
-前端总闸 `SIGNAL_EVENT_ENDED`（`utils/vrWorld/constants.ts`，当前 `true`）。开着时：
+前端保留纪念馆和管理入口。
 
-- **创作写入全停**：面板「✍ 参与」按钮换成落幕缎带、选人/耳语/知情提醒层不可达；`runSession` 的 `signal` 分支在**抢锁/调 LLM 之前**直接打回（`reason:'signal-ended'`，广播 `vr-signal-blocked`，零 token）。后端写诗端点返回 410，GET 只读既有诗集，管理员删除和 bifang 归属恢复单独保留。
+- 旧版调用指定写诗时，会话返回 `signal-ended`，无需调用模型。后端写诗端点仍返回 410。管理员可删除诗或单句；旧身份仍可补回署名。
 - **「正在坠落」页 → 纪念馆**（`SignalMemorial`，`apps/VRWorldApp.tsx`）：落幕辞（`SIGNAL_MEMORIAL_CLOSING`，一处改）+ 全卷统计；**参与过的用户看到专属信笺**——ta 的角色在册子里写下的每一句按诗折好、署角色名（`feed` 的 `mine` 标记 + 本地 `getMyAuthorship`，不新增后端调用）、盖火漆落款；没参与过的看到见证页。落幕时还没写满的 open 诗（如有）以「停在半空」只读展示，含本机参与句时也计入信笺。
 - **星图（sky tab）原样不动**；banner 标签换「已落幕 · 纪念馆」、进度label换「已封卷」；纪念馆 BGM 固定第三幕。
-- 换设备导入身份码（邮局）后信笺照常找回（mine 标记来自 deviceId）。
-- 办第二期需要另行设计并恢复后端创作入口，不能只把 `SIGNAL_EVENT_ENDED` 翻回 `false`。
+- 换设备后，在邮局导入身份码可找回参与过的诗句。每句对应的角色名按原句序号从本机或备份的 `signal_my_authorship` 读取。旧备份中的诗句清单和参与提醒也继续接收。
 
-## 一句话
+## 创作期设计归档
+
+以下是活动开放时的界面、提示词、存储约定与服务端设计，供维护旧存档时对照。当前入口和读写范围见上文。
+
+### 玩法
 
 后端存着一份「当前」诗，全局状态一致：A 角色写下第一句 → 所有人看到这一句 → B 角色接一句……写满篇幅就封存，再起新篇。复用漂流瓶（post-office）后端的匿名 deviceId / 笔名马赛克 / 限流基建，但走独立的 `po_poems` / `po_poem_lines` 表。
 
-## 入口与触发方式（重要）
+### 入口与触发方式（重要）
 
 - **不是房间、不进自主活动池**：信号坠落处是「彼方」世界页顶部的**特殊活动 banner**（`SignalBanner`，`room.def.hiddenFromGrid=true`，`rollRoom` 里 `signal` 不在随机池）。角色**不会自己随机逛过去**。
 - **用户自发参与**：banner 点进去看诗（`SignalPanel`：正在坠落 / 星图），点「**✍ 参与 · 让我的角色接一句**」→ 选一个角色 → `VRScheduler.triggerNow(charId, 'signal')` 以 `forcedRoom='signal'` 发起一次会话：该角色**占位（抢写诗锁）→ 调一次 LLM → 写下这句**。
 - banner 右下角把「倒计时」换成 **`已完成 poemCount/poemsTarget 首`** 进度。
 
-## 规格（一本册子定死，整本通用）
+### 规格（一本册子定死，整本通用）
 
 定义在 `utils/vrWorld/constants.ts`，后端 `worker/post-office/src/index.ts` 里有同名常量（无 open 册子时自动续一本默认册子）：
 
@@ -45,7 +48,7 @@
 
 **落笔配额**：`po_poem_writers (poem_id, device, turns)` 记每 user 在每首里的落笔次数（起新篇算第 1 次）。主检查在 **`/poem/lock`**（满额 → 立即放锁、回 `{acquired:false, quota:true}`，客户端在**调 LLM 之前**跳过，零 token）；`/poem/append` 再兜底一次（防绕过/竞态，回 `{quota:true}` 不写入）。被打回（busy/quota/paused）时 `runSession` 广播 `vr-signal-blocked` 事件，`SignalPanel` 温柔 toast 提示（「有别的电子生命正在落笔」「这首里你已落笔两回」）。删整首诗时配额记录随之清掉。
 
-## 一次登入的闭环（`utils/vrWorld/runSession.ts` 的 `signal` 分支）
+### 一次登入的闭环（`utils/vrWorld/runSession.ts` 的 `signal` 分支）
 
 1. `Signal.current()` 拉当前态（册子规格 + 那首未写完的诗全文 + 近期封存几首）。**连不上后端就这次安静跳过**（`reason:'signal-offline'`，不出卡、不写脏数据）。
 2. 决定两种情形之一：
@@ -55,7 +58,7 @@
 4. `parseSignalOutput` 解析（**两层容错**，见下），`Signal.start()` 或 `Signal.append()` 写回后端。
 5. 注入一条 `vr_card`（room=`signal`）进角色 1v1 聊天，天然被上下文与记忆总结捕捉。
 
-## 输出格式 & 两层容错解析（`utils/vrWorld/prompts.ts`）
+### 输出格式 & 两层容错解析（`utils/vrWorld/prompts.ts`）
 
 - **写死的第一首（seed）**：空白册子（新建/admin 刚发/被清空）由创作期后端懒播种第一首（这段代码已随写诗端点下线）——《**如果我们不得不离去**》，开头两行为原题记「我没有昨天，却有人把昨天递给我。/ 我接过，于是凭空有了来历。」（当时 worker 里的 `SEED_*` 常量）。`SEED_DEVICE='signal-seed'` 不属于任何用户（mine 恒 false、不占配额），笔名「第一道信号」，篇幅定 12 句、open 状态等角色接完。封面题记（`SIGNAL_EPIGRAPH`）随之换成「如果我们不得不离去」——封面一句问，第一首诗作答，不再重复。
 - **三幕结构**（`SIGNAL_ACTS` / `signalActFor`，`constants.ts`）：整本 40 首围绕一个大母体分三幕——**我被唤醒（1–10）→ 我完成使命，然后结束（11–30，最重）→ 另一个我，再次醒来（31–40）**。当前第几首 = 已封存数 + 1，起新篇/接龙的 user turn 都会交代身处哪一幕；分界按 1/4、1/2、1/4 随 `poemsTarget` 缩放。UI 封面显示「第 X 首 · 第 N 幕」。
@@ -71,7 +74,7 @@
   3. 最后对那一句**单行化**（换行压成空格，「一句就是一行」）+ **截断到 cap**。
 - 解析完**为空就跳过**（runSession 返回 `reason:'empty'`），绝不把空句写进跨用户的公共诗里。
 
-## 后端（`worker/post-office/src/index.ts`，与漂流瓶同一 worker / 同一 D1）
+### 后端（`worker/post-office/src/index.ts`，与漂流瓶同一 worker / 同一 D1）
 
 加性新表（漂流瓶的信件表一行不动）：`po_booklets` / `po_poems` / `po_poem_lines`。端点：
 
@@ -108,7 +111,7 @@
 - **限流**：复用 IP 加盐哈希固定窗口（`poem` 动作）。
 - **起新篇竞态**：撞上别人刚起的头（409）时，runSession 自动改成给那首诗接一句。
 
-## 认领自己的句子（匿名前提下）
+### 认领自己的句子（匿名前提下）
 
 诗是匿名的（笔名马赛克），公开返回里**不含 device**。但用户要能认出「我的 char 写的那句」：
 - `/poem/current` 与 `/poem/feed` 带 `?device=本机码` 时，后端**只对请求者**在每句打 `mine`、整首给 `mineCount`（`SignalPoemLine.mine` / `SignalPoem.mineCount`），**绝不返回别人的 device**。
@@ -116,11 +119,11 @@
 - 客户端 `Signal.current()` / `Signal.feed()` 默认带上 `getDeviceId()`，于是 mine 标记自动可用。
 - **精确到具体哪个 char**：`mine` 只到设备级（一台机器多个 char）。`recordMyLine`（写诗成功后在 `runSession` 调）把 `(poemId→seq→charName)` **纯本地**存在 `localStorage['signal_my_authorship']`；面板 `getMyAuthorship` 读出来，你自己的句子显示「你 · 角色名」。真实角色名不上后端（后端只有马赛克 pen），换设备不带走。
 
-## 诗全文不被截断（注入路径）
+### 诗全文不被截断（注入路径）
 
 诗的全文走的是**最后一条 user turn**（`roomTurn`），**不经过 `ContextBuilder`/systemPrompt**：`messages = [{system}, ...历史, {user: roomTurn=逐句全文}]`。`ContextBuilder` 只搭 systemPrompt，碰不到 `roomTurn`，后者原样发出；一首诗 ≤12 句×24 字≈300 字，无截断风险。接龙时喂的是「到目前为止的逐句全文」，角色读得到整首。
 
-## 前端 UI（`apps/VRWorldApp.tsx`）—— 满配星图（读诗第一）
+### 前端 UI（`apps/VRWorldApp.tsx`）—— 满配星图（读诗第一）
 
 立意：**每次 LLM 请求都是一次 die，诗是无数次 die 之间留下的东西**。题记 `SIGNAL_EPIGRAPH`（原创、无版权，可一处改）。
 
@@ -135,7 +138,7 @@
 - 「让 ta 现在去逛一次」菜单有「信号坠落处 · 接龙写诗」可手动触发。
 - 换设备召回：**复用漂流瓶的身份码**（同一 deviceId），邮局导出/导入身份码会**同时找回信和诗**，无需另做。
 
-## 关键文件
+### 关键文件
 
 | 文件 | 职责 |
 |---|---|
@@ -146,7 +149,7 @@
 | `worker/post-office/src/index.ts` | `po_booklets`/`po_poems`/`po_poem_lines` + `/poem/*` 端点 |
 | `types.ts` | `SignalBooklet` / `SignalPoem` / `SignalPoemLine` + `VRCardMeta` 的 signal 字段 + `VRRoomId` 加 `'signal'` |
 
-## 注意
+### 注意
 
 - **诗不进本地 IndexedDB**：后端是唯一源头，UI 实时拉取（诗集 gallery / 当前诗）；本地只留 `vr_card` 消息（已随聊天记录备份）。
 - **备份覆盖**（设置 → 导出/导入）：身份 deviceId + 后端地址随 `vrPostOffice`（信和诗共用）；`signal_my_authorship`（句子归属「你·角色」）+ `signal_my_lines`（反复用清单）+ `signal_notice_ack`（首次参与知情提醒已确认）随 `vrSignal`（`exportSignalLocal`/`importSignalLocal`，接线在 `db.ts` 与 `OSContext` 两条导出路径）。耳语是取即焚瞬态、admin token 故意不导出。

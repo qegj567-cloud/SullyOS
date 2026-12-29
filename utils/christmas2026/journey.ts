@@ -28,7 +28,6 @@ export const collected = (raw: unknown): Ending[] => Array.isArray(raw)
     ? [...new Set(raw.filter((v): v is Ending => typeof v === 'string' && Object.prototype.hasOwnProperty.call(endings, v)))]
     : [];
 export const hasClue = (found: Ending[], i: number) => found.includes(ordinary[2*i]) || found.includes(ordinary[2*i+1]);
-export const canOpenWindow = (found: Ending[]) => clues.every((_, i) => hasClue(found, i));
 
 export type Illustration = 'letter' | 'train' | 'sleigh' | 'bread' | 'star' | 'bell' | 'lamp' | 'tree' | 'cup' | 'window' | 'music' | 'mitten';
 export type Choice = readonly [label: string, delta: Meters];
@@ -148,15 +147,4 @@ export function cardAt(path: Side[], value = metersFor(path)): NightCard {
     const [windowIndex, knock] = windowRoutes[tower][path[6]];
     if (path.length === 7) return arrive(actThree[windowIndex], knock);
     return arrive(actThree[5], stampLeads[windowIndex - 3][path[7]]);
-}
-export const resolveEnding = (path: Side[], found: Ending[]): Ending | null => {
-    if (path.length < 9 || (path.length === 9 && canOpenWindow(found))) return null;
-    if (path[9] === 1 && canOpenWindow(found)) return 'window';
-    return ordinary[leader(metersFor(path), path) * 2 + path[8]];
-};
-export function describePath(path: Side[]): string {
-    return path.map((side,i) => {
-        const c = cardAt(path.slice(0,i));
-        return c.title + ' → ' + c.choices[side][0];
-    }).join('，');
 }

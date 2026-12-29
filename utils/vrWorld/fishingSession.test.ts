@@ -30,6 +30,12 @@ const b={id:'b',name:'旁边那位',vrState:{enabled:true,intervalMinutes:120}} 
 const deps={char:a,characters:[a,b],userProfile:{name:'用户'} as any,apiConfig:{baseUrl:'https://model.invalid/v1',apiKey:'fake',model:'test'} as any,groups:[],updateCharacter:vi.fn(),forcedRoom:'sar' as const,manual:true};
 const answer=(text:string)=>vi.mocked(safeFetchJson).mockResolvedValue({choices:[{message:{content:text}}]});
 beforeEach(()=>{vi.restoreAllMocks();localStorage.clear();mocks.messages=[];mocks.board={id:'board',messages:[],updatedAt:0};vi.clearAllMocks();saveFishingMarketState({...ensureActorAccounts(createFishingMarketState(42),[{id:'a',name:'艾文',kind:'character'},{id:'b',name:'旁边那位',kind:'character'},{id:'user',name:'用户',kind:'user'}]),lastPulseAt:Date.now()});});
+it('旧调用指定信号坠落处时直接返回落幕，不调模型或写卡', async () => {
+    expect(await runVRSession({ ...deps, forcedRoom: 'signal' })).toMatchObject({ ok: false, room: 'signal', reason: 'signal-ended' });
+    expect(buildChatRequestPayload).not.toHaveBeenCalled();
+    expect(safeFetchJson).not.toHaveBeenCalled();
+    expect(mocks.messages).toHaveLength(0);
+});
 it('a board encounter uses one character call and saves the committed scene and reaction in activity cards',async()=>{
     let state=ensureActorAccounts(readFishingMarketState(),[{id:'wanderer:0',name:'临时售票员',kind:'wanderer'}]);
     state=createRequest(state,{id:'wanderer:0',name:'临时售票员',kind:'wanderer'},undefined,'替风扇鼓掌',7,'需要一位热心观众',Date.now(),'favor');

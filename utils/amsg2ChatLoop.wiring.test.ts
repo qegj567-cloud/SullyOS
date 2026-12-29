@@ -44,11 +44,10 @@ describe('排程现状块每轮现算', () => {
 });
 
 describe('工具循环的消息起点', () => {
-  // 三个循环（麦当劳 / 瑞幸 / 通用）都可能执行主动消息 2.0 的排程工具——代码注释里
-  // 明写了「排程工具与点单工具会在同一批 tool_calls 里出现」，所以三处得一致。
-  it('三处 loopMessages 都从 baseReqBody.messages 起步', () => {
+  // 麦当劳小程序和瑞幸聊天／通用 MCP 两个循环都可能收到排程工具。
+  it('两个循环都从 baseReqBody.messages 起步', () => {
     const starts = src.match(/let loopMessages = \[\.\.\.[A-Za-z.]+\]/g) ?? [];
-    expect(starts.length).toBe(3);
+    expect(starts.length).toBe(2);
     for (const line of starts) {
       expect(line).toContain('baseReqBody.messages');
     }

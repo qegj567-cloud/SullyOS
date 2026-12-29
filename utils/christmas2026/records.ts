@@ -1,7 +1,6 @@
-import type { ChristmasReplaySnapshot, ChristmasReturnPayload } from '../../components/events/christmas/ChristmasVigilEvent';
+import type { ChristmasReplaySnapshot } from '../../components/events/christmas/ChristmasVigilEvent';
 import type { SpecialMomentRecord } from '../../types';
-import { collected, type ChristmasJourney } from './journey';
-import { createChristmasChatMessagePair } from '../christmasChatCard';
+import { createChristmasChatMessagePair, type ChristmasEventChatCard } from '../christmasChatCard';
 import { DB } from '../db';
 
 const isText = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
@@ -33,43 +32,18 @@ export function readChristmasReplay(value: unknown): ChristmasReplaySnapshot | n
     return s;
 }
 
-// 在函数式角色更新里合并最新收藏，快速连玩两局也不会被较早的快照覆盖。
-function mergeJourney(previous: SpecialMomentRecord | undefined, next: ChristmasJourney): ChristmasJourney {
-    const data = previous?.customData;
-    const known = collected(data?.journey?.found ?? data?.replaySnapshot?.journey?.found);
-    return { ...next, found: collected([...known, ...next.found, next.ending]) };
-}
-
-/** 翻牌收集和完整守夜回放分开更新，离开新一轮时仍能看上一次的守夜。 */
-export function collectChristmasJourney(previous: SpecialMomentRecord | undefined, journey: ChristmasJourney): SpecialMomentRecord {
-    const current = previous ?? { content: '', timestamp: Date.now(), customData: { version: 1, completed: false } };
-    return { ...current, customData: { ...current.customData, journey: mergeJourney(previous, journey) } };
-}
-
 export function hasChristmasReplayRecord(record?: SpecialMomentRecord): boolean {
     if (!record) return false;
     // 只有收集进度时直接进活动。已完成但损坏的旧档仍需告知用户，不能无提示地覆盖。
     return record.customData?.completed !== false || !!record.customData?.replaySnapshot;
 }
 
-export function completedChristmasRecord(previous: SpecialMomentRecord | undefined, payload: ChristmasReturnPayload): SpecialMomentRecord {
-    const { card, message, replaySnapshot } = payload;
-    const journey = replaySnapshot.journey ? mergeJourney(previous, replaySnapshot.journey) : previous?.customData?.journey;
-    return {
-        content: message, timestamp: replaySnapshot.completedAt, source: 'generated',
-        customData: {
-            ...(previous?.customData?.fifth ? { fifth: previous.customData.fifth } : {}),
-            ...(previous?.customData?.dateBook ? { dateBook: previous.customData.dateBook } : {}),
-            ...(previous?.customData?.windowV1 ? { windowV1: previous.customData.windowV1 } : {}),
-            ...(previous?.customData?.snowFilm ? { snowFilm: previous.customData.snowFilm } : {}),
-            version: 1, completed: true, chatCard: card, journey,
-            replaySnapshot: replaySnapshot.journey ? { ...replaySnapshot, journey } : replaySnapshot,
-        },
-    };
+export interface ChristmasChatReturn {
+    card: ChristmasEventChatCard;
+    message: string;
 }
-
 /** 私聊只在主动带回时写入。两条消息独立去重，第二条写入失败后，重试只补缺失的一条。 */
-export async function saveChristmasChatPair(charId: string, { card, message }: Pick<ChristmasReturnPayload, 'card' | 'message'>) {
+export async function saveChristmasChatPair(charId: string, { card, message }: ChristmasChatReturn) {
     const [postcard, reply] = createChristmasChatMessagePair(charId, card, message);
     await DB.saveMessageOnce(`christmas_2026:${card.runId}:card`, postcard);
     await DB.saveMessageOnce(`christmas_2026:${card.runId}:reply`, reply);

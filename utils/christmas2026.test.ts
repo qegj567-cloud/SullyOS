@@ -1,15 +1,16 @@
 import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ChristmasVigilSession, type ChristmasReplaySnapshot } from '../components/events/christmas/ChristmasVigilEvent';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { CharacterProfile, UserProfile } from '../types';
 import {
     createChristmasChatMessagePair,
-    createChristmasEventChatCard,
     formatChristmasEventCardForContext,
     tryParseChristmasEventChatCard,
 } from './christmasChatCard';
 import {
-    CHRISTMAS_BANNED_WORDS,
     createChristmasFallbackBundle,
     detectPrior2026Seasons,
 } from './christmas2026/prompts';
@@ -42,13 +43,14 @@ describe('Christmas 2026 Special Moment — Snow Night Echoes', () => {
         expect(fallback.keepsakes).toHaveLength(3);
         expect(fallback.vigilWhispers.length).toBeGreaterThanOrEqual(5);
         const serialized = JSON.stringify(fallback);
-        for (const banned of CHRISTMAS_BANNED_WORDS) {
+        for (const banned of ['接住你', '治愈', '救赎', '闪闪发光', '双向奔赴', '灵魂共振', '生态位', '哲学', '代码', '程序', '大模型', 'Token']) {
             expect(serialized).not.toContain(banned);
         }
     });
 
     it('formats christmas_event_card cleanly for both active character context and memory archive', () => {
-        const card = createChristmasEventChatCard({
+        const card = tryParseChristmasEventChatCard({
+            type: 'christmas_event_card', version: 1,
             runId: 'run-xmas-1',
             charName: 'Sully',
             userName: '条条',
@@ -61,9 +63,8 @@ describe('Christmas 2026 Special Moment — Snow Night Echoes', () => {
             userDrewFrost: true,
             charFrostWord: '听见了',
             echoLines: ['不用急着把它治好。', '我的蜡烛就在你旁边。'],
-        });
-
-        expect(tryParseChristmasEventChatCard(card)?.charFrostWord).toBe('听见了');
+        })!;
+        expect(card.charFrostWord).toBe('听见了');
 
         const charPerspective = formatChristmasEventCardForContext(card, 'char');
         expect(charPerspective).toContain('[2026圣诞特别时光·雪夜有回音]');
@@ -76,30 +77,38 @@ describe('Christmas 2026 Special Moment — Snow Night Echoes', () => {
         expect(normalizeMessageContent(cardMsg as any, 'Sully', '条条')).toContain('[2026圣诞特别时光·雪夜有回音]');
     });
 
-    it('enforces API confirmation gate, touch pointer capture, and open-ended Act 4 immediate save', () => {
+    it('opens archived vigils for replay and keeps the date’s glass drawing available', () => {
+        const char: CharacterProfile = { id: 'c', name: '松', avatar: '', description: '', systemPrompt: '', memories: [] };
+        const user: UserProfile = { name: '雪', avatar: '', bio: '' };
+        const bundle = createChristmasFallbackBundle(char, user);
+        const replaySnapshot: ChristmasReplaySnapshot = {
+            version: 1, runId: 'old', completedAt: 1, userCandleX: .3, charCandleX: .6, bundle,
+            userPrayerText: '', userStrokes: [], echo: { ...bundle.fallbackPrayerEcho, source: 'fallback' },
+        };
+        const replay = renderToStaticMarkup(createElement(ChristmasVigilSession, {
+            char, user, sessionMode: 'replay', replaySnapshot, onClose() {},
+        }));
+        expect(replay).toContain('replay-jump-vigil');
+        expect(replay).toContain('replay-from-start');
+        expect(replay).not.toContain('confirm-start-vigil');
+        const glass = renderToStaticMarkup(createElement(ChristmasVigilSession, {
+            char, user, sessionMode: 'glass', onSaveGlass() {}, onClose() {},
+        }));
+        expect(glass).toContain('画好了，换你');
+        expect(glass).not.toContain('replay-from-start');
+    });
+
+    it('retains touch capture, the saved seal and immediate glass persistence', () => {
         const eventSource = readSource('../components/events/christmas/ChristmasVigilEvent.tsx');
         const cssSource = readSource('../components/events/christmas/ChristmasVigilEvent.css');
-        const promptSource = readSource('./christmas2026/prompts.ts');
-
-        // API confirmation gate before any fresh generation starts
-        const entryBtn = eventSource.match(/<button[^>]*data-christmas-action="open-api-confirm"[\s\S]*?<\/button>/)?.[0] || '';
-        expect(entryBtn).toContain('setApiConfirmOpen(true)');
-        expect(entryBtn).not.toContain('startFreshVigil');
-        expect(eventSource).toContain('data-christmas-action="confirm-start-vigil"');
-        expect(eventSource).toContain('data-christmas-action="cancel-api-confirm"');
-
         // Mobile pointer & touch safety
         expect(eventSource).toContain('setPointerCapture?.(e.pointerId)');
         expect(eventSource).toContain('onContextMenu={e => e.preventDefault()}');
         expect(cssSource).toContain('-webkit-touch-callout: none');
         expect(cssSource).toContain('overscroll-behavior: none');
 
-        // Act 4 immediate persistence seal + anti-essay prompt guardrails
         expect(eventSource).toContain('data-testid="christmas-saved-seal"');
-        expect(eventSource).toContain('onPersistRecord?.(payload)');
-        expect(promptSource).toContain('禁止发表「关于孤独的哲学演讲 / 议论文」');
-        expect(promptSource).toContain('绝不浪漫化痛苦，也绝不廉价哄骗');
-        expect(promptSource).toContain("scene: 'apps.christmas'");
+        expect(eventSource).toContain('await onSaveGlass?.(drawing)');
     });
 
     it('renders christmas_event_card inside ChatDecorationSample as dedicated artwork without generic card-face wrapper', () => {

@@ -116,7 +116,6 @@ const TINY_TEXT_LIMITS: Record<string, Record<string, number>> = {
         'components/handbook/JournalPageEditor.tsx': 1,
         'components/lifeRecord/OrnatePrimitives.tsx': 1,
         'components/lifeRecord/UnifiedLifeCalendar.tsx': 2,
-        'components/luckin/LuckinMiniApp.tsx': 3,
         'components/os/CardbookCompanionChrome.css': 7,
         'components/os/CatCompanionChrome.css': 1,
         'components/os/CompanionHome.tsx': 13,

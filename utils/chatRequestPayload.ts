@@ -24,8 +24,8 @@ import { palaceRecallInputKey, renderSmartContextGuidance, type PreparedPalaceRe
 import { BILINGUAL_TAIL_REMINDER, buildChatOutputStylePrompt } from './chatOutputStylePrompt';
 import { buildMcdMiniAppContextBlock } from './mcdToolBridge';
 import type { McdMiniAppSnapshot } from './mcdToolBridge';
-import { buildLuckinMiniAppContextBlock, buildLuckinChatSystemBlock } from './luckinToolBridge';
-import type { LuckinMiniAppSnapshot, LuckinChatState } from './luckinToolBridge';
+import { buildLuckinChatSystemBlock } from './luckinToolBridge';
+import type { LuckinChatState } from './luckinToolBridge';
 import { isMcpChatAvailable } from './mcpClient';
 import { buildMcpSystemBlock, MCP_TAIL_REMINDER } from './mcpToolBridge';
 import type { MusicCfg, Song, LyricLine, MusicPlaybackSnapshot, RecentTrackChange } from '../context/MusicContext';
@@ -117,7 +117,6 @@ export interface BuildChatPayloadInput {
     /** 可选识图 API：开启后先把图片持久化转写为 [图片：描述]，主模型只接收文字。 */
     visionApiConfig?: VisionApiConfig;
     mcdMiniSnap?: McdMiniAppSnapshot;
-    luckinMiniSnap?: LuckinMiniAppSnapshot;
     /** 瑞幸聊天点单模式 (点"瑞一杯"激活, 角色直接调真实工具) */
     luckinChat?: LuckinChatState;
     /**
@@ -164,7 +163,6 @@ export interface BuildChatPayloadResult {
     flags: {
         bilingualActive: boolean;
         mcdActive: boolean;
-        luckinActive: boolean;
         luckinChatActive: boolean;
         mcpChatActive: boolean;
         htmlActive: boolean;
@@ -237,7 +235,7 @@ export function deriveRecentTrackSwitchForChar(
  *   2. ChatPrompts.buildSystemPromptParts → { stable, volatileState, recencyTail }
  *   3. stable += 双语指令 / HTML 模式 / 思考链（按角色配置，变化慢）
  *   4. ChatPrompts.buildMessageHistory → apiMessages → 剥离旧双语标签 → cleanedApiMessages
- *   5. volatileTail = volatileState + 麦当劳/瑞幸/瑞一杯实时快照块
+ *   5. volatileTail = volatileState + 麦当劳小程序快照和瑞一杯聊天点单状态
  *   6. stable += 通用 MCP 工具块（工具清单持久化，变化慢）
  *   7. volatileTail += recencyTail（总纲+「回到你自己」钢印，永远最后）
  *   8. fullMessages = [stable system, ...cleanedApiMessages, volatileTail system]
@@ -258,7 +256,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const {
         userProfile, groups, historyMsgs, contextLimit,
         realtimeConfig, innerState,
-        translationConfig, htmlMode, thinkingChain, mcdMiniSnap, luckinMiniSnap, luckinChat,
+        translationConfig, htmlMode, thinkingChain, mcdMiniSnap, luckinChat,
     } = input;
     // 角色可见性必须在统一载荷层再次收口。UI 聊天、1.0 本地主动消息、2.0 推送、
     // 彼方/小小窝等调用方各自维护筛选很容易漏掉一条路径；一旦把全量表情传进来，
@@ -336,7 +334,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             flags: {
                 bilingualActive: false,
                 mcdActive: false,
-                luckinActive: false,
                 luckinChatActive: false,
                 mcpChatActive: false,
                 htmlActive: false,
@@ -447,15 +444,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const mcdActive = !!mcdMiniSnap?.open;
     if (mcdActive) {
         const block = buildMcdMiniAppContextBlock(mcdMiniSnap, userProfile?.name || '用户');
-        if (block) {
-            volatileTail += block;
-        }
-    }
-
-    // ── 9b. 瑞幸小程序上下文（同上，易变尾段） ──
-    const luckinActive = !!luckinMiniSnap?.open;
-    if (luckinActive) {
-        const block = buildLuckinMiniAppContextBlock(luckinMiniSnap, userProfile?.name || '用户');
         if (block) {
             volatileTail += block;
         }
@@ -605,6 +593,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             trace: recallTrace,
             inputKey: palaceRecallInputKey(char, recentMsgsHint, userProfile?.name, input.recallQueryHint),
         },
-        flags: { bilingualActive, mcdActive, luckinActive, luckinChatActive, mcpChatActive, htmlActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
+        flags: { bilingualActive, mcdActive, luckinChatActive, mcpChatActive, htmlActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
     };
 }
