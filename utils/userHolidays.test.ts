@@ -26,6 +26,24 @@ describe('用户所在地节假日', () => {
         expect(await getUserHolidayReminder(china, undefined, at)).toContain('2026-09-25');
         expect(await getUserHolidayReminder({ ...china, timeZone: 'America/New_York' }, undefined, at)).toBe('');
     });
+    it('离线跨入 2027 年，前台与云端均能读取国务院公布的假期和补班', async () => {
+        const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+        const newYear = Date.parse('2026-12-31T16:00Z');
+        expect(getCachedUserHolidayReminder('小桃', china, newYear)).toContain('2027-01-01 为元旦公共假期');
+        expect(await getUserHolidayReminder(china, undefined, newYear - 1)).toBe('');
+        const args = { toolConfig: { ...buildToolConfig(defaultRealtimeConfig), userHolidays: china }, tzId: 'America/New_York', globalRows: [], globalNamespace: 'amsg:global', timeAwarenessEnabled: true };
+        expect(await buildUserHolidayBlock({ ...args, nowMs: newYear })).toContain('2027-01-01 为元旦公共假期');
+        expect(await buildUserHolidayBlock({ ...args, nowMs: Date.parse('2027-02-14T04:00Z') })).toContain('春节调休补班日');
+
+        const calendar = await loadHolidayCalendar('CN', 2027);
+        const holidays = calendar!.days.filter(day => day.off);
+        expect(holidays).toHaveLength(29);
+        expect(holidays.filter(day => day.name === '春节').map(day => day.date))
+            .toEqual(Array.from({ length: 9 }, (_, i) => `2027-02-${String(i + 5).padStart(2, '0')}`));
+        expect(calendar!.days.filter(day => !day.off).map(day => day.date))
+            .toEqual(['2027-01-31', '2027-02-14', '2027-05-08', '2027-09-26', '2027-10-09']);
+        expect(fetcher).not.toHaveBeenCalled();
+    });
     it('排除银行节日与未选中的地方假期，仅选中地区才适用', () => {
         const raw = ['Public', 'Bank'].map(type => ({ date: '2026-09-25', countryCode: 'US', localName: type, types: [type], global: true }));
         raw.push({ ...raw[0], localName: 'Local', global: false, counties: ['US-CA'] } as any);
@@ -50,8 +68,8 @@ describe('用户所在地节假日', () => {
         expect(await getUserHolidayReminder({ enabled: true, countryCode: 'XX' })).toBe('');
     });
     it('十二月合并下一年度公告的补班安排', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ year: 2027, papers: ['official'], days: [{ date: '2026-12-26', name: '元旦', isOffDay: false }] }))));
-        expect(await getUserHolidayReminder(china, undefined, Date.parse('2026-12-26T04:00Z'))).toContain('元旦调休补班日');
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ year: 2028, papers: ['official'], days: [{ date: '2027-12-26', name: '元旦', isOffDay: false }] }))));
+        expect(await getUserHolidayReminder(china, undefined, Date.parse('2027-12-26T04:00Z'))).toContain('元旦调休补班日');
     });
     it('配置序列化和云端工具包保留国家地区，按设备时区同步', () => {
         const config = JSON.parse(JSON.stringify({ ...defaultRealtimeConfig, userHolidays: china }));

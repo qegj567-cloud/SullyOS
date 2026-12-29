@@ -1668,9 +1668,13 @@ canary 打不开 → 连续两次没启动成功会自动回到正式版，并�
 iOS 安装包的「关于」里还有一行「调试工具」，点「打开」调出排查问题用的调试面板，重启 App 后自动收起；iOS 包里连点版本号不会解锁调试面板。
 新安装第一次打开时先显示「使用前请确认」：本应用仅面向年满 18 周岁的用户；角色的回复由 AI 模型生成，不是真人，内容可能不准确；聊天内容保存在本机，并发送给自己配置的模型服务商，项目方不接收聊天内容。页面上可点开《用户协议》《隐私政策》阅读，勾选「我已年满 18 周岁，并已阅读并同意《用户协议》和《隐私政策》」后，「同意并继续」才能点；不勾选就停在这一页。已经在用的设备更新后不会看到这一页；清掉浏览器站点数据或换到新设备后会再显示一次。
 
-## 实时感知 | 真实定位 | 隐藏地点 | 可见角色 | 天气城市 | 天气源 | 天气预览 | 不想让他知道我在哪
-能力：为角色设置天气城市、预览天气、授权定位、隐藏家和公司
-核对：[Settings.tsx](../apps/Settings.tsx)、[UserLocationSettings.tsx](../components/settings/UserLocationSettings.tsx)、[CharacterAwarenessSettings.tsx](../components/settings/CharacterAwarenessSettings.tsx)、[WeatherSourceSettings.tsx](../components/settings/WeatherSourceSettings.tsx)
+## 实时感知 | 真实定位 | 隐藏地点 | 可见角色 | 天气城市 | 天气源 | 天气预览 | 不想让他知道我在哪 | 节假日与调休
+能力：为角色设置天气城市、预览天气、授权定位、隐藏家和公司、提醒用户所在地的公共假期和调休补班
+核对：[Settings.tsx](../apps/Settings.tsx)、[UserLocationSettings.tsx](../components/settings/UserLocationSettings.tsx)、[CharacterAwarenessSettings.tsx](../components/settings/CharacterAwarenessSettings.tsx)、[WeatherSourceSettings.tsx](../components/settings/WeatherSourceSettings.tsx)、[节假日感知](user-holidays.md)
+
+### 用户所在地的公共假期与补班
+
+在「设置 → 扩展连接 → 实时感知 → 配置实时感知 → 环境感知 → 节假日」打开「节假日感知」，选择你生活的国家或地区并保存。选择中国时，2026 和 2027 年的放假及补班日期已内置，离线也能查到。按你设备时区的当天日期提醒；自己的排班仍以你告诉角色的日程为准。
 
 ### 角色天气城市
 桌面「设置 → 扩展连接」→「实时感知」页签 →「配置实时感知」。想让 TA 知道某座城市的天气 →「环境感知 → 天气」→ 开「天气感知」→ 填「默认天气城市」。只改一位 → 展开「按角色设置城市」→ 点 TA 的名字 → 填天气城市 →「完成」→ 底部「保存配置」。天气城市可以手填，无需开启设备定位。
