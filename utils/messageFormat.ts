@@ -19,6 +19,7 @@ import { formatQixiEventCardForContext, tryParseQixiEventChatCard } from './qixi
 import { christmasWishTag, formatChristmasEventCardForContext, tryParseChristmasEventChatCard } from './christmasChatCard';
 import { formatTransferRecord } from './transferFormat';
 import { formatStatCount } from './videoParser';
+import { getXhsCardDisplay } from './xhsCardDisplay';
 import {secretNoteContext} from './secretNote';
 import {friendFeedShareContext} from './friendFeedShareContext';
 import { formatSARModuleEventsForContext } from './vrWorld/sarModuleRuntime';
@@ -301,14 +302,16 @@ export function normalizeMessageContent(
         const commentsPart = comments.length
             ? `\n评论区：\n${comments.slice(0, 15).map((c: any) => `· ${c.author || '匿名'}：${c.content}`).join('\n')}`
             : '';
-        const stats = [
-            note.likes != null ? note.likes + '赞' : '',
+        const { likes, detailHint } = getXhsCardDisplay(note, msg.role === 'user');
+        const stats = detailHint ? '' : [
+            likes !== undefined ? likes + '赞' : '',
             note.collects != null ? note.collects + '收藏' : '',
             note.commentCount != null ? note.commentCount + '评论' : '',
             note.shareCount != null ? note.shareCount + '分享' : '',
         ].filter(Boolean).join(' · ');
         const details = (stats ? '\n互动：' + stats : '') + commentsPart;
         if (desc) return `${head}\n笔记正文：\n${desc}${details}`;
+        if (note.detailStatus === 'loaded') return `${head}${details}\n（注：已读到笔记详情，卡片里没有可读的正文。）`;
         // 只有标题（没部署 MCP / 没抓到正文）：角色至少知道是哪篇笔记，但别假装读过正文。
         if (title) return `${head}${details}\n（注：只拿到了笔记标题，正文/图片没抓到；可用原链接调用已配置的解析工具。别假装读过正文。）`;
         return `${head}${details}\n（注：这篇笔记的内容没能获取到。）`;
