@@ -7,21 +7,25 @@ describe('call preferences', () => {
     expect(parseCallPreferences('{broken')).toEqual(DEFAULT_CALL_PREFERENCES);
   });
 
-  it('persists all three preferences independently and migrates old storage safely', () => {
+  it('persists every preference independently and migrates old storage safely', () => {
     expect(parseCallPreferences(JSON.stringify({ characterInitiative: false }))).toEqual({
       characterInitiative: false,
       voiceAutoPlay: true,
       idleNudgeEnabled: false,
+      proactiveCallDefault: false,
     });
     expect(parseCallPreferences(JSON.stringify({ voiceAutoPlay: false }))).toEqual({
       characterInitiative: true,
       voiceAutoPlay: false,
       idleNudgeEnabled: false,
+      proactiveCallDefault: false,
     });
     expect(parseCallPreferences(JSON.stringify({ idleNudgeEnabled: true }))).toEqual({
       characterInitiative: true,
       voiceAutoPlay: true,
       idleNudgeEnabled: true,
+      proactiveCallDefault: false,
     });
+    expect(parseCallPreferences(JSON.stringify({ proactiveCallDefault: true }))).toEqual({ ...DEFAULT_CALL_PREFERENCES, proactiveCallDefault: true });
   });
 });

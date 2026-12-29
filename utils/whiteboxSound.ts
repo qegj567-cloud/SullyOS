@@ -199,6 +199,21 @@ const playBuiltin = (sound: BuiltinSound, volume: number): void => {
     }
 };
 
+const RINGTONE: BuiltinSound = {
+    label: '来电',
+    notes: [659.25, 783.99, 987.77, 783.99, 659.25, 783.99, 987.77].map((freq, i) => ({ freq, at: i * 0.16, dur: 0.3, gain: 0.5 })),
+};
+/**
+ * 角色来电的铃声，一次约 1.3 秒，循环由调用方管。声音没解锁时跳过这一次，不排进去：
+ * 没解锁时音频时钟是停的，排进去的都会堆在同一刻，等用户之后点一下屏幕才叠着响。
+ */
+export const playRingtoneOnce = (): void => {
+    try {
+        if (getCtx()?.state === 'running') playBuiltin(RINGTONE, 0.6);
+        else unlockWhiteboxAudio();
+    } catch { /* 没有音频能力时只是不出声，来电界面照常显示 */ }
+};
+
 /** src 是自定义音频（http(s) 直链或内联 data URI），而非内置合成音。 */
 export const isCustomAudioSrc = (s: string): boolean => /^https?:\/\//i.test(s) || /^data:audio\//i.test(s);
 

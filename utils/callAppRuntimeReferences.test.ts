@@ -41,7 +41,7 @@ describe('CallApp runtime references', () => {
     ]) {
       expect(source).toContain(`trackEvent('${eventName}'`);
     }
-    expect(source).toMatch(/const beginSelectedCall[\s\S]*?trackEvent\('发起通话'\)/);
+    expect(source).toMatch(/const beginSelectedCall[\s\S]*?trackEvent\('发起通话',/);
   });
 
   it('caps history images with the private-chat budget before sending', () => {

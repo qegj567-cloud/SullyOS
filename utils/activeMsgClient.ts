@@ -111,6 +111,7 @@ import { observeRemoteStateUpdatedAt, stampStateUpdatedAt } from './amsgStateClo
 import { cleanApiMessages, flattenContentPartsToText } from './promptMessageCleanup';
 import { buildAmsg2NoticesText } from './amsg2TaskContext';
 import { getAppLockPromptContext } from './appLockPromptContext';
+import { buildCharInviteTeaching } from './charInvitePrompt';
 import { loadCustomAppChatPrompt } from './customApps/shortcuts';
 import { readAwayAnchorInfo } from './awayMessagePrompt';
 import { resolveBlobRefsDeep } from './blobRef';
@@ -1401,6 +1402,7 @@ export const buildFirePack = async (
   // （见 AmsgFirePack.appLocks）。素材与本地私聊取自同一处。
   const appLock = templateStub ? null : getAppLockPromptContext(char, Date.now());
   const appLockTeaching = appLock?.teaching ?? '';
+  const inviteTeaching = templateStub ? '' : buildCharInviteTeaching(char, true);
   const appLocks: AmsgFirePack['appLocks'] = appLock?.locks ?? undefined;
   // 自定义 App 供角色使用：和私聊取同一份，清单接在角色设定后面，状态放末段的实时读数里。
   // App 没有后台，状态只在它打开时才变，变了会打脏重传（见 amsgStateSync），所以两段都在打包时烤好。
@@ -1495,7 +1497,7 @@ export const buildFirePack = async (
     ...(recallHint ? [recallHint] : []),
     '',
     '【角色系统设定】',
-    systemPrompt + appLockTeaching + (appChat.shortcuts && `\n\n${appChat.shortcuts}\n`) + outputStyle.prompt,
+    systemPrompt + appLockTeaching + inviteTeaching + (appChat.shortcuts && `\n\n${appChat.shortcuts}\n`) + outputStyle.prompt,
     `（注意：上面角色设定里的情绪、印象等状态是最近一次聊天时的快照。${timeAware ? '此刻的时间、你正在做什么' : '你此刻正在做什么'}，以下方「当前时刻补充」为准。）`,
     '',
     '【最近对话上下文】',

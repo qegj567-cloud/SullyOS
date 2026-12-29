@@ -204,7 +204,7 @@ describe('purgeInboxArtifacts（走真库）', () => {
 
   it('一条都没写过 → 删 0 条，也不报错（首次处理走的就是这条）', async () => {
     await expect(purgeInboxArtifacts({ charId: 'char-empty', messageId: 'msg_x' } as any))
-      .resolves.toEqual({ removed: 0, evidence: 0 });
+      .resolves.toEqual({ removed: 0, evidence: 0, invited: false });
   });
 
   // 副作用产物跟正文气泡带着同一个 activeMsg2.messageId（chatParser 落库时统一挂的）。
@@ -236,6 +236,18 @@ describe('purgeInboxArtifacts（走真库）', () => {
     expect(left.map((m) => m.type)).toEqual([
       'transfer', 'interaction', 'news_card', 'music_card', 'info', 'life_card', 'xhs_card',
     ]);
+  });
+
+  // 来电和邀请排在气泡后面发：只留下气泡时还没发过，要补发；卡片已经在了就不能再响一次。
+  it('来电与邀请单独看卡片在不在，不跟着气泡算', async () => {
+    const save = (type: string) => DB.saveMessage({
+      charId: 'char-purge-invite', role: 'assistant', type, content: '等我', metadata: { activeMsg2: { messageId: 'msg_call' } },
+    } as any);
+    const purge = () => purgeInboxArtifacts({ charId: 'char-purge-invite', messageId: 'msg_call' } as any);
+    await save('text');
+    expect(await purge()).toMatchObject({ evidence: 1, invited: false });
+    await save('invite_card');
+    expect(await purge()).toMatchObject({ removed: 0, invited: true });
   });
 });
 

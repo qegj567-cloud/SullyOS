@@ -14,6 +14,8 @@ import ChatSendProgress from './ChatSendProgress';
 import OutputLimitNote from './OutputLimitNote';
 import CustomAppChatOpenButton from '../customApps/CustomAppChatOpenButton';
 import AppShortcutCard from './AppShortcutCard';
+import InviteCard from './InviteCard';
+import { readCharInvite } from '../../utils/charInviteCard';
 import { customAppShortcutCardView } from '../../utils/customApps/shortcuts';
 import { isCustomAppMessage } from '../../utils/customApps/chatMessage';
 import { outputLimitTruncatedHint } from '../../utils/outputLimit';
@@ -3315,6 +3317,12 @@ const MessageItem = React.memo(({
         return <LifeRecordCard m={m} charName={charName} commonLayout={commonLayout} selectionMode={selectionMode} onResolveLifeRecord={onResolveLifeRecord} />;
     }
 
+    if (m.type === 'invite_card') {
+        // 数据可能来自别人的备份，形状不对整条不画
+        if (!readCharInvite(m)) return null;
+        return commonLayout(<InviteCard message={m} selectionMode={selectionMode} />);
+    }
+
     if (m.type === 'app_shortcut_card') {
         // 数据可能来自别人的备份，形状不对整条不画，不留一个只有头像的空行
         if (!customAppShortcutCardView(m.metadata?.appShortcut, [])) return null;
@@ -3823,6 +3831,7 @@ const MessageItem = React.memo(({
            prev.msg.metadata?.reviewStatus === next.msg.metadata?.reviewStatus &&
            prev.msg.metadata?.status === next.msg.metadata?.status &&
            prev.msg.metadata?.receipt === next.msg.metadata?.receipt &&
+           prev.msg.metadata?.invite?.status === next.msg.metadata?.invite?.status &&
            prev.msg.metadata?.thinkingChain === next.msg.metadata?.thinkingChain &&
            prev.msg.metadata?.thinkingChainTranslation?.source === next.msg.metadata?.thinkingChainTranslation?.source &&
            prev.msg.metadata?.thinkingChainTranslation?.text === next.msg.metadata?.thinkingChainTranslation?.text &&

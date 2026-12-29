@@ -10,7 +10,7 @@ export const chatPreviewText = (message: Pick<Message, 'type' | 'content'> & { r
     if (message.type === 'social_card') return '[分享帖子]';
     if (message.type === 'social_profile_card') return '[分享 Spark 主页]';
     // 正文整句就是一个方括号里的占位文字，原样给
-    if (message.type === 'app_shortcut_card') return message.content;
+    if (message.type === 'app_shortcut_card' || message.type === 'invite_card') return message.content;
     if (/^(blobref:|data:image\/|blob:)/i.test(message.content)) return '[图片]';
     // 双语消息只预览原文，分隔标记和译文留给私聊页解析。
     const original = plainChatText(message.content.split('%%BILINGUAL%%')[0]);

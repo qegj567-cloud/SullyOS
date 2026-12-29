@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { planResponse, SIDE_EFFECT_TAGS, DATA_TAGS, LOCK_TAGS, type ReplyPlan } from './scenarios';
+import { buildCharInviteTeaching } from '../../../utils/charInvitePrompt';
+import { extractCharInviteDirectives } from '../../../utils/charInviteParse';
+import { planResponse, SIDE_EFFECT_TAGS, DATA_TAGS, INVITE_TAGS, LOCK_TAGS, type ReplyPlan } from './scenarios';
 // 下面全是 App 的真实解析代码：标签语法一改，这里跟着挂，假模型的输出就不会变成过期数据。
 import { classifyLLMOutput } from '../../amsg/src/classifier';
 import { extractTransferCommands } from '../../../utils/transferFormat';
@@ -217,8 +219,17 @@ describe('应用内锁场景：目标和「教没教」都从真实教学文字�
     });
 });
 
-it('DATA_TAGS、LOCK_TAGS 和 SIDE_EFFECT_TAGS 不重名（场景名 tag-<name> 共用一个命名空间）', () => {
-    const names = [...Object.keys(SIDE_EFFECT_TAGS), ...Object.keys(DATA_TAGS), ...Object.keys(LOCK_TAGS)];
+it.each(Object.keys(INVITE_TAGS))('tag-%s：教过才写标签，写出来的客户端认得', kind => {
+    const reply = (teaching: string) => {
+        const { plan } = planResponse({ model: `fake/tag-${kind}`, messages: [{ role: 'system', content: teaching }, { role: 'user', content: '在吗' }] }, 0);
+        return extractCharInviteDirectives((plan as ReplyPlan).content).directives;
+    };
+    expect(reply(buildCharInviteTeaching({ id: 'c', proactiveCall: 'allow', meetInviteEnabled: true }))).toEqual([expect.objectContaining({ kind })]);
+    expect(reply('')).toEqual([]);
+});
+
+it('DATA_TAGS、LOCK_TAGS、INVITE_TAGS 和 SIDE_EFFECT_TAGS 不重名（场景名 tag-<name> 共用一个命名空间）', () => {
+    const names = [...Object.keys(SIDE_EFFECT_TAGS), ...Object.keys(DATA_TAGS), ...Object.keys(LOCK_TAGS), ...Object.keys(INVITE_TAGS)];
     expect(new Set(names).size).toBe(names.length);
 });
 

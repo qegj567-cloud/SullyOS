@@ -63,6 +63,8 @@ export const CARD_STRIPPED_FIELDS = [
   'thinkingChainPromptMode',
   'thinkingChainPromptScope',
   'thinkingChainCustomCss',
+  'proactiveCall',           // 能不能来电、邀请见面由接收方自己决定
+  'meetInviteEnabled',
   'chatCollaborationEnabled', // 用户在本机选择的日常聊天注意力模式
   'chatShowRemark',          // 聊天顶栏显示备注还是名字，由接收方自己决定
 

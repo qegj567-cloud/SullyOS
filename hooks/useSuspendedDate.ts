@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { CharacterProfile, SuspendedDate } from '../types';
 import { getCloudGenJobById, subscribeCloudGenJobs } from '../utils/cloudGen/registry';
-import { findRestorableDate, getOpenMeeting, hasDateCloudScene } from '../utils/dateCloudScene';
+import { findRestorableDate, getOpenMeeting, hasDateCloudScene, setSuspendedMeeting } from '../utils/dateCloudScene';
 
 /**
  * 挂起的见面。存在内存里；启动后如果还有一场在等云端回复（或回复到了还没看），从登记表还原一条，
@@ -19,6 +19,11 @@ export function useSuspendedDate({ isDataLoaded, charactersRef, isDateAppOpen, o
     const [suspendedDate, setSuspendedDate] = useState<SuspendedDate | null>(null);
     const suspendedDateRef = useRef(suspendedDate);
     suspendedDateRef.current = suspendedDate;
+    const suspendedCharId = suspendedDate?.charId ?? null;
+    useEffect(() => {
+        setSuspendedMeeting(suspendedCharId);
+        return () => setSuspendedMeeting(null);
+    }, [suspendedCharId]);
 
     // 挂起由 DateApp 卸载时调用，不负责导航：用户已经在去别处的路上了。
     const settledNotifiedRef = useRef<string | null>(null);

@@ -14254,6 +14254,56 @@ var extractAppLockDirectives = (text2) => {
   };
 };
 
+// utils/charInviteParse.ts
+var MAX_NOTE = 120;
+var MAX_PLACE = 40;
+var KINDS = {
+  call: "call",
+  \u6253\u7535\u8BDD: "call",
+  \u6765\u7535: "call",
+  meet: "meet",
+  \u9080\u8BF7\u89C1\u9762: "meet",
+  \u89C1\u9762\u9080\u8BF7: "meet"
+};
+var KEYWORDS = "CALL|MEET|\u6253\u7535\u8BDD|\u6765\u7535|\u9080\u8BF7\u89C1\u9762|\u89C1\u9762\u9080\u8BF7";
+var BRACKETED_RE = new RegExp(
+  `(\\[{1,2}|\u3010{1,2})\\s*(ACTION\\s*[:\uFF1A]\\s*)?(${KEYWORDS})\\s*(?:[:\uFF1A|\uFF5C]([^\\[\\]\u3010\u3011\\r\\n]{0,360}))?(?:\\]{1,2}|\u3011{1,2})`,
+  "giu"
+);
+var BARE_LINE_RE = new RegExp(
+  `^[ \\t]*ACTION[ \\t]*[:\uFF1A][ \\t]*(${KEYWORDS})[ \\t]*(?:[:\uFF1A|\uFF5C]([^\\r\\n]{0,360}))?$`,
+  "gimu"
+);
+var cleanField2 = (value, max) => Array.from(value.replace(/[|｜]/gu, "/").replace(/[[\]【】]/gu, "").replace(/\s+/gu, " ").trim()).slice(0, max).join("");
+var parseBody = (keyword, rest) => {
+  const kind = KINDS[keyword.toLowerCase()];
+  if (kind === "call") {
+    const note2 = cleanField2(rest, MAX_NOTE);
+    return { kind, ...note2 ? { note: note2 } : {} };
+  }
+  const [placePart = "", ...noteParts] = rest.split(/[|｜]/u);
+  const place = cleanField2(placePart, MAX_PLACE);
+  const note = cleanField2(noteParts.join("/"), MAX_NOTE);
+  return place ? { kind, place, ...note ? { note } : {} } : null;
+};
+var extractCharInviteDirectives = (text2) => {
+  const directives = [];
+  let malformedCount = 0;
+  const consume = (keyword, rest) => {
+    const directive = parseBody(keyword, rest);
+    if (directive) directives.push(directive);
+    else malformedCount += 1;
+    return "";
+  };
+  const cleaned = (text2 || "").replace(BRACKETED_RE, (whole, open2, prefix, keyword, rest) => open2.length === 2 || prefix ? consume(keyword, rest ?? "") : whole).replace(BARE_LINE_RE, (_whole, keyword, rest) => consume(keyword, rest ?? ""));
+  if (!directives.length && !malformedCount) return { cleanedText: text2 || "", directives, malformedCount };
+  return {
+    cleanedText: cleaned.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
+    directives,
+    malformedCount
+  };
+};
+
 // utils/friendFeedReplyFormat.ts
 var FRIEND_FEED_MAIN_PROMPT_PREFIX = "\u3010\u987A\u4FBF\u56DE\u597D\u53CB\u5708\u3011";
 function extractFriendFeedReplyTags(raw, namespace = "FRIEND_FEED_REPLY") {
@@ -14588,9 +14638,13 @@ function classifyLLMOutput(text2) {
     directives.push({ type: "change_schedule", time: d.startTime, activity: d.activity });
   }
   const lockParsed = extractAppLockDirectives(scheduleParsed.cleanedText);
-  const textAfterSchedule = lockParsed.cleanedText;
+  const inviteParsed = extractCharInviteDirectives(lockParsed.cleanedText);
+  const textAfterSchedule = inviteParsed.cleanedText;
   for (const d of lockParsed.directives) {
     directives.push(d.op === "lock" ? { type: "app_lock", kind: d.kind, target: d.target, minutes: d.minutes, ...d.note ? { note: d.note } : {} } : { type: "app_unlock", ...d.kind ? { kind: d.kind } : {}, ...d.target ? { target: d.target } : {} });
+  }
+  for (const { kind, ...fields } of inviteParsed.directives) {
+    directives.push("place" in fields ? { type: "invite_meet", ...fields } : { type: "invite_call", ...fields });
   }
   for (const spec of SIDE_EFFECT_TAGS) {
     const matches = Array.from(textAfterSchedule.matchAll(spec.re));
@@ -16710,7 +16764,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-29.1";
+var AMSG_BUNDLE_VERSION = "2026-12-30.1";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

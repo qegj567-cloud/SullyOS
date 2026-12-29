@@ -16,7 +16,7 @@ import { resolveCharacterUser } from '../utils/userPersona';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import { canAnalyzeVoiceSource, isVoiceAudioPriming, primeVoiceAudio, voicePlaybackErrorMessage } from '../utils/voicePlayback';
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Microphone, Keyboard, SpeakerHigh, SpeakerSlash, PhoneDisconnect, Translate, Gear, Clock, CaretLeft, CaretRight, Phone, VideoCamera, VideoCameraSlash, Cube, FolderOpen, FileZip, Moon, Sun, Check, ArrowsClockwise } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
@@ -512,8 +512,15 @@ ${currentVoiceActingGuide()}
   const voiceLangPrompt = callVoiceTranslationPrompt(voiceLang);
   return [coreContext, timeContext, callPrompt, voiceLangPrompt].filter(Boolean).join('\n\n');
 };
+/** 谁打给谁决定第一句怎么说。打来的原因在聊天记录那条来电里，这里不重复。 */
+const callGreetingInstruction = (origin?: CallRequest['origin']): string => {
+  const rule = '不要解释规则。';
+  if (origin === 'incoming') return `（这通电话是你打过去的，对方刚接起来。你先开口：自然地打个招呼，再顺着聊天记录里你打电话的原因往下说，别等对方问你有什么事。${rule}）`;
+  if (origin === 'returned') return `（你之前打给对方的电话没有接通，现在对方回拨过来，你接起来了。你先开口：自然地说第一句，可以接上当时你想说的事。${rule}）`;
+  return '（电话刚接通。你先开口——像平时接到这个人电话一样自然地说第一句话。不要解释规则，就是最自然的那个“喂”“诶”或者符合你性格的开场。）';
+};
 const CallApp: React.FC = () => {
-  const { closeApp, openApp, characters, activeCharacterId, addToast, apiConfig, apiPresets, updateApiConfig, userProfile: baseUserProfile, customThemes, suspendCall, suspendedCall, clearSuspendedCall, updateCharacter, saveLive2DAction, characterGroups, groups, realtimeConfig, memoryPalaceConfig } = useOS();
+  const { closeApp, openApp, characters, activeCharacterId, addToast, apiConfig, apiPresets, updateApiConfig, userProfile: baseUserProfile, customThemes, suspendCall, suspendedCall, clearSuspendedCall, callRequest, consumeCallRequest, updateCharacter, saveLive2DAction, characterGroups, groups, realtimeConfig, memoryPalaceConfig } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
 
   const [viewMode, setViewMode] = useState<ViewMode>('role-select');
@@ -529,7 +536,9 @@ const CallApp: React.FC = () => {
     if (index >= 0) { setSelectedCharId(characters[index].id); setRoleGroupId(GROUP_FILTER_ALL); setRolePage(Math.floor(index / ROLES_PER_PAGE)); }
     setViewMode(intent.entryId === 'history' ? 'history' : 'role-select');
   });
-  const [selectedCharId, setSelectedCharId] = useState<string>(activeCharacterId || characters[0]?.id || '');
+  const [selectedCharId, setSelectedCharId] = useState<string>(callRequest?.charId || activeCharacterId || characters[0]?.id || '');
+  /** 这通电话是角色打来的，或回拨给角色的。跟着这一通走，挂断后清掉。 */
+  const [answeredRequest, setAnsweredRequest] = useState<CallRequest | null>(null);
   const ROLES_PER_PAGE = 6;
   const [roleGroupId, setRoleGroupId] = useState<string>(GROUP_FILTER_ALL); // 选人页的分组筛选
   const [rolePage, setRolePage] = useState<number>(() => {
@@ -1319,6 +1328,7 @@ const CallApp: React.FC = () => {
       if (suspendedCall.sessionId) setCurrentSessionId(suspendedCall.sessionId);
       if (typeof suspendedCall.elapsedSeconds === 'number') setElapsedSeconds(suspendedCall.elapsedSeconds);
       if (suspendedCall.voiceLang) setVoiceLang(suspendedCall.voiceLang);
+      setAnsweredRequest(suspendedCall.answeredRequest ?? null);
       const restoredTouches = suspendedCall.pendingAvatarTouches?.slice(-20) || [];
       pendingAvatarTouchesRef.current = restoredTouches;
       setPendingAvatarTouchCount(restoredTouches.length);
@@ -1519,6 +1529,7 @@ const CallApp: React.FC = () => {
     setElapsedSeconds(0);
     setShowInputPanel(true);
     setCurrentSessionId(`call-${Date.now()}`);
+    setAnsweredRequest(null);
   };
   const closeCallSetupGuide = () => {
     callSetupGuideOpenRef.current = false;
@@ -1553,7 +1564,7 @@ const CallApp: React.FC = () => {
       primeVoiceAudio(element);
     }
   };
-  const beginSelectedCall = (cameraMode: UserCameraMode = 'off') => {
+  const beginSelectedCall = (cameraMode: UserCameraMode = 'off', origin?: CallRequest['origin']) => {
     closeCallSetupGuide();
     if (callLockFor(selectedChar?.id)) { setBlockedCallCharId(selectedChar!.id); return; }
     resetCurrentCall();
@@ -1561,7 +1572,7 @@ const CallApp: React.FC = () => {
     setViewMode('in-call');
     setCallStartedAt(Date.now());
     setCallState('listening');
-    trackEvent('发起通话');
+    trackEvent('发起通话', { 来源: origin === 'incoming' ? '接听来电' : origin === 'returned' ? '回拨' : '拨出' });
     if (callMode !== 'video' || cameraMode === 'off') {
       stopUserCamera();
       return;
@@ -1573,6 +1584,20 @@ const CallApp: React.FC = () => {
     }
     void startUserCamera(cameraMode);
   };
+  // 接听角色来电或回拨进来的：挂载时就接通。用 layout effect 是因为调用方在点按里 flushSync，
+  // 这里仍在同一次点按中，声音才解锁得了。被应用锁拦下时照常显示遮罩页，不算接了这通。
+  const pickedUpRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!callRequest || pickedUpRef.current) return;
+    pickedUpRef.current = true;
+    consumeCallRequest();
+    if (selectedChar?.id !== callRequest.charId) return;
+    beginSelectedCall('off', callRequest.origin);
+    if (callLockFor(callRequest.charId)) return;
+    setAnsweredRequest(callRequest);
+    if (callRequest.origin === 'returned') trackCallReturned();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const requestSelectedCall = () => {
     if (callMode === 'video') {
       let guideCompleted = false;
@@ -2309,17 +2334,19 @@ ${sentencePlan}`;
   }, [isAudioPlaying, nativeCallAudioOnly]);
 
   // 接通后由角色先说第一句。它和后续静默主动接话共用一个显式通话偏好，
-  // 默认开启；关闭后 CallApp 会等待用户先说，ChatApp 不受影响。
+  // 默认开启；关闭后 CallApp 会等待用户先说，ChatApp 不受影响。角色自己打来的总是由 TA 先说。
   const greetingFiredRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!callPreferences.characterInitiative || viewMode !== 'in-call' || bubbles.length > 0) return;
+    if (!(callPreferences.characterInitiative || answeredRequest) || viewMode !== 'in-call' || bubbles.length > 0) return;
     if (!selectedChar?.id || greetingFiredRef.current === currentSessionId) return;
     greetingFiredRef.current = currentSessionId;
     void (async () => {
       try {
         setCallState('connecting');
+        // 先写状态再请求：开场要读聊天记录，那里得已经是「接听了」
+        if (answeredRequest) await settleCharInvite(answeredRequest.charId, answeredRequest.messageId, answeredRequest.origin === 'incoming' ? 'accepted' : 'returned');
         const greetingReply = prepareCallAssistantReply(
-          await requestAssistantReply('（电话刚接通。你先开口——像平时接到这个人电话一样自然地说第一句话。不要解释规则，就是最自然的那个“喂”“诶”或者符合你性格的开场。）'),
+          await requestAssistantReply(callGreetingInstruction(answeredRequest?.origin)),
           callMode === 'video' && roleCamera.view === 'model' && selectedChar?.videoCallPerformanceQuality !== 'high',
         );
         const greetingText = greetingReply.text;
@@ -3046,6 +3073,10 @@ ${sentencePlan}`;
             lightTheme={lightTheme}
             onChange={next => {
               setCallPreferences(next);
+              if (next.proactiveCallDefault !== callPreferences.proactiveCallDefault) {
+                trackInviteSwitch('callDefault', next.proactiveCallDefault ? 'on' : 'off');
+                return;
+              }
               trackEvent('设置通话偏好', {
                 谁先开口: next.characterInitiative ? '角色' : '用户',
                 自动生成并播放语音: next.voiceAutoPlay ? '开启' : '关闭',
@@ -4136,6 +4167,7 @@ ${sentencePlan}`;
                     elapsedSeconds,
                     voiceLang,
                     pendingAvatarTouches: pendingAvatarTouchesRef.current,
+                    answeredRequest,
                   });
                   addToast('通话已挂起，点击顶部绿色条可随时返回', 'success');
                   trackEvent('挂起通话到后台');
@@ -4201,4 +4233,7 @@ ${sentencePlan}`;
 };
 export default CallApp;
 import { useAppShortcut } from '../utils/appShortcutLaunch';
+import type { CallRequest } from '../utils/charInviteCard';
+import { settleCharInvite } from '../utils/charInvites';
+import { trackCallReturned, trackInviteSwitch } from '../utils/charInviteAnalytics';
 import { AppID as ShortcutAppID } from '../types';
