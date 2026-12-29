@@ -57,8 +57,6 @@ export async function fulfillAnticipation(id: string): Promise<string | undefine
         importance: 7,
         mood: 'grateful',
         embedded: false, // 等后续向量化
-        boxId: '',
-        boxTopic: '期盼实现',
         createdAt: Date.now(),
         lastAccessedAt: Date.now(),
         accessCount: 0,
@@ -90,8 +88,6 @@ export async function disappointAnticipation(id: string): Promise<string | undef
         importance: 6,
         mood: 'sad',
         embedded: false,
-        boxId: '',
-        boxTopic: '期盼落空',
         createdAt: Date.now(),
         lastAccessedAt: Date.now(),
         accessCount: 0,

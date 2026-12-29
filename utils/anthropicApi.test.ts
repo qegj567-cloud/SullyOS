@@ -2,7 +2,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {anthropicContinuation,fetchLlm,fromAnthropicMessage,installAnthropicFetch,toAnthropicRequest} from './anthropicApi';
 import {normalizeLlmBaseUrl} from './llmEndpoint';
 import {normalizeApiConfig} from './apiConfigNormalize';
-import {configFromPreset} from './apiPresetSwitch';
+import {slotFromPreset} from './apiSlots';
 import {resolveDialogueApi} from './characterApi';
 import {buildCharChatCredRow,buildCharInstantCredRow} from './amsgLlmCredentials';
 import {safeFetchJson} from './safeApi';
@@ -20,11 +20,11 @@ describe('Anthropic native transport',()=>{
   for(const baseUrl of ['https://api.anthropic.com','https://api.anthropic.com/v1/','https://api.anthropic.com/v1/messages','https://api.anthropic.com/v1/chat/completions'])expect(normalizeLlmBaseUrl(baseUrl,'anthropic')).toBe(native);
   expect(normalizeLlmBaseUrl(native,'openai')).toBe('https://api.anthropic.com/v1');
   const api=normalizeApiConfig({baseUrl:'https://api.anthropic.com',apiKey:'key',model:'claude-test',apiType:'anthropic'});
-  const preset=configFromPreset({id:'a',name:'a',config:api});expect(preset).toMatchObject({baseUrl:native,apiType:'anthropic'});
+  const preset=slotFromPreset({id:'a',name:'a',config:api});expect(preset).toMatchObject({baseUrl:native,apiType:'anthropic'});
   const resolved=resolveDialogueApi(api,{dialogueApi:{baseUrl:'https://open.test/v1',apiKey:'other',model:'other'}});
   expect(resolved.apiType).toBe('openai');expect(resolved.apiKey).toBe('other');
   const expected={apiUrl:native,apiKey:'key',primaryModel:'claude-test'};
-  expect(buildCharChatCredRow({id:'c'},undefined,api)?.value).toEqual(expected);
+  expect(buildCharChatCredRow({id:'c'},api)?.value).toEqual(expected);
   expect(buildCharInstantCredRow('c',api)?.value).toEqual(expected);
  });
  it('preserves stable system/history and late reminders, images, parallel tools and cache boundaries without mutation',()=>{

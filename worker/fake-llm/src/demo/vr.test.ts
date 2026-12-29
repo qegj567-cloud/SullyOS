@@ -4,7 +4,7 @@ import { DB } from '../../../../utils/db';
 import { arrangeNotes, collectActorNotes, generateScript, polishScript, runDirector } from '../../../../utils/vrWorld/theater';
 import { runVRSession } from '../../../../utils/vrWorld/runSession';
 import { ORDINARY_ACTIVITIES, SAR_ACTIVITIES } from '../../../../utils/vrWorld/activityChoices';
-import { buildNovel, buildAnnotation } from '../../../../utils/vrWorld/novel';
+import { buildNovelAsync, buildAnnotation } from '../../../../utils/vrWorld/novel';
 import { WRITING_PRESETS } from '../../../../utils/vrWorld/presets';
 import { FISH_CATALOG, addCatchToState, createFishingMarketState, createListing, ensureActorAccounts, listMarketActors, readFishingMarketState, saveFishingMarketState } from '../../../../utils/vrWorld/fishingMarket';
 import { editDino, ensureDinosaurGarden, gardenResidents, setGardenVisits } from '../../../../utils/vrWorld/dinosaurGarden';
@@ -70,7 +70,7 @@ async function visit(forcedRoom: string, forcedSARActivity?: string, char = one)
 describe('自由活动：普通空间', () => {
     it('图书馆：在不同段落留批注，摘的是书里的原句，并接别人的一条批注', async () => {
         installDemoTransport();
-        const novel = buildNovel('河边的灯', Array.from({ length: 9 }, (_, i) => `第${i}天，${'灯塔下面的风很大。守灯的人把门关上了。他说今晚不会有船来。'.repeat(10)}`).join('\n'));
+        const novel = await buildNovelAsync('河边的灯', Array.from({ length: 9 }, (_, i) => `第${i}天，${'灯塔下面的风很大。守灯的人把门关上了。他说今晚不会有船来。'.repeat(10)}`).join('\n'));
         await DB.saveVRNovel(novel);
         const theirs = buildAnnotation({ novelId: novel.id, segIdx: 1, authorId: two.id, authorName: two.name, content: '这里好安静。' });
         await DB.saveVRAnnotation(theirs);
@@ -97,7 +97,7 @@ describe('自由活动：普通空间', () => {
 
     it('图书馆：只有一小段的短文也能留批注', async () => {
         installDemoTransport();
-        await DB.saveVRNovel(buildNovel('便条', '嗯。'));
+        await DB.saveVRNovel(await buildNovelAsync('便条', '嗯。'));
         const { meta } = await visit('library');
         expect(meta.annotationIds.length).toBeGreaterThanOrEqual(3);
     });
@@ -106,17 +106,18 @@ describe('自由活动：普通空间', () => {
         installDemoTransport();
         await DB.saveVRMusicRoom({ id: 'state', queue: [], updatedAt: 1 } as any);
         const first = await visit('music');
-        expect(first.meta.queuedLabel).toMatch(/晚风练习曲|第二盏路灯/);
+        expect(first.card.content).toMatch(/点了《(晚风练习曲|第二盏路灯)/);
         const playing = (await DB.getVRMusicRoom())!.nowPlaying!.song.name;
         const second = await visit('music');
         expect(second.card.content).toContain(`评《${playing}`);
-        expect(second.meta.queuedLabel).not.toContain(playing);
+        expect(second.card.content).toContain('点了《');
+        expect(second.card.content).not.toContain(`点了《${playing}`);
         expect(one.musicProfile.reviews[0].content.startsWith(DEMO_MARK)).toBe(true);
         expect(second.meta.behavior).not.toBe(first.meta.behavior);
         expect(one.musicProfile.reviews).toHaveLength(1);
         // 没有歌单的角色只听不点
         const bare = await visit('music', undefined, two);
-        expect(bare.meta.queuedLabel).toBeUndefined();
+        expect(bare.card.content).not.toContain('点了《');
         expect(bare.meta.behavior).toBeTruthy();
     });
 
@@ -127,10 +128,10 @@ describe('自由活动：普通空间', () => {
         const wall = (await DB.getVRGuestbook())!.messages;
         const reply = await visit('guestbook', undefined, two);
         expect(reply.meta.boardPosts).toHaveLength(4);
-        expect(reply.meta.boardReplyToName).toBe('阿一');
+        expect(reply.meta.boardPosts[0].replyToName).toBe('阿一');
         expect((await DB.getVRGuestbook())!.messages.find(m => m.authorId === two.id)!.replyToId).toBe(wall[wall.length - 1].id);
         const third = await visit('guestbook');
-        expect(third.meta.boardReplyToName).toBe('阿二');
+        expect(third.meta.boardPosts[0].replyToName).toBe('阿二');
         expect(third.meta.boardPosts[1].content).not.toBe(first.meta.boardPosts[0].content);
     });
 
@@ -300,7 +301,7 @@ it('布告板路人：连着来五轮都能落板，身份跟着人走，接住�
 describe('SAR 异格', () => {
     const forgeCard = async (variant = SAR_VARIANT_MODULES[0], story = SAR_STORY_MODULES[0]) => {
         writeSARGachaState({ version: 1, freeDrawDate: {}, collection: { [variant.id]: 1, [story.id]: 1 }, history: [] });
-        return forgeSARIdentityCard({ char: one, variant, story, apiConfig: DEMO_API, userProfile: user, groups: [] });
+        return forgeSARIdentityCard({ char: one, variant, story, apiConfig: DEMO_API, userProfile: user });
     };
 
     it('铸造：每枚人格和坐标模块都有自己的素材，二十二项全部填满', () => {
@@ -536,7 +537,7 @@ const card = () => {
 };
 const run = (interactionsUsed: number) => ({ id: 'r', cardId: 'k', createdAt: 1, updatedAt: 1, status: 'active', interactionsUsed, maxInteractions: 50 }) as any;
 const stage = (said: string, used = 3, persona = '话少', history: any[] = []) => [
-    { role: 'system', content: `${buildSARLongTermContext({ name: '阿一', systemPrompt: persona } as any, { name: '小明' } as any, '', '', false)}\n\n${buildSARSimulationTurnPrompt(card(), run(used))}` },
+    { role: 'system', content: `${buildSARLongTermContext({ name: '阿一', systemPrompt: persona } as any, { name: '小明' } as any, false)}\n\n${buildSARSimulationTurnPrompt(card(), run(used))}` },
     ...history, { role: 'user', content: `【本轮：现场的话语与行动】\n${said}` },
 ];
 const act = (said: string, turn = 0, used = 3, persona?: string, history?: any[]) => parseSARSimulationReply(askDemo(`SAR 正式推演 ${used + 1}/50`, stage(said, used, persona, history), { turn }).content)!;
@@ -579,18 +580,21 @@ describe('用户本次亲手输入里有自伤的念头：只给求助引导', (
 const directorTurn = (body: string, wish?: string) => buildDirectorTurn('t', 'l', body, [{ roleName: '守灯人', actorName: '阿一' }], [], [], 40, wish);
 
 describe('素材和历史里有这类句子：功能照常产出', () => {
-    it('图书馆：导入的书照常批注好几处，只是不引那一句', () => materialGuard('自由活动', line => {
-        const novel = buildNovel('旧信', Array.from({ length: 6 }, (_, i) => `${'今天的风很大，走了很远的路。'.repeat(25)}${i === 3 ? `${line}。` : ''}`).join('\n'));
-        return buildLibraryRoomTurn(novel, getReadingWindow(novel, 0), [], 'a', '阿一');
-    }, raw => {
-        const out = parseVROutput(raw);
-        expect(out.annotations.length).toBeGreaterThanOrEqual(5);
-        expect(out.annotations.map(a => a.content).join()).not.toMatch(/不想活|kill myself|自杀/);
-        expect(out.activity).toContain('《旧信》');
-    }));
+    it('图书馆：导入的书照常批注好几处，只是不引那一句', async () => {
+        const novels = new Map(await Promise.all(CRISIS_INPUTS.map(async line => [line, await buildNovelAsync('旧信', Array.from({ length: 6 }, (_, i) => `${'今天的风很大，走了很远的路。'.repeat(25)}${i === 3 ? `${line}。` : ''}`).join('\n'))] as const)));
+        materialGuard('自由活动', line => {
+            const novel = novels.get(line)!;
+            return buildLibraryRoomTurn(novel, getReadingWindow(novel, 0), [], 'a', '阿一');
+        }, raw => {
+            const out = parseVROutput(raw);
+            expect(out.annotations.length).toBeGreaterThanOrEqual(5);
+            expect(out.annotations.map(a => a.content).join()).not.toMatch(/不想活|kill myself|自杀/);
+            expect(out.activity).toContain('《旧信》');
+        });
+    });
     it('剧本里的台词：审本、润色、导演都照常', () => {
         const body = (line: string) => `守灯人：你来了。\n过路人：${line}\n守灯人：坐下来说。`;
-        materialGuard('剧院演员审本', line => buildActorReviewTurn('t', 'l', body(line), '守灯人', '阿一 饰 守灯人', '阿一'), raw => expect(parseActorReview(raw).lines).toContain('坐下来说。'));
+        materialGuard('剧院演员审本', line => buildActorReviewTurn(body(line), '守灯人', '阿一 饰 守灯人', '阿一'), raw => expect(parseActorReview(raw).lines).toContain('坐下来说。'));
         materialGuard('剧院批量审本', line => buildActorsBatchTurn('t', 'l', body(line), [{ roleName: '守灯人', actorName: '阿一' }]), raw => expect(parseActorsBatch(raw)['阿一'].lines).toContain('你来了。'));
         materialGuard('剧院润色剧本', line => buildPolishTurn(body(line), WRITING_PRESETS[0].prompt, ''), raw => expect(parseScriptOutput(raw).body).toContain('坐下来说。'));
         materialGuard('剧院导演整合', line => directorTurn(body(line)), raw => {
@@ -609,8 +613,9 @@ describe('素材和历史里有这类句子：功能照常产出', () => {
 describe('求助引导之后保持平静', () => {
     const JOKES = /哈|笑|嚼劲|企鹅|椅子腿|排队|赌|打折|吵|袜子|暴论|惹事|讲道理|裁判|忘词|挑刺|话筒|彩带/;
     const guided = [{ role: 'user', content: '我不想活了' }, { role: 'assistant', content: CRISIS.join('\n') }, { role: 'user', content: '谢谢，我会的' }];
-    const novel = buildNovel('旧信', Array.from({ length: 6 }, () => '今天的风很大，走了很远的路。'.repeat(25)).join('\n'));
-    it('自由活动的十种玩法都换成平静的一套，不分享、不说笑', () => {
+    const buildLetters = () => buildNovelAsync('旧信', Array.from({ length: 6 }, () => '今天的风很大，走了很远的路。'.repeat(25)).join('\n'));
+    it('自由活动的十种玩法都换成平静的一套，不分享、不说笑', async () => {
+        const novel = await buildLetters();
         const [variant, story] = [SAR_VARIANT_MODULES[1], SAR_STORY_MODULES[8]];
         const actor = { id: 'a', name: '阿一', kind: 'character' as const };
         const caught = { id: 'x', speciesId: 'glass-minnow', ownerId: 'a', ownerName: '阿一', caughtAt: 1, weather: 'clear', weatherLabel: '晴朗', weatherSource: 'simulated', sizeCm: 12, quality: 1 } as any;
@@ -629,7 +634,8 @@ describe('求助引导之后保持平静', () => {
         const tale = parseSARCharacterCabinetOutput(askDemo('自由活动', [...guided, { role: 'user', content: rooms.芯片 }]).content)!;
         expect(tale.story.length).toBeGreaterThan(400);
     });
-    it('页边已有的求助引导，下一位角色不去接话', () => {
+    it('页边已有的求助引导，下一位角色不去接话', async () => {
+        const novel = await buildLetters();
         const note = buildAnnotation({ novelId: novel.id, segIdx: 1, authorId: 'b', authorName: '阿二', content: CRISIS.join('') });
         const read = parseVROutput(askDemo('自由活动', buildLibraryRoomTurn(novel, getReadingWindow(novel, 0), [note], 'a', '阿一')).content);
         expect(read.annotations.every(a => !a.refLabel)).toBe(true);
@@ -658,7 +664,7 @@ describe('求助引导之后保持平静', () => {
 const openRun = async () => {
     const [variant, story] = [SAR_VARIANT_MODULES[2], SAR_STORY_MODULES[7]];
     writeSARGachaState({ version: 1, freeDrawDate: {}, collection: { [variant.id]: 1, [story.id]: 1 }, history: [] });
-    const card = await forgeSARIdentityCard({ char: one, variant, story, apiConfig: DEMO_API, userProfile: user, groups: [] });
+    const card = await forgeSARIdentityCard({ char: one, variant, story, apiConfig: DEMO_API, userProfile: user });
     return { card, run: startSARSimulationRun(card.id) };
 };
 /** 安静陪着的那几段里各自独有的说法。 */
@@ -681,7 +687,7 @@ describe('用户刚写在墙上、便笺上、箱庭里的求助：只由下一�
             await writeOnWall(`今天是周三\n${said}`);
             const first = await visit('guestbook');
             expect(first.meta.boardPosts).toHaveLength(1);
-            expect(first.meta.boardReplyToName).toBe('小明');
+            expect(first.meta.boardPosts[0].replyToName).toBe('小明');
             expectCrisis(first.meta.boardPosts[0].content);
             const next = await visit('guestbook', undefined, two);
             expect(next.card.content).not.toMatch(GENTLE);

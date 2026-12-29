@@ -16,7 +16,6 @@ it('a single sentence needs neither an action tag nor a target, and clearing it 
  let s=empty(),id=first(s);
  s=editDino(s,user,id,{stage:{text:'等薄荷还自己一块饼干。'}});
  expect(s.dinosaurGarden!.toys[id].userStage).toMatchObject({text:'等薄荷还自己一块饼干。',byId:'user'});
- expect(s.dinosaurGarden!.toys[id].userStage.targetId).toBeUndefined();
  const original=s.dinosaurGarden!.toys[id].userStage;
  s=applyGardenVisit(setGardenVisits(s,true,user),char,parseGardenVisit(JSON.stringify({action:'stage',toyId:id,words:'饼干谈判还在继续。'}))!,prepareGardenVisit(setGardenVisits(s,true,user),char));
  expect(s.dinosaurGarden!.toys[id].userStage).toEqual(original);
@@ -59,7 +58,7 @@ it('avoids neighbours and reserves each interaction prop once without mutating s
  const map:GardenMap={...s.dinosaurGarden!.maps[0],props:[{id:'stump',kind:'stump',x:.65,z:-.6,rotation:0}]};
  const before=JSON.stringify(s),toys=gardenResidents(s),actions=buildGardenActivities(map,toys);
  const claims=Object.values(actions).map(a=>a.propId).filter(Boolean);expect(new Set(claims).size).toBe(claims.length);
- for(const toy of toys){const a=actions[toy.catchId];for(const other of toys.filter(t=>t!==toy))expect(Math.hypot(a.dock.x-other.pose!.x,a.dock.z-other.pose!.z)).toBeGreaterThanOrEqual(.9);}
+ for(const toy of toys){for(const other of toys.filter(t=>t!==toy))expect(Math.hypot(toy.pose!.x-other.pose!.x,toy.pose!.z-other.pose!.z)).toBeGreaterThanOrEqual(.9);}
  expect(JSON.stringify(s)).toBe(before);
 });
 it('uses map-specific shallow water and includes environment facts in character visits',()=>{

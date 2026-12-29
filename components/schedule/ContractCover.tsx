@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DB } from '../../utils/db';
 import { trackDiaryEvent } from '../../utils/analytics';
 import type { Anniversary } from '../../types';
 import { describeAnniversary } from '../../utils/timeContract';
@@ -8,8 +7,6 @@ import { savePhotoWidgetImage } from '../launcher/widgets/PhotoWidget';
 import TokenImg from '../os/TokenImg';
 import { Camera } from '@phosphor-icons/react';
 import ContractNote from './ContractNote';
-
-const PHOTO_KEY = 'time_contract_cover';
 
 type Pair = { userAvatar?: string; roleAvatar?: string };
 
@@ -29,16 +26,11 @@ export default function ContractCover({ record, today, person, user, pair, onCha
     onChangeCoverImage: (record: Anniversary, token: string) => Promise<void>;
     record: Anniversary; today: string; person?: string; user: string; onOpen: () => void; onError: (message: string) => void;
 }) {
-    const [legacy, setLegacy] = useState('');
-    const photo = record.coverImage || legacy;
+    const photo = record.coverImage;
     const [busy, setBusy] = useState(false);
     const picker = useRef<HTMLInputElement>(null);
     const version = useRef(0);
-    useEffect(() => {
-        const initial = version.current;
-        void DB.getAsset(PHOTO_KEY).then(value => { if (initial === version.current) setLegacy(value || ''); }).catch(() => {});
-        return () => { version.current++; };
-    }, []);
+    useEffect(() => () => { version.current++; }, []);
     async function changePhoto(file: File) {
         const current = ++version.current;
         setBusy(true);

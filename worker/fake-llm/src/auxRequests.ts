@@ -81,12 +81,6 @@ export const AUX_KINDS = {
                 : { preDawn: '假模型的凌晨独白。', morning: '假模型的上午独白。', afternoon: '假模型的下午独白。', evening: '假模型的晚上独白。' },
         }),
     },
-    'schedule-narrative': {
-        describe: '日程：聊天后进化内心独白',
-        // utils/scheduleGenerator.ts
-        match: has('请根据以上信息，写一段**进化后的内心独白**'),
-        reply: (_t, _u, demo) => say(demo, '假模型的内心独白：聊了一会儿，心情还不错。', '这是演示模式的示例内心独白。'),
-    },
     'persona-sim': {
         describe: '查手机 · 人格模拟（本地或云端代跑）',
         // apps/PersonaSim.tsx；最后一拍必须是 end

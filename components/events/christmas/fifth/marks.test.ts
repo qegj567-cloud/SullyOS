@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GLASS_MOTIFS } from '../GlassArt';
 import { companion, endOf, isSheet, joinStamp, openStamp, partnerLead, renderKey, stamp, stroke, writeText } from '../window/ink';
 import { inks } from '../window/stencils';
-import { addCompanion, fingerWidth, undoMine, hasMistPane, isDrawing, point, recordMark, restoreSheet, type Drawing } from './marks';
+import { fingerWidth, undoMine, hasMistPane, isDrawing, point, recordMark, restoreSheet, type Drawing } from './marks';
 import { handSignature, handSketch } from './handArt';
 import { handTextTipPoint } from '../window/mist';
 import { drawings } from './handDrawings.json';
@@ -12,7 +12,7 @@ const bounds = { left: .025, right: .975, top: .025, bottom: .975 };
 describe('第五分钟 · 雾窗存档', () => {
     it('旧版 3:4 双人画恢复到方窗时保留比例和两人笔迹', () => {
         const old: Drawing = [{ by: 'me', paths: [[point(0, 0), point(1, 1)]] }];
-        old.push(addCompanion(old, 300, 400, '伴'));
+        old.push({ by: 'partner', paths: [[point(.6, .3), point(.7, .45)]] });
         expect(isDrawing(old)).toBe(true);
         expect(hasMistPane(old)).toBe(false);
         const events = restoreSheet(old);

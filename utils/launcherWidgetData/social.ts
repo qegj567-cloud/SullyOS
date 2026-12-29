@@ -74,7 +74,7 @@ const PHONE_TYPE_LABELS: Record<string, string> = { chat: '聊天', order: '购�
 export const phoneRecordTypeLabel = (type: string): string => PHONE_TYPE_LABELS[type] || '';
 
 /**
- * 见面立绘：照见面里的取法（DateSession 的 resolveSpriteFromState），
+ * 见面立绘：照见面里的取法（DateSession 的 resolveSpriteByKey），
  * 按挂起时的皮肤和情绪键找；找不到用当前皮肤的 normal / default / 第一张，最后退回头像。
  */
 export function dateSpriteFor(

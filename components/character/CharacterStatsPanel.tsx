@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import type { CharacterProfile, Emoji, UserProfile } from '../../types';
+import type { CharacterProfile, UserProfile } from '../../types';
 import { buildCharacterStats, countContextCharacters } from '../../utils/characterStats';
 import { clampManualContextLimit, loadCharacterContextRange } from '../../utils/chatContextRange';
 import { resolveMemoryPalaceWaterline } from '../../utils/memoryPalace/waterline';
 import { DB } from '../../utils/db';
 import { WORLDBOOK_POSITION_LABELS, WORLDBOOK_ROLE_LABELS } from '../../utils/worldbook';
 
-const EMPTY_EMOJIS: Emoji[] = [];
 const number = (n: number) => n.toLocaleString('zh-CN');
 const statuses: Record<string, string> = { readable: '当前可读', waiting: '等待关键词', probability: '概率待定', disabled: '已停用', bookDisabled: '世界书已停用', empty: '空正文', zero: '概率为 0', otherScene: '未在私聊启用' };
 
@@ -25,7 +24,7 @@ function TextRows({ rows }: { rows: { title: string; content: string; note?: str
     </div>;
 }
 
-export default function CharacterStatsPanel({ character, user, emojis = EMPTY_EMOJIS, onOpenMemory }: { character: CharacterProfile; user: UserProfile; emojis?: Emoji[]; onOpenMemory: () => void }) {
+export default function CharacterStatsPanel({ character, user, onOpenMemory }: { character: CharacterProfile; user: UserProfile; onOpenMemory: () => void }) {
     const [stats, setStats] = useState<ReturnType<typeof buildCharacterStats> | null>(null);
     const [revision, setRevision] = useState(0);
     const [error, setError] = useState(false);
@@ -34,7 +33,7 @@ export default function CharacterStatsPanel({ character, user, emojis = EMPTY_EM
         setStats(null); setError(false);
         Promise.all([
             loadCharacterContextRange(character),
-            emojis.length ? Promise.resolve(emojis) : DB.getEmojis(),
+            DB.getEmojis(),
             // 门牌不存在角色对象上，统计时现读（纯本地读，不调模型）。
             character.memoryPalaceEnabled
                 ? import('../../utils/memoryPalace/roomPlates').then(m => m.buildRoomPlatesInjection(character.id, user.name))
@@ -43,7 +42,7 @@ export default function CharacterStatsPanel({ character, user, emojis = EMPTY_EM
             if (!cancelled) setStats(buildCharacterStats({ ...character, roomPlatesInjection }, user, range, availableEmojis));
         }).catch(() => { if (!cancelled) setError(true); });
         return () => { cancelled = true; };
-    }, [character, user, emojis, revision]);
+    }, [character, user, revision]);
     const refresh = () => setRevision(n => n + 1);
     const waterline = resolveMemoryPalaceWaterline(character.memoryPalaceWaterline);
     return <section className="mx-auto max-w-2xl text-slate-700" aria-label="角色统计">

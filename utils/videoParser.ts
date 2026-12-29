@@ -3,8 +3,7 @@
 // 映射成 ExtractedWebpage 复用现有 webpage_card 管线（卡片渲染 + messageFormat 喂 LLM）。
 //
 // 接入方式：浏览器直连（该 API CORS 全开），不走 sfworker —— 匿名配额按调用方 IP 计，
-// 经 worker 转发会让所有用户挤同一个出口 IP 的每日配额。API Key 可选（apizero.cn 注册，
-// 会员配额更高），存 localStorage，设置页「视频链接解析」里填。
+// 经 worker 转发会让所有用户挤同一个出口 IP 的每日配额。
 //
 // 失败（配额耗尽 / 平台不支持 / 服务挂了）由调用方降级到 extractWebpageContent。
 
@@ -25,15 +24,6 @@ export const getVideoParseKey = (): string => {
   } catch {
     return DEFAULT_VIDEO_PARSE_KEY;
   }
-};
-
-/** 写入 API Key。传空 → 清掉（回落内置默认 key，没有内置则匿名）。 */
-export const setVideoParseKey = (key: string): void => {
-  try {
-    const trimmed = (key || '').trim();
-    if (!trimmed) localStorage.removeItem(LS_KEY);
-    else localStorage.setItem(LS_KEY, trimmed);
-  } catch { /* localStorage 不可用就当匿名 */ }
 };
 
 // video-parse 支持的平台域名。判断按 hostname 后缀匹配（含子域）。

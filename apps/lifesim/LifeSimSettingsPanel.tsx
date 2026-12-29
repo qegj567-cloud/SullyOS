@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ApiPreset, APIConfig, CharacterProfile, DialogueApiConfig } from '../../types';
+import { APIConfig, CharacterProfile, DialogueApiConfig } from '../../types';
 import { CheckSquare, Gear, Square, X } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../../components/character/CharacterGroupFilter';
@@ -13,7 +13,6 @@ import TokenImg from '../../components/os/TokenImg';
 const LifeSimSettingsPanel: React.FC<{
     characters: CharacterProfile[];
     selectedCharIds: string[];
-    apiPresets: ApiPreset[];
     useIndependentApiConfig: boolean;
     independentApiConfig?: Partial<APIConfig>;
     onToggleChar: (charId: string) => void;

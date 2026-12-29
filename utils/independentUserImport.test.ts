@@ -8,7 +8,7 @@ import { importLegacyAsIndependentUser } from './legacyIndependentUserImport';
 import { LEGACY_MARKET_KEY, MARKET_RECORD_ID } from './vrWorld/marketStore';
 import { openLegacyBackup, pendingBackupField } from './backupFormat';
 import { openBackupZip } from './backupZipReader';
-import { remapIndependentUser } from './independentUserImport';
+import { remapIndependentUser } from '../test/fixtures/remapIndependentUser';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import * as activeMsgStore from './activeMsgStore';
 import * as spaceData from './userSpaceData';

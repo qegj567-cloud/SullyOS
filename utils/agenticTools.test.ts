@@ -1,13 +1,11 @@
 // utils/agenticTools.test.ts
 import { describe, it, expect } from 'vitest';
 import { listRecallableMonths, runRecall, type AgenticToolMemory, type AgenticToolCtx } from './agenticTools';
-import type { UserProfile } from '../types';
 
 const mem = (date: string, summary = '那天的事'): AgenticToolMemory => ({ date, summary });
 
 const ctxWith = (memories: AgenticToolMemory[]): AgenticToolCtx => ({
   char: { name: '测试角色', memories },
-  userProfile: { name: '用户' } as UserProfile,
 });
 
 describe('listRecallableMonths', () => {

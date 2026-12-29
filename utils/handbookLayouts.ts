@@ -1,7 +1,7 @@
 /**
  * 手账内页版式库 (v2)
  *
- * 6 套预置模板。一份 template = 一组带位置/容量/可写者/语义角色的槽 (SlotDef)。
+ * 4 套预置模板。一份 template = 一组带位置/容量/可写者/语义角色的槽 (SlotDef)。
  * orchestrator 按当天 user 活跃度 + 角色数选模板,
  * user 一次填 2~3 个 user 槽, 每个角色一次填 2~5 个槽 (own diary + corner notes
  * + 可选 sticky), 想全填满需要 3~4 个角色参与才行, 所以每个 template 都设 10~13 个槽。
@@ -10,7 +10,7 @@
  *  - user 没素材就完全跳过 user 步, 不留假货
  *  - hero-diary / mood-card / corner-note 都 user|char 共写
  *  - 角色被鼓励"造谣"自己今天的生活流, 不要把过去的事编进今天
- *  - 只有 timeline-plan / todo / gratitude / photo-caption 是 user 专属
+ *  - 只有 timeline-plan / todo / gratitude 是 user 专属
  *  - sticky-reaction 永远 char-only, 永远要 refersTo
  *
  * 设计规则:
@@ -27,7 +27,6 @@ import { LayoutTemplate } from '../types';
 const PLAN_DAY: LayoutTemplate = {
     id: 'plan-day',
     name: '计划型一日',
-    suitFor: 'user 早上想理清今天要做什么',
     paperStyle: 'dot',
     pages: [[
         { id: 'A', slotRole: 'timeline-plan', charBudget: [40, 110], eligibleAuthors: ['user'],
@@ -70,7 +69,6 @@ const PLAN_DAY: LayoutTemplate = {
 const REFLECTIVE_DAY: LayoutTemplate = {
     id: 'reflective-day',
     name: '反思型一日',
-    suitFor: 'user 当天聊天 ≥ 8 句, 想写一段长日记',
     paperStyle: 'lined',
     pages: [[
         { id: 'A', slotRole: 'hero-diary', charBudget: [80, 180], eligibleAuthors: ['user', 'char'],
@@ -109,51 +107,10 @@ const REFLECTIVE_DAY: LayoutTemplate = {
     ]],
 };
 
-// ─── C · photo-day · 图记一日 ─────────────────────────────
-const PHOTO_DAY: LayoutTemplate = {
-    id: 'photo-day',
-    name: '图记一日',
-    suitFor: 'user 今天有想配图的时刻',
-    paperStyle: 'plain',
-    pages: [[
-        { id: 'A', slotRole: 'photo-caption', charBudget: [10, 25], eligibleAuthors: ['user'],
-          hint: 'user 今天的一张照片 + 短描述 (≤25 字)',
-          xPct: 6, yPct: 8, widthPct: 44, maxHeightPct: 36, isHero: true },
-        { id: 'B', slotRole: 'hero-diary', charBudget: [60, 130], eligibleAuthors: ['user', 'char'],
-          hint: '围绕照片 / 当日的日记。可以是 user, 也可以是某角色写 ta 今天的事',
-          xPct: 53, yPct: 8, widthPct: 41, maxHeightPct: 36 },
-        { id: 'C', slotRole: 'sticky-reaction', charBudget: [20, 55], eligibleAuthors: ['char'],
-          hint: '看了照片 / 日记后的反应 (refersTo)',
-          xPct: 6, yPct: 48, widthPct: 36, maxHeightPct: 18,
-          rotate: -1.5, skinVariant: 'lavender' },
-        { id: 'D', slotRole: 'sticky-reaction', charBudget: [20, 55], eligibleAuthors: ['char'],
-          hint: '另一个反应',
-          xPct: 48, yPct: 50, widthPct: 36, maxHeightPct: 18,
-          rotate: 1.8, skinVariant: 'mint' },
-        { id: 'E', slotRole: 'mood-card', charBudget: [10, 30], eligibleAuthors: ['user', 'char'],
-          hint: '今日心情 + 评分',
-          xPct: 6, yPct: 70, widthPct: 30, maxHeightPct: 14,
-          skinVariant: 'rose' },
-        { id: 'F', slotRole: 'mood-card', charBudget: [10, 30], eligibleAuthors: ['char'],
-          hint: '某角色心情卡 (写自己今天的)',
-          xPct: 38, yPct: 70, widthPct: 30, maxHeightPct: 14,
-          skinVariant: 'sky' },
-        { id: 'G', slotRole: 'corner-note', charBudget: [6, 22], eligibleAuthors: ['user', 'char'],
-          hint: '边角小字', xPct: 70, yPct: 70, widthPct: 24, maxHeightPct: 8, rotate: 2 },
-        { id: 'H', slotRole: 'corner-note', charBudget: [6, 22], eligibleAuthors: ['user', 'char'],
-          hint: '另一句小字', xPct: 6, yPct: 84, widthPct: 28, maxHeightPct: 7, rotate: -1.6 },
-        { id: 'I', slotRole: 'corner-note', charBudget: [6, 22], eligibleAuthors: ['user', 'char'],
-          hint: '另一句小字', xPct: 36, yPct: 84, widthPct: 28, maxHeightPct: 7, rotate: 1.4 },
-        { id: 'J', slotRole: 'corner-note', charBudget: [6, 22], eligibleAuthors: ['char'],
-          hint: '某角色一句小字独白', xPct: 66, yPct: 84, widthPct: 28, maxHeightPct: 7, rotate: -2 },
-    ]],
-};
-
-// ─── D · quiet-day · 安静的一天 ────────────────────────────
+// ─── C · quiet-day · 安静的一天 ────────────────────────────
 const QUIET_DAY: LayoutTemplate = {
     id: 'quiet-day',
     name: '安静的一天',
-    suitFor: 'user 当天聊天少 / 想要角色们路过留笔的本子',
     paperStyle: 'grid',
     pages: [[
         { id: 'A', slotRole: 'hero-diary', charBudget: [40, 110], eligibleAuthors: ['user', 'char'],
@@ -187,11 +144,10 @@ const QUIET_DAY: LayoutTemplate = {
     ]],
 };
 
-// ─── E · ensemble-day · 群像热闹日 ─────────────────────────
+// ─── D · ensemble-day · 群像热闹日 ─────────────────────────
 const ENSEMBLE_DAY: LayoutTemplate = {
     id: 'ensemble-day',
     name: '群像热闹日',
-    suitFor: '当天有 ≥ 3 个角色, 大家共写',
     paperStyle: 'dot',
     pages: [[
         { id: 'A', slotRole: 'hero-diary', charBudget: [60, 140], eligibleAuthors: ['user', 'char'],
@@ -230,83 +186,29 @@ const ENSEMBLE_DAY: LayoutTemplate = {
     ]],
 };
 
-// ─── F · todo-focus · 待办主导 ─────────────────────────────
-const TODO_FOCUS: LayoutTemplate = {
-    id: 'todo-focus',
-    name: '待办主导',
-    suitFor: 'user 偏功能型记录, 今天就是来打勾的',
-    paperStyle: 'grid',
-    pages: [[
-        { id: 'A', slotRole: 'todo', charBudget: [50, 130], eligibleAuthors: ['user'],
-          hint: 'user 今日待办, 5~8 项, 每项 ≤ 16 字',
-          xPct: 6, yPct: 8, widthPct: 56, maxHeightPct: 50, isHero: true },
-        { id: 'B', slotRole: 'mood-card', charBudget: [10, 30], eligibleAuthors: ['user', 'char'],
-          hint: '今日心情 + 评分',
-          xPct: 65, yPct: 8, widthPct: 30, maxHeightPct: 14,
-          skinVariant: 'lavender' },
-        { id: 'C', slotRole: 'sticky-reaction', charBudget: [15, 45], eligibleAuthors: ['char'],
-          hint: '看到 user 的 todo, 吐槽某一项 (refersTo)',
-          xPct: 65, yPct: 24, widthPct: 30, maxHeightPct: 14,
-          rotate: 1.6, skinVariant: 'mint' },
-        { id: 'D', slotRole: 'sticky-reaction', charBudget: [15, 45], eligibleAuthors: ['char'],
-          hint: '另一个角色 / 另一项 todo',
-          xPct: 65, yPct: 40, widthPct: 30, maxHeightPct: 14,
-          rotate: -1.2, skinVariant: 'rose' },
-        { id: 'E', slotRole: 'mood-card', charBudget: [10, 30], eligibleAuthors: ['char'],
-          hint: '某角色心情卡 (写自己今天)',
-          xPct: 65, yPct: 56, widthPct: 30, maxHeightPct: 12,
-          skinVariant: 'sky' },
-        { id: 'F', slotRole: 'corner-note', charBudget: [6, 20], eligibleAuthors: ['user', 'char'],
-          hint: '边角一句独白', xPct: 6, yPct: 60, widthPct: 28, maxHeightPct: 7, rotate: -2 },
-        { id: 'G', slotRole: 'corner-note', charBudget: [6, 20], eligibleAuthors: ['user', 'char'],
-          hint: '另一句小字', xPct: 34, yPct: 60, widthPct: 28, maxHeightPct: 7, rotate: 1.4 },
-        { id: 'H', slotRole: 'corner-note', charBudget: [6, 20], eligibleAuthors: ['user', 'char'],
-          hint: '另一句小字', xPct: 6, yPct: 70, widthPct: 28, maxHeightPct: 7, rotate: 2 },
-        { id: 'I', slotRole: 'corner-note', charBudget: [6, 20], eligibleAuthors: ['user', 'char'],
-          hint: '另一句小字', xPct: 34, yPct: 70, widthPct: 28, maxHeightPct: 7, rotate: -1.6 },
-        { id: 'J', slotRole: 'corner-note', charBudget: [6, 20], eligibleAuthors: ['char'],
-          hint: '某角色页脚独白 (写自己)', xPct: 6, yPct: 86, widthPct: 32, maxHeightPct: 7, rotate: -1.8 },
-        { id: 'K', slotRole: 'corner-note', charBudget: [6, 20], eligibleAuthors: ['char'],
-          hint: '另一个角色一句独白', xPct: 40, yPct: 86, widthPct: 28, maxHeightPct: 7, rotate: 1.6 },
-    ]],
-};
-
 // ─── 模板表 ──────────────────────────────────────────────
 export const LAYOUT_TEMPLATES: Record<string, LayoutTemplate> = {
     'plan-day': PLAN_DAY,
     'reflective-day': REFLECTIVE_DAY,
-    'photo-day': PHOTO_DAY,
     'quiet-day': QUIET_DAY,
     'ensemble-day': ENSEMBLE_DAY,
-    'todo-focus': TODO_FOCUS,
 };
-
-export const TEMPLATE_IDS = Object.keys(LAYOUT_TEMPLATES);
 
 /**
  * 按当日条件选模板。
  *
  * 规则:
  *  - userMsgCount < 4               → quiet-day
- *  - userHasPhotoIntent === true    → photo-day
  *  - charCount >= 3                 → ensemble-day
  *  - userMsgCount >= 8              → reflective-day
  *  - 其它                            → plan-day
- *
- * todo-focus 不会被自动选 (user 主动挑)。
  */
 export function pickTemplate(opts: {
     userMsgCount: number;
     charCount: number;
-    userHasPhotoIntent?: boolean;
 }): LayoutTemplate {
-    if (opts.userHasPhotoIntent) return PHOTO_DAY;
     if (opts.userMsgCount < 4) return QUIET_DAY;
     if (opts.charCount >= 3) return ENSEMBLE_DAY;
     if (opts.userMsgCount >= 8) return REFLECTIVE_DAY;
     return PLAN_DAY;
-}
-
-export function getTemplate(id: string): LayoutTemplate | null {
-    return LAYOUT_TEMPLATES[id] || null;
 }

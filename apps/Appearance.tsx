@@ -79,11 +79,9 @@ const isCompanionOutfitKeptInWardrobe = (
 const LongPressArea: React.FC<{
     onLongPress: () => void;
     onClick?: () => void;
-    delay?: number;
     className?: string;
-    style?: React.CSSProperties;
     children?: React.ReactNode;
-}> = ({ onLongPress, onClick, delay = 550, className, style, children }) => {
+}> = ({ onLongPress, onClick, className, children }) => {
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const fired = useRef(false);
     const startPos = useRef<{ x: number; y: number } | null>(null);
@@ -102,7 +100,7 @@ const LongPressArea: React.FC<{
         timer.current = setTimeout(() => {
             fired.current = true;
             onLongPress();
-        }, delay);
+        }, 550);
     };
     const move = (x: number, y: number) => {
         const sp = startPos.current;
@@ -113,7 +111,6 @@ const LongPressArea: React.FC<{
     return (
         <div
             className={className}
-            style={style}
             onContextMenu={(e) => { e.preventDefault(); onLongPress(); }}
             onTouchStart={(e) => { const t = e.touches[0]; if (t) start(t.clientX, t.clientY); }}
             onTouchMove={(e) => { const t = e.touches[0]; if (t) move(t.clientX, t.clientY); }}
@@ -134,8 +131,8 @@ const LongPressArea: React.FC<{
     );
 };
 
-const TwemojiImg: React.FC<{ code: string; alt?: string; className?: string }> = ({ code, alt, className = 'w-4 h-4 inline-block' }) => (
-  <img src={twemojiUrl(code)} alt={alt || ''} className={className} draggable={false} />
+const TwemojiImg: React.FC<{ code: string; className: string }> = ({ code, className }) => (
+  <img src={twemojiUrl(code)} alt="" className={className} draggable={false} />
 );
 
 const CATEGORY_LABELS: Record<string, { code: string; label: string }> = {
@@ -336,10 +333,9 @@ interface PresetManagerProps {
     onExport: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
     onImport: (file: File) => Promise<unknown>;
     addToast: (msg: string, type?: Toast['type']) => void;
-    currentTheme: OSTheme;
 }
 
-const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply, onDelete, onRename, onExport, onImport, addToast, currentTheme }) => {
+const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply, onDelete, onRename, onExport, onImport, addToast }) => {
     const [newName, setNewName] = useState('');
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editName, setEditName] = useState('');
@@ -577,7 +573,6 @@ const Appearance: React.FC = () => {
   const [showPresetPicker, setShowPresetPicker] = useState(false);
 
   const decorations = theme.desktopDecorations || [];
-  const editingDeco = editingDecoId ? decorations.find(d => d.id === editingDecoId) : null;
   const appearanceCharacter = characters.find(character => character.id === activeCharacterId) || characters[0];
   const companionSource = companionAvatarSource(appearanceCharacter);
   const companionDateOutfits = listCompanionDateOutfits(appearanceCharacter);
@@ -1877,7 +1872,6 @@ const Appearance: React.FC = () => {
                 onExport={exportAppearancePreset}
                 onImport={importAppearancePreset}
                 addToast={addToast}
-                currentTheme={theme}
             />
 
         ) : activeTab === 'sharing' ? (

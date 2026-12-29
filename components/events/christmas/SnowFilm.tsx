@@ -41,7 +41,7 @@ function Tree({decor}:{decor:number[]}){
     </svg>;
 }
 
-export function TreeScene({run,name,onGive,onOpen,paint,sample}:{run:Draft;name:string;onGive:(gift:string,ornament:string)=>void;onOpen:()=>void;paint:React.ReactNode;sample:boolean}){
+export function TreeScene({run,name,onGive,onOpen,paint}:{run:Draft;name:string;onGive:(gift:string,ornament:string)=>void;onOpen:()=>void;paint:React.ReactNode}){
     const [picked,pick]=useState<number[]>([0]);
     const [text,set]=useState('');
     const giving=!run.gift;
@@ -58,7 +58,7 @@ export function TreeScene({run,name,onGive,onOpen,paint,sample}:{run:Draft;name:
                 <p>挑几件挂上去，再把礼物悄悄放在树下。</p>
                 <div className="sf-charms">{trinkets.map((v,i)=><button key={v} aria-label={v} aria-pressed={picked.includes(i)} onClick={()=>pick(old=>old.includes(i)?old.filter(k=>k!==i):[...old,i])}><svg viewBox="-15 -15 30 30"><Charm i={i}/></svg></button>)}</div>
                 <input maxLength={80} aria-label="送给对方的礼物" placeholder="写一件礼物，真有或想象的都行" value={text} onChange={e=>set(e.target.value)}/>
-                <div className="sf-presets">{(sample?['一张明天的电影票','电饭煲','一句「等等」']:['一张明天的电影票','暖手的口袋','一整天的陪伴']).map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+                <div className="sf-presets">{['一张明天的电影票','暖手的口袋','一整天的陪伴'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
             </> : run.exchange ? <>
                 <p>你送了「{run.gift}」</p><h2>{run.exchange.present}</h2>
                 <div className="xd-lines">{run.exchange.words.map((line,i)=><p key={i} className={line.startsWith('*')?'xd-action':'xd-speech'}>{line.startsWith('*')?line.slice(1):line}</p>)}</div>
@@ -68,29 +68,24 @@ export function TreeScene({run,name,onGive,onOpen,paint,sample}:{run:Draft;name:
         {giving?<button className="xd-main" data-date="give" disabled={!picked.length} onClick={()=>onGive(text.trim()||'一张明天的电影票',picked.map(n=>trinkets[n]).join('、'))}>
             {!picked.length?'先挂一件装饰':text.trim()?'放在树下，继续约会':'送一张明天的电影票'}</button>:
             <div className="sf-open">{paint}<button className="xd-main" data-date="unwrap" disabled={!run.exchange} onClick={onOpen}>继续约会 →</button></div>}
-        <small>{giving?(sample?'模拟准备回礼，不调用 API':run.online?'放下后发送礼物和挂饰给模型，调用 1 次准备回礼':'本地准备回礼，不调用 API'):'两个人靠得太近，玻璃起雾了。'}</small>
+        <small>{giving?run.online?'放下后发送礼物和挂饰给模型，调用 1 次准备回礼':'本地准备回礼，不调用 API':'两个人靠得太近，玻璃起雾了。'}</small>
     </section>;
 }
 
 const duration=phrases.flat().reduce((s,[,n])=>s+n*eighthSeconds,0)+1.5;
-export function Credits({memory,name,user,sound,back,sample=false}:{sample?:boolean;memory:DateMemory;name:string;user:string;sound:ChristmasSoundscapeController;back:()=>void}){
+export function Credits({memory,name,user,sound,back}:{memory:DateMemory;name:string;user:string;sound:ChristmasSoundscapeController;back:()=>void}){
     const p=pathOf(memory);
     const rows=[
         ['领衔主演',user+'　×　'+name],
-        ['出品',sample?'「我先去睡了」工作室':'再五分钟影业'],
-        [p[0]?'座位管理':'关系鉴定',p[0]?(sample?'整排没买票的兔子亲戚':'空座位上那只纸兔子'):(sample?'主持人　误选了「其他」':'临时加班的圣诞抽奖处')],
-        [p[1]?'方言指导':'急刹指导',p[1]?(sample?'本地猫　仅提供一个「哈」':'只肯带路五米的猫'):'一条很懂气氛的狗'],
-        ['灯光指导',sample?(p[2]?'六个像素里仅剩的紫色':'那根至今没等到道歉的路灯'):'把你照得特别漂亮的那盏路灯'],
+        ['出品','再五分钟影业'],
+        [p[0]?'座位管理':'关系鉴定',p[0]?'空座位上那只纸兔子':'临时加班的圣诞抽奖处'],
+        [p[1]?'方言指导':'急刹指导',p[1]?'只肯带路五米的猫':'一条很懂气氛的狗'],
+        ['灯光指导','把你照得特别漂亮的那盏路灯'],
         [p[3]?'替身演员':'提词器',p[3]?'两位姜饼人　拍完已离盘':'小票　因抢词被警告两次'],
         ['道具组',memory.ornament||'偷偷挂上去的那颗星'],
-        ...(sample?[
-            ['绯闻澄清','电饭煲称双方仅为饭友'],
-            ['后期存储','D 盘　C 盘已婉拒'],
-        ]:[]),
         ['特别鸣谢',user+' 送的「'+(memory.gift||'明天')+'」'],
-        [p[5]?'现场收音':'摄影指导',p[5]?(sample?'后两秒呼噜声，演员坚持原声':'按下录音键后突然变小的声音'):'快门响了还在看你的那一位'],
+        [p[5]?'现场收音':'摄影指导',p[5]?'按下录音键后突然变小的声音':'快门响了还在看你的那一位'],
         ['拍摄场地',p[6]?'天台唯一没漏风的座位':'本应错过的末班车'],
-        ...(sample?[[ '续集监制','02:43 的「我最后再问一个」']]:[]),
         ['片尾曲','Silent Night　·　八音盒版'],
         ['本片唯一超时的工作人员','00:01'],
         ['下一句台词','　　　　　　　'],

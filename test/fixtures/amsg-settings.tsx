@@ -20,7 +20,7 @@ const fixtureConfig: ActiveMsg2GlobalConfig = { userId: 'preview-user', workerUr
 ActiveMsgClient.getGlobalConfig = async () => fixtureConfig;
 ActiveMsgStore.getGlobalConfig = async () => ({ ...fixtureConfig });
 ActiveMsgStore.saveGlobalConfig = async patch => { Object.assign(fixtureConfig, patch); return { ...fixtureConfig }; };
-ActiveMsgClient.getPushStatus = async () => ({ supported: true, permission: 'granted', hasSubscription: true, vapidConfigured: true, transport: native ? 'unified-push' : 'web-push', localEndpoint: 'https://ntfy.example.invalid/device', distributor: native ? 'io.heckel.ntfy' : undefined });
+ActiveMsgClient.getPushStatus = async () => ({ supported: true, permission: 'granted', hasSubscription: true, transport: native ? 'unified-push' : 'web-push', localEndpoint: 'https://ntfy.example.invalid/device' });
 ActiveMsgClient.getRemotePushSubscription = async () => ({ exists: true, endpoint: 'https://ntfy.example.invalid/device', updatedAt: 1 });
 ActiveMsgClient.getCapabilities = async () => { throw new Error('Preview does not probe a real Worker'); };
 ActiveMsgClient.probeWorkerVersion = async () => ({ state: 'unknown', deployed: null, expected: 'preview', autoUpdate: null, channel: null });

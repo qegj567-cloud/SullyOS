@@ -54,7 +54,7 @@ export function createBackupArchive() {
         fileBlob,
         file: (name: string, data: string | Uint8Array, options?: BackupArchiveEntryOptions) => fileBlob(name, new Blob([data as BlobPart]), options),
         async generateBlob(): Promise<Blob> {
-            const writer = await openBackupArchiveWriter({ limitMemoryFallback: true });
+            const writer = await openBackupArchiveWriter();
             try {
                 for (const [name, { blob, options }] of entries) await writer.add(name, blob, options);
                 return exportedBlob(await writer.close(), writer.onDisk, keptPacks);

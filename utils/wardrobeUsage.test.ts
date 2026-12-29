@@ -4,8 +4,13 @@ import {createWardrobeUsageReader} from './wardrobeUsage';
 import {BUILTIN_WHITEBOX_PRESETS} from './builtinWhitebox';
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
 import type {OSTheme,CharacterProfile} from '../types';
+import {resolveRefToDataUrl} from './blobRef';
+vi.mock('./blobRef',async importOriginal=>{
+ const actual=await importOriginal<typeof import('./blobRef')>();
+ return {...actual,resolveRefToDataUrl:vi.fn(async(ref:string)=>ref==='blobref:image'?'data:image/png;base64,A':actual.resolveRefToDataUrl(ref))};
+});
 const pack=(parts:object)=>({format:'sullyos-chat-decoration',parts});
-const reader=(theme:object={},char:object={},normalize?:any)=>createWardrobeUsageReader(theme as OSTheme,char as CharacterProfile,PRESET_THEMES.default,{},normalize);
+const reader=(theme:object={},char:object={})=>createWardrobeUsageReader(theme as OSTheme,char as CharacterProfile,PRESET_THEMES.default,{});
 describe('wardrobe current usage',()=>{
  it('follows the selected character and CSS sound precedence',async()=>{
   expect(await reader({chatSound:{src:'ding'}},{chatSound:{src:'pop'}})(pack({sound:{src:'pop'}}))).toBe('使用中');
@@ -72,11 +77,10 @@ describe('wardrobe current usage',()=>{
   expect(await reader({}, {thinkingChainStyle:'echo',thinkingChainCustomColors:{bg:'red'}})(pack({psyche:{styleId:'echo',customCss:''}}))).toBe('使用中');
  });
  it('normalizes local assets once and does not mutate presets',async()=>{
-  const normalize=vi.fn(async(value:string)=>value==='blobref:image'?'data:image/png;base64,A':value);
-  const read=reader({}, {chatBackground:'blobref:image'},normalize);
+  const read=reader({}, {chatBackground:'blobref:image'});
   const item=pack({background:{image:'data:image/png;base64,A',style:'plain'}});
   expect(await read(item)).toBe('使用中');expect(await read(item)).toBe('使用中');
-  expect(normalize.mock.calls.filter(c=>c[0]==='blobref:image')).toHaveLength(1);
+  expect(vi.mocked(resolveRefToDataUrl).mock.calls.filter(c=>c[0]==='blobref:image')).toHaveLength(1);
   expect(item.parts).toEqual({background:{image:'data:image/png;base64,A',style:'plain'}});
  });
  it('does not count parts that only equal the defaults as in use',async()=>{

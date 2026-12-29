@@ -80,7 +80,6 @@ Vercel 的 Hobby 免费计划:
 | `/netease/search` | `{ keyword, limit?, offset? }` | 搜索单曲 |
 | `/netease/song/url` | `{ ids:[id], level? }` | 播放链接 |
 | `/netease/lyric` | `{ id }` | 歌词 |
-| `/netease/song/detail` | `{ ids:[id] }` | 歌曲详情 |
 | `/netease/login/status` | `{}` | 当前 cookie 登录状态 |
 | `/netease/user/playlist` | `{ uid }` | 用户歌单 |
-| `/netease/playlist/detail` | `{ id }` | 歌单详情 |
+| `/netease/playlist/track/all` | `{ id, limit?, offset? }` | 歌单曲目 |

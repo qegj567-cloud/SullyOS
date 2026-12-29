@@ -284,11 +284,10 @@ describe('数据库故障页紧急抢救导出（exportDamagedDatabaseRescue）'
       'characters:char_lost',
     ]);
     expect(rescueResult.unreadableBlobIds).toEqual([badImageId]);
-    expect(rescueResult.reportText).toContain('阿澈 (char_lost)');
 
     // 检查包内结构与抢救报告文件
     const zip = await openBackupZip(rescueResult.blob);
-    expect(await zip.file('抢救导出报告.txt')!.async('string')).toContain('char_lost');
+    expect(await zip.file('抢救导出报告.txt')!.async('string')).toContain('阿澈 (char_lost)');
     const reportJson = JSON.parse(await zip.file('diagnostics/rescue-report.json')!.async('string'));
     expect(reportJson.placeholderCharacters).toHaveLength(1);
 
@@ -364,9 +363,9 @@ describe('抢救移植的只读与错误边界', () => {
     expect(result.unreadableBlobIds).toEqual(['missing_shared_image']);
     expect(result.missingAssets.map(item => item.id)).toContain('missing_shared_image');
     expect(result.summaryText).toContain('抢救包不完整');
-    expect(result.reportText).not.toMatch(/未选用户|other-only|must-not-leak/);
     const zip = await openBackupZip(result.blob);
     try {
+      expect(await zip.file('抢救导出报告.txt')!.async('string')).not.toMatch(/未选用户|other-only|must-not-leak/);
       const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
       expect(manifest.apiKeysStripped).toBe(true);
       expect(manifest.spaces.map((s: any) => s.id)).toEqual(['default']);

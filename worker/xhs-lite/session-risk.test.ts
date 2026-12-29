@@ -8,7 +8,6 @@ const callLite = (
   command: string,
   body: Record<string, unknown> = {},
   env: Record<string, unknown> = {},
-  rnoteApiKey = '',
   platform = 'xhs',
 ) =>
   worker.fetch(
@@ -17,7 +16,6 @@ const callLite = (
       headers: {
         'content-type': 'application/json',
         'x-xhs-cookie': COOKIE,
-        ...(rnoteApiKey ? { 'x-rnote-api-key': rnoteApiKey } : {}),
         ...(platform && platform !== 'auto' ? { 'x-xhs-platform': platform } : {}),
       },
       body: JSON.stringify(body),
@@ -78,7 +76,7 @@ describe('XHS Lite mainland / RedNote platform routing', () => {
       throw new Error(`unexpected request: ${url}`);
     });
 
-    const response = await callLite('check-login', {}, {}, '', 'auto');
+    const response = await callLite('check-login', {}, {}, 'auto');
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -98,7 +96,7 @@ describe('XHS Lite mainland / RedNote platform routing', () => {
       }),
     );
 
-    const response = await callLite('search', { keyword: 'cat' }, {}, '', 'rednote');
+    const response = await callLite('search', { keyword: 'cat' }, {}, 'rednote');
 
     expect(response.status).toBe(200);
     expect(upstream).toHaveBeenCalledTimes(1);
@@ -302,48 +300,6 @@ describe('XHS Lite session-risk headers', () => {
       content: '真实评论',
       nickname: '甲',
     })]);
-  });
-
-  it('uses a per-user Rnote key without storing it in Worker env', async () => {
-    const upstream = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.includes('/api/sns/web/v1/feed')) {
-        return new Response(JSON.stringify({
-          success: true,
-          data: { items: [{ note_card: { title: 'test', desc: 'body' } }] },
-        }));
-      }
-      if (url.startsWith('https://rnote.dev/api/v2/crawler/note/comments')) {
-        const headers = new Headers(init?.headers);
-        expect(headers.get('X-API-Key')).toBe('user-owned-key');
-        expect(headers.has('cookie')).toBe(false);
-        expect(headers.has('x-xhs-cookie')).toBe(false);
-        return new Response(JSON.stringify({
-          success: true,
-          data: {
-            comments: [{
-              comment_id: 'comment-user-key',
-              content: '用户 Key 读取的真实评论',
-              user_info: { nickname: '乙' },
-            }],
-          },
-        }), { headers: { 'content-type': 'application/json' } });
-      }
-      throw new Error(`unexpected request: ${url}`);
-    });
-
-    const response = await callLite('get-feed-detail', {
-      feed_id: 'note-id',
-      xsec_token: 'token',
-      load_all_comments: true,
-    }, {}, 'user-owned-key');
-
-    expect(response.status).toBe(200);
-    expect(upstream).toHaveBeenCalledTimes(2);
-    const body = await response.json();
-    expect(body.data.comments_status).toBe('loaded');
-    expect(body.data.comments_provider).toBe('rnote');
-    expect(body.data.comments.list[0].content).toBe('用户 Key 读取的真实评论');
   });
 });
 describe('XHS Spider session v3 isolated experiment', () => {

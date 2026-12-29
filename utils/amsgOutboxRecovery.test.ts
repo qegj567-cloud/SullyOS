@@ -1,15 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ActiveMsgClient, type AmsgOutboxEntry } from './activeMsgClient';
 import { ActiveMsgStore } from './activeMsgStore';
-import { AMSG_OUTBOX_ADOPTED_LS_KEY, drainOutbox } from './amsgInstantChat';
+import { drainOutbox } from './amsgInstantChat';
 import { DB } from './db';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
 const outboxEntry = (charId: string, messageId: string, ageHours = 1): AmsgOutboxEntry => ({
-  id: 1, messageId, taskUuid: `task-${messageId}`, sessionId: null,
-  messageIndex: 1, totalMessages: 1, createdAt: Date.now() - ageHours * 3_600_000,
-  deliveredAt: null,
+  messageId, taskUuid: `task-${messageId}`, createdAt: Date.now() - ageHours * 3_600_000,
   push: {
     messageKind: 'content', messageType: 'scheduled', messageId,
     message: '云端仍然保留的消息', metadata: { charId },
@@ -17,7 +15,6 @@ const outboxEntry = (charId: string, messageId: string, ageHours = 1): AmsgOutbo
 });
 
 it.each([1, 49, 21 * 24])('首次自动补收保留 %i 小时前仍在云端的正文，落库前不 ACK', async (ageHours) => {
-  localStorage.removeItem(AMSG_OUTBOX_ADOPTED_LS_KEY);
   const messageId = `recovery-unseen-${ageHours}`;
   vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([
     outboxEntry(`recovery-char-${ageHours}`, messageId, ageHours),
@@ -26,13 +23,11 @@ it.each([1, 49, 21 * 24])('首次自动补收保留 %i 小时前仍在云端的�
   const result = await drainOutbox();
   expect(result.writtenIds).toEqual([messageId]);
   expect(result.ackNow).toEqual([]);
-  expect(result.staleDropped).toBe(0);
   expect(ack).not.toHaveBeenCalled();
   expect((await ActiveMsgStore.listInboxMessages()).some(message => message.messageId === messageId)).toBe(true);
 });
 
 it('超过最近 200 条并已归档的消息仍能去重，其他角色的同名 ID 不算已收到', async () => {
-  localStorage.removeItem(AMSG_OUTBOX_ADOPTED_LS_KEY);
   const charId = 'recovery-archived-char';
   const oldId = 'recovery-persisted-old';
   const missingId = 'recovery-only-in-another-char';
@@ -56,7 +51,6 @@ it('超过最近 200 条并已归档的消息仍能去重，其他角色的同�
 });
 
 it('首次补收写入失败仍保留云端账目，下一次可以重新接收', async () => {
-  localStorage.removeItem(AMSG_OUTBOX_ADOPTED_LS_KEY);
   const messageId = 'recovery-write-retry';
   vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([
     outboxEntry('recovery-retry-char', messageId, 49),

@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {LANDMARKS,postcardOrder,archiveOrder,printRank} from './islands';
+import {LANDMARKS} from './islands';
 import {buildPostcardArtworkSVG,landscapeSlots,POSTCARDS} from '../../components/desktopPet/postcardArt';
 
 describe('桌宠旅行插画',()=>{
@@ -9,14 +9,6 @@ describe('桌宠旅行插画',()=>{
       expect(svg,card.id).toContain('viewBox="0 0 540 420"');
       expect(svg,card.id).toContain('<g class="pc-layer-shadow"></g>');
       expect(svg,card.id).toContain('<g class="pc-layer-prop"></g>');
-    }
-  });
-  it('色序覆盖全部存档地标，黑白影院独立收尾',()=>{
-    const ranks=LANDMARKS.flatMap((_,s)=>[0,1].map(v=>printRank({s,v})));
-    expect([...ranks].sort((a,b)=>a-b)).toEqual(ranks.map((_,i)=>i));
-    for(const order of [postcardOrder,archiveOrder]){
-      expect([...order].sort((a,b)=>a-b)).toEqual(LANDMARKS.map((_,i)=>i));
-      expect(LANDMARKS[order[order.length-1]].id).toBe('last_commit');
     }
   });
   it('每站特印独立构图，脚下有接触阴影，泡汤除外',()=>{

@@ -18,7 +18,7 @@ function showBlush(character,ms=680){
     });
     eye.append(cheek);
   }
-  if(ms>0)character._blushTimer=setTimeout(()=>clearBlush(character),ms);
+  character._blushTimer=setTimeout(()=>clearBlush(character),ms);
 }
 function clearBlush(character){
   if(character._blushTimer){clearTimeout(character._blushTimer);character._blushTimer=null;}
@@ -146,16 +146,7 @@ export function wearFeedback(character){
     clearTimeout(blinkTimer);openEyes();
     const kind=style==='sleepy'?'soft':style===true?'happy':style || 'squeeze';
     for(const eye of character.querySelectorAll('[data-eye]'))closeStickerEye(eye,kind);
-    if(ms>0)blinkTimer=setTimeout(openEyes,ms);
-  }
-  function setExpression(expr='normal'){
-    clearTimeout(blinkTimer);openEyes();
-    if(expr==='normal'){clearBlush(character);return;}
-    if(expr==='blush'){showBlush(character,1200);return;}
-    if(expr==='happy'){blink('happy',0);showBlush(character,0);return;}
-    if(expr==='sleepy'){blink('sleepy',0);return;}
-    if(expr==='pout'){blink('pout',0);showBlush(character,0);return;}
-    if(expr==='dizzy'){blink('dizzy',0);return;}
+    blinkTimer=setTimeout(openEyes,ms);
   }
   function unwrap(){
     for(const {node,motion} of layers || []){
@@ -360,7 +351,7 @@ export function wearFeedback(character){
   document.addEventListener('visibilitychange',resume);
   return {
     // The studio can edit transforms in place after stopping the preview.
-    stop(){stop();},refresh,play:act,setExpression,
+    stop(){stop();},refresh,play:act,
     dispose(){live=false;stop();reduced.removeEventListener('change',resume);document.removeEventListener('visibilitychange',resume);},
     mount(interactive,figure){
       slots=clothSlots(figure);live=interactive;

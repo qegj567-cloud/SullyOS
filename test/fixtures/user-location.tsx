@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import UserLocationSettings, { USER_LOCATION_PAGE_TITLES, getUserLocationParentPage, type UserLocationSettingsPage } from '../../components/settings/UserLocationSettings';
+import UserLocationSettings, { USER_LOCATION_PAGE_TITLES, type UserLocationSettingsPage } from '../../components/settings/UserLocationSettings';
 import { saveUserLocationConfig, getUserLocationContext } from '../../utils/userLocation';
 import type { UserLocationConfig } from '../../utils/userLocationPrivacy';
-import UserLocationNotice from '../../components/os/UserLocationNotice';
 import { ChatLocationPin } from '../../components/chat/ChatLocationPin';
 
 if (location.port !== '5192') throw new Error('仅在独立验收端口 5192 使用模拟定位');
@@ -56,11 +55,11 @@ window.fetch = async (input, init) => {
 };
 function App() {
     const [value, setValue] = useState<UserLocationConfig>({ enabled: false, regions: [] });
-    const [page, setPage] = useState<UserLocationSettingsPage>('main');
+    const [page, setPage] = useState<UserLocationSettingsPage>('location');
     const [report, setReport] = useState('仅模拟设备定位及地图响应，不请求真实坐标或真实地图服务。');
     const save = () => { try { saveUserLocationConfig(value); return true; } catch (error: any) { setReport(error.message); return false; } };
     const inspect = async () => { if (!save()) return; const before = mapRequests; const text = await getUserLocationContext('小雨'); setReport(`本次地图请求次数：${mapRequests - before}（累计 ${mapRequests} 次）\n\n实际位置提示词：\n${text || '（未启用，无位置文字）'}`); };
-    return <div className="qa-layout"><main className="qa-phone"><h1 className="mb-4 text-lg font-bold">{USER_LOCATION_PAGE_TITLES[page]}</h1><UserLocationSettings value={value} onChange={setValue} onSave={save} page={page} onNavigate={setPage} userName="小雨" /><button onClick={() => { if (save()) { setReport('本机配置已保存。'); setPage(getUserLocationParentPage(page)); } }} className="mt-4 min-h-11 w-full rounded-2xl bg-violet-600 text-white">{page === 'main' ? '保存配置' : '保存并返回'}</button></main><aside className="qa-report"><h2 className="mb-4 text-lg font-bold">隐私验收 · 模拟数据</h2><div className="flex flex-wrap gap-2">{[
+    return <div className="qa-layout"><main className="qa-phone"><h1 className="mb-4 text-lg font-bold">{USER_LOCATION_PAGE_TITLES[page]}</h1><UserLocationSettings value={value} onChange={setValue} onSave={save} page={page} onNavigate={setPage} userName="小雨" /><button onClick={() => { if (save()) { setReport('本机配置已保存。'); setPage('location'); } }} className="mt-4 min-h-11 w-full rounded-2xl bg-violet-600 text-white">{page === 'location' ? '保存配置' : '保存并返回'}</button></main><aside className="qa-report"><h2 className="mb-4 text-lg font-bold">隐私验收 · 模拟数据</h2><div className="flex flex-wrap gap-2">{[
         ['模拟在家', () => { outside = false; deny = highAccuracyTimeout = alwaysTimeout = false; }], ['模拟区域外', () => { outside = true; deny = highAccuracyTimeout = alwaysTimeout = false; }], ['模拟权限拒绝', () => { deny = true; }],
         ['模拟高精度超时后成功', () => { outside = true; deny = alwaysTimeout = false; highAccuracyTimeout = true; }], ['模拟持续定位超时', () => { deny = false; alwaysTimeout = true; }],
     ].map(([label, action]) => <button key={String(label)} className="min-h-11 rounded-xl bg-white px-3" onClick={() => { (action as () => void)(); setReport(String(label)); }}>{String(label)}</button>)}<button className="min-h-11 rounded-xl bg-sky-700 px-3 text-white" onClick={() => void inspect()}>检查实际位置提示词</button></div><pre className="mt-5 whitespace-pre-wrap break-words text-xs leading-6" role="status">{report}</pre></aside></div>;
@@ -87,9 +86,8 @@ function ChatPinDemo() {
     </main>;
 }
 function Preview() {
-    const [notice, setNotice] = useState(new URLSearchParams(location.search).has('notice'));
     if (new URLSearchParams(location.search).has('chat')) return <ChatPinDemo />;
-    return <><App />{notice && <UserLocationNotice onDone={() => setNotice(false)} onConfigure={() => setNotice(false)} />}</>;
+    return <App />;
 }
 const root = createRoot(document.getElementById('root')!); if (new URLSearchParams(location.search).has('fullscreen')) {
     const [{default: Settings}, {OSProvider}, {requestSettingsFocus}] = await Promise.all([

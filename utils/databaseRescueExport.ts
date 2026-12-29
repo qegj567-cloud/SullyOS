@@ -45,7 +45,6 @@ export interface DatabaseRescueResult {
   missingAssets: BackupMissingAsset[];
   failedSections: string[];
   summaryText: string;
-  reportText: string;
 }
 
 const KEY_BATCH_LIMIT = 200;
@@ -570,7 +569,6 @@ export async function exportDamagedDatabaseRescue(
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const fileName = `Sully_Rescue_Backup_${stamp}.zip`;
   const blobs = [...unreadableBlobIds];
-  const reportText = buildRescueReportText(healedCharacters, placeholderCharacters, skippedRecords, blobs, failedSections);
   const summaryText = buildSummaryBanner(
     healedCharacters.length,
     placeholderCharacters.length,
@@ -590,6 +588,5 @@ export async function exportDamagedDatabaseRescue(
     summaryText: healedCharacters.length || placeholderCharacters.length || skippedRecords.length || blobs.length || missingAssets.length || failedSections.length
       ? `${summaryText}抢救包不完整，请保留原数据和旧备份，优先迁入独立用户核对。`
       : summaryText,
-    reportText,
   };
 }

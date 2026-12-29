@@ -31,7 +31,6 @@ export function trackBibiFeature(value: unknown): void {
         case 'api': feature = '独立API'; break;
         case 'relations': feature = '关注与身份关系'; break;
         case 'sources': feature = '动态来源'; break;
-        case 'weibo': feature = '微博连接'; break;
         case 'share': feature = '分享面板'; break;
         case 'following': feature = '关注列表'; break;
         default: return;

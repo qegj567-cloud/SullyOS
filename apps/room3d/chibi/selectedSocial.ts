@@ -53,23 +53,21 @@ export function createSocialScene(residents:SocialResident[],options:{canInterac
    both.forEach((owner,i)=>{const partner=both[1-i]!;
     for(const side of ['L','R'] as const){
      const opposite=side==='L'?'R':'L';
-     const target=partner.visitor.rig?partner.visitor.rig.bones[opposite+'_upperArm'].getWorldPosition(new T.Vector3()):partner.visitor.classicPoint(opposite+'_upperArm');
+     const target=partner.visitor.classicPoint(opposite+'_upperArm');
      // Wrap toward the partner's back, with arms staggered to avoid interlocking.
      const q=partner.visitor.root.getWorldQuaternion(new T.Quaternion());
      target.add(new T.Vector3(0,i===0?-.08:-.14,-.18).applyQuaternion(q));
-     if(owner!.solver)owner!.solver({side,point:target,direction:new T.Vector3(side==='L'?1:-1,0,0).applyQuaternion(q),normal:new T.Vector3(0,1,0),curl:.12},weight);
-     else owner!.visitor.classicContact(side,target,weight);
+     owner!.visitor.classicContact(side,target,weight);
     }
    });return;
   }
   const handled=new Set<string>();
   for(let i=0;i<2;i++)for(const side of ['L','R'] as const){
    const from=side+'_hand',a=frames[i].points[from],j=1-i;
-   const passing=session!.action==='cmu-22_13';
-   if(passing)continue; // The cup owns the two opposed grip targets during handover.
+   if(session!.action==='cmu-22_13')continue; // The cup owns the two opposed grip targets during handover.
    const shoulders=['cmu-22_07','cmu-22_05','cmu-22_04','cmu-22_09','cmu-22_03'].includes(session!.action);
-   const choices=(passing?[i===0?'R_hand':'L_hand']:shoulders?['L_upperArm','R_upperArm']:['L_hand','R_hand']).map(n=>({n,d:a.distanceTo(frames[j].points[n])})).sort((a,b)=>a.d-b.d),nearest=choices[0];
-   const near=shoulders?.47:passing?.5:.20,far=shoulders?.64:passing?.6:.36;
+   const choices=(shoulders?['L_upperArm','R_upperArm']:['L_hand','R_hand']).map(n=>({n,d:a.distanceTo(frames[j].points[n])})).sort((a,b)=>a.d-b.d),nearest=choices[0];
+   const near=shoulders?.47:.20,far=shoulders?.64:.36;
    if(nearest.d>far||handled.has(i+from))continue;
    const owner=both[i]!,partner=both[j]!;
    if(!owner.visitor.rig){
@@ -222,7 +220,6 @@ export function createSocialScene(residents:SocialResident[],options:{canInterac
   advance(seconds:number){if(!Number.isFinite(seconds)||seconds<0)return;if(session){session.time=Math.min(session.time+seconds,socialActions[session.action].duration+session.approach);draw();if(session.time>=socialActions[session.action].duration+session.approach){restore();options.onComplete?.();}}},
   seek(seconds:number){if(session&&Number.isFinite(seconds)){session.time=T.MathUtils.clamp(seconds,0,socialActions[session.action].duration+session.approach);draw();}},
   cancel(){generation++;loading=false;restore();},
-  reset(){generation++;loading=false;restore();for(const r of states.values()){r.visitor.root.position.copy(r.home);r.visitor.root.quaternion.copy(r.rotation);}draw();},
   inspect(){return {loading,session:session&&{action:session.action,participants:session.ids,time:session.time,duration:socialActions[session.action].duration+session.approach,phase:session.time<session.approach?'approach':session.time<session.approach+.6?'enter':session.time>session.approach+session.clip.duration+.6?'release':'perform'},residents:residents.map(r=>({id:r.id,body:r.visitor.rig?'blank':'classic',position:r.visitor.root.position.toArray(),role:session?.ids[0]===r.id?'initiator':session?.ids[1]===r.id?'recipient':'observer'}))};},
  };
 }

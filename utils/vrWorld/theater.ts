@@ -38,15 +38,15 @@ export async function resolveTheaterApi(apiConfig: APIConfig): Promise<TheaterAp
 async function chat(
     api: TheaterApi,
     messages: Array<{ role: string; content: any }>,
-    temperature = 0.9,
-    meta?: Partial<ApiCallMeta>,
+    temperature: number,
+    meta: Partial<ApiCallMeta> & { purpose: string },
     signal?: AbortSignal,
 ): Promise<string> {
     const data: any = await safeFetchJson(`${api.baseUrl}/chat/completions`, {
         method: 'POST', signal,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey}` },
         body: JSON.stringify(withReasoningEffort({ model: api.model, messages, temperature, stream: false }, api)),
-    }, 2, 0, { appId: 'vrworld', appName: '彼方', purpose: '夜间剧场', ...meta });
+    }, 2, 0, { appId: 'vrworld', appName: '彼方', ...meta });
     return extractContent(data);
 }
 
@@ -123,7 +123,7 @@ async function reviewByRole(script: VRScript, cast: VRCastAssign[], a: VRCastAss
         char, userProfile: ctx.userProfile, groups: ctx.groups, emojis: ctx.emojis, categories: ctx.categories,
         historyMsgs, contextLimit, recallQueryHint,
     });
-    const userTurn = buildActorReviewTurn(script.title, script.logline, script.body, a.roleName, castLineOf(cast), char.name);
+    const userTurn = buildActorReviewTurn(script.body, a.roleName, castLineOf(cast), char.name);
     const out = await chat(
         api,
         [{ role: 'system', content: payload.systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: userTurn }],

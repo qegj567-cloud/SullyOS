@@ -19,7 +19,6 @@ vi.mock('./safeApi', async importOriginal => ({ ...await importOriginal<typeof i
 
 const globalApi = { baseUrl: 'https://global.test/v1', apiKey: 'global-key', model: 'global-model', stream: true, temperature: 0.3, maxTokens: 2048 };
 const roleApi = { baseUrl: 'https://role.test/v1', apiKey: 'role-key', model: 'role-model', stream: false, temperature: 1.2, maxTokens: 16000 };
-const appApi = { baseUrl: 'https://app.test/v1', apiKey: 'app-key', model: 'app-model' };
 const preset = { id: 'role-preset', name: '角色模型', group: '写作', config: roleApi };
 async function clearCharacters() {
     const db = await openDB();
@@ -70,14 +69,13 @@ it.each(['full', 'text_only'] as const)('%s ZIP restores role credentials and pr
     vi.mocked(safeFetchJson).mockRejectedValue(new Error('test: request captured'));
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-        for (const [value, override, expected] of [
-            [char, undefined, roleApi],
-            [char, appApi, { ...globalApi, ...appApi }],
-            [{ ...char, dialogueApi: undefined }, undefined, globalApi],
+        for (const [value, expected] of [
+            [char, roleApi],
+            [{ ...char, dialogueApi: undefined }, globalApi],
         ] as const) {
             vi.mocked(safeFetchJson).mockClear();
             await act(async () => { root.render(createElement(Probe, { value })); });
-            await act(async () => { await current.triggerAI([], override); });
+            await act(async () => { await current.triggerAI([]); });
             expect(safeFetchJson, errorSpy.mock.calls.map(args => args.map(String).join(' ')).join('\n')).toHaveBeenCalled();
             const [url, init] = vi.mocked(safeFetchJson).mock.calls[0];
             expect(url).toBe(expected.baseUrl + '/chat/completions');

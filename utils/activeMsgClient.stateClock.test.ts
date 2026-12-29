@@ -218,7 +218,6 @@ describe('即时对话撞上「云端拒收这轮状态」', () => {
 describe('常规批量同步撞上同一道闸', () => {
   const sync = () => ActiveMsgClient.syncCharFirePacks([{
     char: CHAR,
-    config: { enabled: true, tasks: [] } as any,
     userProfile: { name: '小明' } as any,
     groups: [],
     realtimeConfig: {} as any,

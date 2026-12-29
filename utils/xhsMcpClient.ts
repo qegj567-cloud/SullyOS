@@ -562,7 +562,6 @@ const extractFirstXsecToken = (data: any): string | undefined => {
                 if (token) return token;
             }
         }
-        if (Array.isArray(data.data)) return scanArray(data.data);
     }
 
     // 纯文本中正则匹配
@@ -724,19 +723,10 @@ export const XhsMcpClient = {
         }
     },
 
-    checkLogin: async (serverUrl: string, signal?: AbortSignal): Promise<McpToolResult> => {
-        signal?.throwIfAborted();
-        return detectMode(serverUrl) === 'bridge'
-            ? bridgePost(serverUrl, 'check-login', undefined, signal)
-            : mcpCallTool(serverUrl, 'check_login', undefined, signal);
-    },
-
-    search: async (serverUrl: string, keyword: string, options?: {
-        sort_by?: string; note_type?: string; publish_time?: string; search_scope?: string; location?: string;
-    }, signal?: AbortSignal): Promise<McpToolResult> => {
+    search: async (serverUrl: string, keyword: string, signal?: AbortSignal): Promise<McpToolResult> => {
         signal?.throwIfAborted();
         const result = await (detectMode(serverUrl) === 'bridge'
-            ? bridgePost(serverUrl, 'search', { keyword, ...options }, signal)
+            ? bridgePost(serverUrl, 'search', { keyword }, signal)
             : mcpCallTool(serverUrl, 'search', { keyword }, signal));
         if (result.success) for (const note of extractNotesFromMcpData(result.data)) {
             if (note && typeof note === 'object' && !note.xsecSource && !note.xsec_source
@@ -752,12 +742,12 @@ export const XhsMcpClient = {
             : mcpCallTool(serverUrl, 'get_recommend', undefined, signal);
     },
 
-    getNoteDetail: async (serverUrl: string, noteUrl: string, xsecToken?: string, options?: { loadAllComments?: boolean; xsecSource?: string }, signal?: AbortSignal): Promise<McpToolResult> => {
+    getNoteDetail: async (serverUrl: string, noteUrl: string, xsecToken?: string, options?: { loadAllComments?: boolean }, signal?: AbortSignal): Promise<McpToolResult> => {
         signal?.throwIfAborted();
         const feedId = extractNoteIdFromUrl(noteUrl);
         const token = xsecToken || extractXsecTokenFromUrl(noteUrl) || '';
         const loadAllComments = !!options?.loadAllComments;
-        let xsecSource = options?.xsecSource || 'pc_feed';
+        let xsecSource = 'pc_feed';
         try {
             xsecSource = new URL(noteUrl).searchParams.get('xsec_source') || xsecSource;
         } catch {
@@ -778,41 +768,16 @@ export const XhsMcpClient = {
     },
 
     publishNote: async (serverUrl: string, params: {
-        title: string; content: string; images?: string[]; tags?: string[]; is_private?: boolean;
+        title: string; content: string; images?: string[]; tags?: string[];
     }, signal?: AbortSignal): Promise<McpToolResult> => {
         signal?.throwIfAborted();
         if (detectMode(serverUrl) === 'bridge') {
             return bridgePost(serverUrl, 'publish', {
                 title: params.title, content: params.content,
                 images: params.images || [], tags: params.tags || [],
-                visibility: params.is_private ? 'private' : undefined,
             }, signal);
         }
         return mcpCallTool(serverUrl, 'publish_note', { ...params, images: params.images || [] }, signal);
-    },
-
-    publishVideo: async (serverUrl: string, params: {
-        title: string; content: string; video: string; tags?: string[];
-    }, signal?: AbortSignal): Promise<McpToolResult> => {
-        signal?.throwIfAborted();
-        if (detectMode(serverUrl) === 'bridge') {
-            return bridgePost(serverUrl, 'publish-video', {
-                title: params.title, content: params.content, video: params.video, tags: params.tags || [],
-            }, signal);
-        }
-        return { success: false, error: '视频发布仅在 Skills (Bridge) 模式下可用' };
-    },
-
-    publishLongArticle: async (serverUrl: string, params: {
-        title: string; content: string; images?: string[];
-    }, signal?: AbortSignal): Promise<McpToolResult> => {
-        signal?.throwIfAborted();
-        if (detectMode(serverUrl) === 'bridge') {
-            return bridgePost(serverUrl, 'long-article', {
-                title: params.title, content: params.content, images: params.images || [],
-            }, signal);
-        }
-        return { success: false, error: '长文发布仅在 Skills (Bridge) 模式下可用' };
     },
 
     comment: async (serverUrl: string, noteUrl: string, content: string, xsecToken?: string, signal?: AbortSignal): Promise<McpToolResult> => {
@@ -827,20 +792,20 @@ export const XhsMcpClient = {
         return mcpCallTool(serverUrl, 'comment', args, signal);
     },
 
-    likeFeed: async (serverUrl: string, feedId: string, xsecToken: string, unlike = false, signal?: AbortSignal): Promise<McpToolResult> => {
+    likeFeed: async (serverUrl: string, feedId: string, xsecToken: string, signal?: AbortSignal): Promise<McpToolResult> => {
         signal?.throwIfAborted();
         if (detectMode(serverUrl) === 'bridge') {
-            return bridgePost(serverUrl, 'like-feed', { feed_id: feedId, xsec_token: xsecToken, unlike }, signal);
+            return bridgePost(serverUrl, 'like-feed', { feed_id: feedId, xsec_token: xsecToken }, signal);
         }
-        return mcpCallTool(serverUrl, 'like_feed', { feed_id: feedId, xsec_token: xsecToken, ...(unlike ? { unlike: true } : {}) }, signal);
+        return mcpCallTool(serverUrl, 'like_feed', { feed_id: feedId, xsec_token: xsecToken }, signal);
     },
 
-    favoriteFeed: async (serverUrl: string, feedId: string, xsecToken: string, unfavorite = false, signal?: AbortSignal): Promise<McpToolResult> => {
+    favoriteFeed: async (serverUrl: string, feedId: string, xsecToken: string, signal?: AbortSignal): Promise<McpToolResult> => {
         signal?.throwIfAborted();
         if (detectMode(serverUrl) === 'bridge') {
-            return bridgePost(serverUrl, 'favorite-feed', { feed_id: feedId, xsec_token: xsecToken, unfavorite }, signal);
+            return bridgePost(serverUrl, 'favorite-feed', { feed_id: feedId, xsec_token: xsecToken }, signal);
         }
-        return mcpCallTool(serverUrl, 'favorite_feed', { feed_id: feedId, xsec_token: xsecToken, ...(unfavorite ? { unfavorite: true } : {}) }, signal);
+        return mcpCallTool(serverUrl, 'favorite_feed', { feed_id: feedId, xsec_token: xsecToken }, signal);
     },
 
     replyComment: async (serverUrl: string, feedId: string, xsecToken: string, content: string, commentId?: string, userId?: string, parentCommentId?: string, signal?: AbortSignal): Promise<McpToolResult> => {
@@ -865,24 +830,6 @@ export const XhsMcpClient = {
         const args: Record<string, any> = { user_id: userId };
         if (xsecToken) args.xsec_token = xsecToken;
         return mcpCallTool(serverUrl, 'get_user_info', args, signal);
-    },
-
-    login: async (serverUrl: string, signal?: AbortSignal): Promise<McpToolResult> => {
-        signal?.throwIfAborted();
-        if (detectMode(serverUrl) === 'bridge') return bridgePost(serverUrl, 'login', undefined, signal);
-        return { success: false, error: '登录功能仅在 Skills (Bridge) 模式下可用' };
-    },
-
-    getQrcode: async (serverUrl: string, signal?: AbortSignal): Promise<McpToolResult> => {
-        signal?.throwIfAborted();
-        if (detectMode(serverUrl) === 'bridge') return bridgePost(serverUrl, 'get-qrcode', undefined, signal);
-        return { success: false, error: '二维码功能仅在 Skills (Bridge) 模式下可用' };
-    },
-
-    logout: async (serverUrl: string, signal?: AbortSignal): Promise<McpToolResult> => {
-        signal?.throwIfAborted();
-        if (detectMode(serverUrl) === 'bridge') return bridgePost(serverUrl, 'delete-cookies', undefined, signal);
-        return { success: false, error: '登出功能仅在 Skills (Bridge) 模式下可用' };
     },
 };
 

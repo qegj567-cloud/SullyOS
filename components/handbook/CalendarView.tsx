@@ -25,8 +25,6 @@ function daysInMonth(y: number, m: number): number {
 }
 
 interface CalendarViewProps {
-    /** 默认显示的月份（YYYY-MM 任意日的 date 字符串） */
-    initialDate?: string;
     /** 高亮的日期(通常 = 今天) */
     highlightDate?: string;
     /** 渲染单元格内容(日号下方);返回 null 不画 */
@@ -40,20 +38,13 @@ interface CalendarViewProps {
 }
 
 const CalendarView: React.FC<CalendarViewProps> = ({
-    initialDate, highlightDate,
+    highlightDate,
     renderCell, onCellTap,
     accentColor = PAPER_TONES.accentRose,
     title,
 }) => {
     // 状态:当前显示的"基准日期"(用于决定哪个月)
-    const init = (() => {
-        if (initialDate) {
-            const [y, m, d] = initialDate.split('-').map(Number);
-            return new Date(y, m - 1, d);
-        }
-        return new Date();
-    })();
-    const [cursor, setCursor] = React.useState<Date>(init);
+    const [cursor, setCursor] = React.useState<Date>(() => new Date());
     const year = cursor.getFullYear();
     const month = cursor.getMonth();
     const firstDay = new Date(year, month, 1).getDay();    // 0~6

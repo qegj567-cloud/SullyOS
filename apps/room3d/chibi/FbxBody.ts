@@ -132,15 +132,6 @@ export function buildBody(source: T.Group, sourceParts: Parts, appearance: 'skin
         if(!map){map=makeTexture(faceKeys,skin,eyes==='closed'?'sleep':eyes==='happy'?'squeeze':'original',undefined,mouth);expressionMaps.set(key,map);}
         front.map=map;
     };
-    const setFacePlacement=(placement:typeof facePlacement)=>{
-        for(const key of ['eyes','mouth'] as const)for(const axis of ['x','y'] as const){
-            const value=placement[key][axis];facePlacement[key][axis]=Number.isFinite(value)?T.MathUtils.clamp(value,-80,80):0;
-        }
-        clearExpressionMaps();
-        makeTexture(faceKeys,skin,'original',awakeMap!);
-        makeTexture(faceKeys,skin,'sleep',asleepMap);
-        makeTexture(faceKeys,skin,'squeeze',cuteMap);
-    };
     const setFaceSettings=async(value?:FaceSettings)=>{
         const version=++faceVersion,next=value?cleanFace({...value,preserveLineart:Number(parts.eyes?.dataset?.creatorLineart??25)}):undefined;
         const loaded=next?.enabled?await loadFaceImages(next):undefined;
@@ -416,7 +407,7 @@ export function buildBody(source: T.Group, sourceParts: Parts, appearance: 'skin
         }
         const cute=motion==='wave-cute',calm=motion==='wave-calm'||motion==='wave';
         const mirror=motion==='mirror-admire'||motion==='mirror-outfit'?mirrorFrame(motion,time):null;
-        const sleeping=motion==='sleep',angry=motion==='angry',sitting=posture==='seated'||motion==='sit';
+        const sleeping=motion==='sleep',angry=motion==='angry',sitting=posture==='seated';
         const floatingLimbs=sitting||!!activity||['wave','wave-cute','wave-calm','angry','dance','water'].includes(motion);
         const rhythm=motion==='rhythm'&&!sitting?rhythmFrame(activity,time):null;
         const enter=smooth(0,.35,time);
@@ -501,8 +492,8 @@ export function buildBody(source: T.Group, sourceParts: Parts, appearance: 'skin
       if(rig)return;body.updateWorldMatrix(true,false);const local=body.worldToLocal(target.clone()).sub(new T.Vector3(0,1.2,0));
       const yaw=T.MathUtils.clamp(Math.atan2(local.x,local.z),-1.05,1.05)*.8;hairPivot.rotation.y=yaw;
       for(const {geometry,rest,smoothNormals} of deformers){const p=geometry.getAttribute('position');for(let i=0;i<p.count;i++){const a=yaw*smooth(.62,.84,rest[i*3+1]),x=p.getX(i),z=p.getZ(i);p.setX(i,x*Math.cos(a)+z*Math.sin(a));p.setZ(i,-x*Math.sin(a)+z*Math.cos(a));}p.needsUpdate=true;smoothNormals();}
-    },resources,animate(time:number,motion:Motion,posture:Posture='standing',activity?:ActivityPose){animate(time,motion,posture,activity);const mouth=actionMouthFrame(actionExpression(activity?.bedMode==='bed-talk'?'bed-talk':motion),time).mouth;if(mouth!=='base')setExpressionFace(front.map===asleepMap?'closed':front.map===cuteMap?'happy':'open',mouth);},rig,setFacePlacement,setFaceSettings,updateFace,setWalkMotion,
+    },resources,animate(time:number,motion:Motion,posture:Posture='standing',activity?:ActivityPose){animate(time,motion,posture,activity);const mouth=actionMouthFrame(actionExpression(activity?.bedMode==='bed-talk'?'bed-talk':motion),time).mouth;if(mouth!=='base')setExpressionFace(front.map===asleepMap?'closed':front.map===cuteMap?'happy':'open',mouth);},rig,setFaceSettings,updateFace,setWalkMotion,
         get expressionBase(): 'open'|'closed'|'happy' {return motionEyes!=='open'?motionEyes:faceSettings?.enabled&&(faceSettings.eyeState==='closed'||faceSettings.eyeState==='happy'||faceSettings.upper==='04')?(faceSettings.eyeState==='happy'?'happy':'closed'):'open';},
-        setExpressionFace,setExpressionEyes(eyes:'open'|'closed'|'happy'){setExpressionFace(eyes);}
+        setExpressionFace
     };
 }

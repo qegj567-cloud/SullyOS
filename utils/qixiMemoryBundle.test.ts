@@ -155,7 +155,6 @@ describe('Qixi direct LLM script pipeline', () => {
         expect(parsed?.scenes.doubleWish.options[0].label).toBe('只祝你今天开心');
         expect(parsed?.scenes.doubleWish.charVisibleText).toBe('希望我自己变勇敢。');
         expect(parsed?.scenes.doubleWish.charQuips).toEqual(['系统提示也可以是这个角色故意说的话。']);
-        expect(parsed?.repairNotes).toBeUndefined();
     });
 
     it('tolerates harmless shape drift without inventing visible content', () => {

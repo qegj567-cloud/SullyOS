@@ -8,11 +8,6 @@ import type { ExtractedScheduleChanges, ScheduleChangeDirective } from './schedu
 
 export const SCHEDULE_CHANGE_EVENT = 'schedule-change-applied';
 
-// 解析层住在 utils/scheduleChangeParse.ts —— 那是零依赖叶子，worker 侧的业务标签
-// classifier 也要用它（见那份文件顶部的说明）。这里转发一道，现有调用点不用改 import。
-export type { ExtractedScheduleChanges, ScheduleChangeDirective } from './scheduleChangeParse';
-export { extractScheduleChangeDirectives } from './scheduleChangeParse';
-
 export interface AppliedScheduleChange {
     startTime: string;
     before: string;

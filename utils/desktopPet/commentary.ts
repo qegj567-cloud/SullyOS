@@ -3,7 +3,6 @@ import {INSTALLED_APPS} from '../../constants';
 import {DB} from '../db';
 import {pickDialogueApi,resolveAppDialogueApi} from '../characterApi';
 import {withReasoningEffort} from '../reasoningEffort';
-import {canCharSeeUserListening} from '../context';
 import {loadMusicPlaybackSnapshot} from '../../context/MusicContext';
 import {safeFetchJson,extractJson} from '../safeApi';
 import {MIN_FIXED_OUTPUT_TOKENS} from '../outputLimit';
@@ -15,33 +14,9 @@ export const appLabel=(id:AppID)=>INSTALLED_APPS.find(app=>app.id===id)?.name ||
 export function cleanSummary(value:string){
     return value.replace(/(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:sk-|AIza|eyJ|gh[pousr]_|github_pat_|Bearer\s+)\S+|[A-Za-z0-9_+/=-]{20,}/gi,'…').replace(/\s+/g,' ').trim();
 }
-export function blocked(app:AppID,state:Pick<PetState,'muted'>,locked=false,doc=document){
-    const passwordShown=Array.from(doc.querySelectorAll?.('input[type=password],input[autocomplete=one-time-code]') || []).some(el=>el.getClientRects().length>0);
-    return passwordShown || locked || doc.hidden || state.muted.includes(app) || !!doc.querySelector('dialog[open], [data-app-lock-screen], [data-pet-private], input[type=password]:focus, [autocomplete=one-time-code]:focus');
-}
-export function screenSummary(app:AppID,state:PetState,chars:CharacterProfile[],activeName:string){
-    if(chars.some(c=>isSelfPet(c.id))||blocked(app,state))return null;
-    const music=loadMusicPlaybackSnapshot();
-    const label=appLabel(app);
-    // Only app-authored semantic labels can leave this view. Never traverse form or chat text.
-    const scene=document.querySelector<HTMLElement>('[data-pet-scene]')?.dataset.petScene;
-    let excerpt='';
-    if(app===AppID.FriendFeed){
-        const text=document.querySelector<HTMLElement>('.friend-feed [data-pet-public-excerpt]');
-        if(text){
-            const box=text.getBoundingClientRect();
-            const y=Math.max(0,box.top)+4;
-            if(y<Math.min(innerHeight,box.bottom) && text.contains(document.elementFromPoint(box.left+box.width/2,y))){
-                const paragraph=text.textContent?.split('\n')[0] || '';
-                if(!/密码|密钥|验证码|救援码|恢复码|口令|token|password|api.?key|secret/i.test(paragraph))excerpt=cleanSummary(paragraph).slice(0,90);
-            }
-        }
-    }
-    const detail=app===AppID.Settings?'调整系统设置':app===AppID.Chat?'私聊对象 '+activeName:
-        app===AppID.CheckPhone?(scene || '在挑选手机'):scene || '';
-    const song=music?.playing && music.current && chars.every(c=>canCharSeeUserListening(c,{songName:music.current!.name},music.listeningTogetherWith.includes(c.id)))?music.current.name:'';
-    // 当前时间和互动间隔只允许私聊上下文按角色开关附加。
-    return cleanSummary([label,detail,excerpt,song && '在听 '+song].filter(Boolean).join(' · ')).slice(0,400);
+export function blocked(app:AppID,state:Pick<PetState,'muted'>){
+    const passwordShown=Array.from(document.querySelectorAll?.('input[type=password],input[autocomplete=one-time-code]') || []).some(el=>el.getClientRects().length>0);
+    return passwordShown || document.hidden || state.muted.includes(app) || !!document.querySelector('dialog[open], [data-app-lock-screen], [data-pet-private], input[type=password]:focus, [autocomplete=one-time-code]:focus');
 }
 import type {Slot} from './preset';
 export type {Slot} from './preset';

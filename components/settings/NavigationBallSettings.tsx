@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { resetNavigationBallPosition, setNavigationBallEnabled, setNavigationBallSlot, useNavigationBallEnabled, useNavigationBallSlots } from '../../utils/navigationBall';
-import { describeNavigationShortcut, type ShortcutCharacter, type ShortcutWorld, type ShortcutResources } from '../../utils/navigationShortcuts';
+import { describeNavigationShortcut, type ShortcutCharacter, type ShortcutWorld } from '../../utils/navigationShortcuts';
 import { FloatingSettingsContext, useSettingsFocus } from '../../utils/settingsNavigation';
 import { useOS } from '../../context/OSContext';
 import { AppID } from '../../types';
@@ -18,9 +18,9 @@ function SlotPickerWithResources(props: React.ComponentProps<typeof NavigationSl
     [AppID.Songwriting]: songs.map(item => ({ id: item.id, name: item.title })),
     [AppID.Worldbook]: worldbooks.map(item => ({ id: item.id, name: item.title })),
   }), [groups, novels, songs, worldbooks]);
-  return <NavigationSlotPicker {...props} resources={props.resources || resources} />;
+  return <NavigationSlotPicker {...props} resources={resources} />;
 }
-export default function NavigationBallSettings({ characters = [], loadWorlds, resources }: { characters?: readonly ShortcutCharacter[]; loadWorlds?: () => Promise<ShortcutWorld[]>; resources?: ShortcutResources }) {
+export default function NavigationBallSettings({ characters = [], loadWorlds }: { characters?: readonly ShortcutCharacter[]; loadWorlds?: () => Promise<ShortcutWorld[]> }) {
   const enabled = useNavigationBallEnabled();
   const slots = useNavigationBallSlots();
   const section = useRef<HTMLElement>(null);
@@ -73,7 +73,7 @@ export default function NavigationBallSettings({ characters = [], loadWorlds, re
       })}
     </div>}
     {editingSlot !== null && <React.Suspense fallback={<p role="status" className="mt-3 text-xs text-slate-500">正在打开入口选择…</p>}>
-      <SlotPickerWithResources slot={editingSlot} characters={characters} loadWorlds={loadWorlds} resources={resources}
+      <SlotPickerWithResources slot={editingSlot} characters={characters} loadWorlds={loadWorlds}
         onSelect={shortcut => { setNavigationBallSlot(editingSlot, shortcut); setEditingSlot(null); }} onClose={() => setEditingSlot(null)} />
     </React.Suspense>}
     </div>}

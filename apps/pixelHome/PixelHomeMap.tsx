@@ -10,7 +10,7 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 import type { PixelHomeState, PixelHomeTheme, PixelAsset } from './types';
 import { DEFAULT_HOME_THEME, decodeColorField } from './types';
 import type { MemoryRoom } from '../../utils/memoryPalace/types';
-import { ROOM_META, ROOM_SIZES } from './roomTemplates';
+import { ROOM_META } from './roomTemplates';
 import TokenImg from '../../components/os/TokenImg';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { isLandscapeViewport } from '../../utils/iosStandalone';
@@ -290,7 +290,6 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
       }}>
         <div className="relative" style={{ width: totalW, height: totalH }}>
           {FLOOR_PLAN.map(({ roomId, x, y, w, h }, idx) => {
-            const meta = ROOM_META[roomId];
             const style = ROOM_STYLE[roomId];
             const roomLayout = homeState.rooms.find(r => r.roomId === roomId);
             const px = x * CELL + WALL_THICK + 10;
@@ -384,14 +383,14 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
                       return (
                         <>
                           <div className="absolute inset-0" style={{ backgroundColor: d.value }} />
-                          <FloorTexture type={style.floorType} base={d.value} alt={style.floorAlt} />
+                          <FloorTexture type={style.floorType} alt={style.floorAlt} />
                         </>
                       );
                     }
                     return (
                       <>
                         <div className="absolute inset-0" style={{ backgroundColor: style.floor }} />
-                        <FloorTexture type={style.floorType} base={style.floor} alt={style.floorAlt} />
+                        <FloorTexture type={style.floorType} alt={style.floorAlt} />
                       </>
                     );
                   })()}
@@ -489,7 +488,7 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
   );
 };
 
-const FloorTexture: React.FC<{ type: string; base: string; alt: string }> = ({ type, base, alt }) => {
+const FloorTexture: React.FC<{ type: string; alt: string }> = ({ type, alt }) => {
   if (type === 'wood') return <div className="absolute inset-0" style={{
     backgroundImage: `repeating-linear-gradient(90deg, ${alt} 0px, ${alt} 1px, transparent 1px, transparent ${CELL}px), repeating-linear-gradient(0deg, transparent 0px, transparent ${CELL - 1}px, ${alt}80 ${CELL - 1}px, ${alt}80 ${CELL}px)`,
   }} />;

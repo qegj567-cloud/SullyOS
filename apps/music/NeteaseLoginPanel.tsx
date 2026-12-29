@@ -24,7 +24,6 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
   const [mode, setMode] = useState<Mode>('qr');
 
   /* ── 扫码 ── */
-  const [qrKey, setQrKey] = useState('');
   const [qrImg, setQrImg] = useState('');
   const [qrStatus, setQrStatus] = useState<'idle' | 'waiting' | 'scanned' | 'expired' | 'failed' | 'done'>('idle');
   const pollRef = useRef<number | null>(null);
@@ -41,7 +40,6 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
       const keyRes = await musicApi.loginQrKey(cfg);
       const key = keyRes?.data?.unikey || keyRes?.unikey;
       if (!key) throw new Error('无法获取 key');
-      setQrKey(key);
       const createRes = await musicApi.loginQrCreate(cfg, key);
       const img = createRes?.data?.qrimg || createRes?.qrimg;
       if (!img) throw new Error('无法生成二维码');

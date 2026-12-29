@@ -1,6 +1,6 @@
 // utils/amsg2ExpireGuard.ts
 /**
- * amsg2 到点策略的共用叶子：策略类型、触发时刻的宽限、「真实用户消息」的判定。
+ * amsg2 到点策略的共用叶子：触发时刻的宽限、「真实用户消息」的判定。
  *
  * ⚠️ 叶子模块：会被 worker/amsg 打进 Cloudflare bundle，同时被浏览器侧复用——不得
  * import 浏览器 / DB / React 依赖（与 utils/agenticTools.ts 同一约束）。
@@ -11,8 +11,6 @@
  *     客户端记进回执台账，下一轮聊天时告诉角色（见 amsgFireSkipResult）。
  *   - force：闹钟型，准点照发，不等。
  */
-
-export type AmsgExpirePolicy = 'expire' | 'force';
 
 /** 触发时刻附近的推理/送达宽限（fire 后 10-30s 才送达，判定窗口向后放这么多）。 */
 export const FIRE_GRACE_MS = 90_000;

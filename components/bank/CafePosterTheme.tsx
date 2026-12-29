@@ -78,8 +78,8 @@ function StaffPhoto({ avatar, config }: { avatar: string; config: BankMochiPetCo
     return <img src={src} alt="" className="cafe-portrait" onError={() => setFailed(true)} />;
 }
 
-export function StaffPortrait({ staff, fallback }: { staff?: ShopStaff; fallback?: BankMochiPetConfig }) {
-    const config = staff?.inHouseCat ? pixelCat : staff?.mochiConfig || fallback || MOCHI_PRESET_TEMPLATES[0].config;
+export function StaffPortrait({ staff }: { staff?: ShopStaff }) {
+    const config = staff?.inHouseCat ? pixelCat : staff?.mochiConfig || MOCHI_PRESET_TEMPLATES[0].config;
     if (staff && !staff.inHouseCat && !staff.recruitRarity && !staff.showMochi &&
         (/^(https?:|data:|blob:)/i.test(staff.avatar) || isBlobRef(staff.avatar))) {
         return <StaffPhoto key={staff.avatar} avatar={staff.avatar} config={config} />;

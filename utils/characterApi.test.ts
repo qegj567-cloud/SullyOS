@@ -39,10 +39,10 @@ describe('dialogue routing', () => {
   });
   it('cloud scheduled and instant dialogue use the same role credentials, emotion stays global', () => {
     const expected = { apiUrl: personal.baseUrl + '/chat/completions', apiKey: personal.apiKey, primaryModel: personal.model };
-    expect(buildCharChatCredRow(char, undefined, globalApi)?.value).toEqual(expected);
+    expect(buildCharChatCredRow(char, globalApi)?.value).toEqual(expected);
     expect(buildCharInstantCredRow(char.id, resolveDialogueApi(globalApi, char))?.value).toEqual(expected);
     expect(buildCharEmotionCredRow(char.id, undefined, globalApi)?.value.primaryModel).toBe('global');
-    expect(buildCharChatCredRow({ id: char.id }, undefined, globalApi)?.value.primaryModel).toBe('global');
+    expect(buildCharChatCredRow({ id: char.id }, globalApi)?.value.primaryModel).toBe('global');
   });
   it('normalizes pasted values and never exposes keys in the status or shared character cards', () => {
     expect(pickDialogueApi({ baseUrl: ' https://role.test/v1/ ', apiKey: ' key ', model: ' role ' }))

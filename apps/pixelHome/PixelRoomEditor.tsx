@@ -17,14 +17,13 @@ import { MemoryNodeDB } from '../../utils/memoryPalace/db';
 import { processImage } from '../../utils/file';
 import { useOS } from '../../context/OSContext';
 import { imageFailure } from '../../hooks/useImagePicker';
-import { pixelizeImage, removeBackground } from '../../utils/pixelizer';
+import { pixelizeImage } from '../../utils/pixelizer';
 import { trackEvent } from '../../utils/analytics';
 import TokenImg from '../../components/os/TokenImg';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 interface Props {
   charId: string;
-  charName: string;
   charSprite?: string;
   userName: string;
   roomId: MemoryRoom;
@@ -83,7 +82,7 @@ function isRugAsset(f: PlacedFurniture, assets: PixelAsset[]): boolean {
   return !!asset?.tags?.includes('rug');
 }
 
-const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userName, roomId, layout, assets, onUpdate, onOpenLibrary }) => {
+const PixelRoomEditor: React.FC<Props> = ({ charId, charSprite, userName, roomId, layout, assets, onUpdate, onOpenLibrary }) => {
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const { addToast } = useOS();
   const [furniture, setFurniture] = useState<PlacedFurniture[]>(layout.furniture);

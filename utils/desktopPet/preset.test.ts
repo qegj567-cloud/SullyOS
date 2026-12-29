@@ -39,8 +39,8 @@ describe('桌宠配置与本机密钥',()=>{
 });
 
 it('同轮只读一次桌宠存档，悬浮层过滤收回的伙伴，阵容和照顾保留全部成员',async()=>{
-    const {readPets,changePets}=await import('./store');
-    const {readActivePets}=await import('./petSubscription');
+    const {changePets}=await import('./store');
+    const {readPets,readActivePets}=await import('./petSubscription');
     const {emptyPets,PET_STATE_KEY,togglePet,setPetReleased}=await import('./state');
     const s=emptyPets();
     for(const id of ['a','b'])togglePet(s,id);
@@ -63,7 +63,8 @@ it('同轮只读一次桌宠存档，悬浮层过滤收回的伙伴，阵容和�
 
 it('自动观察只在本机生效，旧版即使原样搬走数据库也不会自动开启',async()=>{
     const {AppID}=await import('../../types');
-    const {readPets,changePets}=await import('./store');
+    const {changePets}=await import('./store');
+    const {readPets,readActivePets}=await import('./petSubscription');
     const {emptyPets,PET_STATE_KEY}=await import('./state');
     const {withoutPetObservation}=await import('../activityBackup');
     const {updateLocalObservation}=await import('./localObservation');
@@ -74,7 +75,6 @@ it('自动观察只在本机生效，旧版即使原样搬走数据库也不会�
     await changePets(state=>{state.observation=spec;state.enabled=true;state.active=['a'];state.pets.a={x:.5,y:.5,mood:90,satiety:90,energy:90,tick:Date.now(),lastPat:0};});
     await changePets(state=>{state.coins++;});
     expect((await readPets()).observation).toEqual(spec);
-    const {readActivePets}=await import('./petSubscription');
     const query=vi.spyOn(DB,'getAsset');
     const [visible,settings]=await Promise.all([readActivePets(),readPets()]);
     expect(query).toHaveBeenCalledTimes(1);

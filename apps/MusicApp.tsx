@@ -45,7 +45,7 @@ const MusicApp: React.FC = () => {
     profile, playSong, togglePlay, nextSong, prevSong, seek,
     liked, likesStatus, toggleLike, retryAccount, setAccountViewOpen, setToastHandler,
     listeningTogetherWith, removeListeningPartner,
-    addLocalSong, removeLocalSong, localAlbumSongs,
+    addLocalSong,
     playMode, setPlayMode,
     regeneratingId, regeneratingStatus,
   } = useMusic();

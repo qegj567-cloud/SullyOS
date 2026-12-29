@@ -8,7 +8,6 @@ import {nextEnergyAt} from './energy';
 import {notifyPetChange,usePetReader,readPets} from './petSubscription';
 import {parsePets,settle,PET_STATE_KEY,type PetState} from './state';
 
-export {readPets};
 async function writePets(update:(state:PetState,assets:IDBObjectStore)=>void){
     const db=await openDB();
     await new Promise<void>((resolve,reject)=>{

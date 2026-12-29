@@ -6,7 +6,6 @@ vi.mock('./dailySchedule', () => ({
 }));
 
 import { ChatPrompts } from './chatPrompts';
-import { ContextBuilder } from './context';
 import { DB } from './db';
 import { RealtimeContextManager } from './realtimeContext';
 
@@ -99,7 +98,7 @@ describe('forFirePack —— 打包时刻的状态一律不烤进模板', () => 
             const parts = await ChatPrompts.buildSystemPromptParts(
                 baseChar(), userProfile, [], [], [], msgs,
                 realtimeConfig, undefined, undefined, undefined, undefined, undefined,
-                forFirePack ? { forFirePack: true } : undefined,
+                { returningFromMode: 'call', forFirePack },
             );
             return parts.volatileState;
         };
@@ -179,14 +178,6 @@ describe('天气开着但角色关了时间感知', () => {
         const out = await build(char, false);
         expect(out).toContain('实时天气');
         expect(out).not.toContain('当前真实时间');
-    });
-});
-
-describe('ContextBuilder.buildScheduleInjection 仍是同一份实现', () => {
-    it('转发到 scheduleInjection 那个纯叶子（worker 到点渲染共用它）', () => {
-        const at = new Date(2026, 7, 2, 12, 0);
-        expect(ContextBuilder.buildScheduleInjection(schedule, undefined, at))
-            .toContain('当前时段：00:00 你正在跑步（健身房）');
     });
 });
 

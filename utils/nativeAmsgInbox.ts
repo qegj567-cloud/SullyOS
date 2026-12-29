@@ -40,9 +40,8 @@ export class NativeAmsgDeferredError extends Error {
 let deliveryChain: Promise<unknown> = Promise.resolve();
 export const ingestNativeAmsgPayload = (
   raw: unknown,
-  previewOverride?: string,
 ): Promise<{ charId: string; messageId: string } | null> => {
-  const run = deliveryChain.then(() => ingest(raw, previewOverride));
+  const run = deliveryChain.then(() => ingest(raw));
   deliveryChain = run.catch(() => {});
   return run;
 };
@@ -50,7 +49,6 @@ export const ingestNativeAmsgPayload = (
 /** Same business routes as the SW; never render a result/error as character dialogue. */
 const ingest = async (
   raw: unknown,
-  previewOverride?: string,
 ): Promise<{ charId: string; messageId: string } | null> => {
   const payload = parseNativeAmsgPayload(raw);
   if (!payload) return null;
@@ -87,7 +85,7 @@ const ingest = async (
     charId,
     charName: String(payload.contactName || payload.metadata?.charName || '主动消息'),
     body,
-    previewBody: kind === 'emotion_update' ? '' : String(previewOverride || payload.notification?.body || payload.previewBody || body).trim(),
+    previewBody: kind === 'emotion_update' ? '' : String(payload.notification?.body || payload.previewBody || body).trim(),
     avatarUrl: payload.avatarUrl,
     source: payload.source,
     messageType: kind === 'emotion_update' ? 'emotion_update' : payload.messageType,

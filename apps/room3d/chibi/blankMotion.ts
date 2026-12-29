@@ -40,7 +40,7 @@ export function createBlankMotion(rig:ReturnType<typeof bindBlankBody>,body:T.Gr
  const angle=(name:string,x=0,y=0,z=0)=>targets[name].setFromEuler(euler.set(x,y,z));
  return (time:number,motion:Motion,posture:Posture,activity?:ActivityPose)=>{
   time=Number.isFinite(time)?Math.max(0,time):0;
-  const seated=posture==='seated'||motion==='sit',lying=posture==='lying';
+  const seated=posture==='seated',lying=posture==='lying';
   const bed=activity?.kind==='bed-rest'||activity?.kind==='bed-change';
   const seatWeight=bed?activity.bedWeight??1:activity?.kind==='seat-change'||activity?.kind.startsWith('bath-')&&activity.seatWeight!==undefined?activity.seatWeight??0:seated?1:0;
   const floorSeat=activity?.seatPose==='floor'&&!lying;

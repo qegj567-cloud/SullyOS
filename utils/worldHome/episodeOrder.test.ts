@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DB } from '../db';
+import { DB, openDB } from '../db';
 import type { WorldEpisode, WorldProfile } from '../../types';
 import { orderWorldEpisodes, recoverWorldProgress } from './episodeOrder';
 import { realObserveTarget, formatRealClock } from './prompts';
@@ -17,7 +17,8 @@ describe('observation order and stale world progress', () => {
     it('places the after-midnight observation first and distinguishes old duplicate rounds without rewriting references', async () => {
         const evening = episode('evening', 4, new Date(2026, 8, 16, 21, 16).getTime());
         const midnight = episode('midnight', 4, new Date(2026, 8, 17, 1, 43).getTime());
-        await DB.saveWorldEpisode(midnight); await DB.saveWorldEpisode(evening);
+        const store = (await openDB()).transaction('world_episodes', 'readwrite').objectStore('world_episodes');
+        store.put(midnight); store.put(evening);
         const result = await DB.getWorldEpisodes('order-world', 1);
         expect(result[0]).toMatchObject({ id: 'midnight', round: 4, observationNumber: 5 });
         expect(orderWorldEpisodes([midnight, evening]).map(item => item.id)).toEqual(['midnight', 'evening']);

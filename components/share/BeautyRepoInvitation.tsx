@@ -10,7 +10,6 @@ import Checkbox from '../os/Checkbox';
 import { BEAUTY_CHECKBOX_CLASS } from './BeautyShareContents';
 import './BeautySharePanel.css';
 
-const OPEN = 'sully-open-beauty-repo';
 function useRepoStatus(code: string) {
   const [status, setStatus] = useState(() => readBeautyRepoStatus(code));
   useEffect(() => {
@@ -39,11 +38,6 @@ export function BeautyRepoLibrary() {
 export default function BeautyRepoInvitation({ ready, blocked }: { ready: boolean; blocked: boolean }) {
   const { characters } = useOS();
   const [share, setShare] = useState<BeautyShare | null>(null);
-  useEffect(() => {
-    if (!ready) return;
-    const open = (event: Event) => { const value = (event as CustomEvent<BeautyShare>).detail; if (value?.metadata && /^S-[A-F0-9]{12}$/.test(value.code)) setShare(value); };
-    window.addEventListener(OPEN, open); return () => window.removeEventListener(OPEN, open);
-  }, [ready]);
   useEffect(() => {
     if (!ready || blocked || share) return;
     let cancelled = false;

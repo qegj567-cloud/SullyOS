@@ -16,7 +16,7 @@ it('见面中打开布置场景，改动即时保存，返回后关闭', async (
     const char = {id: 'test', name: '角色', avatar: ''};
     try {
         await act(async () => root.render(React.createElement(DateSession, {char, userProfile: {name: '用户'}, messages: [], peekStatus: '',
-            onSendMessage: async () => '', onReroll: async () => '', onExit: vi.fn(), onEditMessage: vi.fn(), onDeleteMessage: vi.fn(), onDeleteMessages: async () => {}, onSettings: vi.fn()} as any)));
+            onSendMessage: async () => '', onReroll: async () => '', onExit: vi.fn(), onEditMessage: vi.fn(), onDeleteMessage: vi.fn(), onDeleteMessages: async () => {}} as any)));
         await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="打开见面菜单"]')!.click());
         await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent?.includes('布置场景'))!.click());
         const scroll = host.querySelector('[data-testid="date-settings-scroll"]')!;
@@ -43,7 +43,7 @@ it('陪伴只显示头像跨背景、立绘和恢复存档生效，缩放位移�
         dateSkinSets: [{ id: 'empty', name: '留空', sprites: {} }] };
     const render = async (patch: object) => act(async () => root.render(React.createElement(DateSession, {
         char: { ...char, ...patch }, userProfile: {}, messages: [], initialState: { currentSpriteKey: 'normal' },
-        onSendMessage: vi.fn(), onReroll: vi.fn(), onExit: vi.fn(), onSettings: vi.fn(),
+        onSendMessage: vi.fn(), onReroll: vi.fn(), onExit: vi.fn(),
     } as any)));
     try {
         await render({ dateAvatarOnly: true });
@@ -84,7 +84,7 @@ it('展开和收起场景信息只切换观测内容，点击正文仍可输入'
         const char = { id: 'observe', name: '角色', dateAppearance: { preset: 'paper' }, dateObserve: { enabled: true } };
         await act(async () => root.render(React.createElement(DateSession, { char, userProfile: {name: '用户'}, messages: [],
             peekStatus: '⟦OBSERVE⟧\n地点｜窗边\n状态｜安静\n⟦/OBSERVE⟧\n窗外下着雨。',
-            onSendMessage: async () => '', onReroll: async () => '', onExit: vi.fn(), onSettings: vi.fn(),
+            onSendMessage: async () => '', onReroll: async () => '', onExit: vi.fn(),
         } as any)));
         const summary = host.querySelector('summary')!;
         expect(summary.textContent).toBe('场景信息');

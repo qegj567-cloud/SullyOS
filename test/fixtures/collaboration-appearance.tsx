@@ -18,7 +18,7 @@ function Preview() {
   const [reset, setReset] = useState(0);
   return <div className="relative h-full">
     <CollaborationWindow key={reset} open character={character} user={{ name: '读者', avatar: '', bio: '' }} theme={PRESET_THEMES.default}
-      chatApi={{ baseUrl: '', apiKey: '', model: '' } as APIConfig} apiPresets={[]} availableModels={[]} characters={[character]} groups={[]} emojis={[]} emojiCategories={[]} recentChatMessages={[]}
+      chatApi={{ baseUrl: '', apiKey: '', model: '' } as APIConfig} apiPresets={[]} availableModels={[]} characters={[character]} groups={[]} emojis={[]} emojiCategories={[]}
       chatCollaborationEnabled={false} onClose={() => setNotice('预览保留在此页')}
       onSendToChat={async () => {}} onInstallArtifact={async () => ''} onArchiveToMemory={async () => ''} onToggleChatCollaboration={() => {}} notify={setNotice} />
     <output style={{ position: 'fixed', bottom: 0, right: 0, zIndex: 200, fontSize: 10, color: '#888' }}>{notice}</output>

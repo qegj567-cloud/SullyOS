@@ -123,7 +123,7 @@ describe('backup package reading', () => {
         expect(callsIn(importSystem, 'loadJSZip')).toEqual([]);
         const opens = callsIn(importSystem, 'openBackupZip');
         expect(opens).toHaveLength(1);
-        expect(opens[0].arguments.map(arg => arg.getText(sourceFile))).toEqual(['fileOrJson']);
+        expect(opens[0].arguments.map(arg => arg.getText(sourceFile))).toEqual(['file']);
         // 多空间包和旧格式包读的都是这一个读取器。
         for (const entry of ['importUserSpaces', 'openLegacyBackup']) {
             expect(callsIn(importSystem, entry)[0].arguments[0].getText(sourceFile), entry).toBe('loadedZip');
@@ -149,7 +149,7 @@ describe('backup package reading', () => {
     });
 
     it('judges the format by the file header, not by the file name', () => {
-        expect(callsIn(importSystem, 'detectBackupFileKind').map(call => call.arguments[0].getText(sourceFile))).toEqual(['fileOrJson']);
+        expect(callsIn(importSystem, 'detectBackupFileKind').map(call => call.arguments[0].getText(sourceFile))).toEqual(['file']);
         expect(callsIn(importSystem, 'endsWith')).toEqual([]);
         expect(callsIn(findVariable('importAppearancePreset'), 'isZipFile')).toHaveLength(1);
         // 云端下载落盘的文件原样交给恢复入口，不先读进内存。

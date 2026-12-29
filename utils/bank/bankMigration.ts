@@ -14,9 +14,6 @@ export function initialBankState(today: string): BankFullState {
         shop: {
             actionPoints: 100,
             shopName: '咖啡馆',
-            shopLevel: 1,
-            appeal: 100,
-            background: '',
             staff: [
                 {
                     id: 'staff-001',
@@ -29,8 +26,6 @@ export function initialBankState(today: string): BankFullState {
                     fatigue: 0,
                     maxFatigue: 100,
                     hireDate: Date.now(),
-                    x: 50,
-                    y: 50,
                     personality: 'Sully的专属宠物，负责看店',
                     isPet: true,
                 },
@@ -40,7 +35,6 @@ export function initialBankState(today: string): BankFullState {
             guestbook: [], // New
         },
         goals: [],
-        todaySpent: 0,
         lastLoginDate: today,
     };
 }

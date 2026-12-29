@@ -26,7 +26,7 @@ import {
 } from '../../utils/lifeRecords';
 import { DIET_METRIC_DEFS, normalizeVisibleDietMetrics, type ParsedBandSummary } from '../../utils/lifeAiParser';
 import { getMoveThumbs } from '../../utils/videoRoutineExtractor';
-import { isPersonalTodo, notifyTimeContractChanged, todoCoversDate } from '../../utils/timeContract';
+import { isPersonalTodo, notifyTimeContractChanged } from '../../utils/timeContract';
 import { getLocalDateKey, isRecordableLifeDate } from '../../utils/localDate';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
@@ -198,7 +198,7 @@ const DieCutBinderTab: React.FC<{
 
 export interface LifeRecordPanelProps {
     todoLaunch?: number;
-    launchModule?: 'overview' | LifeRecordModule | null;
+    launchModule?: 'overview' | BuiltinModule | null;
     externalBandTrigger?: number;
     onFutureDayChange?: (future: boolean) => void;
     onHiddenCountChange?: (count: number, openRestore: () => void) => void;
@@ -251,13 +251,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     useEffect(() => {
         if (launchModule) {
             if (launchModule === 'todo') setShortcutTodo(true);
-            if (launchModule === 'custom') {
-                const first = settings?.customTrackers?.[0];
-                if (first) setTab(`custom:${first.id}`);
-                else setShowAddCustomModal(true);
-            } else {
-                setTab(launchModule);
-            }
+            setTab(launchModule);
         }
     }, [launchModule]);
 
@@ -977,7 +971,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                         className="w-7 h-7 rounded-full flex items-center justify-center lf-btn-primary active:scale-90 transition-transform"
                         title="新建待办事项"
                     >
-                        {LifeIcons.plus ? LifeIcons.plus('currentColor') : '+'}
+                        {LifeIcons.plus('currentColor')}
                     </button>
                 </div>
             </div>
@@ -1131,7 +1125,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                         className="lf-binder-tab lf-binder-tab-add select-none touch-manipulation"
                         title="添加自定义便签页"
                     >
-                        {LifeIcons.plus ? LifeIcons.plus('currentColor') : '+'}
+                        {LifeIcons.plus('currentColor')}
                     </button>
                 </div>
 

@@ -80,7 +80,6 @@ async function submit(request: Request, env: Env, author: string, id?: string, t
   catch (error) { return fail(400, (error as Error).message); }
   let catalogCover='';
   if(metadata.allowPublicListing){
-    if(!env.CATALOG)fail(503,'装扮库正在准备中，请稍后公开投稿，或取消公开展示后使用分享码');
     try { catalogCover=validateCatalogCover(body.catalogCover); } catch(error){fail(400,(error as Error).message);}
   }
   const content = JSON.stringify(pack.data);
@@ -473,8 +472,7 @@ export default {
     headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     return new Response(response.body, { status: response.status, headers });
   },
-  async scheduled(event: {cron?:string}, env: Env) {
-    if(event.cron==='17 19 * * *')await cleanup(env);
-
+  async scheduled(_event: unknown, env: Env) {
+    await cleanup(env);
   },
 };

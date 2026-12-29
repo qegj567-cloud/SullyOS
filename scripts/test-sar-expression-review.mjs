@@ -26,7 +26,7 @@ await context.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL
     ? route.continue()
     : route.fulfill({ status: 200, body: '', headers: { 'access-control-allow-origin': '*' } }));
 await context.addInitScript(() => {
-    for (const id of ['gacha', 'water', 'garden', 'warehouse', 'shop', 'board', 'cabinet']) localStorage.setItem(`sar-facility-guide-${id}-v1`, 'done');
+    for (const id of ['gacha', 'water', 'garden', 'warehouse', 'board', 'cabinet']) localStorage.setItem(`sar-facility-guide-${id}-v1`, 'done');
     // Verify the clipboard payload without replacing the real desktop clipboard.
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
         writeText: async text => { window.__sarReviewClipboard = String(text); },

@@ -12,7 +12,7 @@ vi.mock('./activeMsgStore', () => ({
   ActiveMsgStore: { getGlobalConfig: vi.fn() },
 }));
 
-import { buildAmsg2Tools, createAmsg2ToolSession, executeAmsg2Tool, executeAmsg2ToolWithOutcome } from './amsg2ToolBridge';
+import { buildAmsg2Tools, createAmsg2ToolSession, executeAmsg2ToolWithOutcome } from './amsg2ToolBridge';
 import { resolveAmsgLimits } from './amsgLimits';
 import { isAmsg2EnabledForChar } from './amsg2Tasks';
 import { ActiveMsgClient } from './activeMsgClient';
@@ -23,6 +23,10 @@ const UUIDS = [
   'cccccccc-0000-0000-0000-000000000000',
 ];
 const shortOf = (uuid: string) => uuid.slice(0, 8);
+
+/** 多数用例只关心回给角色的那段话。 */
+const executeAmsg2Tool = async (...args: Parameters<typeof executeAmsg2ToolWithOutcome>) =>
+  (await executeAmsg2ToolWithOutcome(...args)).text;
 
 // 排程接口把角色写的墙钟折成的绝对时刻（上海 2026-08-03 21:00 / 纽约同日 09:00）。
 const RESOLVED_ISO = '2026-08-03T13:00:00.000Z';

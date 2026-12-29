@@ -20,10 +20,10 @@ export function transformFaceSide(side:FaceSide,value:Partial<FaceAdjustment>,in
 }
 export type MouthUse='closed'|'open'|'smile';
 export type MouthChoices=Record<MouthUse,string>;
-export function cleanMouthChoices(value:Partial<MouthChoices>|undefined,legacy:string,available:string[]):MouthChoices{
+export function cleanMouthChoices(value:Partial<MouthChoices>|undefined,available:string[]):MouthChoices{
  const result:MouthChoices={closed:'closed-04',open:'open-01',smile:'smile-02'};
  for(const use of ['closed','open','smile'] as const){
-  const id=value?.[use]??(legacy.startsWith(`${use}-`)?legacy:result[use]);
+  const id=value?.[use]??result[use];
   if(id.startsWith(`${use}-`)&&available.includes(id))result[use]=id;
  }
  return result;

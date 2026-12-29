@@ -4,7 +4,6 @@ import {
     formatStatCount,
     parseVideoShareUrl,
     getVideoParseKey,
-    setVideoParseKey,
 } from './videoParser';
 
 // apizero flat=1 的真实响应结构（B站样例，实测抓回来的字段裁剪版）。
@@ -151,14 +150,14 @@ describe('parseVideoShareUrl', () => {
     });
 
     it('localStorage 里的 key 会带进请求参数', async () => {
-        setVideoParseKey('  my-test-key  ');
+        localStorage.setItem('sully_video_parse_key_v1', '  my-test-key  ');
         expect(getVideoParseKey()).toBe('my-test-key');
         const fn = mockFetch(biliResponse);
         await parseVideoShareUrl('https://b23.tv/abc123');
         const calledUrl = String(fn.mock.calls[0][0]);
         expect(calledUrl).toContain('key=my-test-key');
         expect(calledUrl).toContain('flat=1');
-        setVideoParseKey('');
+        localStorage.removeItem('sully_video_parse_key_v1');
         expect(getVideoParseKey()).toMatch(/^sk_live_/); // 清空后回落项目方共享 key
     });
 });

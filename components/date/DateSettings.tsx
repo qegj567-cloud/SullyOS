@@ -239,8 +239,8 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
 
                 <Section title="场景与写法" defaultOpen>
                     <p className="text-xs text-slate-500 mt-1 mb-4">从下一条回复开始生效。</p>
-                        <DateExperiencePicker char={char} value={dateSessionOptions(styleConfig)} presets={char.dateExtraPresets}
-                            hidePreset hideExtras onChange={patchStyleConfig}
+                        <DateExperiencePicker char={char} value={dateSessionOptions(styleConfig)}
+                            hideExtras onChange={patchStyleConfig}
                             onReset={onExperienceChange ? () => onExperienceChange(dateSessionOptions(char.dateStyleConfig)) : undefined}
                             onSaveDefault={onExperienceChange ? () => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...dateSessionOptions(styleConfig) } })) : undefined}>
                     <section className="date-writing__group" aria-label="叙事人称">

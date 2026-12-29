@@ -6,9 +6,9 @@ import { ChristmasActions } from './KanataOutfits';
 import { SARNpcChibi } from './SARNpcArt';
 
 /** Conversation context belongs with the speaker, leaving the stage unobstructed. */
-export function SARDialogueMeta({ speaker, npc, stars, replayTitle, onClose, disabled, closeLabel = '离开对话' }: {
+export function SARDialogueMeta({ speaker, npc, stars, replayTitle, onClose, disabled }: {
     speaker: string; npc: FamiliarityNpc; stars?: number; replayTitle?: string;
-    onClose?: () => void; closeLabel?: string; disabled?: boolean;
+    onClose?: () => void; disabled?: boolean;
 }) {
     return <div className="srf-meta">
         <div className="srf-meta-content">
@@ -23,6 +23,6 @@ export function SARDialogueMeta({ speaker, npc, stars, replayTitle, onClose, dis
         {onClose && !replayTitle && <ChristmasActions compact actorId={'sar-npc-' + npc} name={SAR_NPC_NAMES[npc]} disabled={disabled}>
             <SARNpcChibi who={npc}/>
         </ChristmasActions>}
-        {onClose && <button className="srf-close" type="button" onClick={onClose} disabled={disabled} aria-label={closeLabel}><ArrowLeft size={20}/></button>}
+        {onClose && <button className="srf-close" type="button" onClick={onClose} disabled={disabled} aria-label="离开对话"><ArrowLeft size={20}/></button>}
     </div>;
 }

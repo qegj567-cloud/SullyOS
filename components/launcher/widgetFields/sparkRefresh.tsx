@@ -61,5 +61,3 @@ export const SparkRefreshFieldEditor = ({ config, onChange }: {
         </div>
     );
 };
-
-export default SparkRefreshFieldEditor;

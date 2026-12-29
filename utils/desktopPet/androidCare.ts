@@ -11,8 +11,8 @@ export interface CareCommand {
     kind:string;
     index:number;
     price:number;
-    /** Native ticket deadline. Older shells only check the claim time. */
-    expiresAt?:number;
+    /** Native ticket deadline. */
+    expiresAt:number;
 }
 
 export function androidCare(state:PetState,id:string) {
@@ -86,7 +86,7 @@ export async function runAndroidCare(char:Pick<CharacterProfile,'id'|'name'>,cmd
     let action:PetAction|undefined;
     let result:ReturnType<typeof androidCare>;
     await changePets(state=>{
-        if(!valid() || (cmd.expiresAt!=null && !(Date.now()<cmd.expiresAt)))throw Error('操作已失效');
+        if(!valid() || Date.now()>=cmd.expiresAt)throw Error('操作已失效');
         action=applyCare(state,char,cmd);
         result=androidCare(state,char.id);
     });

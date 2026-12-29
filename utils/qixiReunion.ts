@@ -7,14 +7,12 @@ import { parseQixiJsonObject } from './qixiJson';
 
 export const QIXI_PART3_TIMEOUT_MS = 600_000;
 
-export type QixiPortraitType = 'live2d' | 'meeting' | 'static' | 'chibi';
+export type QixiPortraitType = 'meeting' | 'static' | 'chibi';
 export type QixiPortraitStage = 'arrival' | 'reflection' | 'blessing' | 'promise';
 export type QixiPortraitLineGroup = 'reunion' | 'metaReflection' | 'companionshipReflection' | 'blessing' | 'invitation';
 
 export interface QixiPortraitPlan {
     resourceType: QixiPortraitType;
-    live2dActionIds: string[];
-    live2dActionDescription: string;
     meetingExpressionKeys: string[];
 }
 
@@ -77,8 +75,6 @@ export function resolveQixiPortraitPlan(char: CharacterProfile): QixiPortraitPla
             : 'static';
     return {
         resourceType,
-        live2dActionIds: [],
-        live2dActionDescription: '',
         meetingExpressionKeys: meetingKeys,
     };
 }
@@ -466,27 +462,14 @@ portrait.stages 为以下三个阶段分别选择资源参数：
 }`;
 }
 
-export function buildQixiPromisePrompt(
+function buildQixiPromisePrompt(
     char: CharacterProfile,
     user: UserProfile,
-    reunion: QixiReunionBundle,
     portraitPlan: QixiPortraitPlan,
-    sameResponse = false,
 ): string {
-    const previousLines = [
-        ...reunion.reunion.lines,
-        ...reunion.metaReflection,
-        ...reunion.companionshipReflection,
-        ...reunion.blessing,
-    ].map(line => `- ${line}`).join('\n');
-
-    const previousContext = sameResponse
-        ? `你就是 ${char.name}。你将在同一个 JSON 中先完成“终于抵达彼此”的台词；把那些刚生成的 reunion、reflection 与 blessing 视为已经说过的话。`
-        : `你就是 ${char.name}。你刚刚终于见到了 ${user.name}，并已经对 ta 说过这些话：\n${previousLines}`;
-
     return `### 七夕活动最终见面 · Part 2：最后的约定
 
-${previousContext}
+你就是 ${char.name}。你将在同一个 JSON 中先完成“终于抵达彼此”的台词；把那些刚生成的 reunion、reflection 与 blessing 视为已经说过的话。
 
 不要复述这些内容。现在只完成最后一个很小的仪式。
 
@@ -552,12 +535,11 @@ export function buildQixiFinalePrompt(
     journey: QixiJourneyBeat[],
     portraitPlan: QixiPortraitPlan,
 ): string {
-    const fallback = createQixiReunionFallback(char, user, portraitPlan);
     return `${buildQixiReunionPrompt(char, user, memoryBundle, journey, portraitPlan)}
 
 ---
 
-${buildQixiPromisePrompt(char, user, fallback, portraitPlan, true)}
+${buildQixiPromisePrompt(char, user, portraitPlan)}
 
 # 同一次调用的合并输出规则
 

@@ -11,7 +11,7 @@ import type {CharacterGroup,CharacterProfile} from '../types';
 import {FriendFeedGroupedList} from './FriendFeedGroupedList';
 import { IS_PACKAGED_APP } from '../utils/iosPackage';
 
-export function FriendFeedWeiboConnection({circleId,onTimeline}:{circleId?:string;onTimeline?:()=>void}={}) {
+export function FriendFeedWeiboConnection({circleId,onTimeline}:{circleId:string;onTimeline?:()=>void}) {
     const [connection,setConnection]=useState(readWeiboConnection),[proxy,setProxy]=useState(getProxyWorkerUrl);
     const [accepted,setAccepted]=useState(false),[image,setImage]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
     const [confirmingDisconnect,setConfirmingDisconnect]=useState(false);
@@ -24,7 +24,6 @@ export function FriendFeedWeiboConnection({circleId,onTimeline}:{circleId?:strin
         return ()=>{controller.current?.abort();clearTimeout(timer.current);window.removeEventListener(PROXY_WORKER_CHANGED_EVENT,changed);window.removeEventListener(WEIBO_CONNECTION_CHANGED,connected);};
     },[]);
     const readMine=async(abort:AbortController)=>{
-        if(!circleId){setStatus('已登录，请先选择生活圈再同步');setBusy(false);return;}
         setBusy(true);setStatus('正在读取账号资料、我的微博和关注动态…');
         try{const results=await Promise.allSettled([syncWeiboHome(circleId,abort.signal),syncWeiboOwnPosts(circleId,false,abort.signal)]);
             if(!abort.signal.aborted)setStatus(results.map((result,index)=>result.status==='rejected'
@@ -61,7 +60,7 @@ export function FriendFeedWeiboConnection({circleId,onTimeline}:{circleId?:strin
             <p>{connection?`UID ${connection.uid}`:image?'请在手机上确认登录':'确认登录后，读取昵称、头像、我的微博和首页关注动态。'}</p>
         </div>
         {connection?<>
-            <button type="button" className="ff-setting-button ff-setting-primary ff-full-width" disabled={busy||!circleId} onClick={()=>{controller.current?.abort();const abort=new AbortController();controller.current=abort;void readMine(abort);}}>{busy?'正在读取微博…':'同步微博首页'}</button>
+            <button type="button" className="ff-setting-button ff-setting-primary ff-full-width" disabled={busy} onClick={()=>{controller.current?.abort();const abort=new AbortController();controller.current=abort;void readMine(abort);}}>{busy?'正在读取微博…':'同步微博首页'}</button>
             {onTimeline&&<button type="button" className="ff-setting-link ff-full-width" onClick={onTimeline}>查看动态<ArrowRight size={17} aria-hidden="true"/></button>}
             {confirmingDisconnect?(
                 <div className="ff-setting-actions">
@@ -108,7 +107,7 @@ export function FriendFeedProfileControls({feed,ownerId,circleId,characters,grou
     </details>;
 }
 
-export function FriendFeedWeiboTimeline({feed,circleId,onConnect,showConnectionLink=true}:{feed:FriendFeedState;circleId:string;onConnect:()=>void;showConnectionLink?:boolean}) {
+export function FriendFeedWeiboTimeline({feed,circleId}:{feed:FriendFeedState;circleId:string}) {
     const syncGroup=useId();
     const stream=feed.weiboStreams?.find(s=>s.circleId===circleId);
     const [busy,setBusy]=useState(false),[status,setStatus]=useState('');
@@ -119,7 +118,6 @@ export function FriendFeedWeiboTimeline({feed,circleId,onConnect,showConnectionL
             <option value="default">默认关注 · 刷新换一批</option><option value="latest">最新关注 · 按时间排序</option></select></label>
         <p>默认关注保留微博推荐顺序，刷新重新读取一批；最新关注读取按时间排列的关注动态。独立「微博首页」保留所选顺序，混合动态仍按发布时间展示。</p>
         <p>模式仅影响微博读取与展示，不改变角色阅读授权。首次同步和翻阅历史不会通知角色。</p>
-        {showConnectionLink&&<button className="ff-settings-navigation" type="button" onClick={onConnect}><LinkSimple size={18} aria-hidden="true"/><span>管理微博连接<small>使用系统设置中的网络代理</small></span><ArrowRight size={17} aria-hidden="true"/></button>}
         <fieldset className="ff-sync-limit" disabled={busy}><legend>同步保留上限</legend><div>{[25,50,100,200].map(n=><label key={n}><input type="radio" name={syncGroup} checked={(feed.syncLimit||50)===n} onChange={()=>void run(()=>saveWeiboSyncLimit(n))}/><span>{n}<small> 条</small></span></label>)}</div></fieldset>
         <label className="ff-toggle-row"><span>加入微博关注流<small>同步登录账号关注的人</small></span><input aria-label="加入我登录账号的微博关注流" type="checkbox" checked={!!stream?.enabled} disabled={busy} onChange={e=>void run(()=>setWeiboStream(circleId,e.target.checked))}/></label>
         <div className="ff-setting-actions"><button className="ff-setting-button ff-setting-primary" type="button" disabled={busy} onClick={()=>void run(async()=>{

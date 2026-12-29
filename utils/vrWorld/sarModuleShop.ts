@@ -39,16 +39,9 @@ export interface SARModuleDailyMarket {
 
 export interface SARModuleShopState {
     version: 1;
-    credits: number;
     inventory: Record<string, number>;
     purchases: SARModulePurchase[];
     market: SARModuleDailyMarket;
-}
-
-export interface SARModulePurchaseResult {
-    ok: boolean;
-    state: SARModuleShopState;
-    reason?: 'not-offered' | 'not-found' | 'insufficient-credits';
 }
 
 export interface SARModuleConsumeResult {
@@ -58,7 +51,6 @@ export interface SARModuleConsumeResult {
 }
 
 export const SAR_MODULE_SHOP_STORAGE_KEY = 'vr_sar_module_shop_v1';
-export const SAR_MODULE_SHOP_DEVELOPMENT_MODE = false;
 export const SAR_MODULE_DAILY_OFFER_COUNT = 5;
 export const SAR_MODULE_DAILY_ROLLS = 3;
 
@@ -466,7 +458,6 @@ const shuffledModuleIds = (random = Math.random) => {
 
 export const createSARModuleShopState = (now = new Date(), random = Math.random): SARModuleShopState => ({
     version: 1,
-    credits: 0,
     inventory: {},
     purchases: [],
     market: {
@@ -505,7 +496,6 @@ const normalizeState = (value: unknown, now = new Date(), random = Math.random):
         : fallback.market;
     return {
         version: 1,
-        credits: clampInt(raw.credits, 0, 999999),
         inventory,
         purchases,
         market,
@@ -571,32 +561,6 @@ export const rollSARModuleOffers = (
         ...state,
         market: { ...state.market, offerIds: nextIds, rollsRemaining: state.market.rollsRemaining - 1 },
     }, storage as Storage | null);
-};
-
-export const purchaseSARModule = (
-    state: SARModuleShopState,
-    moduleIdValue: string,
-    options: { developmentMode?: boolean; now?: number; storage?: Pick<Storage, 'setItem'> | null } = {},
-): SARModulePurchaseResult => {
-    const module = getSARModuleById(moduleIdValue);
-    if (!module) return { ok: false, state, reason: 'not-found' };
-    if (!state.market.offerIds.includes(moduleIdValue)) return { ok: false, state, reason: 'not-offered' };
-    const pricePaid = options.developmentMode ? 0 : module.price;
-    if (state.credits < pricePaid) return { ok: false, state, reason: 'insufficient-credits' };
-    const purchasedAt = options.now ?? Date.now();
-    const next = {
-        ...state,
-        credits: state.credits - pricePaid,
-        inventory: { ...state.inventory, [moduleIdValue]: (state.inventory[moduleIdValue] || 0) + 1 },
-        purchases: [...state.purchases, {
-            id: `sar_purchase_${purchasedAt}_${state.purchases.length}`,
-            moduleId: moduleIdValue,
-            purchasedAt,
-            pricePaid,
-        }],
-    };
-    persistState(next, (options.storage === undefined ? getStorage() : options.storage) as Storage | null);
-    return { ok: true, state: next };
 };
 
 /** 装载成功后才消耗库存；确认页退出或写档失败都不会吞模块。 */

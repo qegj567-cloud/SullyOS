@@ -422,9 +422,8 @@ async function runCommitArchiveBatchTx(options: {
     strategy: 'summary' | 'vector';
     batch: Message[];
     summary?: string;
-    requireAutoMode?: boolean;
 }): Promise<StoryTheaterEntry> {
-    const { entryId, strategy, batch, summary, requireAutoMode = false } = options;
+    const { entryId, strategy, batch, summary } = options;
     const threadId = storyTheaterThreadId(entryId);
     const expectedIds = new Set(batch.map(row => row.id));
     const db = await openDB();
@@ -448,7 +447,7 @@ async function runCommitArchiveBatchTx(options: {
                     throw new Error('未找到虚构剧情记录，本次归档未保存');
                 }
                 if (fresh.archiveReviewEnabled || fresh.pendingArchiveReview) throw new Error('本剧情归档需先确认草稿');
-                if (requireAutoMode && fresh.archiveMode === 'manual') {
+                if (fresh.archiveMode === 'manual') {
                     throw new Error('归档方式已切换为手动总结，本次自动归档已取消');
                 }
                 const expected = options.autoSettings;
@@ -526,26 +525,6 @@ async function runCommitArchiveBatchTx(options: {
 }
 
 /**
- * Commits an automatic archive batch and its message flags in one transaction against the latest DB state,
- * preventing stale component closures from overwriting newly created boxes or leaving orphan archived floors.
- */
-export async function commitStoryArchiveBatch(options: {
-    memoryNodeIds?: string[];
-    entryId: string;
-    strategy: 'summary' | 'vector';
-    batch: Message[];
-    summary?: string;
-}): Promise<StoryTheaterEntry> {
-    if (!options.batch.length) throw new Error('暂无可归档的剧情正文');
-    const release = acquireArchiveLock(options.entryId, `auto:${options.entryId}`, '正在归档剧情，请稍候');
-    try {
-        return await runCommitArchiveBatchTx(options);
-    } finally {
-        release();
-    }
-}
-
-/**
  * Holds the per-story archive lock across the entire automatic archive lifecycle (reading pending rows,
  * generating summary or vectors, and committing the transaction) so cross-panel unpack/delete cannot interleave.
  */
@@ -573,7 +552,6 @@ export async function runStoryAutoArchive(
             time: storyArchiveTimeContext(freshEntry, history, produced.batch),
             strategy: produced.strategy,
             batch: produced.batch,
-            requireAutoMode: true,
             autoSettings: freshEntry,
         };
         if (produced.strategy === 'summary') return await runCommitArchiveBatchTx({ ...options, summary: produced.summary });

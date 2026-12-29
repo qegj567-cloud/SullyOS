@@ -10,7 +10,6 @@ const cacheFile = {cacheControl:'public, max-age=600',contentType:'application/j
 
 /** Event-triggered builder. Returns false when another build/change requires retry. */
 export async function rebuildCatalog(env: Env) {
-  if (!env.CATALOG) throw Error('Catalog bucket missing');
   const bucket=env.CATALOG, token=Date.now();
   const lease=await env.DB.prepare("INSERT INTO limits(key,value,expires_at) VALUES('catalog-lock',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,expires_at=excluded.expires_at WHERE expires_at<?")
     .bind(token,token+15*60_000,token).run();

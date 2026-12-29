@@ -23,7 +23,7 @@ import {Postcard} from './Postcard';
 import './fifth.css';
 
 type Props=WriterInput & {
-    lane:string; record?:SpecialMomentRecord; preview?:()=>Night; replayId?:string;
+    lane:string; record?:SpecialMomentRecord; replayId?:string;
     onSave:(book:Album)=>void|Promise<void>;
     onReturn?:(data:{card:ReturnType<typeof makeWindowCard>;message:string})=>Promise<void>;
     onClose:()=>void; onPrior?:()=>void;
@@ -38,10 +38,9 @@ const phases:Phase[]=['draw','count','black','return','fireworks'];
 type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'retry'|'capture'|null;
 
 export function FifthSession(props:Props) {
-    const {preview,char,user,lane,record,onSave,onPrior,onClose,onReturn,globalApi}=props;
+    const {char,user,lane,record,onSave,onPrior,onClose,onReturn,globalApi}=props;
     const {foreground,report:reportTrip,leave,retryRef}=React.useContext(FifthPresence);
     const wasAway=useRef(false);
-    const demo=!!preview;
     const name=char.name||'TA',me=user.name||'我';
     const inChat=props.replayId!==undefined;
     const fromChat=React.useMemo(()=>inChat?readSavedNight(record,lane,props.replayId!):undefined,[record,lane,props.replayId,inChat]);
@@ -71,13 +70,13 @@ export function FifthSession(props:Props) {
     const writer=useRef<NightWriter>();
     const scroller=useRef<HTMLDivElement>(null);
     const t=page || (playing?album.active:undefined);
-    const pair=React.useMemo(()=>({...dateCast(char,demo),faces:t?.faces}),[char,demo,t?.faces]);
+    const pair=React.useMemo(()=>({...dateCast(char),faces:t?.faces}),[char,t?.faces]);
     useEffect(()=>{
         if(!glow)return;
         const done=window.setTimeout(()=>illuminate(undefined),glow.all?3100:2180);
         return ()=>window.clearTimeout(done);
     },[glow]);
-    const ready=!inChat && !demo && readyForNight(char,globalApi);
+    const ready=!inChat && readyForNight(char,globalApi);
     const online=!page && t?.online && !t.stopped;
     const phase=t && (replay || (phases.includes(t.stage as Phase)?t.stage as Phase:undefined));
     const shop=selected && t?.shops[selected];
@@ -171,16 +170,15 @@ export function FifthSession(props:Props) {
         notify('生成已停止，已写好的内容会保留。可回首页继续。');
     }
     function start(saved?:Night){
-        if(!preview && (!ready || saved && (!saved.modelOnly||!saved.online)))return;
-        if(!preview&&isApiRequestCaptureArmed()&&(!saved||!saved.midnight)){popup('capture');return;}
+        if(!ready || saved && (!saved.modelOnly||!saved.online))return;
+        if(isApiRequestCaptureArmed()&&(!saved||!saved.midnight)){popup('capture');return;}
         cut();
         interrupt(undefined);
-        const next=saved?{...resumeNightRoute(saved),stopped:false}:preview?.()||openMarketNight(lane);
+        const next=saved?{...resumeNightRoute(saved),stopped:false}:openMarketNight(lane);
         setEnteredMarket(next.visited.length>0);
         music.unlock();music.triggerKeepsakeGlow(0);
         wrap(next.gift);popup(null);
         persist({...book.current,active:next});play(true);
-        if(preview)return;
         trackEvent('进入圣诞约会',{模式:'角色生成',进度:saved?'继续':'新局'});
         if(['ticket','street','cafe','unwrap','letter','draw'].includes(next.stage)){
             writer.current=new NightWriter({...props,lookup:!saved&&next.memory&&char.memoryPalaceEnabled===true,
@@ -192,7 +190,6 @@ export function FifthSession(props:Props) {
                 failed:(slot,reason)=>{
                     trackEvent('圣诞约会生成失败');
                     if(!slot)interrupt(slot===0?'missing':reason??'storage');
-                    if(!reportTrip)notify(slot?scheduleFor(next).purposes[slot]+'没有写完。可以在双人票里查看原因。':reason?issueText({code:reason}):'这场的候选回忆已经不可用。');
                 },
             });
             writer.current.enter();
@@ -338,16 +335,16 @@ export function FifthSession(props:Props) {
         <Plane/>
         <div className="fv-cover-actions">
             <p>{current?'你的双人票还在。':'平安夜 · 怪奇圣诞夜市'}</p>
-            <small>{me+'　×　'+name+(demo?'　/　设计预览':'')}</small>
-            {!current&&!demo&&cost}
-            {current?btn('resume','继续逛夜市',()=>demo?start(current):popup('saved')):
-                btn('start','拆开邀请函',()=>demo||ready?start():popup('new'))}
+            <small>{me+'　×　'+name}</small>
+            {!current&&cost}
+            {current?btn('resume','继续逛夜市',()=>popup('saved')):
+                btn('start','拆开邀请函',()=>ready?start():popup('new'))}
             <div className="fv-links">
                 {current&&btn('new','重新开始',()=>popup('replace'),'link')}
                 {current?.memory&&btn('unshare',current.sharedContext?'清除本场进度':'撤回回忆授权',()=>popup('revoke'),'link')}
                 {!!album.past.length&&btn('history','往日来信 · '+album.past.length,()=>popup('menu'),'link')}
                 {onPrior&&btn('previous','旧版约会',onPrior,'link')}
-                {!demo&&btn('back','回特别时光',onClose,'link')}
+                {btn('back','回特别时光',onClose,'link')}
             </div>
         </div>
     </div>;
@@ -371,8 +368,8 @@ export function FifthSession(props:Props) {
                 {btn('resume-online','继续这一场',()=>start(current))}</>:setup}
             {current.memory&&btn('revoke',current.sharedContext?'清除本场进度':'撤回本局回忆授权',()=>popup('revoke'),'link')}</>;
         else if(panel==='replace')body=<><h2>换一张双人票？</h2><p>重新开始会覆盖本场夜市进度，收藏过的场次不受影响。</p>
-            {!demo&&cost}
-            {btn('replace','确认重新开始',()=>demo||ready?start():popup('new'))}</>;
+            {cost}
+            {btn('replace','确认重新开始',()=>ready?start():popup('new'))}</>;
         else if(panel==='delete'||panel==='revoke'){
             const all=panel==='delete';
             body=<><h2>{all?'删除第五分钟记录？':current?.sharedContext?'清除本场进度？':'撤回回忆授权？'}</h2>
@@ -388,11 +385,11 @@ export function FifthSession(props:Props) {
                 {t.memory&&!page&&btn('revoke',t.sharedContext?'清除本场进度':'撤回本局回忆授权',()=>popup('revoke'),'link')}
                 {btn('home','保存并回到首页',home)}</>:
                 <><div className="fv-history">{album.past.map((a,i)=><button type="button" data-act={'past-'+i} key={a.id} onClick={()=>{open(a);rememberHistory(true);popup(null);}}>
-                    <small>第 {album.past.length-i} 封　{savedTime(a.completedAt)}{a.modelOnly||demo?'':' · 旧版'}</small>
+                    <small>第 {album.past.length-i} 封　{savedTime(a.completedAt)}{a.modelOnly?'':' · 旧版'}</small>
                     <b>{a.parcel?.present||'圣诞信'}</b>
                     <span>{a.parcel?.letter.slice(0,90)}</span>
                 </button>)}</div>
-                {album.past.some(n=>!n.modelOnly)&&!demo&&<p className="fv-note">旧版记录可能含预写内容。</p>}
+                {album.past.some(n=>!n.modelOnly)&&<p className="fv-note">旧版记录可能含预写内容。</p>}
                 {btn('delete','删除第五分钟记录',()=>popup('delete'),'link')}</>}
         </>;
         return <div className="fv-veil"><div role="dialog" aria-modal="true" className="fv-modal">{body}{btn('dismiss','返回',()=>popup(null),'link')}</div></div>;

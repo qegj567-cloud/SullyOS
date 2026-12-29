@@ -19,7 +19,7 @@ import {Conversation} from './Conversation';
 import {Works} from './Works';
 import {Shops,Souvenir} from './Shops';
 import {placeNames,type Place,type Draft,type Voice} from './stalls';
-import {type Trip,type Book,type Ending,type Humor,type Stage,type Shell, voiceNames,besideMotif,exchangeMotif,initial,laneOf, readBook,clock,available,choose,receive,canLeave,backToWindow,chime,closeNight,finalize,revoke,brief,sceneText,destinations,ornaments,souvenirs} from './trip';
+import {type Trip,type Book,type Ending,type Humor,type Stage,type Shell, besideMotif,exchangeMotif,initial,laneOf, readBook,clock,available,choose,receive,canLeave,backToWindow,chime,closeNight,finalize,revoke,brief,sceneText,destinations,ornaments,souvenirs} from './trip';
 import {arrival,cafe,follow,preferred,openingText,suggest,teasers,replySlip,present,ending} from './WinterWords';
 import {Tree,Charm,Night,Frame,Street} from './Town';
 import { Passport, Parcel, Registration, FinalTicket } from './PaperTheatre';
@@ -29,7 +29,7 @@ import './evening.css';
 import './immersion.css';
 
 type Props={
-    char:CharacterProfile; user:UserProfile; globalApi:APIConfig; demo?:boolean; privateCut?:boolean;
+    char:CharacterProfile; user:UserProfile; globalApi:APIConfig;
     account:string;onSave:(book:Book)=>void;onClose:()=>void;onPrior?:()=>void;
     confirm?:(id:string,slot:number)=>Promise<boolean>;
     onReturn?:(payload:{card:ReturnType<typeof makeWindowCard>;message:string})=>Promise<void>|void;
@@ -39,7 +39,6 @@ const work=['','开窗与双人票','第一家店的作品','第二站与咖啡�
 const sizes=['','350–550','1200–1800','1450–2100','950–1650','1800–2600','500–840','100–220'];
 const sizeOf=(j:Job,t:Trip)=>j===3&&t.visits.length===1&&!t.place?'250–450':sizes[j];
 const toneNames:Record<Humor,string>={gentle:'温柔',playful:'互相打趣',stage:'放开演'};
-const voiceList=Object.keys(voiceNames) as Voice[];
 const times=phrases.flat().reduce((a,[,b])=>a+b*eighthSeconds,0)+1.6;
 const actName=(t:Trip)=>({fog:'窗外',sample:'领双人票',street:'灯火街',door:'店门前',shop:t.place&&placeNames[t.place],loot:'选下一站',tree:'临窗咖啡馆',draw:'窗边',gifts:'树下',turn:'钟楼',return:'时间回拨',shortcut:'熟路',solo:'独自画窗',together:'并肩',prediction:'拆回信',talk:'窗边长谈',stay:'第六分钟',zero:'零点',exchange:'各画一张',reveal:'交换',call:'散场',end:'尾声',blessing:'窗前祝福',credits:'谢幕',letter:'散场后',album:'明信片',done:'留念'})[t.stage];
 function Words({text}:{text?:string}){return text?<div className="wn-words">{text.split(/\n+/).map((s,i)=><p key={i}>{s}</p>)}</div>:null}
@@ -81,29 +80,28 @@ function defaultVoice(c:CharacterProfile):Voice{
     const s=c.systemPrompt||'';
     return /寡言|克制|沉默|话少/.test(s)?'quiet':/郑重|礼仪|仪式|正式/.test(s)?'grand':'friend';
 }
-export function WindowSession({char,user,globalApi,account,confirm,onSave,onClose,onPrior,onReturn,demo=false,privateCut=false}:Props){
+export function WindowSession({char,user,globalApi,account,confirm,onSave,onClose,onPrior,onReturn}:Props){
     const lane=laneOf(char,user),scope=account+'/'+lane;
     const source=char.specialMomentRecords?.christmas_2026;
     const [loaded]=useState(()=>readBook(source,lane));
     const book=useRef(loaded);
-    const [run,setRun]=useState<Trip|undefined>(()=>demo&&!book.current.active&&!book.current.past.length?initial(lane,'sully','playful'):undefined);
+    const [run,setRun]=useState<Trip>();
     const current=useRef(run);
-    const [panel,overlay]=useState<null|'pause'|'cost'|'delete'|'swap'|'archive'|'account'|'bag'>(null);
+    const [panel,overlay]=useState<null|'pause'|'cost'|'delete'|'archive'|'account'|'bag'>(null);
     const [show,read]=useState<Trip>();
     const [msg,hint]=useState(''),[error,lost]=useState(false),[busy,pen]=useState(false);
-    const [memory,allow]=useState(false),[tone,tune]=useState<Humor>(book.current.humor??(demo?'playful':'gentle'));
-    const [actor,cast]=useState<Voice>(demo?'sully':defaultVoice(char));
+    const [memory,allow]=useState(false),[tone,tune]=useState<Humor>(book.current.humor??'gentle');
+    const [actor,cast]=useState<Voice>(defaultVoice(char));
     const [status,report]=useState<Partial<Record<Job,'running'|'queued'|'done'|'failed'|'skipped'>>>({});
 
     const queue=useRef<WindowQueue|null>(null);
     const pop=useRef<HTMLDialogElement>(null),scroll=useRef<HTMLDivElement>(null);
     const sending=useRef(false);
-    const ready=!demo&&windowReady(globalApi,char);
+    const ready=windowReady(globalApi,char);
     const [crossed,cross]=useState(false);
     const [screening,screen]=useState<Trip>();
     const music=useChristmasSoundscape(Boolean(screening||run&&!panel&&run.stage!=='letter'));
-    const who=(t:Trip)=>demo?voiceNames[t.voice]:char.name;
-    const name=run?who(run):demo?voiceNames[actor]:char.name;
+    const name=char.name;
     const stage=screening?.stage||run?.stage;
     const running=jobs.find(i=>status[i]==='running')||jobs.find(i=>status[i]==='queued');
     const [hidden,setHidden]=useState(document.hidden);
@@ -304,7 +302,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
         if(!onReturn||!t.ending||!t.note||sending.current||t.sent)return;
         sending.current=true;setWait(true);
         try{
-            await onReturn({card:makeWindowCard(t.id,who(t),user.name,souvenirs(t).map(v=>placeNames[v.place]),destinations[t.ending]),message:t.note});
+            await onReturn({card:makeWindowCard(t.id,name,user.name,souvenirs(t).map(v=>placeNames[v.place]),destinations[t.ending]),message:t.note});
             const updated={...t,sent:true};
             if(current.current?.id===t.id)push(updated);
             else write({...book.current,past:book.current.past.map(v=>v.id===t.id?updated:v)});
@@ -317,7 +315,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
     }
     function albums(t:Trip){
         const last=t.stage==='done'&&t.kept==='last';
-        return <WindowAlbum first={last?t.last:t.first} last={t.last} user={user.name} name={who(t)}
+        return <WindowAlbum first={last?t.last:t.first} last={t.last} user={user.name} name={name}
             only={t.stage==='done'&&t.kept!=='both'} exchange={t.ending==='exchange'} onKeep={t.stage==='done'?undefined:keep}
             onExport={()=>trackEvent('导出圣诞约会记录')}/>;
     }
@@ -327,12 +325,11 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
     const btn=(id:string,label:string,click:()=>void,variant='primary',disabled=false)=>
         <button key={id} className={'wn-btn '+variant} data-act={id} disabled={disabled} onClick={click}>{label}</button>;
     const note=(s?:string)=><div className="wn-note"><Words text={s}/></div>;
-    const person=(t:Trip)=>demo?voiceNames[t.voice]:char.name;
     function sheet(t:Trip,key:'first'|'second'|'last'|'mine'|'theirs'|'frost',mode:'fog'|'draw'|'solo'|'together'|'postcard'|'view',replay=false){
         const quiet=t.together==='close'&&t.stage!=='stay';
         const value=t[key];
         const original=t.stage!=='stay'&&(key==='second'||key==='last')?(single(t.first,'me')||single(t.first,'partner')?t.first:seed()):undefined;
-        return <Frame inside={mode!=='fog'&&!replay}><WindowPane key={key+t.round+String(replay)} name={person(t)} mode={mode} value={value}
+        return <Frame inside={mode!=='fog'&&!replay}><WindowPane key={key+t.round+String(replay)} name={name} mode={mode} value={value}
             paused={hidden||!!panel} original={original} replayOnMount={replay}
             motif={(t.round===1?t.scripts[3]:t.round===2?t.scripts[4]:t.scripts[5])?.motif}
             linger={t.stage==='stay'}
@@ -412,7 +409,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
         </>;
         case 'shop':{
             const Store=t.round===1?Works:Shops;
-            return <Store {...(t.round===1?{privateCut,secondStop:t.visits.length>0}:{})} place={p} name={name} user={user.name} voice={t.voice} humor={t.humor}
+            return <Store {...(t.round===1?{secondStop:t.visits.length>0}:{})} place={p} name={name} user={user.name} voice={t.voice} humor={t.humor}
             draft={t.draft as Draft} previous={seen} first={souvenirs(t).find(v=>v.place!==p)} script={t.shopScript}
             onBoundary={boundary} onDraft={draft=>patch({draft})} onComplete={v=>{
                 const next=receive(now(),v);if(next===now())return;
@@ -443,7 +440,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
                 <svg viewBox="-15 -15 30 30"><Charm i={i}/></svg></button>)}</div>
             <label className="wn-field">给 {name} 放份礼物（可留空）
                 <input data-box="gift" maxLength={80} value={t.gift} onChange={e=>patch({gift:e.target.value})} placeholder="写件东西、说句话，或从下面挑一件"/></label>
-            <details className="wn-optional"><summary>帮我挑礼物</summary><div className="wn-line">{(demo&&t.voice==='sully'?['电饭煲','一张明天的电影票','一句「等等」']:['一张明天的电影票','一双手套','一句晚安']).map(s=>btn(s,s,()=>patch({gift:s}),'sub'))}</div></details>
+            <details className="wn-optional"><summary>帮我挑礼物</summary><div className="wn-line">{['一张明天的电影票','一双手套','一句晚安'].map(s=>btn(s,s,()=>patch({gift:s}),'sub'))}</div></details>
             {t.online&&<p className="wn-soft">继续会将礼物和挂饰带入回礼请求，约 950–1650 字。</p>}
             {controls(btn('give',t.gift.trim()?'放到树下，一起画窗 →':'一起去画窗 →',()=>{
                 if(now().offered)return;music.triggerCandleHarmony();patch({stage:'draw',gift:t.gift.trim(),offered:true});request(4);
@@ -524,7 +521,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
                     },'primary',busy))}
             </>;
         }
-        case 'talk':return <Conversation t={t} name={name} user={user.name} privateCut={privateCut}
+        case 'talk':return <Conversation t={t} name={name} user={user.name}
             canAsk={t.online&&!t.stopped&&!!queue.current&&!t.attempted.includes(7)}
             waiting={status[7]==='running'||status[7]==='queued'}
             onChange={talk=>patch({talk})}
@@ -555,7 +552,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             {controls(btn('roll','圣诞快乐，'+name,()=>{
                 if(now()?.stage!=='end')return;
                 music.unlock();
-                patch({stage:'blessing',blessing:finaleLines(t,name,user.name,privateCut)});
+                patch({stage:'blessing',blessing:finaleLines(t,name,user.name)});
             }))}</Greeting>;
         case 'letter':
         case 'album':return <>
@@ -573,13 +570,13 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             <h2>《{destinations[t.ending!][1]}》 · 完</h2>
             <p className="wn-soft">{error?'这次记录只在当前页面可用':t.kept==='none'?'这次只留下了故事。':'已存入 '+name+' 的圣诞记录。'}</p>
             {t.line&&<Words text={t.line}/>}
-            {controls(<>{btn('home',demo?'回到首页':'回到特别时光',()=>leave(!demo))}
+            {controls(<>{btn('home','回到特别时光',()=>leave(true))}
                 {btn('read','回看这次约会',()=>{read(t);overlay('archive')},'link')}{mail(t)}</>)}</>;
         default:return null;
         }
     }
-    const pairGallery=(t:Trip)=><WindowAlbum first={t.mine} last={t.theirs} name={who(t)} user={user.name}/>;
-    const mail=(t:Trip)=>!demo&&onReturn&&t.note?btn('mail',t.sent?'已带回私聊':'只把同伴附言和活动卡带回私聊',()=>void send(t),'sub',!!t.sent||wait):null;
+    const pairGallery=(t:Trip)=><WindowAlbum first={t.mine} last={t.theirs} name={name} user={user.name}/>;
+    const mail=(t:Trip)=>onReturn&&t.note?btn('mail',t.sent?'已带回私聊':'只把同伴附言和活动卡带回私聊',()=>void send(t),'sub',!!t.sent||wait):null;
     const progress=book.current.active;
     const history=book.current.past;
     const budget=(t:Trip)=><span>常规 {t.attempted.filter(j=>j!==7).length} / 6　单独回复 {t.attempted.includes(7)?1:0} / 1</span>;
@@ -592,9 +589,6 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             <Souvenir visit={v}/><Words text={[v.lead,v.event,v.result].join('\n')}/></details>:null)}
         {t.unwrapped&&t.giftText&&<details><summary>{t.returnGift}</summary><Words text={t.giftText}/></details>}
     </>;
-    const actors=()=>demo&&<div className="wn-actors">{voiceList.map(v=>btn('cast-'+v,
-        voiceNames[v]+'　'+({sully:'多嘴的猫',grand:'郑重其事',quiet:'话少手快',friend:'拿道具开玩笑'})[v],
-        ()=>cast(v),actor===v?'primary':'sub'))}</div>;
     const preferences=<><small>玩笑偏好</small><div className="wn-line">
         {(Object.keys(toneNames) as Humor[]).map(k=>btn(k,toneNames[k],()=>tune(k),tone===k?'primary':'link'))}</div></>;
     const consent=<p className="wn-soft">按进度使用对话模型，常规最多 6 次，费用以服务商为准。提交语气特征、已选路线和固定选项、礼物与改词。自写的猜测、回嘴和窗画不上传。第四幕自填的回答只在你另行同意后发送，并增加 1 次调用。停止后使用本地剧情。</p>;
@@ -603,7 +597,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
         <div className="wn-houses"><Night/></div><small className="wn-kicker">SULLY CINEMA　/　圣诞特别时光</small>
         <h1>第六分钟</h1>
         {progress&&<section className="wn-invite">
-            <p>{who(progress)}　·　{clock(progress)}　{chapterName(progress)}</p>
+            <p>{name}　·　{clock(progress)}　{chapterName(progress)}</p>
             <p className="ng-resume">上次停在{actName(progress)}{progress.reading&&progress.stage==='shop'?'，读到 '+Math.round(progress.reading.fraction*100)+'%':''}。{instruction(progress)}。</p>
             {progress.online&&!progress.stopped&&ready&&<>{consent}{budget(progress)}
                 {btn('resume-billed','同意继续调用模型，回到窗边',()=>start(true,progress))}</>}
@@ -612,22 +606,22 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
         <details open={!progress} className="wn-invite">
             <summary>{progress?'重新开场 · 会替换未完进度':'与 '+name+' 同行'}</summary>
             <p className="wn-soft">还有五分钟到圣诞节。和 {name} 去逛一两家店，看看对方把你写成了什么样子。</p>
-            {actors()}{preferences}
+            {preferences}
             {btn('local','推开窗 · 离线游玩',()=>fresh(false))}
             {ready&&<>{consent}
                 <label><input type="checkbox" checked={memory} onChange={e=>allow(e.target.checked)}/> 允许使用可用的共同回忆，默认仅限本次约会</label>
                 {btn('bill','同意常规调用并开始 · 最多 6 次',()=>fresh(true),'sub')}</>}
-            <p className="wn-soft">{demo?'虚构同行者 · 本机存档 · 无 API 调用':ready?'离线游玩使用本地剧本，不读取回忆。':'暂未配置对话模型，使用本地剧本。'}</p>
+            <p className="wn-soft">{ready?'离线游玩使用本地剧本，不读取回忆。':'暂未配置对话模型，使用本地剧本。'}</p>
         </details>
-        {history.length>0&&<><h3>窗边旧照</h3>{history.map(t=>btn(t.id,who(t)+'　·　'+destinations[t.ending!][1],()=>{read(t);overlay('archive')},'sub'))}</>}
+        {history.length>0&&<><h3>窗边旧照</h3>{history.map(t=>btn(t.id,name+'　·　'+destinations[t.ending!][1],()=>{read(t);overlay('archive')},'sub'))}</>}
         {onPrior&&btn('prior','旧版约会与回看',onPrior,'sub')}
         {(history.length>0||progress)&&btn('remove','删除这位玩家的新版记录',()=>overlay('delete'),'link')}
-        {!demo&&btn('exit','回到特别时光',()=>leave(true),'link')}
+        {btn('exit','回到特别时光',()=>leave(true),'link')}
     </>;
     const dismiss=()=>{overlay(null);read(undefined)};
     function popup(){
         if(panel==='archive'&&show)return <>
-            <h2>{destinations[show.ending!][1]}</h2><small>{who(show)}　·　{clock(show)}</small>
+            <h2>{destinations[show.ending!][1]}</h2><small>{name}　·　{clock(show)}</small>
             {btn('replay-film','重映窗边祝福',()=>replayFilm(show),'sub')}
             {recall(show)}
             {show.kept!=='none'&&albums(show)}
@@ -636,9 +630,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             <Words text={show.final}/>{note(show.note)}<Words text={show.line}/>{mail(show)}</>;
         if(panel==='delete')return <>
             <h2>删除新版约会记录？</h2><p>会清除当前身份在这里的进度和回看，无法撤销。旧活动、已下载的图片与已发至私聊的内容保留。</p>
-            {btn('confirm-delete','确认删除',()=>{leave();write({version:1,past:[]});cast(demo?'sully':defaultVoice(char));tune('gentle');allow(false);trackEvent('删除圣诞约会记录')},'sub')}</>;
-        if(panel==='swap')return <><h2>今天谁来？</h2>{actors()}{preferences}
-            {btn('change','和 '+voiceNames[actor]+' 重新开窗',()=>start(false))}</>;
+            {btn('confirm-delete','确认删除',()=>{leave();write({version:1,past:[]});cast(defaultVoice(char));tune('gentle');allow(false);trackEvent('删除圣诞约会记录')},'sub')}</>;
         if(!run)return null;
         if(panel==='bag')return <><h2>今晚的纸袋</h2><Passport compact round={3}/>{recall(run)}</>;
         if(panel==='cost')return <><h2>本局生成进度</h2>{budget(run)}{consent}
@@ -653,14 +645,13 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             <p className="wn-soft">钟只跟着你的选择走。慢慢看，不会错过剧情。</p>
             <Passport compact round={run.stage==='sample'||run.stage==='fog'?0:run.round}/>
             {recall(run)}
-            {demo&&run.stage==='fog'&&btn('voices','更换同行者',()=>overlay('swap'),'sub')}
             {run.memory&&run.stage!=='done'&&btn('unshare','撤回本局的共同回忆授权',()=>overlay('account'),'sub')}
-            {!demo&&btn('exit','退出特别时光',()=>leave(true),'link')}</>;
+            {btn('exit','退出特别时光',()=>leave(true),'link')}</>;
     }
     function replayFilm(t:Trip){
         music.unlock();
         overlay(null);
-        screen({...t,stage:'blessing',blessing:t.blessing||finaleLines(t,who(t),user.name,privateCut)});
+        screen({...t,stage:'blessing',blessing:t.blessing||finaleLines(t,name,user.name)});
     }
     const movie=screening||run;
     if(movie&&(movie.stage==='blessing'||movie.stage==='credits')){
@@ -675,9 +666,9 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
         };
         return createPortal(<div className="wn-root" data-stage={movie.stage} data-paused={hidden} lang="zh-CN"
             onPointerDownCapture={music.unlock} onKeyDownCapture={music.unlock}>
-            {movie.stage==='blessing'?<ClosingShot t={movie} name={who(movie)} lines={movie.blessing||finaleLines(movie,who(movie),user.name,privateCut)}
+            {movie.stage==='blessing'?<ClosingShot t={movie} name={name} lines={movie.blessing||finaleLines(movie,name,user.name)}
                 paused={hidden} muted={music.muted} mute={music.toggleMute} next={roll}/>:
-                <Titles t={movie} name={who(movie)} user={user.name} muted={music.muted} mute={music.toggleMute} replay={!!screening} skip={end}/>}
+                <Titles t={movie} name={name} user={user.name} muted={music.muted} mute={music.toggleMute} replay={!!screening} skip={end}/>}
         </div>,document.body);
     }
     const immersive=stage==='fog'||stage==='draw'||stage==='solo'||stage==='together'||stage==='exchange'||stage==='stay';

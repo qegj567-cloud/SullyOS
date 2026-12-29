@@ -6,8 +6,6 @@
 
 提示词里用实际用户名：前台取 userProfile.name，后台取已有 fire_pack.targetName；名字只在渲染时带入，不写入公共日历缓存、不发送给日历数据源。提醒置于共用 ContextBuilder 的「互动对象 (User)」信息区，聊天、见面、通话等复用用户信息的入口共用，不修改用户原始 bio、人设、世界书或记忆。见面架空模式（skipTimeAwareness）不注入；skipUserProfile 的多人分角色块也不重复注入。
 
-更新引导进入原全局更新队列，提供「去填写」/「我不需要该功能」；选择记录存在 userHolidays.introChoice，随配置备份。拒绝时 enabled=false，后续不反复弹，不取数、不注入。设置中仍可重新开启。
-
 ## 数据与维护
 
 - 国家列表快照来自 https://date.nager.at/api/v3/AvailableCountries （2026-09-27）。国际日历使用 Nager.Date v3 PublicHolidays，只接受 Public 类型，按 global/counties 过滤，不能据此推算中国调休。

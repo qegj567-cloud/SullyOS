@@ -20,6 +20,7 @@ it('导演模式流式：预览逐个元素出现，落库前的整包解析与�
         body: { model: 'fake/demo', stream: true, stream_options: { include_usage: true }, messages: [{ role: 'system', content: system }, { role: 'user', content: '请按以上规则继续本轮群聊。' }] },
         groupId: 'g-fake',
         userName: '用户',
+        meta: { appId: 'groupchat', appName: '群聊', purpose: '群聊导演回复' },
         streamHooks: { onDelta: (_delta, fullText) => snapshots.push(JSON.stringify(directorPreviewBubbles(fullText, ['a', 'b']))) },
     });
     const finalActions = parseDirectorActions(readAssistantMessage(data.choices[0].message).content);

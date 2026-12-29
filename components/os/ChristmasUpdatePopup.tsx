@@ -38,26 +38,24 @@ const pages = [
     },
 ] as const;
 
-type Props = { onDone: () => void; onVisit: () => void; preview?: boolean };
+type Props = { onDone: () => void; onVisit: () => void };
 
-export const ChristmasUpdatePopup = React.memo(function ChristmasUpdatePopup({ onDone, onVisit, preview = false }: Props) {
+export const ChristmasUpdatePopup = React.memo(function ChristmasUpdatePopup({ onDone, onVisit }: Props) {
     const [page, setPage] = useState(0);
     const title = useId();
     const finished = useRef(false);
     const dialog = useUpdateDialog(onDone, () => {
-        if (!preview) trackEvent('弹出版本更新提醒', version);
+        trackEvent('弹出版本更新提醒', version);
     });
     const finish = (action: 'close' | 'read' | 'visit') => {
         if (finished.current) return;
         finished.current = true;
-        if (!preview) {
-            try { localStorage.setItem(CHRISTMAS_UPDATE_KEY, '1'); } catch { /* Still dismiss. */ }
-            try {
-                if (action === 'visit') trackEvent('点立刻体验', version);
-                else if (action === 'read') trackEvent('查看更新说明', version);
-                else trackEvent('跳过本次更新说明', version);
-            } catch { /* A tracker failure cannot block the launcher. */ }
-        }
+        try { localStorage.setItem(CHRISTMAS_UPDATE_KEY, '1'); } catch { /* Still dismiss. */ }
+        try {
+            if (action === 'visit') trackEvent('点立刻体验', version);
+            else if (action === 'read') trackEvent('查看更新说明', version);
+            else trackEvent('跳过本次更新说明', version);
+        } catch { /* A tracker failure cannot block the launcher. */ }
         if (action === 'visit') onVisit();
         else onDone();
     };

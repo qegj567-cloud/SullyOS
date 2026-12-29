@@ -95,7 +95,7 @@ export const formatUserImpression = (imp: UserImpression): string => {
     text += `- 情绪雷区（负向触发）: ${imp.emotion_schema.triggers.negative.join(', ')}\n`;
     if (imp.emotion_schema.stress_signals.length) text += `- 压力信号（ta状态不对的征兆）: ${imp.emotion_schema.stress_signals.join(', ')}\n`;
     text += `- 舒适区: ${imp.emotion_schema.comfort_zone}\n`;
-    text += `- 最近观察到的变化: ${imp.observed_changes ? imp.observed_changes.map(c => typeof c === 'string' ? c : (c as any)?.description ? `[${(c as any).period}] ${(c as any).description}` : JSON.stringify(c)).join('; ') : '无'}\n`;
+    text += `- 最近观察到的变化: ${imp.observed_changes?.join('; ') ?? ''}\n`;
     return text;
 };
 

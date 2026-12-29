@@ -14,19 +14,18 @@ export const FourPointStar: React.FC<{ size?: number; color?: string; className?
     </svg>
 );
 
-export const CompassStarIcon: React.FC<{ size?: number; color?: string; className?: string }> = ({
+export const CompassStarIcon: React.FC<{ size?: number; color?: string }> = ({
     size = 16,
     color = 'currentColor',
-    className,
 }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M12 2.5L13.9 9.6L21 12L13.9 14.4L12 21.5L10.1 14.4L3 12L10.1 9.6L12 2.5Z" />
         <circle cx="18.5" cy="5.5" r="1" fill={color} stroke="none" />
         <circle cx="5.5" cy="18.5" r="1" fill={color} stroke="none" />
     </svg>
 );
 
-export const BotanicalSprig: React.FC<{ flip?: boolean; className?: string }> = ({ flip, className }) => (
+export const BotanicalSprig: React.FC<{ flip?: boolean }> = ({ flip }) => (
     <svg
         width={30}
         height={11}
@@ -37,7 +36,6 @@ export const BotanicalSprig: React.FC<{ flip?: boolean; className?: string }> = 
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden
-        className={className}
         style={flip ? { transform: 'scaleX(-1)' } : undefined}
     >
         <path d="M3 7C14 7 25 6.8 38 7" strokeDasharray="2 2.5" />
@@ -48,7 +46,6 @@ export const BotanicalSprig: React.FC<{ flip?: boolean; className?: string }> = 
 
 /** 清爽主次分明的模块小标题 */
 export const OrnateSectionTitle: React.FC<{
-    numeral?: string;
     title: string;
     subtitle?: string;
     rightSlot?: React.ReactNode;
@@ -76,7 +73,6 @@ export const OrnateSectionTitle: React.FC<{
 
 /** 居中轻甜分割小标题 */
 export const CenteredEditorialHead: React.FC<{
-    numeral?: string;
     label: string;
     en?: string;
 }> = ({ label, en }) => (
@@ -125,7 +121,7 @@ export const OrnateTicketPlaque: React.FC<{
 );
 
 /** 轻柔印章徽标 */
-export const WaxSealStamp: React.FC<{ text?: string; active?: boolean }> = ({ text = '已达成', active = true }) => (
+export const WaxSealStamp: React.FC<{ text: string; active: boolean }> = ({ text, active }) => (
     <span
         className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold select-none"
         style={active ? {

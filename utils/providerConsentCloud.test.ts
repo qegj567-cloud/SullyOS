@@ -227,7 +227,7 @@ describe('排程、后台任务和测试推送', () => {
   it('后台任务没同意 → 任务输入也不上传', async () => {
     decline('light.example');
     const error = await ActiveMsgClient.scheduleBackgroundJob({
-      kind: 'k', charId: CHAR.id, charName: CHAR.name, jobKey: 'j', jobId: 'j', jobInput: { text: '私密材料' },
+      kind: 'k', charId: CHAR.id, charName: CHAR.name, namespace: 'amsg:cloud-gen', uuid: 'job-uuid', jobKey: 'j', jobId: 'j', jobInput: { text: '私密材料' },
       credRow: { credId: `char:${CHAR.id}/memory`, value: { apiUrl: 'https://light.example/v1/chat/completions', apiKey: 'sk-light', primaryModel: 'm' } },
     }).catch(e => e);
     expect(isProviderConsentDeclined(error)).toBe(true);
@@ -318,7 +318,7 @@ describe('补刷任务行', () => {
     decline('emotion.example');
     const refs = { chat: `char:${CHAR.id}/chat`, emotion: `char:${CHAR.id}/emotion` };
     const result = await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
-      char: EMO_CHAR, config: EMO_CHAR.activeMsg2Config, apiConfig: API,
+      char: EMO_CHAR, apiConfig: API,
       tasks: [{ taskUuid: 't', mode: 'auto' } as any], remoteTasks: [remote('t', CHAR.id, refs)],
     });
     expect(result.failed).toBe(0);
@@ -333,7 +333,7 @@ describe('补刷任务行', () => {
       ? { success: false, error: { code: 'CREDENTIAL_NOT_FOUND' } }
       : { success: true, data: { uuid: 't', updatedAt: 'T1' } });
     const refresh = () => ActiveMsgClient.refreshCharPendingAiTaskCredentials({
-      char: CHAR, config: CHAR.activeMsg2Config, apiConfig: API,
+      char: CHAR, apiConfig: API,
       tasks: [{ taskUuid: 't', mode: 'auto' } as any], remoteTasks: [remote('t', CHAR.id, refs)],
     });
     expect(await refresh()).toEqual({ status: 'ok', updated: 1, failed: 0 });

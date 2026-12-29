@@ -4,7 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LifeSimApp from '../apps/LifeSimApp';
-import { DB } from './db';
+import { DB, openDB } from './db';
 import { createNewLifeSimState } from './lifeSimEngine';
 import { settleTurns } from './testSettle';
 import { dismissGeneration } from './generationRuns';
@@ -47,7 +47,8 @@ afterEach(async () => {
     // 生成状态留在模块里，收掉没答完的请求再清
     answers.forEach(item => item.reject(new Error('测试结束'))); await settle();
     dismissGeneration('lifesim:turn'); dismissGeneration('lifesim:archive');
-    await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); await DB.clearLifeSimState(); });
+    await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+    (await openDB()).transaction('life_sim', 'readwrite').objectStore('life_sim').clear(); });
 
 it('角色思考期间重置过的城市不会被旧城市写回', async () => {
     roll(0.9); await click(button('吃瓜'));

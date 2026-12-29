@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
-import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot, ApiPreset, APIConfig } from '../../types';
+import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot } from '../../types';
 import ScheduleCard from '../schedule/ScheduleCard';
 import EmotionSettingsPanel from './EmotionSettingsPanel';
 import GenerationStatus from '../os/GenerationStatus';
@@ -75,7 +75,6 @@ interface ChatModalsProps {
     selectedEmoji: {name: string, url: string} | null;
     selectedCategory: EmojiCategory | null;
     activeCharacter: CharacterProfile;
-    messages: Message[];
     allHistoryMessages?: Message[];
     historyLoaded?: boolean;
     onWaterlineSaved?: () => void;
@@ -177,8 +176,6 @@ interface ChatModalsProps {
     } | null;
     onForceVectorize?: () => void;
     // Emotion (embedded under schedule modal, synced on/off with scheduleStyle)
-    apiPresets?: ApiPreset[];
-    onAddApiPreset?: (name: string, config: APIConfig) => void;
     onSaveEmotion?: (config: { enabled: boolean }) => void;
     onClearBuffs?: () => void;
 }
@@ -283,7 +280,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     newEmojiName, setNewEmojiName, onRenameEmoji,
     archivePrompts, selectedPromptId, setSelectedPromptId,
     editingPrompt, setEditingPrompt, archiveGeneration,
-    selectedMessage, selectedEmoji, selectedCategory, activeCharacter, messages,
+    selectedMessage, selectedEmoji, selectedCategory, activeCharacter,
     allHistoryMessages = [], historyLoaded, onWaterlineSaved,
     contextRangeSnapshot,
     onTransfer, onSaveSettings,
@@ -301,7 +298,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     isScheduleFeatureEnabled, onToggleScheduleFeature,
     isMemoryPalaceEnabled, vectorizeGeneration, vectorizePendingCount,
     retainRecentForVectorize, setRetainRecentForVectorize, vectorizeResult, onForceVectorize,
-    apiPresets, onAddApiPreset, onSaveEmotion, onClearBuffs,
+    onSaveEmotion, onClearBuffs,
 }) => {
     const [visibilitySelection, setVisibilitySelection] = useState<Set<string>>(new Set());
     // 日程面板里已经写着「正在生成」，顶部的胶囊收起；关掉面板后还在跑的会再出现
@@ -1224,11 +1221,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             </p>
 
                             {/* 情绪 / 意识流 API — 与日程强制同步 */}
-                            {activeCharacter && apiPresets && onAddApiPreset && onSaveEmotion && onClearBuffs && (
+                            {activeCharacter && onSaveEmotion && onClearBuffs && (
                                 <EmotionSettingsPanel
                                     char={activeCharacter}
-                                    apiPresets={apiPresets}
-                                    addApiPreset={onAddApiPreset}
                                     onSave={onSaveEmotion}
                                     onClearBuffs={onClearBuffs}
                                 />

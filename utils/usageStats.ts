@@ -272,7 +272,6 @@ export interface UsageObjectSummary {
     kind: 'character' | 'group';
     id: string;
     messages: number;
-    userMessages: number;
     /** 用户与角色的字数合计 */
     chars: number;
     /** 用户对这个对象发过言的日期数 */
@@ -289,19 +288,13 @@ export interface UsageSummary {
     years: number[];
     messages: number;
     userMessages: number;
-    assistantMessages: number;
     userChars: number;
     assistantChars: number;
     categories: Record<UsageCategory, number>;
-    images: number;
-    emojis: number;
-    voices: number;
     /** 用户发过言的日期数 */
     chatDays: number;
     longestStreak: number;
     busiestDay: { date: string; messages: number } | null;
-    /** 按年时为 12 个月各月条数，全部时间为 null */
-    months: number[] | null;
     /** 用户发言在 0-23 点的分布 */
     hours: number[];
     latestNight: { timestamp: number; kind: 'character' | 'group'; id: string } | null;
@@ -317,9 +310,9 @@ export function summarizeUsage(stats: UsageStats, range: 'all' | number): UsageS
     const inRange = (year: string | number) => range === 'all' || Number(year) === range;
     const categories = Object.fromEntries(USAGE_CATEGORIES.map(c => [c, 0])) as Record<UsageCategory, number>;
     const summary: UsageSummary = {
-        years: [], messages: 0, userMessages: 0, assistantMessages: 0, userChars: 0, assistantChars: 0,
-        categories, images: 0, emojis: 0, voices: 0, chatDays: 0, longestStreak: 0, busiestDay: null,
-        months: range === 'all' ? null : new Array(12).fill(0), hours: new Array(24).fill(0),
+        years: [], messages: 0, userMessages: 0, userChars: 0, assistantChars: 0,
+        categories, chatDays: 0, longestStreak: 0, busiestDay: null,
+        hours: new Array(24).fill(0),
         latestNight: null, firstUserMessageAt: null, objects: [],
     };
     const years = new Set<number>();
@@ -335,26 +328,21 @@ export function summarizeUsage(stats: UsageStats, range: 'all' | number): UsageS
             const total = cell.total ?? 0;
             dayTotal += total;
             summary.userMessages += cell.user ?? 0;
-            summary.assistantMessages += cell.assistant ?? 0;
             summary.userChars += cell.userChars ?? 0;
             summary.assistantChars += cell.assistantChars ?? 0;
             for (const c of USAGE_CATEGORIES) categories[c] += cell[c] ?? 0;
-            summary.images += cell.image ?? 0;
-            summary.emojis += cell.emoji ?? 0;
-            summary.voices += cell.voice ?? 0;
             if (cell.user) userSpoke = true;
             let object = objects.get(objectKey);
             if (!object) {
                 const { kind, id } = splitObjectKey(objectKey);
                 object = {
-                    kind, id, messages: 0, userMessages: 0, chars: 0, chatDays: 0, encounters: 0, calls: 0, callSeconds: 0,
+                    kind, id, messages: 0, chars: 0, chatDays: 0, encounters: 0, calls: 0, callSeconds: 0,
                     firstPrivateAt: kind === 'character' ? stats.firstPrivateAt[id] ?? null : null,
                     encounterIds: new Set(), openings: 0,
                 };
                 objects.set(objectKey, object);
             }
             object.messages += total;
-            object.userMessages += cell.user ?? 0;
             object.chars += (cell.userChars ?? 0) + (cell.assistantChars ?? 0);
             if (cell.user) object.chatDays++;
             object.calls += cell.calls ?? 0;
@@ -363,7 +351,6 @@ export function summarizeUsage(stats: UsageStats, range: 'all' | number): UsageS
             cell.encounterIds?.forEach(id => object!.encounterIds.add(id));
         }
         summary.messages += dayTotal;
-        if (summary.months) summary.months[Number(dateKey.slice(5, 7)) - 1] += dayTotal;
         if (userSpoke) userDays.push(dateKey);
         const best = summary.busiestDay;
         // 条数相同取较早的一天，结果不随遍历顺序变

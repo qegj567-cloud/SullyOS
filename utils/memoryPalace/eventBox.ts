@@ -282,13 +282,11 @@ export async function manuallyBindMemories(
     charId: string,
     idA: string,
     idB: string,
-    name?: string,
-    tags?: string[],
 ): Promise<EventBox | null> {
     const touched = await bindMemoriesIntoEventBox(
         charId,
         [{ newMemoryId: idA, existingMemoryId: idB }],
-        name ? [{ newMemoryId: idA, eventName: name, eventTags: tags || [] }] : [],
+        [],
     );
     const [boxId] = touched;
     if (!boxId) return null;

@@ -49,7 +49,6 @@ import {
   isAmsg2GloballyEnabled,
   isAmsg2WorkerActive,
 } from '../../utils/amsgGlobalGate';
-import { setAmsg2GlobalEnabled } from '../../utils/amsgGlobalSwitch';
 import { formatTaskTime } from '../../utils/amsg2Tasks';
 import { isWorkerUrlCleared, wipeAmsgCloudData } from '../../utils/amsgStateSync';
 import { rememberDetachedWorker } from '../../utils/amsgDetachedWorkers';
@@ -319,7 +318,7 @@ interface ActiveMsgGlobalSettingsModalProps {
   onOpenCloudData?: () => void;
   onRestoreBackup?: () => void;
   /** 由设置页传入的总开关处理器（带完整角色/API 上下文以便恢复时对齐快照）。 */
-  onToggleGlobalEnabled?: (next: boolean) => Promise<void>;
+  onToggleGlobalEnabled: (next: boolean) => Promise<void>;
   /** 暂停态下通过「重新连接 / 一键部署」直接恢复启用后，由设置页补刷角色与 API 快照。 */
   onReenabledAfterConnect?: () => void;
   onOpenPushStatus?: () => void;
@@ -1150,7 +1149,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       warnings.forEach((warning) => addToast(warning.message, 'info'));
       // 只报「这次连接成没成 / 卡在哪一类」。连接串 / tenantToken / 错误原文一概不带，
       // 也不报「之前配没配过 tenant」——那等于把两项凭据的配置状态压成一位发出去。
-      // 失败代号是抛错时按 HTTP 状态挂上的字面量（见 activeMsgClient 的 AmsgFailKind），
+      // 失败代号是抛错时按 HTTP 状态挂上的字面量（见 amsgDiagnostics 的 AmsgFailKind），
       // 分开是因为「密钥对不上」和「D1 没绑」要用户去改的地方完全不同。
       trackEvent('连接并启用主动消息 2.0', { result: 'ok' });
     } catch (error: any) {
@@ -1550,22 +1549,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     const next = !globallyEnabled;
     setLoading(true);
     try {
-      if (onToggleGlobalEnabled) {
-        await onToggleGlobalEnabled(next);
-      } else {
-        const res = await setAmsg2GlobalEnabled(next, { realtimeConfig });
-        if (!res.ok) {
-          addToast(
-            res.errorMessage || '网络波动，未成功开启主动消息 2.0，请稍后重试。',
-            'error',
-          );
-        } else {
-          addToast(
-            res.cronNotice || (next ? '已恢复主动消息 2.0。' : '已暂停主动消息 2.0，连接配置已保留。'),
-            res.cronNotice ? 'info' : 'success',
-          );
-        }
-      }
+      await onToggleGlobalEnabled(next);
       await refresh();
     } finally {
       setLoading(false);
@@ -1656,7 +1640,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                               <p className="whitespace-pre-line">{item.text}</p>
                               {item.raw ? (
                                 <details className="amsg-details mt-0.5">
-                                  <summary className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] text-xs font-bold text-slate-500">原文<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
+                                  <summary className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] text-xs font-bold text-slate-500">原文<AmsgIcon className="amsg-details-chevron" /></summary>
                                   <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
                                     {item.raw}
                                   </pre>
@@ -1761,7 +1745,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           ) : null}
 
           <details className="amsg-disclosure amsg-details">
-            <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+            <summary>数据去向<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
             <p className="text-xs leading-relaxed text-slate-500">
               Token 和部署时新生成的后端密钥会经项目的网络代理转发一次，部署完成后存入<strong>你自己的</strong> Worker，之后更新后端也使用该 Token。
               如不接受，可改用手动部署。
@@ -1777,7 +1761,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       // 只在展开时记一笔：收起也记的话同一个人会被数两次。
       onToggle={event => { if (event.currentTarget.open) trackEvent('展开 2.0 部署指引', { mode: '手动配置' }); }}
     >
-      <summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>手动部署教程<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+      <summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>手动部署教程<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
       <div className="space-y-2.5 pb-4">
         <a
           href={MANUAL_SETUP_TUTORIAL_URL}
@@ -2181,7 +2165,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   ) : null}
 
                   <details className="amsg-disclosure amsg-details">
-                    <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+                    <summary>数据去向<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
                     <p className="text-xs leading-relaxed text-slate-500">
                       Token 写入后仅保存在你自己的 Worker 中。
                     </p>
@@ -2243,7 +2227,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               return (
                 <div className="space-y-3">
                   <details className="amsg-disclosure amsg-details">
-                    <summary>说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+                    <summary>说明<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
                     <p className="text-xs leading-relaxed text-slate-500">
                       {IS_IOS_PACKAGE ? '通过手机上的第三方推送 App 转发系统级通知。打开 App 时会自动从云端收件箱拉取完整角色消息。' : <>
                       通过手机上的第三方推送 App 转发系统级通知，可绕过老版本 iOS 不支持网页推送（Web Push）的限制，
@@ -2385,7 +2369,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     更换手机后，请在新手机上点击「开启通知与推送」，之后通知仅发送至新手机。
                   </p>
                   <details className="amsg-disclosure amsg-details">
-                    <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+                    <summary>数据去向<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
                     <p className="text-xs leading-relaxed text-slate-500">
                       通知经苹果推送服务送达此 iPhone，转发服务器和苹果仅经手加密后的内容。
                     </p>
@@ -2456,7 +2440,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       ) : null}
       {/* 容易被读成「秒回、不走模型」，说明里第一句先把这个误会拆掉，再讲两种差在哪。 */}
       <details className="amsg-disclosure amsg-details">
-        <summary>说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+        <summary>说明<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
         <div className="space-y-2.5 pb-3 text-xs leading-relaxed text-slate-500">
           <p>
             云端生成并非即时回复。内容仍由你配置的模型生成，等待时间与 API 费用均与平时相同，区别仅在于<strong>生成位置</strong>。
@@ -2496,7 +2480,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <span className="shrink-0 font-mono text-[13px] text-slate-500">{maskActiveMsgUserId(config.userId)}</span>
               </div>
               <details className="amsg-details border-t border-slate-100">
-                <summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+                <summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>说明<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
                 <p className="pb-4 text-xs leading-[18px] text-slate-500">
                   发布的 Worker 代码默认 CORS 全开
                   （<code className="font-mono">origin: '*'</code>），如需限制来源，请改为自己站点的域名后再部署。
@@ -2850,7 +2834,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <AmsgConnectionTransfer config={config} onApply={handleRestoreConnection} onRestoreBackup={onRestoreBackup} onRedeploy={handleRedeploy} active={isOpen && !covered && migrationVisible} />
       <div>
       <details className={`amsg-details amsg-backup-note ${CARD_CLASS}`} aria-label="数据与备份说明">
-        <summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>数据与备份说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+        <summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>数据与备份说明<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
         <div className="space-y-4 pb-4">
           <section className="space-y-3"><h5>数据保存在你自己的账号中</h5><p>主动消息的上下文、提示词与 API Key 会进入你部署的 Worker 及其 D1 数据库。项目不额外接入中心消息服务器。</p></section>
           <section className="space-y-3"><h5>个人换机备份</h5><p>个人云端备份会自动带上 2.0 的地址、密钥、原用户身份和设置。使用文件换机时，在「备份与恢复」勾选「导出文件包含主动消息 2.0 的后端连接」。恢复时同意恢复连接，再为新设备开启通知。</p><p>如仅需转移后台连接，可在本页生成连接码。连接码不包含角色和聊天记录。</p></section>
@@ -2881,8 +2865,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <AmsgVisitedPanel active={isOpen && workspaceSection === 'push'}>
       <AmsgConnectionGate connected={isConnected} onConnect={() => onSelectWorkspace?.('config')}>
       <div className="amsg-notification-controls space-y-4">{pushBody}</div>
-      {workspaceSection === 'push' && <PushSubscriptionPanel workspace active={!covered && isConnected} addToast={addToast} testResult={testPushResult}>
-        <details className="amsg-faq amsg-details border-t border-slate-100"><summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>常见问题<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><div className="space-y-1 pb-4 text-xs leading-[18px] text-slate-500"><h5 className="pt-1 text-[13px] font-semibold text-slate-600">显示已连接，但未收到通知？</h5><p>请先点击「发送测试通知」并查看手机通知栏。连接状态仅说明配置情况，系统权限、后台运行限制和网络也会影响通知显示。</p><h5 className="pt-3 text-[13px] font-semibold text-slate-600">更换设备后，旧设备是否仍会收到通知？</h5><p>同一身份仅登记一个接收位置，后登记的设备会替换之前的设备。如需切换回来，请在原设备重新连接通知。</p></div></details>
+      {workspaceSection === 'push' && <PushSubscriptionPanel active={!covered && isConnected} addToast={addToast} testResult={testPushResult}>
+        <details className="amsg-faq amsg-details border-t border-slate-100"><summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>常见问题<AmsgIcon className="amsg-details-chevron ml-auto" /></summary><div className="space-y-1 pb-4 text-xs leading-[18px] text-slate-500"><h5 className="pt-1 text-[13px] font-semibold text-slate-600">显示已连接，但未收到通知？</h5><p>请先点击「发送测试通知」并查看手机通知栏。连接状态仅说明配置情况，系统权限、后台运行限制和网络也会影响通知显示。</p><h5 className="pt-3 text-[13px] font-semibold text-slate-600">更换设备后，旧设备是否仍会收到通知？</h5><p>同一身份仅登记一个接收位置，后登记的设备会替换之前的设备。如需切换回来，请在原设备重新连接通知。</p></div></details>
       </PushSubscriptionPanel>}
       </AmsgConnectionGate>
       </AmsgVisitedPanel>

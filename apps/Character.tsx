@@ -10,8 +10,8 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import { generateAvatar } from '../utils/defaultAvatar';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
-import { AppID, CharacterProfile, CharacterExportData, UserImpression, MemoryFragment, type Worldbook } from '../types';
-import { SlidersHorizontal, SpeakerHigh, Books, BookOpen } from '@phosphor-icons/react';
+import { AppID, CharacterProfile, CharacterExportData, MemoryFragment, type Worldbook } from '../types';
+import { SlidersHorizontal, SpeakerHigh, Books } from '@phosphor-icons/react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../components/os/Modal';
 import Switch from '../components/os/Switch';
 import SegmentedControl from '../components/os/SegmentedControl';
@@ -265,7 +265,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
 
       setIsLoadingVoices(true);
       try {
-          const result = await fetchMiniMaxVoices(minimaxApiKey, 'all');
+          const result = await fetchMiniMaxVoices(minimaxApiKey);
           setVoiceOptions({
               system: result.system_voice,
               voice_cloning: result.voice_cloning,
@@ -971,10 +971,6 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           const currentProfileJSON = (type === 'initial') ? "null" : (normalizedCurrentImpression ? JSON.stringify(normalizedCurrentImpression, null, 2) : "null");
           const isInitialGeneration = type === 'initial' || !normalizedCurrentImpression;
           
-          const summaryInstruction = isInitialGeneration 
-              ? "用一段话（100字以内）概括你对TA的【宏观整体印象】。不要局限于最近的对话，而是定义TA本质上是个什么样的人，以及TA对你意味着什么。必须第一人称。"
-              : "基于旧的总结，结合新发现，更新你对TA的【宏观整体印象】。请保持长期视角的连贯性，除非发生了重大转折，否则不要因为一两句闲聊就彻底推翻对TA的本质判断。必须第一人称。";
-              
           const listInstruction = isInitialGeneration ? `"项目1", "项目2"` : `"保留旧项目", "新项目"`;
           const changesInstruction = isInitialGeneration ? "" : `"描述变化1", "描述变化2"`;
 

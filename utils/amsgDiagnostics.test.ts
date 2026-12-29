@@ -51,7 +51,6 @@ const healthyReport = (patch: Partial<AmsgDebugReport> = {}): AmsgDebugReport =>
   },
   tick: 'healthy',
   server: { version: '2.6.0-next.15', featureCount: 27 },
-  vapidPublicKey: 'BNPtv_1egsDlvOIk',
   ...patch,
 });
 

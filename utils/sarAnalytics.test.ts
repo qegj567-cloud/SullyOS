@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const { trackEvent } = vi.hoisted(() => ({ trackEvent: vi.fn() }));
 vi.mock('./analytics', () => ({ trackEvent }));
-import { trackSARFeature, trackSARModuleEnd, trackAnniversaryDownload, trackChristmasFeature, trackFishingClimate } from './sarAnalytics';
+import { trackSARFeature, trackSARModuleEnd, trackChristmasFeature, trackFishingClimate } from './sarAnalytics';
 beforeEach(() => vi.clearAllMocks());
 it('人造气候仅上报固定动作与失败分类，不带天气、鱼名、存档或错误原文', () => {
     for (const value of ['snow', '低压鳐', 'aiven', 'constructor', '__proto__', { used: 1 }, new Error('私密原文')]) trackFishingClimate(value);
@@ -66,13 +66,4 @@ it('只允许固定 SAR 入口，未知/原型键/秘密字符串不会透传', 
     expect(trackEvent).toHaveBeenCalledTimes(14);
     expect(trackEvent).toHaveBeenCalledWith('使用SAR功能', { 功能: '恐龙花园' });
     expect(trackEvent).toHaveBeenCalledWith('使用SAR功能', { 功能: '推演' });
-});
-it('周年下载结果只记录固定结果代号，不能带错误原文', () => {
-    trackAnniversaryDownload('secret error detail');
-    expect(trackEvent).not.toHaveBeenCalled();
-    for (const result of ['shared','downloaded','cancelled','failed']) trackAnniversaryDownload(result);
-    expect(trackEvent.mock.calls).toEqual([
-        ['保存周年赠礼', { 结果: '分享' }], ['保存周年赠礼', { 结果: '下载' }],
-        ['保存周年赠礼', { 结果: '取消' }], ['保存周年赠礼', { 结果: '失败' }],
-    ]);
 });

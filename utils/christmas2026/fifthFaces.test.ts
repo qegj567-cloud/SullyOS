@@ -21,8 +21,8 @@ const actor: CharacterProfile = {
 
 describe('第五分钟沿用见面立绘', () => {
     it('只取选中套装的有效立绘，保留姿势、已配置和旧档自定义情绪', () => {
-        const cast = dateCast(actor, true);
-        expect(cast).toMatchObject({ name: actor.name, avatar: actor.avatar, pose: actor.spriteConfig, demo: true });
+        const cast = dateCast(actor);
+        expect(cast).toMatchObject({ name: actor.name, avatar: actor.avatar, pose: actor.spriteConfig });
         expect(Object.keys(cast.sprites)).toEqual(['normal', 'default', 'happy', 'little_smile', '抿嘴笑']);
         expect(faceKeys(cast)).toEqual(Object.keys(cast.sprites));
         expect(chooseFace(cast, 'little_smile')).toEqual({ key: 'little_smile', src: winter.little_smile });
@@ -32,7 +32,6 @@ describe('第五分钟沿用见面立绘', () => {
     it.each([undefined, 'deleted', 'empty'])('套装 %s 未生效时使用原始立绘', activeSkinSetId => {
         const cast = dateCast({ ...actor, activeSkinSetId });
         expect(cast.sprites).toEqual(actor.sprites);
-        expect(cast.demo).toBe(false);
     });
 
     it('按素材引用跳过坏图和其别名，全部失败时留给界面显示头像', () => {

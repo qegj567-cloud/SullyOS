@@ -5,7 +5,6 @@ import {DB} from './db';
 import {createLocalId} from './localId.js';
 import {mutateFriendFeed, readFriendFeed, PUBLIC_FRIEND_FEED, friendPostsForCharacter} from './friendFeed';
 import {friendCommentPool, weightedFriendPick} from './friendFeedCommunity';
-export {weightedFriendPick} from './friendFeedCommunity';
 import {resolveFriendFeedSettings, type FriendRefreshKind} from './friendFeedSettings';
 import {syncWeibo,syncWeiboHome,readWeiboConnection,weiboSyncMessage,type WeiboSyncResult} from './friendFeedWeibo';
 import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction, releaseFriendFeedEmotionTask} from './friendFeedEmotion';

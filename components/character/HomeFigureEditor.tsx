@@ -16,7 +16,7 @@ import './homeFigureEditor.css';
 import {useFigurePreview} from '../../experiments/chibi/useFigurePreview';
 
 export default function HomeFigureEditor({paletteId, name, ownerId, value, seedState, draftKey, onSave, onClose}: {
-    paletteId?: string; name: string; ownerId: string; value?: HomeFigureSlot; seedState?: unknown; draftKey?: string;
+    paletteId?: string; name: string; ownerId: string; value?: HomeFigureSlot; seedState?: unknown; draftKey: string;
     onSave: (value: HomeFigureSlot) => void; onClose: () => void;
 }) {
     const isSully = ownerId !== 'user' && isSullyChar({name} as CharacterProfile);
@@ -72,12 +72,6 @@ export default function HomeFigureEditor({paletteId, name, ownerId, value, seedS
         return () => {cancelled = true;};
     }, [parts, preview.extras]);
     const confirmBase = (result: ChibiResult) => {setReady(false); setError(''); setParts(undefined); setRenderParts(undefined); setState(result.state); setImage(result.transparentDataUrl); setEditingBase(false);};
-    const useSullyEyes = () => {
-        change({...hair, face: {...cleanFace(hair.face), useBaseEyes: true}});
-        if (state?.selected?.eyes === 'eyes_99') return;
-        setReady(false); setRebuilding(true); setError(''); revision.current++;
-        setState({...state, selected: {...state?.selected, eyes: 'eyes_99'}});
-    };
     const useCustomPart = (part: CustomCreatorPart) => {
         const next=selectHomeFigurePart(state,hair.face,part);
         change({...hair,face:next.face,...(part.categoryKey==='skin'?{skinColor:undefined}:{})});
@@ -96,16 +90,15 @@ export default function HomeFigureEditor({paletteId, name, ownerId, value, seedS
             <strong className="flex-1 text-sm"><small>3D 形象</small><span>{name}的造型间</span></strong>
             {!editingBase && <button className="home-figure-save min-h-[44px] rounded-xl bg-[#466a48] px-4 text-white disabled:opacity-40" disabled={!renderParts || rebuilding || !!error} onClick={() => onSave({state, img: image, hair: {...hair, assets}, updatedAt: Date.now()})}>{rebuilding ? '准备中…' : '完成并保存'}</button>}
         </header>
-        {editingBase ? <div className="flex-1 min-h-0"><CreatorIframe mode={ownerId === 'user' ? 'user' : 'char'} charName={name} isSully={isSully} presets={isSully ? sullyPresets() : undefined} savedState={state} draftKey={draftKey ?? `home_figure_${ownerId}`} title={`${name} · 家园形象`} subtitle="HOME FIGURE" onConfirm={confirmBase} /></div> : <div className="home-figure-editor-content flex-1 min-h-0">
+        {editingBase ? <div className="flex-1 min-h-0"><CreatorIframe mode={ownerId === 'user' ? 'user' : 'char'} charName={name} isSully={isSully} presets={isSully ? sullyPresets() : undefined} savedState={state} draftKey={draftKey} title={`${name} · 家园形象`} subtitle="HOME FIGURE" onConfirm={confirmBase} /></div> : <div className="home-figure-editor-content flex-1 min-h-0">
             {renderParts ? <HairEditor allowSully={isSully} parts={renderParts} hair={hair} previewHair={previewHair} deferredPreview={deferred} assets={assets} onChange={change}
                 bodyNotice={ownerId === 'user' ? '进入家园后，全员使用房主选择的体型。这里可先试捏你的形象。' : '这个家园内，全员跟随房主体型，包括你和来访角色。'}
-                onSullyEyes={isSully ? useSullyEyes : undefined}
                 sourceEyeTints={sourceEyeTints} sourceEyeColors={sourceEyeColors} flipped={state?.flipped} onFlipPart={flipPart} customParts={customParts} selectedParts={state?.selected} onCustomPart={useCustomPart}
                 onBegin={() => {if(!group.current){group.current = true; recorded.current = false;}setAdjusting(true);}} onEnd={() => {group.current = false;setAdjusting(false);}}
                 canUndo={past.length > 0} canRedo={future.length > 0}
                 onUndo={() => {const last = past.at(-1); if (last) {setFuture(rows => [...rows, {hair,state,image}]); setPast(rows => rows.slice(0, -1)); restore(last);}}}
                 onRedo={() => {const last = future.at(-1); if (last) {setPast(rows => [...rows, {hair,state,image}]); setFuture(rows => rows.slice(0, -1)); restore(last);}}}
-                onReset={() => change({layers: {}, extras: [], bodyShape: hair.bodyShape})} onEditAppearance={() => {setReady(false); revision.current++; setEditingBase(true);}} appearanceImage={image} /> : <p className="p-8">正在还原 3D 形象…</p>}
+                onReset={() => change({layers: {}, extras: [], bodyShape: hair.bodyShape})} onEditAppearance={() => {setReady(false); revision.current++; setEditingBase(true);}} /> : <p className="p-8">正在还原 3D 形象…</p>}
         </div>}
         {state && !editingBase && <CreatorRollBridge key={JSON.stringify(state)} request={ready && items ? 1 : 0} savedState={state} extraItems={items} onReady={() => setReady(true)} onResult={result => {const token = ++revision.current; decodeParts(result).then(next => {if (alive.current && token === revision.current) {setParts(next); setSourceEyeColors(result.eyeColors); setSourceEyeTints(result.eyeTints); setImage(result.image); setRebuilding(false);}}).catch(e => {if (alive.current) setError(formatUnknownError(e, '3D 形象解码失败'));});}} onError={setError} />}
         {error && <p role="alert" className="p-3 text-sm text-red-700">{error} 请返回后重试。</p>}

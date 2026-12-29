@@ -170,12 +170,6 @@ describe('拉取和本机存的那份', () => {
     expect(init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-cache' });
   });
 
-  it('304 用本机那份', async () => {
-    localStorage.setItem(CUSTOM_APP_CATALOG_KEY, JSON.stringify({ v: 1, apps: [entry()] }));
-    vi.stubGlobal('fetch', respond(304));
-    expect((await fetchCustomAppCatalog())?.apps).toEqual([entry()]);
-  });
-
   it('失败、格式不对返回 null，本机那份不动', async () => {
     const stored = JSON.stringify({ v: 1, apps: [entry()] });
     localStorage.setItem(CUSTOM_APP_CATALOG_KEY, stored);

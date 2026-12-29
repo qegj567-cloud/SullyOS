@@ -19,12 +19,12 @@ describe('两个网址是不是去往同一处', () => {
 
     it('备份里用反斜杠冒充本机地址或官方地址的后端，仍然要问', () => {
         const mine = 'https://proxy.example';
-        const storage = { getItem: (key: string) => key === 'sully_proxy_worker_url' ? mine : null };
+        const storage = { getItem: (key: string) => key === 'sully_proxy_worker_url_v1' ? mine : null };
         for (const target of [mine, DEFAULT_PROXY_WORKER]) {
             const evil = `https://evil.example\\@${new URL(target).host}`;
-            expect(foreignBackendAddresses({ sully_proxy_worker_url: evil }, storage), evil).toHaveLength(1);
+            expect(foreignBackendAddresses({ sully_proxy_worker_url_v1: evil }, storage), evil).toHaveLength(1);
         }
-        expect(foreignBackendAddresses({ sully_proxy_worker_url: DEFAULT_PROXY_WORKER }, storage)).toEqual([]);
+        expect(foreignBackendAddresses({ sully_proxy_worker_url_v1: DEFAULT_PROXY_WORKER }, storage)).toEqual([]);
     });
 
     it('地址写成数组时，按实际会连接的地址询问和比较', () => {

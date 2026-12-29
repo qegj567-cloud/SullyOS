@@ -13,7 +13,6 @@ const temp = vi.hoisted(() => ({
 vi.mock('./backupTempFile', async importOriginal => ({
     ...await importOriginal<typeof import('./backupTempFile')>(),
     isBackupTempFileSupported: async () => temp.supported,
-    checkBackupSpace: async () => null,
     createBackupTempFile: async () => {
         const state = { chunks: [] as Uint8Array[], closed: false, removed: false, earlierRemovedAtCreate: temp.files.map(file => file.removed) };
         temp.files.push(state);

@@ -1,32 +1,39 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   appendPendingAvatarTouch,
-  buildAvatarTouchSystemPrompt,
   applyAvatarTouchForce,
   buildAvatarTouchReactionPackPrompt,
   buildPendingAvatarTouchContext,
   buildImmediateTouchPerformance,
   avatarTouchTargetLabel,
   normalizeCompanionDialogue,
-  parseAvatarTouchReactionPack,
   parseAvatarTouchReactionPackPartial,
   consumePendingAvatarTouches,  isAvatarTouchGesture,
-  normalizeAvatarTouchZone,
   resolveAvatarTouchRegion,
   resolveAvatarTouchTarget,
   resolveAvatarTouchForce,
   parseAvatarTouchReply,
+  requestAvatarTouchReactionPack,
   type AvatarTouchRecord,
 } from './avatarTouch';
+import { ChatPrompts } from './chatPrompts';
+import { ContextBuilder } from './context';
+import { DB } from './db';
+import { safeFetchJson } from './safeApi';
+
+vi.mock('./safeApi', async original => ({ ...await original<typeof import('./safeApi')>(), safeFetchJson: vi.fn() }));
+vi.mock('./chatContextRange', async original => ({ ...await original<typeof import('./chatContextRange')>(), loadCharacterContextMessages: vi.fn(async () => []) }));
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('角色触碰互动', () => {
   it('优先按模型原生命中区识别语义区域，并在缺失时使用几何回退', () => {
-    expect(normalizeAvatarTouchZone(['HitAreaHead'])).toBe('head');
-    expect(normalizeAvatarTouchZone(['脸颊'])).toBe('face');
-    expect(normalizeAvatarTouchZone(['Arm_L'])).toBe('hand');
-    expect(normalizeAvatarTouchZone([], 0.2, 0.5)).toBe('face');
-    expect(normalizeAvatarTouchZone([], 0.5, 0.1)).toBe('hand');
-    expect(normalizeAvatarTouchZone([], 0.55, 0.5)).toBe('body');
+    expect(resolveAvatarTouchTarget(['HitAreaHead']).zone).toBe('head');
+    expect(resolveAvatarTouchTarget(['脸颊']).zone).toBe('face');
+    expect(resolveAvatarTouchTarget(['Arm_L']).zone).toBe('hand');
+    expect(resolveAvatarTouchTarget([], 0.2, 0.5).zone).toBe('face');
+    expect(resolveAvatarTouchTarget([], 0.5, 0.1).zone).toBe('hand');
+    expect(resolveAvatarTouchTarget([], 0.55, 0.5).zone).toBe('body');
   });
 
   it('在兼容旧反馈分区的同时细分头发、脸、肩膀、手臂、手和胸口', () => {
@@ -44,7 +51,7 @@ describe('角色触碰互动', () => {
     expect(resolveAvatarTouchTarget(['HitAreaBody'], 0.42, 0.3).part).toBe('shoulder');
     expect(resolveAvatarTouchTarget(['HitAreaBody'], 0.58, 0.08).part).toBe('arm');
     expect(resolveAvatarTouchTarget(['HitAreaBody'], 0.58, 0.5).part).toBe('chest');
-    expect(avatarTouchTargetLabel({ zone: 'body', part: 'chest' })).toBe('胸口');
+    expect(avatarTouchTargetLabel({ part: 'chest' })).toBe('胸口');
   });
 
   it('优先使用每个模型自己的圈选区域，重叠时选择更小的区域', () => {
@@ -92,23 +99,6 @@ describe('角色触碰互动', () => {
     }).intensity).toBeGreaterThan(0.6);
   });
 
-  it('触碰提示使用完整 ContextBuilder 输入并明确近期关系约束', () => {
-    const prompt = buildAvatarTouchSystemPrompt(
-      'FULL_CONTEXT_WITH_RECENT_MEMORY',
-      'Sully',
-      '条条',
-      { zone: 'head', rawAreas: ['Head'] },
-      [{ id: 'wave-special', name: '专属挥手', kind: 'motion', tags: ['wave', 'happy'] }],
-    );
-    expect(prompt).toContain('FULL_CONTEXT_WITH_RECENT_MEMORY');
-    expect(prompt).toContain('近期对话与记忆');
-    expect(prompt).toContain('wave-special');
-    expect(prompt).toContain('[motion / wave / happy]');
-    expect(prompt).toContain('表情只是叠加层，不是完整演出');
-    expect(prompt).toContain('0.68-1.0');
-    expect(prompt).not.toContain('表演人格');
-  });
-
   it('静态单图只要求台词，见面立绘只要求五类表情', () => {
     const textPrompt = buildAvatarTouchReactionPackPrompt(
       'CONTEXT', 'Sully', '条条', ['head'], [], 3, '', 'text',
@@ -144,21 +134,21 @@ describe('角色触碰互动', () => {
     const records: AvatarTouchRecord[] = [
       { id: 'touch-1', zone: 'head', part: 'hair', rawAreas: ['Hair'], timestamp: 100 },
       { id: 'touch-2', zone: 'head', part: 'hair', rawAreas: ['Hair'], timestamp: 200 },
-      { id: 'touch-3', zone: 'face', rawAreas: ['Face'], timestamp: 300 },
+      { id: 'touch-3', zone: 'face', part: 'face', rawAreas: ['Face'], timestamp: 300 },
     ];
     const context = buildPendingAvatarTouchContext(records, 'Sully', '条条');
     expect(context).toContain('条条在开口前连续戳了Sully3次');
     expect(context).toContain('头发2次');
-    expect(context).toContain('脸颊1次');
+    expect(context).toContain('脸1次');
     expect(context).toContain('回答用户本轮话语时自然地顺带接住');
     expect(context).toContain('不要把触碰当成一条单独的新消息');
     expect(buildPendingAvatarTouchContext([], 'Sully', '条条')).toBe('');
   });
 
   it('戳戳队列有上限，并且只消费已经随本轮发出去的快照', () => {
-    const first: AvatarTouchRecord = { id: 'touch-1', zone: 'head', rawAreas: [], timestamp: 100 };
-    const second: AvatarTouchRecord = { id: 'touch-2', zone: 'face', rawAreas: [], timestamp: 200 };
-    const arrivedWhileThinking: AvatarTouchRecord = { id: 'touch-3', zone: 'hand', rawAreas: [], timestamp: 300 };
+    const first: AvatarTouchRecord = { id: 'touch-1', zone: 'head', part: 'head', rawAreas: [], timestamp: 100 };
+    const second: AvatarTouchRecord = { id: 'touch-2', zone: 'face', part: 'face', rawAreas: [], timestamp: 200 };
+    const arrivedWhileThinking: AvatarTouchRecord = { id: 'touch-3', zone: 'hand', part: 'hand', rawAreas: [], timestamp: 300 };
     const queued = appendPendingAvatarTouch(
       appendPendingAvatarTouch(
         appendPendingAvatarTouch([], first, 2),
@@ -181,7 +171,7 @@ describe('角色触碰互动', () => {
   });
 
   it('parses one cached reaction pack for every selected zone', () => {
-    const pack = parseAvatarTouchReactionPack(JSON.stringify({
+    const pack = parseAvatarTouchReactionPackPartial(JSON.stringify({
       head: [
         '[[AVATAR: emotion=happy; gesture=tilt; gaze=viewer; intensity=0.7]]\n“别把我的头发揉乱啦......”',
         '[[AVATAR: emotion=calm; gesture=nod; gaze=viewer; intensity=0.5]]\n再摸一下也不是不可以。',
@@ -196,12 +186,27 @@ describe('角色触碰互动', () => {
     expect(pack?.hand?.[0].performance.modelAction).toBe('wave-special');
   });
 
-  it('rejects an incomplete pack instead of falling back to per-tap requests', () => {
-    expect(parseAvatarTouchReactionPack('{"head":["摸摸头。"]}', ['head', 'face']))
-      .toBeNull();
+  it('反馈包里某个部位条数不够就报错，条数够了才返回', async () => {
+    vi.spyOn(DB, 'getEmojis').mockResolvedValue([]);
+    vi.spyOn(ChatPrompts, 'buildMessageHistory').mockReturnValue({ apiMessages: [] } as any);
+    vi.spyOn(ContextBuilder, 'buildCharacterRequest').mockImplementation(async (_, messages) => messages);
+    const lines = ['轻一点。', '别揉乱头发。', '再摸一下也可以。', '今天就到这里。']
+      .map(text => `[[AVATAR: emotion=calm; gesture=nod; gaze=viewer; intensity=0.5]]\n${text}`);
+    const reply = (head: string[]) => ({ choices: [{ message: { content: JSON.stringify({ head }) } }] });
+    const request = () => requestAvatarTouchReactionPack({
+      character: { id: 'c1', name: 'Sully' } as any,
+      user: { name: '小明' } as any,
+      apiConfig: { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm' } as any,
+      zones: ['head'],
+    });
+    vi.mocked(safeFetchJson).mockResolvedValueOnce(reply(lines.slice(0, 2)));
+    await expect(request()).rejects.toThrow('模型回复不完整');
+    vi.mocked(safeFetchJson).mockResolvedValueOnce(reply(lines));
+    expect((await request()).head).toHaveLength(4);
   });
+
   it('repairs fenced JSON, trailing commas, aliases, and structured reaction objects', () => {
-    const pack = parseAvatarTouchReactionPack({
+    const pack = parseAvatarTouchReactionPackPartial({
       content: `Here is the pack:
 \`\`\`json
 {
@@ -230,7 +235,7 @@ Thanks!`,
   });
 
   it('accepts the exact Chinese labels shown to the model and user', () => {
-    const pack = parseAvatarTouchReactionPack({
+    const pack = parseAvatarTouchReactionPackPartial({
       choices: [{ message: { content: JSON.stringify({
         '手或手臂': [{ text: '手给你。', performance: { emotion: 'happy', gesture: 'wave', camera: 'medium', gaze: 'viewer', intensity: 0.7 } }],
         '肩膀或身体': [{ text: '别突然靠这么近。', performance: { emotion: 'surprised', gesture: 'lean-back', camera: 'medium', gaze: 'viewer', intensity: 0.7 } }],
@@ -254,7 +259,7 @@ Thanks!`,
         items: [{ text: '轻一点。', performance: { emotion: 'calm', gesture: 'idle', camera: 'medium', gaze: 'viewer', intensity: 0.5 } }],
       },
     ]);
-    const pack = parseAvatarTouchReactionPack({
+    const pack = parseAvatarTouchReactionPackPartial({
       choices: [{ message: { content: [{ type: 'text', text: content }] } }],
     }, ['hand', 'body']);
 
@@ -284,14 +289,14 @@ Thanks!`,
         performance: { emotion: 'happy', gesture: 'tilt', camera: 'medium', gaze: 'viewer', intensity: 0.7 },
       }],
     };
-    const pack = parseAvatarTouchReactionPack(raw, ['head'], [], 'ja');
+    const pack = parseAvatarTouchReactionPackPartial(raw, ['head'], [], 'ja');
     expect(pack?.head?.[0]).toMatchObject({
       text: '别把我的头发揉乱。',
       translation: '髪をくしゃくしゃにしないで。',
     });
-    expect(parseAvatarTouchReactionPack({
+    expect(parseAvatarTouchReactionPackPartial({
       head: [{ text: '缺少译文。', performance: { emotion: 'calm', gesture: 'idle' } }],
-    }, ['head'], [], 'ja')).toBeNull();
+    }, ['head'], [], 'ja').head).toBeUndefined();
   });
 
   it('keeps valid zones visible to diagnostics without issuing a repair request', () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toAnthropicRequest } from './anthropicApi';
 import { autoBindUniquePreset, resolveAuxiliaryApi, slotFromPreset } from './apiSlots';
-import { configFromPreset } from './apiPresetSwitch';
 import { resolveAppDialogueApi, resolveDialogueApi } from './characterApi';
 import { resolveDialogueLlmParams } from './dialogueLlmParams';
 import { REASONING_EFFORTS, withReasoningEffort, type ReasoningEffort } from './reasoningEffort';
@@ -139,7 +138,6 @@ describe('强度跟着哪一份配置走', () => {
 
   it('切到没设强度的预设会清掉上一条的', () => {
     const preset: ApiPreset = { id: 'p', name: 'p', config: { baseUrl: RELAY, apiKey: 'k', model: 'gpt-5' } };
-    expect({ ...main, ...configFromPreset(preset) }.reasoningEffort).toBeUndefined();
     expect({ ...main, ...slotFromPreset(preset) }.reasoningEffort).toBeUndefined();
     expect(slotFromPreset({ ...preset, config: { ...preset.config, reasoningEffort: 'max' } }).reasoningEffort).toBe('max');
   });

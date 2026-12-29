@@ -12,7 +12,7 @@ import {getCharacterStyle,subscribeCharacterStyle} from '../../apps/room3d/chibi
 import type {HairSettings,Parts,Motion} from '../../apps/room3d/chibi/types';
 import type {LayeringReport} from '../../apps/room3d/chibi/garmentLayering';
 export type {Parts,Motion};
-export const Puppet=React.memo(function Puppet({view,parts,yaw,motion,wire,playing,appearance='outfit',hair,focus='body',wardrobeStyle,wardrobeReplay=0,onLayeringReport,onPerformancePause}:{view?:{x:number;y:number;zoom:number};onPerformancePause?:()=>void;onLayeringReport?:(report:LayeringReport|undefined)=>void;focus?:'body'|'head';wardrobeStyle?:HairSettings['wardrobeStyle'];wardrobeReplay?:number;hair?:HairSettings;parts:Parts;yaw:number;motion:Motion;wire:boolean;playing:boolean;appearance?:'skin'|'hair'|'outfit'}){
+export const Puppet=React.memo(function Puppet({view,parts,yaw,motion,wire,playing,appearance='outfit',hair,focus='body',wardrobeStyle,onLayeringReport,onPerformancePause}:{view?:{x:number;y:number;zoom:number};onPerformancePause?:()=>void;onLayeringReport?:(report:LayeringReport|undefined)=>void;focus?:'body'|'head';wardrobeStyle?:HairSettings['wardrobeStyle'];hair?:HairSettings;parts:Parts;yaw:number;motion:Motion;wire:boolean;playing:boolean;appearance?:'skin'|'hair'|'outfit'}){
  const host=useRef<HTMLDivElement>(null),rig=useRef<ReturnType<typeof buildBody>>(),wake=useRef(()=>{});
  type Outfit={attach():void;dispose():void;updatePose?():void;updateColors?:(value:HairSettings['wardrobeColors'])=>void;layeringReport?:LayeringReport};
  const outfitRef=useRef<Outfit>();
@@ -92,7 +92,7 @@ export const Puppet=React.memo(function Puppet({view,parts,yaw,motion,wire,playi
   let started:number|undefined;
   const pose={root:body.root,sample(t:number){started??=t;loop.time=(t-started)%clip.duration;mixer.update(0);}};posing.current=pose;wake.current();
   return()=>{mixer.stopAllAction();mixer.uncacheRoot(body.root);if(posing.current===pose)posing.current=undefined;};
- },[body,wardrobeStyle,wardrobeReplay]);
+ },[body,wardrobeStyle]);
  useEffect(()=>{
   if(!body||rig.current!==body)return;
   let cancelled=false;const controller=new AbortController();

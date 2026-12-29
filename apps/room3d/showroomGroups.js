@@ -1,5 +1,5 @@
 // Kitchen furniture groups keep the work aisle and coffee station reachable.
-export const FURNITURE_GROUPS={
+const FURNITURE_GROUPS={
   "kitchenWork": {
     "members": [
       [
@@ -55,7 +55,7 @@ export const FURNITURE_GROUPS={
     ]
   }
 };
-export const SHOWROOM_ZONES={
+const SHOWROOM_ZONES={
   "kitchen": [
     {
       "id": "work",
@@ -125,11 +125,11 @@ export const SHOWROOM_ZONES={
     }
   ]
 };
-export function groupItems(zone){
+function groupItems(zone){
  const members=zone.group?FURNITURE_GROUPS[zone.group]?.members:zone.members;
  if(!members)throw Error('未找到家具组合：'+zone.group);
- const [x,z]=zone.at||[0,0],rotation=zone.rotation||0,angle=rotation*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
- return members.map(([id,dx,dz,r=0,color=null])=>[id,+(x+c*dx+s*dz).toFixed(4),+(z-s*dx+c*dz).toFixed(4),(r+rotation)%360,color]);
+ const [x,z]=zone.at||[0,0];
+ return members.map(([id,dx,dz,r=0,color=null])=>[id,+(x+dx).toFixed(4),+(z+dz).toFixed(4),r,color]);
 }
 export function showroomItems(key){return SHOWROOM_ZONES[key].flatMap(groupItems);}
 

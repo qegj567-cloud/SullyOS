@@ -118,8 +118,7 @@ const ALL_APPS: AppConfig[] = [
   { id: AppID.Companion, name: '同行', icon: 'Companion', color: 'emerald' },
   { id: AppID.GroupChat, name: '群聊', icon: 'GroupChat', color: 'violet' },
   { id: AppID.Room, name: '小小窝', icon: 'Room', color: 'rose' },
-  // 家园不再做独立桌面图标，改从「小小窝 · 像素家园」里进入（openApp(AppID.WorldHome) 仍可渲染）
-  // { id: AppID.WorldHome, name: '家园', icon: 'WorldHome', color: 'emerald' },
+  // 家园没有独立桌面图标，从「小小窝 · 家园」里进入
   { id: AppID.CheckPhone, name: '查手机', icon: 'CheckPhone', color: 'slate' },
   { id: AppID.DesktopPet, name: '随行桌宠', icon: 'DesktopPet', color: 'amber' },
   { id: AppID.FriendFeed, name: '哔哔', icon: 'FriendFeed', color: 'emerald' },

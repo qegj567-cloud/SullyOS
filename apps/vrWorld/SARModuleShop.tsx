@@ -31,7 +31,6 @@ import {
 } from '../../utils/vrWorld/sarModuleShop';
 import { buySARModuleWithPayment, consumeOwnedSARModule, ensureSARCommerce, newSARPurchaseId, readSARCommerceView, refreshSARModuleShelf } from '../../utils/vrWorld/sarCommerce';
 import { quoteSARModulePrice, type SARModuleBenefits, type SARModulePriceQuote } from '../../utils/vrWorld/sarFamiliarity/discounts';
-import { FISHING_MARKET_STORAGE_KEY } from '../../utils/vrWorld/fishingMarket';
 import {
     installSARModuleOnCharacter,
     installSARModuleOnUser,
@@ -170,10 +169,9 @@ export const SARModuleShopOverlay: React.FC<{
         let live=true;
         const refresh=()=>{try{const value=readSARCommerceView();if(live)acceptCommerce(value);}catch(cause){if(live)setPaymentError(cause instanceof Error?cause.message:'余额读取失败');}};
         void ensureSARCommerce().then(value=>{if(live){acceptCommerce(value);setReady(true);}}).catch(cause=>{if(live)setPaymentError(cause.message);});
-        const onStorage=(event:StorageEvent)=>{if(event.key===FISHING_MARKET_STORAGE_KEY)refresh();};
-        window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',onStorage);window.addEventListener('focus',refresh);
+        window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('focus',refresh);
         const timer=window.setInterval(refresh,30000);
-        return()=>{live=false;window.clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',onStorage);window.removeEventListener('focus',refresh);};
+        return()=>{live=false;window.clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('focus',refresh);};
     },[]);
     useEffect(() => {
         const expiresAt = Math.min(...(benefits?.discounts || []).map(discount => discount.expiresAt).filter(at => at > quoteAt));
@@ -213,45 +211,6 @@ export const SARModuleShopOverlay: React.FC<{
         const timer = window.setTimeout(() => setReceipt(null), 1700);
         return () => window.clearTimeout(timer);
     }, [receipt]);
-
-    useEffect(() => {
-        const target = window as typeof window & {
-            render_game_to_text?: () => string;
-            advanceTime?: (milliseconds: number) => void;
-        };
-        const previousRender = target.render_game_to_text;
-        const previousAdvance = target.advanceTime;
-        const render = () => JSON.stringify({
-            screen: 'sar_module_shop',
-            view,
-            entry: capturedTarget ? 'captured-character' : 'counter',
-            capturedTarget: capturedTarget?.name || null,
-            day: state.market.dayKey,
-            rollsRemaining: state.market.rollsRemaining,
-            balance,
-            offers: offers.map(module => ({ id: module.id, title: module.title, price: quoteSARModulePrice(module, benefits, quoteAt).price, originalPrice: module.price, discount: quoteSARModulePrice(module, benefits, quoteAt).label, owned: state.inventory[module.id] || 0 })),
-            inventory: inventoryModules.map(module => ({ id: module.id, title: module.title, count: state.inventory[module.id] || 0 })),
-            selected: selected?.title || null,
-            allowCharacterModules: allowReverse,
-            installation: installing ? {
-                module: installing.title,
-                phase: installPhase,
-                target: installTarget?.name || null,
-                configuration: installConfiguration?.keyword || null,
-                reverseInstall,
-            } : null,
-        });
-        target.render_game_to_text = render;
-        target.advanceTime = () => undefined;
-        return () => {
-            if (target.render_game_to_text === render) {
-                if (previousRender) target.render_game_to_text = previousRender;
-                else delete target.render_game_to_text;
-            }
-            if (previousAdvance) target.advanceTime = previousAdvance;
-            else delete target.advanceTime;
-        };
-    }, [allowReverse, capturedTarget?.name, installConfiguration?.keyword, installPhase, installTarget?.name, installing, inventoryModules, offers, reverseInstall, selected, state.inventory, state.market.dayKey, state.market.rollsRemaining, view, balance, benefits, quoteAt]);
 
     const roll = async () => {
         if (state.market.rollsRemaining <= 0 || payingRef.current || !ready) return;

@@ -22,12 +22,12 @@ function Harness() {
     useEffect(() => { (window as any).facilityQA = { os, setView }; });
     const close = () => setView('closed');
     if (view === 'inspector') return <SARObjectInspector title="安全区检查" onClose={close}><div style={{height:1400}}>长篇物品详情</div></SARObjectInspector>;
-    if (view === 'cabinet') return <SARAssemblyCabinetOverlay characters={os.characters} characterGroups={os.characterGroups} apiConfig={os.apiConfig} groups={os.groups} userProfile={os.userProfile} onClose={close}/>;
+    if (view === 'cabinet') return <SARAssemblyCabinetOverlay characters={os.characters} characterGroups={os.characterGroups} apiConfig={os.apiConfig} userProfile={os.userProfile} onClose={close}/>;
     if (view === 'gacha') return <React.Profiler id="gacha" onRender={(_id, _phase, duration) => { ((window as any).gachaCommits ||= []).push(duration); }}><SARGachaOverlay onClose={close}/></React.Profiler>;
     if (view === 'modules') return <SARModuleShopOverlay npcEnabled onClose={close}/>;
     if (view === 'warehouse' || view === 'settings') return <SARHubPanels panel={view} characters={os.characters} userProfile={os.userProfile} npcEnabled onChangeNpc={() => {}} caianMet onRequestRewind={() => {}} onClose={close} backRef={backRef}/>;
     if (view === 'water' || view === 'board') return <FishingMarketOverlay apiConfig={{baseUrl:"https://board-qa.invalid/v1",apiKey:"qa",model:"qa"}} key={view} initialEntry={view} characters={os.characters} userProfile={os.userProfile} onClose={close} onCharacterTrip={async (char, mode) => { ((window as any).facilityTripCalls ||= []).push({ id: char.id, mode }); return (window as any).facilityTripHandler ? (window as any).facilityTripHandler() : { ok: false, reason: 'qa' }; }}/>;
-    if (view === 'garden') return <React.Suspense fallback={<p>打开箱庭…</p>}><Garden characters={os.characters} userProfile={os.userProfile} demo onClose={close} onCharacterTrip={async () => ({ ok: false, reason: 'qa' })}/></React.Suspense>;
+    if (view === 'garden') return <React.Suspense fallback={<p>打开箱庭…</p>}><Garden characters={os.characters} userProfile={os.userProfile} onClose={close} onCharacterTrip={async () => ({ ok: false, reason: 'qa' })}/></React.Suspense>;
     if (view === 'caian' || view === 'aiven') return <SARFamiliarityDialog npc={view} onEditUserChibi={() => {}} onClose={close}/>;
     return <p>设施已关闭</p>;
 }

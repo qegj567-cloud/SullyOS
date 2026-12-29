@@ -3,7 +3,7 @@
  *
  * - 容器自适应父宽 + 父高,默认填满,但用 maxWidth 限制宽屏不要无限拉
  * - 内部坐标系: 整张纸 = 100% x 100%, 每个 placement 用 % 落位
- * - 装饰: 左侧装订环 + 顶部 lace + 散落贴纸(由父级传入)
+ * - 装饰: 左侧装订环 + 散落贴纸(由父级传入)
  *
  * 不负责日期头/翻页/编辑 — 只画一张纸的内容。
  */
@@ -40,10 +40,6 @@ const JournalCanvas: React.FC<Props> = ({
     pages.forEach(p => pageMap.set(p.id, p));
     const fragMap = new Map<string, HandbookFragment>();
     pages.forEach(p => p.fragments?.forEach(f => fragMap.set(f.id, f)));
-
-    // v2: 强调预算 lint 退役 — slot charBudget 已经卡住字数, prompt 也限制 emphasis 上限
-    // 老数据 (无 slotRole) 渲染时 SlotRenderer 自动 fallback 到 JournalFragmentCard,
-    // 那一路也不再依赖外部 lint (老 entry 重新打开就是了)
 
     // 用 date 当种子, 决定纸张底纹: 网格 / 横线 / 净色
     // 像真实日记本 — 纸先于贴纸存在
@@ -107,7 +103,7 @@ const JournalCanvas: React.FC<Props> = ({
                 ...paperBg,
             }}
         >
-            <BinderRings count={11} tone="silver" />
+            <BinderRings count={11} />
 
             {/* 左侧装订线 */}
             <div

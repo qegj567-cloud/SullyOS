@@ -1,9 +1,9 @@
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 const m=vi.hoisted(()=>({load:vi.fn()}));
-vi.mock('./dailySchedule',()=>({getDailyScheduleForChar:m.load}));
+vi.mock('./dailySchedule',async original=>({...await original<typeof import('./dailySchedule')>(),getDailyScheduleForChar:m.load}));
 import {ContextBuilder} from './context';
 import {DatePrompts} from './datePrompts';
-import {buildHomeConversationPrompt} from './homeConversation';
+import {buildHomeConversationPayload} from './homeConversation';
 const char:any={id:'c',name:'C',scheduleFeatureEnabled:true,customTimezoneEnabled:true,customTimezone:'America/New_York'};
 const user:any={name:'U'};
 const schedule={slots:[{startTime:'00:00',activity:'夜间安排'},{startTime:'09:00',activity:'日程标记画画'},{startTime:'22:00',activity:'晚间安排'}]};
@@ -30,7 +30,10 @@ it('private-chat split injects schedule once, worker templates defer it to execu
  m.load.mockClear();expect(await ContextBuilder.buildVolatileCoreState(char,{scheduleDelivery:'worker'})).not.toContain('日程标记画画');expect(m.load).not.toHaveBeenCalled();
 });
 it('home and date peek both include the same schedule without emotion opt-in',async()=>{
- const home=await buildHomeConversationPrompt(char,user,{roomId:'r',roomName:'客厅',present:true,busy:false,activity:'',actions:[]});
+ const home=JSON.stringify(await buildHomeConversationPayload({char,user,api:{} as any,
+  scene:{roomId:'r',roomName:'客厅',present:true,busy:false,activity:'',actions:[]},
+  records:[{id:'u',at:Date.now(),actor:'user',kind:'message',source:'user',text:'在吗',roomId:'r',roomName:'客厅'}],
+  signal:new AbortController().signal}));
  const peek=await DatePrompts.buildPeekPayload({char,userProfile:user,allMsgs:[],emojis:[]});
  for(const text of [home,peek.messages[0].content])expect(text).toContain('日程标记画画');
  // 线下时间感知关闭时见面纯架空，不带今日实时日程
@@ -39,5 +42,5 @@ it('home and date peek both include the same schedule without emotion opt-in',as
 });
 
 it('the lightweight role-settings entry also sees an enabled schedule',async()=>{
- expect(await ContextBuilder.buildRoleSettingsContext(char,{skipMemories:true})).toContain('日程标记画画');
+ expect(await ContextBuilder.buildRoleSettingsContext(char)).toContain('日程标记画画');
 });

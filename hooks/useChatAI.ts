@@ -5,28 +5,24 @@ import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancell
 import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
 import { useState, useRef, useEffect, useSyncExternalStore, MutableRefObject } from 'react';
-import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, CharacterBuff, Amsg2ExpiredNoticeRecord, DialogueApiConfig, APIConfig } from '../types';
+import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, Amsg2ExpiredNoticeRecord, DialogueApiConfig, APIConfig } from '../types';
 import { DB } from '../utils/db';
 import { warnOnSaveFailure } from '../utils/saveFailureNotice';
-import { ChatPrompts } from '../utils/chatPrompts';
-import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
+import { safeFetchJson } from '../utils/safeApi';
 import { isOutputLimitError, outputLimitChatNote, outputLimitMessageFixed } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import type { ApiCallMeta } from '../utils/apiCallLog';
 import { KeepAlive } from '../utils/keepAlive';
-import { ContextBuilder } from '../utils/context';
 import { ChatParser } from '../utils/chatParser';
 // 思考链 / HTML / MCD / memoryPalace 注入已下沉到 chatRequestPayload；这里不再直接调用
 import { loadMusicPlaybackSnapshot, loadMusicHooks } from '../context/MusicContext';
 import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
-import { countDigestChanges, incrementDigestRound, runCognitiveDigestion, detectPersonalityStyle, MEMORY_DIGEST_FINISHED_EVENT } from '../utils/memoryPalace';
-// evolveFlowNarrative 保留为低频深刷新备用，日常意识流由副 API 的情绪评估同轮产出（innerState 字段）
-// import { evolveFlowNarrative } from '../utils/scheduleGenerator';
+import { countDigestChanges, incrementDigestRound, runCognitiveDigestion, MEMORY_DIGEST_FINISHED_EVENT } from '../utils/memoryPalace';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import type { DigestResult } from '../utils/memoryPalace';
 // 麦当劳: useChatAI 现在只读 McdMiniApp 当前快照注入 system prompt + 给 LLM 一个
 // UI 钩子工具 propose_cart_items。MCP 实际调用都在 McdMiniApp 组件内做, useChatAI
-// 不再 import callMcdTool / normalizeMcdToolName / isMcdConfigured / 旧 prompt。
+// 不 import callMcdTool / isMcdConfigured。
 import { MCD_PROPOSE_TOOL, autoFixProposalCodesByName } from '../utils/mcdToolBridge';
 // 瑞幸: 与麦当劳同构, 只读 LuckinMiniApp 快照注入 + propose_cart_items UI 钩子工具
 import { LUCKIN_PROPOSE_TOOL, autoFixProposalCodesByName as autoFixLuckinProposalCodesByName, fetchOpenAIToolsForLuckin, inferCardKind as inferLuckinCardKind } from '../utils/luckinToolBridge';
@@ -581,38 +577,19 @@ export const useChatAI = ({
     }, [char?.id]);
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [tokenBreakdown, setTokenBreakdown] = useState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string } | null>(null);
-    const [lastSystemPrompt, setLastSystemPrompt] = useState<string>('');
-
-    // 意识流：由副 API 的情绪评估同轮产出（innerState 字段）
-    // 下一轮 system prompt 会把它作为角色的内心状态注入
-    const [evolvedNarrative, setEvolvedNarrative] = useState<string>('');
 
     // 云端情绪评估安全网到点时判断「用户现在看的还是不是布防那个角色」用（防止过期
     // 定时器把当前角色的徽章错熄）。定时器本体在模块级 cloudEmotionTimers（按角色记）。
     const currentCharIdRef = useRef<string | null>(null);
     currentCharIdRef.current = char?.id ?? null;
 
-    // 切换角色时重置
-    useEffect(() => {
-        setEvolvedNarrative('');
-    }, [char?.id]);
-
     // ─── 云端情绪评估的回程 ───────────────────────────────────────────────────
     //
-    // 即时对话的情绪评估在 worker 跑 (副 API)，结果随回复回来后 activeMsgRuntime 落 buff 并广播
-    // innerState。这里只把 innerState 喂回 evolvedNarrative (下一轮 system prompt 用)，再熄灭徽章。
+    // 即时对话的情绪评估在 worker 跑 (副 API)，结果随回复回来后由 activeMsgRuntime 落地。
+    // 这里只负责熄灭徽章。
     useEffect(() => {
         if (!char?.id) return;
         const charIdAtMount = char.id;
-
-        const innerStateHandler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (detail?.charId !== charIdAtMount) return;
-            if (typeof detail?.innerState === 'string') {
-                setEvolvedNarrative(detail.innerState.trim());
-            }
-        };
-        window.addEventListener('emotion-innerstate-updated', innerStateHandler);
 
         // 上云的评估有结论了（worker 推回后由 activeMsgRuntime / 收尾判定派发）→ 熄灭 "情绪更新中".
         const emotionDoneHandler = (e: Event) => {
@@ -624,7 +601,6 @@ export const useChatAI = ({
         window.addEventListener(CHAT_GEN_EVENTS.emotionDone, emotionDoneHandler);
 
         return () => {
-            window.removeEventListener('emotion-innerstate-updated', innerStateHandler);
             window.removeEventListener(CHAT_GEN_EVENTS.emotionDone, emotionDoneHandler);
         };
     }, [char?.id]);
@@ -657,12 +633,11 @@ export const useChatAI = ({
 
     const triggerAI = async (
         currentMsgs: Message[],
-        overrideApiConfig?: { baseUrl: string; apiKey: string; model: string },
         /** replaces：重新生成要换下来的旧消息。新回复完整落库后才删，停止或失败时原样留着。 */
         opts?: { skipEmotionInjection?: boolean; rerollPrompt?: string; replaces?: number[] },
     ) => {
         if (isTyping || !char) return;
-        const effectiveApi = resolveDialogueApi(apiConfig, char, overrideApiConfig);
+        const effectiveApi = resolveDialogueApi(apiConfig, char);
         if (!effectiveApi.baseUrl) { addToast('请先在设置中填写 API', 'error'); return; }
         // 发送这一刻的播放状态，用于注入「user 正在听什么 + 当前歌词窗口」。读模块级快照而不订阅
         // 音乐上下文：订阅的话放歌时整个聊天页会跟着播放进度重渲染。
@@ -673,7 +648,7 @@ export const useChatAI = ({
             : DB.getRecentMessagesByCharId(char.id, CHAT_REFRESH_FULL_LIMIT);
 
         // 重 roll（回溯重生）时不带入上一轮的情绪余波：清掉 buff 注入（buffInjection/activeBuffs）和
-        // 意识流（innerState/evolvedNarrative），让主回复与情绪评估两边都从干净状态独立重新生成——
+        // 意识流（innerState），让主回复与情绪评估两边都从干净状态独立重新生成——
         // 否则上一次生成留下的情绪 buff 与内心独白会被原样再注入，两次 roll 受同一情绪底色裹挟，失去独立性。
         // charForGen 只是本地浅拷贝（清空 buff 字段），不落 DB，不影响角色持久化的情绪状态——
         // 紧接着重跑的情绪评估会基于新回复覆写出新的 buff/innerState。
@@ -1009,7 +984,6 @@ export const useChatAI = ({
                 char: charForGen, userProfile, groups, emojis, categories,
                 homePhoneContext:homePhoneContext?.(),
                 historyMsgs: contextMsgs,
-                recentMsgsHint: currentMsgs,
                 contextLimit: limit,
                 contextHighWaterMark: contextRange?.hwm,
                 realtimeConfig,
@@ -1067,9 +1041,6 @@ export const useChatAI = ({
             const historyTotalChars = cleanedApiMessages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : JSON.stringify(m.content).length), 0);
             console.log(`📊 [Context Debug] system_prompt_chars=${systemPromptLength} | history_msgs=${historyMsgCount} | history_chars=${historyTotalChars} | total_msgs_in_array=${fullMessages.length} | contextLimit=${limit}`);
 
-            // Save for dev debug viewer
-            setLastSystemPrompt(systemPrompt);
-
             // 3. 情绪评估 (副 API). 直接复用已 build 好的 systemPrompt 和 cleanedApiMessages，确保情绪
             //    评估和主 API 看到的上下文完全一致；同时产出 innerState（意识流），注入下一轮 system prompt。
             //    未单独配置情绪 API 时回退到主 apiConfig。
@@ -1103,9 +1074,6 @@ export const useChatAI = ({
                 setEmotionStatus('evaluating');
                 evaluateEmotionBackground(charForGen, userProfile, systemPrompt, cleanedApiMessages, emotionApi, replyRun.signal,
                     replyRun.secretSourceIds.then(ids => ids.length ? {source: 'chat' as const, messageIds: ids} : undefined))
-                    .then((innerState) => {
-                        if (innerState) setEvolvedNarrative(innerState);
-                    })
                     .finally(() => {
                         setEmotionStatus('');
                     });
@@ -1211,7 +1179,7 @@ export const useChatAI = ({
             // 3. API Call (safe parsing: prevents "Unexpected token <" on HTML error pages)
             // 温度 / 流式：优先读 effectiveApi（用户在设置里保存的值或预设值），
             // 缺省时回退到主 apiConfig，再回退默认值（temp=0.85, stream=false）。
-            // safeResponseJson 已能透明拼接 SSE 响应，所以打开 stream 后无需改下游。
+            // safeFetchJson 已能透明拼接 SSE 响应，所以打开 stream 后无需改下游。
             const apiT0 = performance.now();
             const userStream = (effectiveApi as any).stream ?? apiConfig.stream ?? false;
             // 思考过程展示开启时显式向后端请求 extended thinking（取值规则见 resolveDialogueLlmParams）。
@@ -2759,9 +2727,6 @@ export const useChatAI = ({
                         setMemoryPalaceStatus('');
                     });
             }
-
-            // 意识流进化现在由副 API 的情绪评估同轮产出（innerState 字段），
-            // 不再需要独立的后台 API 调用，也不再分散主 API 注意力。
         }
     };
 
@@ -2787,7 +2752,5 @@ export const useChatAI = ({
         tokenBreakdown,
         setLastTokenUsage, // Allow manual reset if needed
         triggerAI,
-        lastSystemPrompt,
-        evolvedNarrative,
     };
 };

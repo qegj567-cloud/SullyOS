@@ -139,8 +139,7 @@ const affinityInputsFromMessage = (message: Message | undefined, actors: Charact
     if (Array.isArray(values)) return values
         .map(value => normalizeAffinityInput(value, actors.find(actor => actor.id === value?.characterId)))
         .filter((value): value is StoryAffinityInput => Boolean(value));
-    const legacy = normalizeAffinityInput(message?.metadata?.theaterAffinityInput, actors[0]);
-    return legacy ? [legacy] : [];
+    return [];
 };
 
 interface AffinityDraft { delta: number; reason: string; awareness: 'noticed' | 'unnoticed'; }
@@ -300,7 +299,7 @@ export const StoryOutput: React.FC<{ content: string; onChoose?: (text: string) 
 };
 
 const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, onEdit, onOpenVectorMemory, onOpenArchives, onOpenTimeline, onOpenArchiveReview, archiveError, onArchiveError, onArchiveSaved, onEntryChange }) => {
-    const { characters, userProfile, apiConfig, memoryPalaceConfig, remoteVectorConfig, updateCharacter, addToast } = useOS();
+    const { characters, userProfile, apiConfig, memoryPalaceConfig, remoteVectorConfig, addToast } = useOS();
     const gameComposer = useGameComposer();
     const threadId = storyTheaterThreadId(entry.id);
     const actors = useMemo(() => characters.filter(char => entry.characterIds.includes(char.id)), [characters, entry.characterIds]);

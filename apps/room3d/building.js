@@ -1,4 +1,4 @@
-import {ROOM_HALF,ROOM_SCALE} from './dimensions.js';
+import {ROOM_HALF} from './dimensions.js';
 // Building segments share the furniture editor's placement and history system.
 export const BUILDING_LENGTH=1.2;
 export const BUILDING_ASSETS=[
@@ -18,15 +18,4 @@ export function snapBuildingToEdge(item){
  const closest=Object.keys(ROOM_EDGES).sort((a,b)=>Math.abs(item[ROOM_EDGES[a].axis]-ROOM_EDGES[a].at)-Math.abs(item[ROOM_EDGES[b].axis]-ROOM_EDGES[b].at))[0];
  const edge=ROOM_EDGES[closest];
  return Math.abs(item[edge.axis]-edge.at)<.42?placeBuildingOnEdge(item,closest):item;
-}
-// Replace only the occupied interval of an existing exterior wall.
-export function exteriorWallRemainders(items,catalog){
- const original={back:[[-ROOM_HALF.x,ROOM_HALF.x]],left:[[-ROOM_HALF.z,ROOM_HALF.z]],right:[[-ROOM_HALF.z,-1.82*ROOM_SCALE]],front:[]},result={};
- for(const item of items){
-  if(item.stored||!catalog.find(a=>a.id===item.assetId)?.building)continue;
-  const key=buildingEdge(item);if(!key)continue;
-  const along=ROOM_EDGES[key].axis==='x'?'z':'x',half=(item.length??BUILDING_LENGTH)/2,start=item[along]-half,end=item[along]+half;
-  result[key]=(result[key]??original[key]).flatMap(([a,b])=>end<=a||start>=b?[[a,b]]:[[a,Math.min(b,start)],[Math.max(a,end),b]].filter(([x,y])=>y-x>.001));
- }
- return result;
 }

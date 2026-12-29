@@ -6,7 +6,7 @@ import React from 'react';
 import { CharacterProfile } from '../../types';
 import { LifestreamDepth } from '../../utils/handbookGenerator';
 import { PAPER_TONES, CUTE_STACK, WashiTape } from './paper';
-import { HeartSticker, StarSticker, SparkleDot } from './stickers';
+import { HeartSticker, StarSticker } from './stickers';
 import { Sparkle, X } from '@phosphor-icons/react';
 import TokenImg from '../os/TokenImg';
 

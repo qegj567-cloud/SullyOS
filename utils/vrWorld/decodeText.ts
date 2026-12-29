@@ -116,7 +116,7 @@ export function decodeBytes(buf: ArrayBuffer, forced?: string): DecodeResult {
 }
 
 /** 直接解码一个 File（读 ArrayBuffer + 识别编码）。 */
-export async function decodeTextFile(file: File, forced?: string): Promise<DecodeResult> {
+export async function decodeTextFile(file: File): Promise<DecodeResult> {
     const buf = await file.arrayBuffer();
-    return decodeBytes(buf, forced);
+    return decodeBytes(buf);
 }

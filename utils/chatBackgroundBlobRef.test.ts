@@ -6,17 +6,18 @@ import { describe, expect, it } from 'vitest';
 // 二进制在 IndexedDB 里。令牌直接塞进裸 <img src> / CSS url() 就是一张裂图，所以：
 //   · 设置弹窗里的缩略图走 TokenImg；
 //   · 聊天页根容器的背景先用 useBlobRefUrl 解析成可用地址再拼进 url()；
-//   · 上传时用 processImageToBlob + putImageBlob 产出令牌，别再写回 base64
+//   · 应用装扮时用 migrateDataUrlToRef 产出令牌，别再写回 base64
 //     （写端漏改的话，用户新设的背景又变成几 MB 的 data URL 塞在角色行里）。
 const chatSource = readFileSync(path.resolve(__dirname, '../apps/Chat.tsx'), 'utf8');
-const modalsSource = readFileSync(path.resolve(__dirname, '../components/chat/ChatModals.tsx'), 'utf8');
+const applySource = readFileSync(path.resolve(__dirname, './chatDecoration.ts'), 'utf8');
+const modalsSource =readFileSync(path.resolve(__dirname, '../components/chat/ChatModals.tsx'), 'utf8');
 const decorationSource = readFileSync(path.resolve(__dirname, '../components/chat/ChatDecorationPanel.tsx'), 'utf8');
 
 describe('聊天背景的 blobref 读写路径', () => {
-  it('上传后存的是令牌，不是 base64', () => {
-    expect(chatSource).toContain('const blob = await processImageToBlob(file, { skipCompression: true });');
-    expect(chatSource).toContain('updateCharacter(char.id, { chatBackground: ref });');
-    expect(chatSource).not.toContain('updateCharacter(char.id, { chatBackground: dataUrl });');
+  it('应用装扮时写进角色的是令牌，不是 base64', () => {
+    expect(applySource).toContain('await migrateDataUrlToRef(p.background.image)');
+    expect(applySource).toContain('character.chatBackground=ref;');
+    expect(applySource).not.toContain('character.chatBackground=p.background.image');
   });
 
   it('聊天页背景先用 useBlobRefUrl 解析再拼进 CSS url()', () => {

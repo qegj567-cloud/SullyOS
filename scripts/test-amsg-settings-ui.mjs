@@ -224,28 +224,6 @@ try {
   assert.equal(await config.getByRole('button', { name: '生成连接码', exact: true }).count(), 0);
   await subnav.getByRole('tab', { name: '后台连接', exact: true }).click();
   await config.getByText('已保存后台连接', { exact: true }).waitFor();
-  // Reconfiguration is an explicit choice, and a historic success marker does
-  // not bypass a fresh check of the connection currently shown in the form.
-  await config.getByRole('button', { name: '重新配置', exact: true }).click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await config.getByRole('region', { name: '重新配置向导', exact: true }).waitFor();
-  await page.screenshot({ path: `${out}/reconfigure-390.png`, animations: 'disabled' });
-  await config.getByRole('button', { name: '保留后台，重新配置', exact: true }).click();
-  assert.equal(await detail.getByRole('button', { name: '验证后继续', exact: true }).isEnabled(), false);
-  await config.getByRole('button', { name: '重新连接并验证', exact: true }).click();
-  await detail.getByRole('button', { name: '下一步', exact: true }).click();
-  await config.getByText('让消息送达手机', { exact: true }).waitFor();
-  await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
-  await config.getByText('确认后台连接', { exact: true }).waitFor();
-  await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
-  await config.getByRole('button', { name: '后台也重新部署', exact: true }).click();
-  await config.getByRole('button', { name: '粘贴 Cloudflare API Token', exact: true }).waitFor();
-  assert.equal(await config.getByRole('textbox', { name: '粘贴连接码', exact: true }).count(), 0);
-  await page.screenshot({ path: `${out}/reconfigure-token-390.png`, animations: 'disabled' });
-  await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
-  await config.getByRole('button', { name: '取消重新配置', exact: true }).click();
-  await config.getByText('已保存后台连接', { exact: true }).waitFor();
-  await page.setViewportSize({ width: 390, height: 1450 });
   await sidebar.getByRole('tab', { name: '后台管理', exact: true }).click();
   assert.equal(await subnav.getByRole('tab').count(), 4);
   assert.equal(await subnav.getByRole('tab').first().getAttribute('aria-label'), '后台连接');
@@ -258,7 +236,7 @@ try {
   await vapid.getByRole('button', { name: '返回上一级', exact: true }).click();
   assert.equal(await subnav.getByRole('tab', { name: '高级设置', exact: true }).getAttribute('aria-selected'), 'true');
   await subnav.getByRole('tab', { name: '数据管理', exact: true }).click();
-  await config.getByRole('button', { name: '打开云端数据管理', exact: true }).click();
+  await config.getByRole('button', { name: /^按项清理云端数据/ }).click();
   await page.getByRole('dialog', { name: '云端数据管理', exact: true }).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 1);
   await page.getByRole('dialog', { name: '云端数据管理', exact: true }).getByRole('button', { name: '返回上一级', exact: true }).click();

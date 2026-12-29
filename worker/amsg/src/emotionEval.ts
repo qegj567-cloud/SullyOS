@@ -23,7 +23,7 @@ import {FRIEND_FEED_MAIN_PROMPT_PREFIX} from '../../../utils/friendFeedReplyForm
 import {
   EMOTION_EVAL_TIMEOUT_MS,
   requestEmotionEval,
-  restoreEvalPrompt as coreRestoreEvalPrompt,
+  restoreEvalPrompt,
   type EmotionEvalOutcome,
   tagHomeSecretEval,
 } from '../../../utils/emotionEvalCore';
@@ -168,10 +168,6 @@ export const takeEmotionEvalSpec = (
   return isUsableEvalSpec(spec) ? spec : null;
 };
 
-// 占位符还原 / 打码 / 请求内核在 utils/emotionEvalCore.ts。
-// re-export 保住既有导入点（本文件历史上就是它们的家）。
-export { restoreEvalPrompt } from '../../../utils/emotionEvalCore';
-
 /** 一次评估的结局：拿到原文，或者一句能给用户看的短失败原因。 */
 export type AmsgEmotionEvalOutcome = EmotionEvalOutcome;
 
@@ -218,6 +214,6 @@ export const runAmsgEmotionEval = async (
   // out of the emotion prompt while retaining the shared history and live context.
   const emotionMessages = chatMessages.filter(message => !(message.role === 'system'
     && typeof message.content === 'string' && message.content.startsWith(FRIEND_FEED_MAIN_PROMPT_PREFIX)));
-  const result = await requestEmotionEval({ ...api, reasoningEffort: spec.reasoningEffort }, coreRestoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
+  const result = await requestEmotionEval({ ...api, reasoningEffort: spec.reasoningEffort }, restoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
   return result.raw ? {...result, raw: tagHomeSecretEval(result.raw, spec.homeSecretRequestId)} : result;
 };

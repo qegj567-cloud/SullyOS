@@ -70,8 +70,8 @@ async function changeCollection<T>(charId: string, change: (
 }
 
 export async function deliverStickerPack(char: Owner, samples: readonly Sample[],
-    options: { project: Blob; sully: boolean; signal?: AbortSignal }) {
-    const { signal, project, sully } = options;
+    options: { project: Blob; signal?: AbortSignal }) {
+    const { signal, project } = options;
     if (isSelfPet(char.id)) throw new Error('自己的桌宠请直接加入我的表情');
     if (!char.id || !samples.length || !project.size) throw new Error('请先选择要寄出的表情');
     signal?.throwIfAborted();
@@ -99,7 +99,7 @@ export async function deliverStickerPack(char: Owner, samples: readonly Sample[]
             });
             if (!fresh.length) return 0;
             const scoreCard: StickerCard = { type: 'pet_sticker_pack', packId: createLocalId(), charName: char.name,
-                items: fresh, projectRef, sully, received: false };
+                items: fresh, projectRef, received: false };
             const request = tx.objectStore('messages').add({ charId: char.id, role: 'user', type: 'score_card',
                 timestamp: Date.now(), metadata: { scoreCard, deliveryId: pendingKey },
                 content: '[专属表情] ' + fresh.length + ' 张动态表情' });
@@ -188,7 +188,7 @@ export async function receiveStickerPacks(charId: string, packIds: string[], clo
                     names.add(name);
                     hashes.add(hash);
                     table.add({ name, url, contentHash: hash, categoryId: category.id,
-                        chibiSource: { version: 1, projectRef: card.projectRef, pose, sully: card.sully } } satisfies Emoji);
+                        chibiSource: { version: 1, projectRef: card.projectRef, pose } } satisfies Emoji);
                 }
                 received += card.items.length;
                 card.received = true;

@@ -110,7 +110,7 @@ describe('立绘加载失败', () => {
         await act(async () => view.render(createElement(DateSession, {
             char, userProfile: { name: '用户' }, encounterId: 'e', peekStatus: '', messages: [],
             onSendMessage: async () => '', onReroll: async () => '', onExit: () => {}, onEditMessage: () => {},
-            onDeleteMessage: () => {}, onDeleteMessages: async () => {}, onSettings: () => {},
+            onDeleteMessage: () => {}, onDeleteMessages: async () => {},
         } as any)));
         const shown = () => [...host.querySelectorAll('img')].map(img => img.getAttribute('src'));
         expect(shown()).toEqual([char.sprites.normal]);

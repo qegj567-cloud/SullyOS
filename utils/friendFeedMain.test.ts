@@ -74,9 +74,9 @@ it('leaves omitted/malformed replies pending and retries the same cast; explicit
     expect((await readFriendFeed()).notices![0].done).toBe(true);
 });
 
-it('immediate mode leaves queued work for its explicit API call', async () => {
+it('leaves queued immediate replies for their explicit API call', async () => {
     await queued(false);
-    await saveFriendFeedSettings({...defaultFriendFeedSettings(), replyMode: 'immediate'});
+    await saveFriendFeedSettings(defaultFriendFeedSettings());
     expect(await prepareFriendFeedMainTask(char.id)).toBeUndefined();
     expect((await readFriendFeed()).replyJobs![0].lease).toBeUndefined();
 });
@@ -110,7 +110,6 @@ it('public comment text is data to the cloud tool scanner and survives a real to
     expect(round.kind).toBe('tool-request');
     if (round.kind !== 'tool-request') throw Error('expected tools');
     expect(round.toolCalls).toHaveLength(1);
-    expect(round.sanitizedPrefix).not.toContain('requestId');
     const finish = classifyLLMOutput(round.prefix + '\n查到了');
     if (finish.kind !== 'finish') throw Error('expected finish');
     expect(finish.directives).toEqual([{type: 'friend_feed_reply', action}]);
@@ -143,7 +142,7 @@ it('cloud classifier carries the action to the same client post-processor withou
     const result = classifyLLMOutput('我回来了\n' + tag({requestId: task.id, kind: 'comment', postId, comment: '给你留着'}));
     expect(result.kind).toBe('finish');
     if (result.kind !== 'finish') throw Error('expected finish');
-    expect(result.sanitizedBody).not.toContain('FRIEND_FEED');
+    expect(result.cleanedText).not.toContain('FRIEND_FEED');
     expect(result.cleanedText).not.toContain('requestId');
     expect(result.directives).toHaveLength(1);
     await applyAssistantPostProcessing(result.cleanedText, {...context(), directives: result.directives as any});

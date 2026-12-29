@@ -8,7 +8,6 @@ export interface AndroidUpdateManifest {
   apkUrl: string;
   sha256: string;
   sizeBytes: number;
-  publishedAt?: string;
   releaseNotes: string[];
 }
 
@@ -32,7 +31,6 @@ interface ApkInstallerPlugin {
   getInstalledInfo(): Promise<InstalledAndroidAppInfo>;
   verifyApk(options: { path: string; sha256: string }): Promise<VerifiedAndroidApk>;
   installApk(options: { path: string; sha256: string }): Promise<InstallAndroidApkResult>;
-  openInstallPermissionSettings(): Promise<void>;
 }
 
 const ApkInstaller = registerPlugin<ApkInstallerPlugin>('ApkInstaller');
@@ -92,7 +90,6 @@ export const parseAndroidUpdateManifest = (input: unknown): AndroidUpdateManifes
     apkUrl,
     sha256,
     sizeBytes,
-    publishedAt: typeof value.publishedAt === 'string' ? value.publishedAt : undefined,
     releaseNotes: Array.isArray(value.releaseNotes)
       ? value.releaseNotes.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map(item => item.trim())
       : [],

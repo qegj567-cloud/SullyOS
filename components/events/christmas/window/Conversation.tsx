@@ -6,7 +6,7 @@ import './conversation.css';
 export type { TalkState } from './windowDialogue';
 
 type Props = {
-    t:Trip; name:string; user:string; privateCut?:boolean;
+    t:Trip; name:string; user:string;
     onChange:(state:TalkState)=>void;
     onAnswer:(state:TalkState, answer:string, ask:boolean)=>void;
     onStay:()=>void;
@@ -46,10 +46,10 @@ function Sill(){
     </svg>;
 }
 
-export function Conversation({t,name,user,privateCut=false,onChange,onAnswer,onStay,replay,canAsk=false,waiting=false}:Props){
+export function Conversation({t,name,user,onChange,onAnswer,onStay,replay,canAsk=false,waiting=false}:Props){
     const state:TalkState=t.talk||{step:'window'};
     const step=state.step;
-    const scene=conversationText(t,state,user,privateCut);
+    const scene=conversationText(t,state,user);
     const meaningsNow={...meanings,tease:scene.tease};
     const after=quietAfter(state);
     const [draft,write]=useState('');
@@ -153,7 +153,7 @@ export function Conversation({t,name,user,privateCut=false,onChange,onAnswer,onS
             <Sill/>
             {after?line(after):
                 state.snack?line(state.snack==='mine'?'「知道了。原来我刚才说了那么长一段，你只等我松手。」\n我又挑了块最大的，郑重地宣布要自己留着。然后搁到了你那一边。':'「给我留的？」\n我挪开杯子，把它一分为二。大的那半块假装滚错了方向，正好停在你跟前。'):
-                <>{line(scene.cup?'「……等一下。刚才那颗栗子呢？我剥了半天的那一颗。」':'「……等一下。这里刚才是不是还有一块小饼干？」')}
+                <>{line('「……等一下。这里刚才是不是还有一块小饼干？」')}
                 {say('「我跟你说严肃的事情，你是不是趁机把我的那份也吃了？」')}
                 {options({mine:'嗯，挺好吃的。',yours:'给你留着呢。'},snack=>next('snack',{snack}))}</>}
             {main('stay',after?'陪我再坐一会儿':'靠到窗边去',onStay)}

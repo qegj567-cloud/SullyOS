@@ -4,7 +4,7 @@ import { CallChoice } from '../components/call/CallChoice';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { startStt, isAudioRecordingSupported, getSttProviderLabel, isSttProviderConfigured } from '../utils/speechToText';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, CaretRight, Camera, CameraSlash, Microphone, MicrophoneSlash, PhoneDisconnect, SpeakerHigh, SpeakerSlash, Stop, Timer, Wrench, ClockCounterClockwise, Waveform, Translate, VideoCamera, PlugsConnected, SlidersHorizontal, SunHorizon, User, Question } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowUp, CaretRight, Camera, CameraSlash, Microphone, PhoneDisconnect, SpeakerHigh, SpeakerSlash, Stop, Timer, Wrench, ClockCounterClockwise, Waveform, Translate, VideoCamera, PlugsConnected, SlidersHorizontal, SunHorizon, User, Question } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { outingWriter, type CompanionArchive } from '../utils/companion/archive';
@@ -20,7 +20,7 @@ import { canUseDoubaoListening, startDoubaoListening } from '../utils/companion/
 import type { SpeechTone } from '../utils/companion/doubaoProtocol';
 import { observeCompanionVideo, observationText, companionVideoReady, type CompanionImageMode, type CompanionObservation } from '../utils/companion/vision';
 import { createCompanionClipRecorder, startCompanionVideoLoop } from '../utils/companion/capture';
-import { selectedVideoProvider, videoProfile, COMPANION_VIDEO_PROVIDERS, domesticMiniMaxVideoKey, resolveCompanionVideoApi, videoNeedsOwnEndpoint } from '../utils/companion/videoProviders';
+import { selectedVideoProvider, videoProfile, COMPANION_VIDEO_PROVIDERS, domesticMiniMaxVideoKey, resolveCompanionVideoApi } from '../utils/companion/videoProviders';
 import { canSynthesizeSpeech, stripTtsMarkupForDisplay } from '../utils/ttsRouter';
 import { resolveContextRangeMode, clampManualContextLimit } from '../utils/chatContextRange';
 import { CompanionDebugStore } from '../utils/companion/debug';

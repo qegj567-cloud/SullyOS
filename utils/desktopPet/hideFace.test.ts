@@ -3,7 +3,7 @@ import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {prepareReactions} from './prepareReactions';
 import {reactions} from './stickerCatalog';
 
-// Trace both branches of the real workshop renderer. A missing image normally
+// Trace the real workshop renderer. A missing image normally
 // falls through to the hand-drawn sheet, which includes entire alternate faces.
 const copies: string[] = [];
 const layers = vi.hoisted((): string[] => []);
@@ -19,9 +19,6 @@ vi.mock('./runtime', () => ({
         ...(project.selected?.fronthair!==null && {fronthair:'fronthair'})},
     }),
   }),
-}));
-vi.mock('./sullyReactions.json', () => ({
-  default: {mouth:'mouth', iris:'iris', lid:'lid', brows:'brows', earhair:'earhair'},
 }));
 vi.mock('./drawParts', () => ({
   prepareDrawing: () => (_ctx: unknown, key: string) => layers.push(key),
@@ -74,11 +71,11 @@ function trace(draw: Awaited<ReturnType<typeof prepareReactions>>, index: number
   return layers.slice();
 }
 
-it.each([false,true])('戴睡帽时只跳过晚安动作附加的三片帽子，保留自带头饰和其他道具（专属表情 %s）',async sully=>{
+it('戴睡帽时只跳过晚安动作附加的三片帽子，保留自带头饰和其他道具',async()=>{
   const signal=new AbortController().signal;
-  const normal=await prepareReactions({},sully,signal);
+  const normal=await prepareReactions({},signal);
   wardrobe.wearingSleepCap=true;
-  const worn=await prepareReactions({},sully,signal);
+  const worn=await prepareReactions({},signal);
   const cap=['67','68','69'];
   for(const [i,scene] of reactions.entries()){
     const before=trace(normal,i);
@@ -91,8 +88,8 @@ it.each([false,true])('戴睡帽时只跳过晚安动作附加的三片帽子，
 
 it('隐藏五官覆盖所有动作的原眼、手绘表情、腮红和泪滴，保留面具、手和道具', async () => {
   const signal = new AbortController().signal;
-  const normal = await prepareReactions({}, false, signal);
-  const hidden = await prepareReactions({hideFace:true}, false, signal);
+  const normal = await prepareReactions({}, signal);
+  const hidden = await prepareReactions({hideFace:true}, signal);
   const expressions = new Set((
     'eyes brows sclera iris lid glint mouth sl sr sm weep dropR morningEyes dozeEyes hugFace sweetSmile ' +
     'smallFrown singEyes hugEyes dizzyEyes 13 34 70 90 135 155 s0 s1 s2 s3 s4 s5 blush'
@@ -108,7 +105,7 @@ it('隐藏五官覆盖所有动作的原眼、手绘表情、腮红和泪滴，�
 });
 
 it('单独关眼不会关掉嘴巴，单独关嘴仍显示眼睛，独立效果不遮住手和面饰',async()=>{
-  const render=(hiddenFeatures:Record<string,boolean>)=>prepareReactions({hiddenFeatures},true,new AbortController().signal);
+  const render=(hiddenFeatures:Record<string,boolean>)=>prepareReactions({hiddenFeatures},new AbortController().signal);
   const at=(draw:Awaited<ReturnType<typeof render>>,pose:string)=>trace(draw,reactions.findIndex(s=>s.pose===pose));
   const noEyes=await render({eyes:true}), noMouth=await render({mouth:true}), noEffects=await render({effects:true});
   for(const [i,scene] of reactions.entries()){
@@ -127,10 +124,10 @@ it('单独关眼不会关掉嘴巴，单独关嘴仍显示眼睛，独立效果�
   expect(at(await render({brows:true}),'reaction-melon')).not.toContain('brows');
 });
 
-it('旧表情导出也严格按布尔值隐藏，不被专属眼嘴覆盖', async () => {
+it('旧表情导出也严格按布尔值隐藏', async () => {
   const native = reactions.findIndex(scene => scene.pose === 'reaction-melon');
   for (const hideFace of [undefined, false, 'true', true]) {
-    const draw = await prepareReactions({hideFace}, true, new AbortController().signal);
+    const draw = await prepareReactions({hideFace}, new AbortController().signal);
     const painted = trace(draw, native);
     expect(painted).toEqual(expect.arrayContaining(['earhair', 'faceWear', '120', '121', '122']));
     for (const key of ['iris', 'mouth', 'brows']) expect(painted.includes(key)).toBe(hideFace !== true);
@@ -139,8 +136,8 @@ it('旧表情导出也严格按布尔值隐藏，不被专属眼嘴覆盖', asyn
 
 it('三组表情按五官、耳发、刘海、面饰顺序绘制原始图层', async () => {
   const eyeLayer=/^(eyes|brows|sclera|iris|lid|glint|sl|sr|weep|hugFace|\w+Eyes|reaction-face-\d+|13|34|70|135|155)$/;
-  for (const [project,sully] of [[{},false],[{version:17},false],[{version:18},true]] as const) {
-    const draw=await prepareReactions(project,sully,new AbortController().signal);
+  for (const project of [{},{version:17},{version:18}]) {
+    const draw=await prepareReactions(project,new AbortController().signal);
     for (const [i,scene] of reactions.entries()) {
       const painted=trace(draw,i);
       const ear=painted.indexOf('earhair');
@@ -155,22 +152,22 @@ it('三组表情按五官、耳发、刘海、面饰顺序绘制原始图层', a
 });
 
 it('眉眼按耳发和刘海的联合遮罩只透一次，分别响应隐藏，旧造型仍只透眼', async () => {
-  for (const [project, sully, eyes, singleMask] of [
-    [{}, false, ['brows','eyes']],
-    [{version:18}, false, ['eyes'], ['destination-out:earhair','destination-in:fronthair']],
-    [{version:18,selected:{fronthair:null}}, false, null],
-    [{version:17}, false, null],
-    [{eyesOverHair:true}, true, ['brows','iris','lid']],
-    [{eyesOverHair:false}, false, null],
-    [{hiddenFeatures:{eyes:true}}, true, ['brows']],
-    [{hiddenFeatures:{brows:true}}, false, ['eyes']],
-    [{hiddenFeatures:{eyes:true,brows:true}}, true, null],
-    [{version:18,hiddenFeatures:{eyes:true}}, false, null],
-    [{selected:{earhair:null}}, false, ['brows','eyes'], ['destination-in:fronthair']],
-    [{selected:{fronthair:null}}, false, ['brows','eyes'], ['destination-in:earhair']],
-    [{selected:{fronthair:null,earhair:null}}, false, null],
+  for (const [project, eyes, singleMask] of [
+    [{}, ['brows','eyes']],
+    [{version:18}, ['eyes'], ['destination-out:earhair','destination-in:fronthair']],
+    [{version:18,selected:{fronthair:null}}, null],
+    [{version:17}, null],
+    [{eyesOverHair:true}, ['brows','eyes']],
+    [{eyesOverHair:false}, null],
+    [{hiddenFeatures:{eyes:true}}, ['brows']],
+    [{hiddenFeatures:{brows:true}}, ['eyes']],
+    [{hiddenFeatures:{eyes:true,brows:true}}, null],
+    [{version:18,hiddenFeatures:{eyes:true}}, null],
+    [{selected:{earhair:null}}, ['brows','eyes'], ['destination-in:fronthair']],
+    [{selected:{fronthair:null}}, ['brows','eyes'], ['destination-in:earhair']],
+    [{selected:{fronthair:null,earhair:null}}, null],
   ] as const) {
-    const draw = await prepareReactions(project, sully, new AbortController().signal);
+    const draw = await prepareReactions(project, new AbortController().signal);
     for (const pose of ['reaction-melon','reaction-peek','reaction-tv','reaction-sleepy']) {
       copies.length = 0;
       trace(draw, reactions.findIndex(scene => scene.pose===pose));

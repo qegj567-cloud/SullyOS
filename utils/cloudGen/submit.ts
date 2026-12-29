@@ -221,8 +221,6 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
         ...(input.dateRerollReplaces ? { dateRerollReplaces: input.dateRerollReplaces } : {}),
       }),
       credRow,
-      // 每次都覆盖云端那行：本机记的「上次传过什么」靠不住（别的入口、别的设备会改云端那行）。
-      forceCredUpload: true,
       ...(supersedesUuid ? { supersedesUuid } : {}),
       ...(signal ? { signal } : {}),
       metadata: { [CLOUD_GEN_PURPOSE_META_KEY]: purpose, ...(subject === undefined ? {} : { [CLOUD_GEN_SUBJECT_META_KEY]: subject }) },

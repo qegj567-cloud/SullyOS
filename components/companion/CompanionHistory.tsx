@@ -100,7 +100,7 @@ export function CompanionHistory({ lines, charId, charName, userName, liveSpeaki
     } catch { if (mounted.current) setMessage(download ? '下载失败，请重试。' : '收藏未能保存，请检查本机存储后重试。'); }
     finally { pending.current = false; if (mounted.current) setBusy(undefined); }
   };
-  return <CompanionDialog title="本次同行记录" close={close} floating>
+  return <CompanionDialog title="本次同行记录" close={close}>
     {!lines.length && <p>对话内容将显示在此处。</p>}
     {lines.map(line => <article key={line.id} className="companion-log-line" data-role={line.role}>
       <small>{line.role === 'user' ? userName : charName}{line.status === 'interrupted' ? ' · 已打断' : ''}</small>

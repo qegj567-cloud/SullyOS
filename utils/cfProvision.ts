@@ -99,11 +99,6 @@ export interface ProvisionInput {
   /** 账号还没有 workers.dev 子域时，由界面问出来再传进来。 */
   desiredSubdomain?: string;
   scriptName?: string;
-  /**
-   * D1 库名。跟 scriptName 一样默认 sullyos-amsg，两个都能改是为了在同一个账号里
-   * 装第二套时不会撞上——尤其别让新实例静默绑到已有实例的生产库上。
-   */
-  databaseName?: string;
   /** 复用已有密钥（重装时传，避免换掉 Master Key 让旧任务解不开）。 */
   secrets?: Partial<AmsgSecrets>;
   /**
@@ -179,11 +174,7 @@ export interface ProvisionFailure {
 export interface ProvisionSuccess {
   ok: true;
   workerUrl: string;
-  scriptName: string;
-  accountId: string;
   databaseId: string;
-  /** 用的是已经存在的同名数据库（不是新建的），界面要提醒一句。 */
-  reusedDatabase: boolean;
   secrets: AmsgSecrets;
   /** observability 是尽力而为，没开成不影响功能，但值得说一声。 */
   warnings: string[];
@@ -1099,16 +1090,13 @@ export async function attachUpdateCapability(input: {
   scriptName?: string;
   accountId?: string;
   relay?: ProvisionRelayOptions;
-  onProgress?: (p: ProvisionProgress) => void;
 }): Promise<
-  | { ok: true; accountId: string; scriptName: string }
+  | { ok: true }
   | { ok: false; code: ProvisionFailureCode; message: string; accounts?: CfAccount[] }
 > {
   const token = input.token.trim();
-  const report = (step: ProvisionStepId, message: string) => input.onProgress?.({ step, message });
   const relay = await resolveProvisionRelay(input.relay);
 
-  report('relay', '检查中转是否可用…');
   if (!(await checkRelayAvailable(relay))) {
     return {
       ok: false,
@@ -1117,7 +1105,6 @@ export async function attachUpdateCapability(input: {
     };
   }
 
-  report('token', '验证 Token…');
   const verified = await verifyToken(token, relay);
   if (!verified.ok) return { ok: false, code: verified.code, message: verified.message };
 
@@ -1132,7 +1119,6 @@ export async function attachUpdateCapability(input: {
     };
   }
 
-  report('account', '查找该 Worker 所在的账号…');
   const scriptPath = (accId: string) =>
     `/accounts/${accId}/workers/scripts/${encodeURIComponent(scriptName)}`;
 
@@ -1178,7 +1164,6 @@ export async function attachUpdateCapability(input: {
     accountId = owners[0].id;
   }
 
-  report('upload', '写入更新所需的 Token…');
   // 两条：token 本身，外加脚本名——地址套了代理时 Worker 认不出自己叫什么，
   // 显式写进去它才知道要更新哪一个。
   for (const [name, text] of [['CF_API_TOKEN', token], ['CF_SCRIPT_NAME', scriptName]]) {
@@ -1192,8 +1177,7 @@ export async function attachUpdateCapability(input: {
     }
   }
 
-  report('done', '设置完成。');
-  return { ok: true, accountId, scriptName };
+  return { ok: true };
 }
 
 /**
@@ -1210,7 +1194,7 @@ export async function provisionAmsgBackend(input: ProvisionInput): Promise<Provi
 
 async function provisionAmsgBackendUnlocked(input: ProvisionInput): Promise<ProvisionResult> {
   const scriptName = input.scriptName?.trim() || AMSG_SCRIPT_NAME;
-  const databaseName = input.databaseName?.trim() || AMSG_D1_NAME;
+  const databaseName = AMSG_D1_NAME;
   const token = input.token.trim();
   const report = (step: ProvisionStepId, message: string) => input.onProgress?.({ step, message });
   const warnings: string[] = [];
@@ -1303,8 +1287,6 @@ async function provisionAmsgBackendUnlocked(input: ProvisionInput): Promise<Prov
       replacement.databaseId = marker.databaseId;
       replacement.databaseName = marker.databaseName;
     }
-    if (!replacement.operationId) replacement.operationId = crypto.randomUUID();
-    if (!replacement.credentialId) replacement.credentialId = crypto.randomUUID();
     try { await ActiveMsgStore.saveReplacementPlan(accountId, scriptName, replacement); }
     catch { return { ok: false, code: 'CF_ERROR', message: '无法保存重配进度，本次未继续操作。请先检查本机存储空间。' }; }
     if (!replacement.databaseId) {
@@ -1443,10 +1425,7 @@ async function provisionAmsgBackendUnlocked(input: ProvisionInput): Promise<Prov
   return {
     ok: true,
     workerUrl: replacement?.workerUrl || deriveWorkerUrl(scriptName, sub.subdomain),
-    scriptName,
-    accountId,
     databaseId: db.id,
-    reusedDatabase: db.reused,
     secrets,
     warnings,
   };

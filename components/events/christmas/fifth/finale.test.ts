@@ -148,7 +148,7 @@ it.each([{}, { question:'灯呢？', choices:[] }, { choices:['甲','乙','丙']
 });
 
 it('复明后只留台词，旧档有抬头表情也不出现立绘或姓名，数到四时淡出', () => {
-    const pair={name:'小雪',avatar:'',sprites:{happy:'joy.png'},faces:{wake:'happy'},demo:false};
+    const pair={name:'小雪',avatar:'',sprites:{happy:'joy.png'},faces:{wake:'happy'}};
     act(()=>root.render(h(Company.Provider,{value:pair},h(Finale,{
         phase:'return', name:'小雪',narration,wake:'看窗外。',wish:'圣诞快乐。',muted:true,drawing:[],
         onPhase:advance,onDraw:vi.fn(),onExit:vi.fn(),onMute:vi.fn(),onFinish:vi.fn(),

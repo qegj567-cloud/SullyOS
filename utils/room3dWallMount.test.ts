@@ -3,16 +3,16 @@ import {describe,it,expect} from 'vitest';
 import catalogData from '../public/room3d/catalog.json';
 import {BUILDING_ASSETS} from '../apps/room3d/building.js';
 import {snapToWall,wallPlacementError} from '../apps/room3d/wallMount.js';
-import {createHome,validateHome,findPlace,moveFurniture,placementError,furnitureType,isWaterablePlant} from '../apps/room3d/model.js';
+import {createHome,validateHome,findPlace,moveFurniture,placementError,isWaterablePlant} from '../apps/room3d/model.js';
 import {roomPlants} from '../apps/room3d/watering.js';
 const catalog=[...catalogData,...BUILDING_ASSETS],windowAsset=catalog.find(a=>a.id==='wooden_window')!;
 const windowItem={id:'win',assetId:'wooden_window',x:0,y:2,z:0,rotation:0,color:'#91C9F4',stored:false};
 const room=(items:any[]=[])=>({id:'room',items});
 describe('plant category and shared watering contract',()=>{
  it('requires both floor placement and watering capability',()=>{
-  expect(furnitureType(catalog.find(a=>a.id==='monstera')!)).toBe('plants');
-  for(const surface of ['tabletop','back','left','wall','ceiling']){const a={...windowAsset,id:'fake',surface,waterable:true};expect(isWaterablePlant(a)).toBe(false);expect(furnitureType(a)).not.toBe('plants');expect(roomPlants(room([{...windowItem,assetId:'fake'}]),[a])).toEqual([]);}
-  expect(furnitureType({...windowAsset,surface:'floor',waterable:false})).toBe('floor');
+  expect(isWaterablePlant(catalog.find(a=>a.id==='monstera')!)).toBe(true);
+  for(const surface of ['tabletop','back','left','wall','ceiling']){const a={...windowAsset,id:'fake',surface,waterable:true};expect(isWaterablePlant(a)).toBe(false);expect(roomPlants(room([{...windowItem,assetId:'fake'}]),[a])).toEqual([]);}
+  expect(isWaterablePlant({...windowAsset,surface:'floor',waterable:false})).toBe(false);
  });
 });
 describe('one window, nearest existing wall',()=>{

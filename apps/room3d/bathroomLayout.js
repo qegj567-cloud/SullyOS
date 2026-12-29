@@ -12,7 +12,7 @@ export function bathroomHome(catalog){
   ['bath_toilet',3.45,-2.95,0,white],
   ['bath_washer',3.82,.6,270,black],['bath_cart',3.85,2.05,270,green],['bath_hamper',3.95,3.20,270,white],
  ])r.items.push({id:assetId,assetId,x,y:.15,z,rotation,color,stored:false});
- for(const [id,parent]of [['bath_folded_towels','bath_washer'],['bath_detergent','bath_washer'],['bath_tray','bath_tub'],['bath_soap','bath_tray']]){const support=r.items.find(i=>i.id===parent),subset={...r,items:[support,...r.items.filter(i=>i.supportId===parent)]};r.items.push(findPlace(catalog.find(a=>a.id===id),subset,catalog,id));}
+ for(const [id,parent]of [['bath_tray','bath_tub'],['bath_soap','bath_tray']]){const support=r.items.find(i=>i.id===parent),subset={...r,items:[support,...r.items.filter(i=>i.supportId===parent)]};r.items.push(findPlace(catalog.find(a=>a.id===id),subset,catalog,id));}
  const put=(assetId,x,y,z,rotation=0)=>{const a=catalog.find(a=>a.id===assetId);let i={id:assetId,assetId,x,y,z,rotation,color:null,stored:false};if(a.surface==='wall')i=snapToWall(i,a,r,catalog);if(!i)throw Error(assetId+' wall unavailable');r.items.push(i);return i;};
  put('bathroom_ref_shower_plant',-4.7,3.33,2.13);
  put('bathroom_ref_botanical',-4.7,3.62,-1.65).id='bathroom_ref_botanical_left';
@@ -30,7 +30,6 @@ export function bathroomHome(catalog){
  put('bathroom_ref_basket',4.20,.15,-2.85);
  put('bathroom_ref_trailing_plant',1.94,1.78,-4);
  const washer=r.items.find(i=>i.id==='bath_washer');
- r.items=r.items.filter(i=>!['bath_folded_towels','bath_detergent'].includes(i.id));
  r.items.push(findPlace(catalog.find(a=>a.id==='bathroom_ref_laundry_top'),{...r,items:[washer]},catalog,'bathroom_ref_laundry_top'));
  return home;
 }

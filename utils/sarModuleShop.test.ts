@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
     consumeSARModule,
-    createSARModuleShopState,
     getSARModuleOffers,
     normalizeSARModuleConfiguration,
-    purchaseSARModule,
     readSARModuleShopState,
     rollSARModuleOffers,
     SAR_MODULE_CATALOG,
@@ -68,7 +66,7 @@ describe('SAR 模块商店', () => {
         const dayOne = new Date(2026, 8, 3, 22, 0, 0);
         let state = readSARModuleShopState(storage, dayOne, () => 0.1);
         const offered = state.market.offerIds[0];
-        state = purchaseSARModule(state, offered, { developmentMode: true, now: dayOne.getTime(), storage }).state;
+        state = { ...state, inventory: { [offered]: 1 } };
         state = rollSARModuleOffers(state, () => 0.2, storage);
         expect(state.market.rollsRemaining).toBe(2);
 
@@ -78,32 +76,11 @@ describe('SAR 模块商店', () => {
         expect(nextDay.inventory[offered]).toBe(1);
     });
 
-    it('试运行领取不扣票据，重复领取会叠加库存', () => {
-        const storage = memoryStorage();
-        let state = readSARModuleShopState(storage, new Date(2026, 8, 3), () => 0.3);
-        const offered = state.market.offerIds[0];
-        const first = purchaseSARModule(state, offered, { developmentMode: true, now: 1, storage });
-        expect(first.ok).toBe(true);
-        state = first.state;
-        const second = purchaseSARModule(state, offered, { developmentMode: true, now: 2, storage });
-        expect(second.state.inventory[offered]).toBe(2);
-        expect(second.state.credits).toBe(0);
-        expect(second.state.purchases).toHaveLength(2);
-    });
-
-    it('正式计价时会阻止余额不足，并拒绝购买非今日商品', () => {
-        const state = createSARModuleShopState(new Date(2026, 8, 3), () => 0.5);
-        const offered = state.market.offerIds[0];
-        const notOffered = SAR_MODULE_CATALOG.find(module => !state.market.offerIds.includes(module.id))!;
-        expect(purchaseSARModule(state, offered).reason).toBe('insufficient-credits');
-        expect(purchaseSARModule(state, notOffered.id, { developmentMode: true }).reason).toBe('not-offered');
-    });
-
     it('只在正式装载后消耗一枚库存', () => {
         const storage = memoryStorage();
         let state = readSARModuleShopState(storage, new Date(2026, 8, 3), () => 0.3);
         const offered = state.market.offerIds[0];
-        state = purchaseSARModule(state, offered, { developmentMode: true, storage }).state;
+        state = { ...state, inventory: { [offered]: 1 } };
         const consumed = consumeSARModule(state, offered, storage);
         expect(consumed.ok).toBe(true);
         expect(consumed.state.inventory[offered]).toBeUndefined();
@@ -117,7 +94,6 @@ describe('SAR 模块商店', () => {
 
         storage.setItem(SAR_MODULE_SHOP_STORAGE_KEY, JSON.stringify({
             version: 1,
-            credits: 12,
             inventory: {},
             purchases: [],
             market: { dayKey: '2026-09-02', offerIds: [], rollsRemaining: 0 },

@@ -4,16 +4,17 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DB } from '../db';
-import { buildAnnotation, buildNovel } from './novel';
+import { buildAnnotation, buildNovelAsync } from './novel';
 import { VRNovelReader } from '../../apps/vrWorld/VRNovelReader';
 import type { CharacterProfile } from '../../types';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
+const novel = await buildNovelAsync('夜航船', '第一段春水初生。\n\n第二段春林初盛。');
+
 describe('VRNovelReader · 书内批注编辑与删除交互', () => {
     let container: HTMLDivElement;
     let root: ReturnType<typeof createRoot>;
-    const novel = buildNovel('夜航船', '第一段春水初生。\n\n第二段春林初盛。');
     const characters = [
         { id: 'char_1', name: '苏离' },
         { id: 'char_2', name: '陆星' },

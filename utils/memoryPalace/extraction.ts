@@ -162,9 +162,9 @@ function isDirectivesOnly(parsed: any[], reply: string): boolean {
     }
 }
 
-/** 从消息缓冲区直接解析记忆节点（不依赖 TopicBox） */
+/** 从消息缓冲区直接解析记忆节点 */
 function parseMemoryNodesFromBuffer(
-    parsed: any[], charId: string, messages: Message[], _batchLabel: string, includeEntities: boolean, linkDates = false,
+    parsed: any[], charId: string, messages: Message[], includeEntities: boolean, linkDates = false,
     fictional = false, memoryId: (index: number) => string = generateId,
 ): MemoryNode[] {
     if (parsed.length === 0) return [];
@@ -455,7 +455,7 @@ export interface BufferExtractionResult {
     corrections: { targetId: string; note: string }[];
 }
 
-// ─── 缓冲区提取：直接从消息提取记忆，不依赖 TopicBox ───
+// ─── 缓冲区提取：直接从消息提取记忆 ───
 
 export function extractionFailureReport(
     config: LightLLMConfig, response: LlmResponseInfo, messageCount: number, charName: string, error: unknown,
@@ -643,15 +643,7 @@ export function parseExtractionResponse(data: any, input: ExtractionParseInput):
 
     console.log(`🏰 [Extraction] 缓冲区提取完成：从 ${messages.length} 条消息中提取 ${parsed.length} 条记忆`);
 
-    // 生成日期标签
-    const firstTs = messages[0]?.timestamp;
-    const lastTs = messages[messages.length - 1]?.timestamp;
-    const d1 = (firstTs != null && firstTs > 0) ? new Date(firstTs) : new Date();
-    const d2 = (lastTs != null && lastTs > 0) ? new Date(lastTs) : d1;
-    const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
-    const batchLabel = fmt(d1) === fmt(d2) ? fmt(d1) : `${fmt(d1)}-${fmt(d2)}`;
-
-    const memories = parseMemoryNodesFromBuffer(parsed, charId, messages, batchLabel, includeEntities, linkDates, fictional, input.memoryId);
+    const memories = parseMemoryNodesFromBuffer(parsed, charId, messages, includeEntities, linkDates, fictional, input.memoryId);
 
     // 解析跨时间关联（→ EventBox 绑定信号）+ eventName/eventTags 提示
     const { crossTimeLinks, eventBoxHints } = parseRelatedToAndHints(

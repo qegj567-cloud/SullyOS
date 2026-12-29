@@ -57,6 +57,5 @@ export function createPoseEditor(host:HTMLElement,rig:ReturnType<typeof bindBlan
   setRotation(name:string,rotation:T.Euler){rotations[name]=[rotation.x,rotation.y,rotation.z].map(v=>T.MathUtils.radToDeg(Math.atan2(Math.sin(v),Math.cos(v)))) as [number,number,number];update();},
   apply(target:typeof rig){for(const [name,v] of Object.entries(rotations))target.bones[name].rotation.set(...v.map(T.MathUtils.degToRad) as [number,number,number]);target.mesh.updateWorldMatrix(true,true);target.skeleton.update();},
   usePreset(){rotations=snapshot();refresh();persist();},
-  snapshot,
  };
 }

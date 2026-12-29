@@ -528,7 +528,6 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const [pendingDiscardAction, setPendingDiscardAction] = useState<(() => void) | null>(null);
     const [pendingDeleteTheme, setPendingDeleteTheme] = useState<ChatTheme | null>(null);
     const [showLowContrastConfirm, setShowLowContrastConfirm] = useState(false);
-    const [pendingSaveExit, setPendingSaveExit] = useState(false);
     const [isAppliedToPreview, setIsAppliedToPreview] = useState(false);
     const [undoStack, setUndoStack] = useState<ChatTheme[]>(picked?.undoStack ?? []);
     const [redoStack, setRedoStack] = useState<ChatTheme[]>(picked?.redoStack ?? []);
@@ -892,7 +891,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     };
 
     const [savingEmbedded,setSavingEmbedded]=useState(false);
-    const saveTheme = async ({ exitAfterSave, contrastConfirmed = false }: { exitAfterSave: boolean; contrastConfirmed?: boolean }) => {
+    const saveTheme = async ({ contrastConfirmed = false }: { contrastConfirmed?: boolean } = {}) => {
         if (!editingTheme.name.trim() || savingEmbedded) return;
         const renderability = runCssRenderabilityCheck(cssValidation.source, cssValidation);
         if (!renderability.ok) {
@@ -900,7 +899,6 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             return;
         }
         if (!contrastConfirmed && overallContrastScore.ratio < CONTRAST_CRITICAL_THRESHOLD) {
-            setPendingSaveExit(exitAfterSave);
             setShowLowContrastConfirm(true);
             return;
         }
@@ -934,7 +932,6 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         setIsDirty(false);
         setIsAppliedToPreview(true);
         addToast('已保存到气泡库', 'success');
-        if (exitAfterSave) { closeApp(); return; }
         // 保存 ≠ 生效：气泡要指派给角色才会在聊天里出现。保存完直接弹「应用到角色」，
         // 预勾选已经在用这套气泡的角色（再次保存同名主题时不打乱现状）。
         if (characters.length > 0) {
@@ -1293,7 +1290,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
-                    <button disabled={savingEmbedded} onClick={() => saveTheme({ exitAfterSave: false })} className="px-4 py-1.5 bg-primary-fill text-on-primary rounded-full text-xs font-bold active:scale-95 transition-all">
+                    <button disabled={savingEmbedded} onClick={() => saveTheme()} className="px-4 py-1.5 bg-primary-fill text-on-primary rounded-full text-xs font-bold active:scale-95 transition-all">
                         保存
                     </button>
                 </div>
@@ -2072,7 +2069,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         <p className="mt-2 text-sm text-slate-500">当前文字与背景的对比度过低，可能导致聊天内容难以辨认。仍要保存此样式吗？</p>
                         <div className="mt-5 flex gap-3">
                             <button onClick={() => setShowLowContrastConfirm(false)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold">继续调整</button>
-                            <button onClick={() => { setShowLowContrastConfirm(false); saveTheme({ exitAfterSave: pendingSaveExit, contrastConfirmed: true }); }} className="flex-1 py-2.5 rounded-2xl bg-amber-700 text-white font-bold">仍然保存</button>
+                            <button onClick={() => { setShowLowContrastConfirm(false); saveTheme({ contrastConfirmed: true }); }} className="flex-1 py-2.5 rounded-2xl bg-amber-700 text-white font-bold">仍然保存</button>
                         </div>
                     </div>
                 </div>

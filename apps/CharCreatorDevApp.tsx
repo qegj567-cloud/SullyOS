@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
-import { ArrowLeft, UploadSimple, Trash, Wrench, Warning, FileArrowUp, MoonStars } from '@phosphor-icons/react';
+import { ArrowLeft, UploadSimple, Trash, Wrench, Warning, FileArrowUp } from '@phosphor-icons/react';
 import { DB } from '../utils/db';
 import { creatorPartToBlobRefs, loadCreatorPartsForRender } from '../utils/creatorPartsBlob';
 import { buildBuiltinPartsPackZip, type BuiltinPackItem } from '../utils/builtinPartsPack';
@@ -11,7 +11,7 @@ import { shareOrDownloadBlob } from '../utils/shareExport';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 // 与捏人器 character_creator.html 里 PARTS 的 key 一一对应
-const CC_CATEGORIES: { key: string; label: string; multi?: boolean }[] = [
+const CC_CATEGORIES: { key: string; label: string }[] = [
     { key: 'skin', label: '肤色' },
     { key: 'eyes', label: '眼睛' },
     { key: 'mouth', label: '嘴' },
@@ -21,8 +21,8 @@ const CC_CATEGORIES: { key: string; label: string; multi?: boolean }[] = [
     { key: 'back2', label: '后发2' },
     { key: 'outfit', label: '衣服' },
     { key: 'outer', label: '外套' },
-    { key: 'facemark', label: '面纹', multi: true },
-    { key: 'decor', label: '配饰', multi: true },
+    { key: 'facemark', label: '面纹' },
+    { key: 'decor', label: '配饰' },
 ];
 const labelOf = (key: string) => CC_CATEGORIES.find(c => c.key === key)?.label || key;
 
@@ -148,10 +148,9 @@ const CharCreatorDevApp: React.FC = () => {
                 name: p.name || `自定义${labelOf(p.categoryKey!)}`,
                 src: p.src,
                 tintable: p.tintable,
-                shadowSrc: p.shadowSrc,
                 createdAt: Date.now(),
             };
-            // PSD 批量导入：src / shadowSrc 的 base64 落库前转成 Blob 令牌
+            // PSD 批量导入：src 的 base64 落库前转成 Blob 令牌
             await DB.saveCustomCreatorPart(await creatorPartToBlobRefs(part));
         }
         setPsdParts([]); setPsdWarnings([]);
@@ -233,7 +232,6 @@ const CharCreatorDevApp: React.FC = () => {
                                 <div key={idx} className="rounded-lg border border-white/10 p-2 flex gap-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
                                     <div className="w-16 h-16 shrink-0 relative rounded overflow-hidden"
                                         style={{ background: 'repeating-conic-gradient(#ffffff10 0% 25%, transparent 0% 50%) 50% / 12px 12px' }}>
-                                        {p.shadowSrc && <img src={p.shadowSrc} alt="" className="absolute inset-0 w-full h-full object-contain" />}
                                         <img src={p.src} alt={p.name} className="absolute inset-0 w-full h-full object-contain" />
                                     </div>
                                     <div className="flex-1 min-w-0 space-y-1">
@@ -251,7 +249,6 @@ const CharCreatorDevApp: React.FC = () => {
                                                 <input type="checkbox" checked={p.tintable} onChange={e => updatePsdPart(idx, { tintable: e.target.checked })} className="accent-amber-400 w-3 h-3" />
                                                 可换色
                                             </label>
-                                            {p.shadowSrc && <span className="flex items-center gap-0.5 text-indigo-300"><MoonStars size={11} weight="fill" />投影</span>}
                                             <button onClick={() => setPsdParts(prev => prev.filter((_, i) => i !== idx))} className="self-stretch px-2 -mr-2 ml-auto text-red-300/80 active:text-red-300">移除</button>
                                         </div>
                                         {p.warnings.map((w, i) => <div key={i} className="text-xs text-amber-200/85">{w}</div>)}

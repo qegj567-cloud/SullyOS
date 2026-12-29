@@ -26,7 +26,6 @@ export interface RoomSlotDef {
   id: string;
   name: string;
   category: string;
-  required: boolean;
   defaultX: number;
   defaultY: number;
   defaultScale: number;
@@ -41,7 +40,6 @@ export interface PlacedFurniture {
   y: number;
   scale: number;
   rotation: number;
-  colorOverride?: string;
   placedBy: 'user' | 'character';
   isDefault?: boolean;        // 是否为默认槽位家具（false/undefined = 用户自由放置）
   /**
@@ -63,7 +61,6 @@ export interface PixelRoomLayout {
   wallColor: string;
   /** 地板颜色：规则同 wallColor */
   floorColor: string;
-  ambiance: string;
   lastUpdatedAt: number;
   lastDecoratedBy: 'user' | 'character';
   /** 墙纸铺设模式：'tile' = 循环平铺（默认），'stretch' = 整张放大铺满（cover） */
@@ -112,36 +109,13 @@ export function decodeColorField(v: string | undefined | null):
 export interface PixelHomeState {
   charId: string;
   rooms: PixelRoomLayout[];
-  lastLLMDecoration: number;
   /** 全局主题色（外围墙体 + 背景）；不设置时用 DEFAULT_HOME_THEME */
   theme?: PixelHomeTheme;
 }
 
-// ─── LLM 装修动作 ─────────────────────────────────────
-
-export type DecorationActionType = 'move' | 'recolor' | 'rescale' | 'set_wall' | 'set_floor' | 'set_ambiance';
-
-export interface DecorationAction {
-  type: DecorationActionType;
-  roomId: MemoryRoom;
-  slotId?: string;
-  x?: number;
-  y?: number;
-  scale?: number;
-  color?: string;
-  ambiance?: string;
-}
-
-export interface DecorationDiff {
-  charId: string;
-  actions: DecorationAction[];
-  summary: string;
-  timestamp: number;
-}
-
 // ─── 视图状态 ─────────────────────────────────────────
 
-export type PixelHomeViewMode = 'map' | 'room' | 'generator' | 'library' | 'charEditor' | 'dive';
+export type PixelHomeViewMode = 'map' | 'room' | 'library' | 'charEditor' | 'dive';
 
 // ─── 房屋预设（导入/导出）─────────────────────────────
 
@@ -160,7 +134,6 @@ export interface PixelRoomPreset {
   furniture: PlacedFurniture[];
   wallColor: string;
   floorColor: string;
-  ambiance: string;
   /** 铺设模式 + 偏移（和 PixelRoomLayout 保持同步） */
   wallFillMode?: 'tile' | 'stretch';
   wallOffsetX?: number;

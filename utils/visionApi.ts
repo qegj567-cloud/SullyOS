@@ -1,9 +1,9 @@
-import type { ApiPreset, Message, VisionApiConfig } from '../types';
+import type { Message, VisionApiConfig } from '../types';
 import { DB } from './db';
 import { getApiCallAmbientContext, type ApiCallMeta } from './apiCallLog';
 import { extractContent, safeFetchJson, type SafeFetchInit } from './safeApi';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
-import { resolveEffectiveSlot, slotFromPreset } from './apiSlots';
+import { resolveEffectiveSlot } from './apiSlots';
 import { isBlobRef } from './blobRef';
 import { isStillBusy } from './requestFailure';
 import { withReasoningEffort } from './reasoningEffort';
@@ -29,21 +29,6 @@ const canDescribeImage = (value: unknown): value is string =>
   typeof value === 'string' && (/^(data:image\/|https?:\/\/)/i.test(value) || isBlobRef(value));
 
 const inFlightDescriptions = new Map<string, Promise<string>>();
-
-/** 把一份通用模型预设绑定到独立识图配置（保留 presetId 引用，随预设更新自动联动，不携带与识图无关的采样温度）。 */
-export const visionApiConfigFromPreset = (preset: ApiPreset, enabled = true): VisionApiConfig => {
-  const slot = slotFromPreset(preset);
-  return {
-    enabled,
-    ...(slot.apiType ? { apiType: slot.apiType } : {}),
-    baseUrl: slot.baseUrl,
-    apiKey: slot.apiKey,
-    model: slot.model,
-    reasoningEffort: slot.reasoningEffort,
-    presetId: slot.presetId,
-    presetFp: slot.presetFp,
-  };
-};
 
 const isLocalVisionEndpoint = (url: string): boolean => {
   try {

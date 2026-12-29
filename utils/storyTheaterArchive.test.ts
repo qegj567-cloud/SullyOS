@@ -6,7 +6,6 @@ import { collectStoryRelatedMessageIds } from './storyTheaterMirrors';
 import {
     archiveStoryManually,
     buildUnpackStoryArchiveConfirmMessage,
-    commitStoryArchiveBatch,
     describeStoryMessageFloorActions,
     generateStoryArchiveSummary,
     isStoryMessageArchived,
@@ -217,7 +216,6 @@ it('manual archive rolls back message flags and the box together when commit fai
 
 describe('atomic automatic archive commit (regression guard)', () => {
  it('appends to the latest persisted archives instead of overwriting an earlier box from a stale caller snapshot', async () => {
-  const staleSnapshot = structuredClone(entry);
   const id3 = await addPending('user', '第一批新推进');
   const id4 = await addPending('assistant', '第一批新正文');
   const id5 = await addPending('user', '第二批新推进');
@@ -226,11 +224,11 @@ describe('atomic automatic archive commit (regression guard)', () => {
   const firstBatch = allRows.filter(row => row.id === id3 || row.id === id4);
   const secondBatch = allRows.filter(row => row.id === id5 || row.id === id6);
 
-  await commitStoryArchiveBatch({ entryId: staleSnapshot.id, strategy: 'summary', batch: firstBatch, summary: '第二只盒子' });
-  // Simulate second archiveIfNeeded() in the same send() turn still holding staleSnapshot in closure.
-  const secondResult = await commitStoryArchiveBatch({ entryId: staleSnapshot.id, strategy: 'summary', batch: secondBatch, summary: '第三只盒子' });
+  await runStoryAutoArchive(entry.id, async () => ({ strategy: 'summary', batch: firstBatch, summary: '第二只盒子' }));
+  // Second archiveIfNeeded() in the same send() turn.
+  const secondResult = await runStoryAutoArchive(entry.id, async () => ({ strategy: 'summary', batch: secondBatch, summary: '第三只盒子' }));
 
-  expect(secondResult.archives.map(item => item.summary)).toEqual(['旧摘要里只有思考过程', '第二只盒子', '第三只盒子']);
+  expect(secondResult!.archives.map(item => item.summary)).toEqual(['旧摘要里只有思考过程', '第二只盒子', '第三只盒子']);
   expect((await fresh()).archives).toHaveLength(3);
   const finalRows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
   expect(finalRows.every(row => row.metadata?.theaterArchived === true)).toBe(true);
@@ -247,7 +245,7 @@ describe('atomic automatic archive commit (regression guard)', () => {
    return request;
   });
   try {
-   await expect(commitStoryArchiveBatch({ entryId: entry.id, strategy: 'summary', batch, summary: '不会落盘' })).rejects.toThrow();
+   await expect(runStoryAutoArchive(entry.id, async () => ({ strategy: 'summary', batch, summary: '不会落盘' }))).rejects.toThrow();
   } finally {
    spy.mockRestore();
   }
@@ -456,7 +454,7 @@ describe('unpacking latest story archive and rewinding floors', () => {
   const laterBatch = (await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true)).filter(r => r.id === id3 || r.id === id4);
 
   await expect(
-   commitStoryArchiveBatch({ entryId: entry.id, strategy: 'summary', batch: laterBatch, summary: '不应越过未归档楼层保存' }),
+   runStoryAutoArchive(entry.id, async () => ({ strategy: 'summary', batch: laterBatch, summary: '不应越过未归档楼层保存' })),
   ).rejects.toThrow('未归档楼层');
   const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
   expect(rows.every(row => !row.metadata?.theaterArchived)).toBe(true);

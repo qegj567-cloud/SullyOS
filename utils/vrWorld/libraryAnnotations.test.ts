@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DB } from '../db';
-import { buildAnnotation, buildNovel, getReadingWindow } from './novel';
+import { buildAnnotation, buildNovelAsync, getReadingWindow } from './novel';
 import { buildLibraryRoomTurn, LIBRARY_OUTPUT_FORMAT } from './prompts';
 import { buildHelpDeskKnowledge, helpTopicLabel } from '../sullyHelpDesk';
 import type { CharacterProfile, Message, VRCardMeta, VRNovelAnnotation } from '../../types';
@@ -273,8 +273,8 @@ describe('彼方图书馆 · 批注编辑删除与动态联动', () => {
 });
 
 describe('彼方图书馆 · 长文末尾人设锚定与中性提示词', () => {
-    it('在小说正文之后重新锚定角色本人性格，且不再引导统一毒舌或抬杠', () => {
-        const novel = buildNovel('长书', '第一段正文。\n\n第二段正文。');
+    it('在小说正文之后重新锚定角色本人性格，且不再引导统一毒舌或抬杠', async () => {
+        const novel = await buildNovelAsync('长书', '第一段正文。\n\n第二段正文。');
         const win = getReadingWindow(novel, 0, 5000);
         const otherAnn = buildAnnotation({ novelId: novel.id, segIdx: 0, authorId: 'char_b', authorName: '路人甲', content: '这主角好傻' });
         const turn = buildLibraryRoomTurn(novel, win, [otherAnn], 'char_a', '沈清秋');

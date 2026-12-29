@@ -5,7 +5,7 @@ import GenerationStatus from '../../../components/os/GenerationStatus';
 import type { GenerationTurn } from '../../../utils/generationRuns';
 import { visitError } from '../../../utils/vrWorld/visitRuns';
 import type { CharacterProfile,UserProfile } from '../../../types';
-import { FISHING_MARKET_STORAGE_KEY,mutateFishingMarket,readFishingMarketState,listMarketActors,marketActorName,type FishingMarketState } from '../../../utils/vrWorld/fishingMarket';
+import { mutateFishingMarket,readFishingMarketState,listMarketActors,marketActorName,type FishingMarketState } from '../../../utils/vrWorld/fishingMarket';
 import { ensureDinosaurGarden,syncGardenToys,gardenResidents,gardenSlots,gardenCatchAvailable,editDino,gardenComment,setGardenMap,setGardenVisits,editGardenProp,giftDino,undoGardenVisit } from '../../../utils/vrWorld/dinosaurGarden';
 import { DINO_CATALOG,DINO_PALETTES,PROP_LABELS,PROP_ACTIVITIES,defaultDinoPaint,dinoDefinition,holidayDinoSource } from '../../../utils/vrWorld/dinosaurCatalog';
 import { isSARNpcCollectible } from '../../../utils/vrWorld/sarNpcPreference';
@@ -18,12 +18,12 @@ import { createGardenRenderer } from './renderer';
 import './garden.css';
 
 type Sheet='prop'|'resident'|'collection'|'paint'|'stage'|'theme'|'props'|'visits'|'history'|'profile'|'details'|null;
-interface Props {userProfile:UserProfile;characters:CharacterProfile[];onClose:()=>void;onCharacterTrip:(char:CharacterProfile,gen:GenerationTurn)=>Promise<{ok:boolean;reason?:string;error?:unknown}>;npcEnabled?:boolean;demo?:boolean}
+interface Props {userProfile:UserProfile;characters:CharacterProfile[];onClose:()=>void;onCharacterTrip:(char:CharacterProfile,gen:GenerationTurn)=>Promise<{ok:boolean;reason?:string;error?:unknown}>;npcEnabled?:boolean}
 const stamp=(at:number)=>new Date(at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 import { DinoIcon } from './DinoIcon';
 /** 最近邀请的是谁：离开再回来，重试还是请 TA。 */
 let lastVisitor='';
-export function DinosaurGarden({userProfile,characters,onClose,onCharacterTrip,npcEnabled=true,demo=false}:Props){
+export function DinosaurGarden({userProfile,characters,onClose,onCharacterTrip,npcEnabled=true}:Props){
   const [state,setState]=useState<FishingMarketState|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[ready,setReady]=useState(false),[busy,setBusy]=useState(false);
   const [selected,setSelected]=useState(''),[tab,setTab]=useState<'garden'|'catalog'>('garden'),[sheet,setSheet]=useState<Sheet>(null),[placing,setPlacing]=useState<GardenPlacement|null>(null);
   const [activeProp,setActiveProp]=useState(''),[playProp,setPlayProp]=useState(''),[confirmRemove,setConfirmRemove]=useState(false),[confirmGift,setConfirmGift]=useState(false);
@@ -62,8 +62,8 @@ export function DinosaurGarden({userProfile,characters,onClose,onCharacterTrip,n
   const choose=(id:string)=>{setSelected(id);setPlacing(null);setPaint(null);setNotice('');setConfirmGift(false);};
   useEffect(()=>{let alive=true;void mutateFishingMarket(s=>ensureDinosaurGarden(s,user)).then(s=>{if(alive){setState(s);setSelected('');}}).catch(e=>{if(alive)setError(e.message);});
     const refresh=()=>{try{const next=syncGardenToys(readFishingMarketState());if(alive)setState(next);}catch(e){if(alive)setError((e as Error).message);}};
-    const storage=(e:StorageEvent)=>{if(e.key===FISHING_MARKET_STORAGE_KEY)refresh();};window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',storage);
-    return()=>{alive=false;window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',storage);};
+    window.addEventListener('vr-fishing-market-updated',refresh);
+    return()=>{alive=false;window.removeEventListener('vr-fishing-market-updated',refresh);};
   },[]);
   useEffect(()=>{if(!host.current)return;try{engine.current=createGardenRenderer(host.current,{ready:()=>setReady(true),error:setError,select:inspect,selectProp:id=>{setConfirmRemove(false);setActiveProp(id);setSheet('prop');setSelected('');setError('');},play:propId=>{const c=current.current;if(!c.state||c.placing?.kind!=='dino')return;const plan=planGardenPlay(c.state,c.placing.id,propId);if(plan.draft){setPlacing(plan.draft);setError('');}else setError(plan.reason);},place:pose=>{const c=current.current;if(!c.placing)return;try{setPlacing(moveGardenPlacement(c.placing,pose));setError('');}catch(e){setError((e as Error).message);}}});}catch{setError('此设备暂时无法显示 3D 箱庭，收藏和记录仍可查看。');}return()=>{engine.current?.dispose();engine.current=null;};},[]);
   const sceneActive=tab==='garden'||portrait;
@@ -92,7 +92,7 @@ export function DinosaurGarden({userProfile,characters,onClose,onCharacterTrip,n
   };
   return <main className="clay-app" data-ready={ready} data-sheet={sheet||''} data-tab={tab} data-placing={!!placing} role="dialog" aria-modal="true" aria-label="恐龙箱庭">
     <div className="clay-viewport">
-    <header className="clay-header sar-facility-header"><button className="clay-back" aria-label="返回 SAR 活动室" disabled={!!placing||busy} onClick={onClose}>‹</button><div><span className="clay-eyebrow">{demo?'箱庭试玩 · 示例藏品':'SAR · CLAY DINOSAURS'}</span><h1>恐龙箱庭</h1></div><button className="clay-theme" disabled={!g||!!placing||busy} onClick={()=>open('theme')}>{map?.name||'地图'} ⌄</button><SARFacilityGuide facility="garden"/></header>
+    <header className="clay-header sar-facility-header"><button className="clay-back" aria-label="返回 SAR 活动室" disabled={!!placing||busy} onClick={onClose}>‹</button><div><span className="clay-eyebrow">SAR · CLAY DINOSAURS</span><h1>恐龙箱庭</h1></div><button className="clay-theme" disabled={!g||!!placing||busy} onClick={()=>open('theme')}>{map?.name||'地图'} ⌄</button><SARFacilityGuide facility="garden"/></header>
     <div className="clay-scene" ref={host} style={{visibility:tab==='catalog'&&!portrait?'hidden':undefined}}/>
     {tab==='garden'&&!sheet&&<><div className="clay-map-caption">{residents.length} / 6 只 · {placing?'预览中 · 确定后保存':'点恐龙或发亮的摆件看看'}</div><button className="clay-reset" aria-label="还原视角" onClick={()=>engine.current?.reset()}>↺</button></>}
     {placing&&<section className="clay-placement" aria-label="摆放预览">

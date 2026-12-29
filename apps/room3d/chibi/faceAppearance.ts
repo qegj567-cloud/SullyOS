@@ -12,11 +12,11 @@ export interface FaceSettings {
  irisTint?:EyeTint; irisTints?:{L?:EyeTint;R?:EyeTint}; preserveLineart?:number;
  enabled:boolean; useBaseEyes?:boolean; useBaseMouth?:boolean; upper:string; eye:string; lower:string; brow:string; highlight:string;
  eyeState:EyeState; emotion:'neutral'|'angry'|'sad'; mouth:string;
- eyeOffsetY:number; browOffsetY:number; irisColor:string; blink:boolean;
+ irisColor:string; blink:boolean;
  pupilSrc?:string; highlightSrc?:string;
  adjustments?:FaceAdjustments; mouths?:MouthChoices;
 }
-export const defaultFace:FaceSettings={enabled:true,upper:'01',eye:'01',lower:'01',brow:'original',highlight:'original',eyeState:'open',emotion:'neutral',mouth:'closed-04',eyeOffsetY:0,browOffsetY:0,irisColor:'#79658c',blink:false};
+export const defaultFace:FaceSettings={enabled:true,upper:'01',eye:'01',lower:'01',brow:'original',highlight:'original',eyeState:'open',emotion:'neutral',mouth:'closed-04',irisColor:'#79658c',blink:false};
 type Asset={src:string;sourceLayer:string;sides?:FaceSide[]};
 export const faceAssets={...manifest.assets,...originals.assets,...highlights.assets} as unknown as Record<string,Asset>;
 export const eyeStyles=['01','02','03','05','06','07'];
@@ -31,11 +31,9 @@ export function cleanFace(value?:Partial<FaceSettings>):FaceSettings {
  v.lower=choose(v.lower,['none',...eyeStyles],'01');v.brow=choose(v.brow,['original','sully','none','01','02','03','04'],'original');
  v.highlight=choose(v.highlight,['original','none',...highlightStyles,'01','02','03','04','05','06','07'],'original');
  v.mouth=choose(v.mouth,mouthStyles,'closed-04');
- v.mouths=cleanMouthChoices(v.mouths,v.mouth,mouthStyles);
+ v.mouths=cleanMouthChoices(v.mouths,mouthStyles);
  v.eyeState=choose(v.eyeState,['open','half','closed','happy'],'open') as EyeState;
  v.emotion=choose(v.emotion,['neutral','angry','sad'],'neutral') as FaceSettings['emotion'];
- v.eyeOffsetY=Number.isFinite(v.eyeOffsetY)?Math.max(-20,Math.min(20,v.eyeOffsetY)):0;
- v.browOffsetY=Number.isFinite(v.browOffsetY)?Math.max(-20,Math.min(20,v.browOffsetY)):0;
  if(!/^#[\da-f]{6}$/i.test(v.irisColor))v.irisColor=defaultFace.irisColor;
  const color=(c:unknown)=>typeof c==='string'&&/^#[\da-f]{6}$/i.test(c)?c:undefined;
  v.baseIrisColor=color(v.baseIrisColor);
@@ -53,7 +51,7 @@ export function faceEyeDyes(settings:FaceSettings,base=false){
 export function applyEyePreset(value:FaceSettings,style:string):FaceSettings{
  const adjustments={...value.adjustments};
  for(const key of ['eyes','upper','iris','lower','brow','highlight','pupil'] as const)delete adjustments[key];
- return cleanFace({...value,useBaseEyes:false,eyeArtwork:undefined,upper:style,eye:style==='04'?'01':style,lower:style==='04'?'none':style,brow:'original',highlight:'original',eyeState:'open',emotion:'neutral',eyeOffsetY:0,browOffsetY:0,pupilSrc:undefined,highlightSrc:undefined,adjustments});
+ return cleanFace({...value,useBaseEyes:false,eyeArtwork:undefined,upper:style,eye:style==='04'?'01':style,lower:style==='04'?'none':style,brow:'original',highlight:'original',eyeState:'open',emotion:'neutral',pupilSrc:undefined,highlightSrc:undefined,adjustments});
 }
 export function faceLayerIds(settings:FaceSettings,state=settings.eyeState){
  const closed=state==='closed'||state==='happy'||settings.upper==='04';
@@ -113,7 +111,7 @@ export function composeFace(settings:FaceSettings,images:Record<string,HTMLImage
  // All parts keep their authored canvas coordinates; only explicit sliders move them.
  const irisSides=iris.sides!.map((s,i)=>transformFaceSide(s,{...irisAdjust,y:0},i));
  const neutral=(part:keyof FaceAdjustments)=>{const a=adjust(part);return a.size===1&&a.width===1&&a.y===0&&a.spacing===0;};
- const originalPreset=settings.upper==='04'?neutral('upper'):state==='open'&&settings.upper===settings.eye&&settings.lower===settings.eye&&settings.highlight==='original'&&!settings.highlightSrc&&!settings.pupilSrc&&settings.eyeOffsetY===0&&(['upper','iris','lower','highlight','pupil'] as const).every(neutral);
+ const originalPreset=settings.upper==='04'?neutral('upper'):state==='open'&&settings.upper===settings.eye&&settings.lower===settings.eye&&settings.highlight==='original'&&!settings.highlightSrc&&!settings.pupilSrc&&(['upper','iris','lower','highlight','pupil'] as const).every(neutral);
  if(originalPreset){
   // The shipped default artwork is the registration ground truth, including
   // its sclera, pupil, native highlight and eyelid folds. Do not regenerate it.
@@ -132,12 +130,12 @@ export function composeFace(settings:FaceSettings,images:Record<string,HTMLImage
   }
   ctx.putImageData(pixels,0,0);
  }else if(!layers.closed){
-  const dy=settings.eyeOffsetY+irisAdjust.y;
+  const dy=irisAdjust.y;
   const unit=canvas(),u=unit.getContext('2d')!;
   // Sclera starts with the exact iris silhouette. The two side wedges are
   // reconstructed against the selected eyelid, rather than a fixed white PNG.
   const drawIris=(context:CanvasRenderingContext2D)=>drawPair(context,layers.iris,iris.sides!,{...irisAdjust,y:0},dy);
-  const matching=settings.upper===settings.eye&&neutral('upper')&&neutral('iris')&&settings.eyeOffsetY===0;
+  const matching=settings.upper===settings.eye&&neutral('upper')&&neutral('iris');
   if(matching)draw(u,layers.white,dy);
   else {drawIris(u);u.globalCompositeOperation='source-in';u.fillStyle='white';u.fillRect(0,0,472,472);u.globalCompositeOperation='source-over';}
   if(!matching)lash.forEach((side,index)=>{
@@ -180,7 +178,7 @@ export function composeFace(settings:FaceSettings,images:Record<string,HTMLImage
   const brows=nativeSully?artworkBrowSides(images[browId]):faceAssets[browId].sides!;
   const baseline=faceAssets[settings.upper==='04'?'upper-04-closed':`upper-${settings.upper}-open`].sides!;
   const descent=lash.reduce((n,l,i)=>n+l.anchor-baseline[i].anchor,0)/2;
-  const dy=settings.browOffsetY+(settings.brow==='original'||nativeSully?0:Math.max(-5,Math.min(5,descent*.3)));
+  const dy=settings.brow==='original'||nativeSully?0:Math.max(-5,Math.min(5,descent*.3));
   brows.forEach((b,i)=>{
    const cy=(b.inner[1]+b.outer[1])/2;
    ctx.save();ctx.beginPath();ctx.rect(i?236:0,0,236,472);ctx.clip();

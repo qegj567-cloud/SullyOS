@@ -184,8 +184,6 @@ globalThis.fetch = async (input, init = {}) => {
       const toolText = req.messages.filter((m) => m.role === 'tool').map((m) => String(m.content)).join('\n');
       const m = toolText.match(/HARNESS-MCP-\w+/);
       content = `拿到了，暗号是 ${m ? m[0] : '（没找到）'}。`;
-    } else if (all.includes('FROZEN_char-frozen')) {
-      content = '冻结提示词兜底照发成功。';
     } else if (all.includes('FIREPACK_FRESH_char-force')) {
       content = '闹钟型强制发送，正在聊天也照发。';
     } else if (all.includes('FIREPACK_FRESH_char-anchor')) {

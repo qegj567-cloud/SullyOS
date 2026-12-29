@@ -126,7 +126,7 @@ describe('冒险进度：覆盖索引只读摘要', () => {
 describe('攻略进度', () => {
     const session = (id: string, charId: string, lastPlayedAt: number): GuidebookSession => ({
         id, charId, lastPlayedAt, createdAt: 1, initialAffinity: 20, currentAffinity: 55, maxRounds: 8, currentRound: 3,
-        mode: 'manual', rounds: [], status: 'playing',
+        rounds: [], status: 'playing',
     });
     it('只取这个角色最近的一局', async () => {
         await DB.saveGuidebookSession(session('s1', 'gb-a', 10));

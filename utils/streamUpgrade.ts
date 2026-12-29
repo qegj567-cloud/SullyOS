@@ -23,8 +23,6 @@ import { sseToJsonResponse, streamErrorToResponse } from './sseCompletion';
 import { readLlmResponseText, type LlmResponseInfo } from './llmEndpoint';
 import { readStoredMainApi, readStoredPresets, resolveGlobalMainApi } from './apiSlots';
 
-const API_CONFIG_KEY = 'os_api_config';
-
 /** 主 API 设置里的流式开关（设置 → API → 流式；若主 API 绑定了预设则按预设实时值）。读取失败一律视为关。 */
 export function isGlobalStreamEnabled(): boolean {
     try {

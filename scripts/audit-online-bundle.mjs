@@ -283,14 +283,14 @@ async function listPublicScripts(dir) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const websiteId = args['website-id'] || process.env.AUDIT_WEBSITE_ID || '';
-  const scriptUrl = args['script-url'] || process.env.AUDIT_SCRIPT_URL || '';
+  const websiteId = args['website-id'] || '';
+  const scriptUrl = args['script-url'] || '';
   const dir = args.dir || '';
   // 本地目录模式借一个 http 假地址当站点根：同源判定要有 origin，
   // 而 file:// 的 origin 是 null，判不了。
-  const baseUrl = dir ? 'http://local/' : (args.base || process.env.AUDIT_BASE_URL || '');
+  const baseUrl = dir ? 'http://local/' : (args.base || '');
 
-  if (!websiteId || !scriptUrl || (!dir && !args.base && !process.env.AUDIT_BASE_URL)) {
+  if (!websiteId || !scriptUrl || (!dir && !args.base)) {
     console.error('用法：--base <站点根 URL> | --dir <本地目录>，外加 --website-id 与 --script-url');
     process.exit(2);
   }

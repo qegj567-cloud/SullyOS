@@ -64,7 +64,6 @@
 .date-entry__tune { grid-template-columns: 29px 1px minmax(0,1fr) 9px; width: 100%; border: 0; border-radius: 0; background: transparent; color: inherit; }
 .date-entry__tune:hover { background: #d4c4a512; }
 .date-entry__tune-arrow { width: 9px; height: 17px; }
-.date-entry__footer-art { position: absolute; width: 100%; height: 12%; bottom: 0; left: 0; color: #c8ac91; pointer-events: none; }
 .date-entry__dialog { font-family: var(--app-font), sans-serif; }
 .date-entry__canvas.is-entering .date-entry__tickets { opacity: .7; transition: opacity .25s; pointer-events: none; }
 /* Keep the editable scroll surface static during Android text selection and keyboard resize. */

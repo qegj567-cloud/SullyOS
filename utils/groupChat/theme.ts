@@ -11,10 +11,9 @@ export function resolveChatTheme(
     themeId: string | undefined,
     customThemes: ChatTheme[],
     presets: Record<string, ChatTheme>,
-    fallbackId: string = 'default',
 ): ChatTheme {
-    const fallback = presets[fallbackId];
-    const id = themeId || fallbackId;
+    const fallback = presets.default;
+    const id = themeId || 'default';
     const found = customThemes.find(t => t.id === id) || presets[id] || fallback;
     return {
         ...found,

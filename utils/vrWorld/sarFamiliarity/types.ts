@@ -1,4 +1,4 @@
-import type { SARCastExpressions, SARExpression } from '../sarArt';
+import type { SARExpression } from '../sarArt';
 
 export type FamiliarityNpc = 'caian' | 'aiven';
 export type FamiliarityRank = 1 | 2 | 3;
@@ -8,7 +8,6 @@ export interface FamiliarityLine {
     expression?: SARExpression;
     /** Optional authored expressions for the individual sentence pages of this line. */
     sentenceExpressions?: SARExpression[];
-    castExpressions?: Partial<SARCastExpressions>;
 }
 export type FamiliarityReward =
     | { kind: 'module'; title: string; count?: number }

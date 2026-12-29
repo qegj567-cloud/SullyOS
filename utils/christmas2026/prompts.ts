@@ -17,8 +17,6 @@ import { injectMemoryPalace } from '../memoryPalace/pipeline';
 import { extractJson, safeFetchJson } from '../safeApi';
 
 export const CHRISTMAS_BUNDLE_VERSION = 1 as const;
-// 仅供删除旧版缓存。新守夜跟随角色的 specialMomentRecords 存档。
-export const CHRISTMAS_BUNDLE_STORAGE_PREFIX = 'sullyos_christmas_2026_bundle_v1_';
 export const CHRISTMAS_REQUEST_TIMEOUT_MS = 240_000;
 
 export type ChristmasRelationFrame = 'same_space' | 'long_distance' | 'different_world' | 'other';
@@ -98,8 +96,6 @@ export const CHRISTMAS_BANNED_WORDS = [
     '大模型',
     'Token',
 ];
-
-export { CHRISTMAS_MEMORY_QUERY } from './christmasContext';
 
 const VALID_FRAMES: readonly ChristmasRelationFrame[] = ['same_space', 'long_distance', 'different_world', 'other'];
 const VALID_MOTIFS: readonly ChristmasKeepsakeMotif[] = ['cup', 'ornament', 'ticket', 'note', 'snowglobe', 'key'];

@@ -1,5 +1,4 @@
 .date-writing { --writing-ink: #334155; --writing-muted: #64748b; --writing-line: #e2e8f0; --writing-field: #f1f5f9; color: var(--writing-ink); min-width: 0; }
-.date-writing--dark { --writing-ink: #eee; --writing-muted: #aaa; --writing-line: #ffffff26; --writing-field: #ffffff0a; }
 .date-writing__group { margin: 0; padding: 18px 0; border: 0; border-bottom: 1px solid var(--writing-line); min-width: 0; }
 .date-writing__group:first-child { padding-top: 0; }
 .date-writing__heading { display: block; margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--writing-ink); }

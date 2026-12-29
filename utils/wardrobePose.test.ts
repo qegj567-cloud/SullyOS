@@ -2,7 +2,7 @@ import {afterAll,describe,expect,it} from 'vitest';
 import * as T from 'three';
 import {createBlankBody} from '../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../apps/room3d/chibi/blankRig';
-import {cleanWardrobeStyle,createWardrobePose,wardrobeMotionChoices} from '../experiments/chibi/wardrobePose';
+import {createWardrobePose} from '../experiments/chibi/wardrobePose';
 import catalog from '../apps/room3d/chibi/wardrobeMotionCatalog.json';
 
 const body=new T.Mesh(createBlankBody('skin'),new T.MeshBasicMaterial());
@@ -45,8 +45,7 @@ describe('approved wardrobe standing pose',()=>{
   expect(T.MathUtils.radToDeg(rotationAt(breath,'chest',1).angleTo(new T.Quaternion()))).toBeCloseTo(5,1);
   expectRotation(rotationAt(breath,'chest',1).multiply(rotationAt(breath,'neck',1)),new T.Quaternion());
  });
- it.each(wardrobeMotionChoices.filter(m=>m.id!=='normal'))('plays audition candidate $label with finite rotations and a continuous replay boundary',({id})=>{
-  expect(cleanWardrobeStyle(id)).toBe(id);
+ it.each((['sachi-idle','mmd-breath','narrow-talk','overte-relaxed','overte-think'] as const).map(id=>({id,label:catalog[id].label})))('plays approved motion $label with finite rotations and a continuous replay boundary',({id})=>{
   const clip=createWardrobePose(rig,id);
   expect(clip.duration).toBeGreaterThan(1);
   expect(clip.tracks.length).toBe(rig.skeleton.bones.length);
@@ -74,8 +73,6 @@ describe('approved wardrobe standing pose',()=>{
    for(const time of [0,.4,1,2,3.1])expect(rotationAt(clip,name,time).length()).toBeCloseTo(1,5);
   }
   expect(rig.skeleton.bones.map(b=>({p:b.position.toArray(),q:b.quaternion.toArray(),s:b.scale.toArray()}))).toEqual(before);
-  expect(cleanWardrobeStyle('boy')).toBe('normal');expect(cleanWardrobeStyle('cute')).toBe('normal');
-  expect(cleanWardrobeStyle('library-idle')).toBe('normal');
  });
  it('keeps the user-approved mirrored arm and wrist angles with 37% curled fingers',()=>{
   const normal=createWardrobePose(rig,'normal');

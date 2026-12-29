@@ -105,14 +105,14 @@ export default function DateEntryScreen({ char, experience, onExperienceChange, 
                     <p aria-live="polite">{error || `已选择 · ${current.label}`}</p>
                 </div>
                 <footer className="date-entry__controls">
-                    <DateExperiencePicker compact dark char={char} value={experience} presets={char.dateExtraPresets} onChange={onExperienceChange} />
+                    <DateExperiencePicker compact dark char={char} value={experience} onChange={onExperienceChange} />
                     <button ref={trigger} className="date-entry__tune" type="button" onClick={() => { setPanel('experience'); trackEvent('打开陪伴体验设置', { 范围: '本场' }); }}><SlidersHorizontal className="date-entry__control-icon" size={29} weight="thin" aria-hidden="true" /><span className="date-entry__control-divider" aria-hidden="true" /><span className="date-entry__control-label">场景与微调</span><svg className="date-entry__tune-arrow" viewBox="0 0 10 18" fill="none" aria-hidden="true"><path d="m1 1 8 8-8 8" stroke="currentColor" strokeWidth=".8" /></svg></button>
                 </footer>
             </main>
         </div>
         <Modal isOpen={panel === 'experience'} title="本次体验 · 场景与微调" onClose={() => setPanel(null)} className="date-entry__dialog" scrollFade={false}>
-            <DateExperiencePicker char={char} value={experience} presets={char.dateExtraPresets} onChange={onExperienceChange}
-                hidePreset onSaveDefault={onSaveDefault} onReset={onReset} />
+            <DateExperiencePicker char={char} value={experience} onChange={onExperienceChange}
+                onSaveDefault={onSaveDefault} onReset={onReset} />
         </Modal>
     </div>;
 }

@@ -1,7 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import catalog from '../public/room3d/catalog.json';
 import {createHome} from '../apps/room3d/model.js';
-import {createPetLife,normalizePetLife,petMap,choosePetAction} from '../apps/room3d/petLife.js';
+import {createPetLife,petMap,choosePetAction} from '../apps/room3d/petLife.js';
+import {normalizePetLife} from '../apps/room3d/petState.js';
 const setup=()=>{let home=createHome(catalog);home.rooms[0].items=[];const life=createPetLife({home:()=>home,catalog,random:()=>.5});return {life,get home(){return home;},replace:(value:any)=>{home=value;}};};
 describe('local home pets',()=>{
  it('adopts up to seven pets as distinct living entities and validates saved data',()=>{const s=setup();for(const a of catalog.filter(a=>'petSpecies' in a).slice(0,7))s.life.adopt(a.id,a.name,['playful']);expect(s.home.rooms[0].items).toHaveLength(0);expect(new Set(s.life.data.pets.map(p=>p.id)).size).toBe(7);expect(()=>s.life.adopt('pet_cat','第八只')).toThrow();const restored=normalizePetLife(JSON.parse(JSON.stringify(s.life.data)),s.home,catalog);expect(restored.pets).toEqual(s.life.data.pets.map(p=>({...p,memory:{lastFedBy:null,lastPlayedBy:null,favoriteSpot:null,recentAction:null}})));});

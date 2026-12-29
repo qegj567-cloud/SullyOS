@@ -8,7 +8,6 @@ export const HOMELY_PALETTES = [
   {id:'oat', name:'燕麦拿铁', accent:'#cdbb9f', active:'#938169', soft:'#eae2d5', paper:'#f5f1e9', surface:'#fffcf6', ink:'#61584a', buttonInk:'#453d32', muted:'#726859', border:'#ddd3c2', phone:'#dfd0b8'},
 ] as const;
 
-export type HomelyPaletteId = typeof HOMELY_PALETTES[number]['id'];
 export function homelyPalette(id?:string) {
   return HOMELY_PALETTES.find(p => p.id === id) ?? HOMELY_PALETTES[0];
 }

@@ -30,26 +30,14 @@ try{
     await page.getByLabel('金额',{exact:true}).fill('0');await page.getByLabel('便笺正文').fill('你们到底想干嘛！！');await page.getByLabel('匿名笔名').fill('神秘交易员');await page.getByRole('button',{name:'贴上布告板',exact:true}).click();
     await page.getByRole('dialog',{name:'彼方布告板',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'图鉴',exact:true}).count(),0);
-    await page.getByRole('button',{name:/出售 ·/}).first().click();await page.getByLabel('回复或交付内容').fill('？？？');await page.getByRole('button',{name:'回复',exact:true}).click();
-    await screenshot('05-listing-comments');await page.getByRole('button',{name:'撤下并存档',exact:true}).click();await page.getByRole('button',{name:'关闭详情'}).click();
-    await page.getByRole('button',{name:'档案',exact:true}).click();assert.equal((await read()).listings[0].status,'removed');await screenshot('06-archive');
-    // Fixtures exercise UI payment paths without model calls or user data.
-    await page.evaluate(async()=>{
-        const m=await import('/utils/vrWorld/fishingMarket.ts');const seller={id:'wanderer:qa',name:'测试路人',kind:'wanderer'};
-        await m.mutateFishingMarket(s=>m.createListing(m.ensureActorAccounts(s,[seller]),seller,null,0,'今日空气免费',Date.now(),'一口空气'));
-        await m.mutateFishingMarket(s=>m.createRequest(s,seller,undefined,'给我钱',30,'居然真有人给钱吗',Date.now(),'tip'));
-    });
-    await page.getByRole('button',{name:'布告板',exact:true}).click();await page.getByRole('button',{name:'挂板出售',exact:true}).click();await page.getByRole('button',{name:/出售 · 一口空气/}).click();await page.getByRole('button',{name:'买下',exact:true}).click();await page.getByRole('button',{name:'关闭详情'}).click();
-    await page.getByRole('button',{name:'需求区',exact:true}).click();await page.getByRole('button',{name:/求打赏 · 给我钱/}).click();await page.getByRole('button',{name:'给 ta 鳞币',exact:true}).click();assert.equal((await read()).accounts.user,970);await screenshot('07-tip-paid');await page.getByRole('button',{name:'关闭详情'}).click();
-    await page.reload();await page.getByRole('button',{name:'抛竿',exact:true}).waitFor();assert.equal((await read()).accounts.user,970);
+    await page.reload();await page.getByRole('button',{name:'抛竿',exact:true}).waitFor();
     await page.evaluate(async()=>{const m=await import('/utils/vrWorld/fishingMarket.ts');await m.mutateFishingMarket(s=>({...s,discovered:m.FISH_CATALOG.map(f=>f.id)}));});
     await page.getByRole('button',{name:'图鉴',exact:true}).click();await page.getByRole('heading',{name:'水域图鉴'}).scrollIntoViewIfNeeded();await screenshot('08-fish-art');
     await page.setViewportSize({width:320,height:740});await screenshot('09-small-screen');
     const saved=await read();
     await page.goto((process.env.FISHING_QA_URL||'http://127.0.0.1:5177')+'/test/fixtures/fishing.html?entry=board');
-    await page.getByRole('button',{name:'鱼类行情',exact:true}).waitFor();
-    await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).boardTab==='prices');
-    assert.equal((await read()).accounts.user,970);assert.deepEqual((await read()).inventory,saved.inventory);
+    await page.getByRole('button',{name:'写便笺',exact:true}).waitFor();
+    assert.deepEqual((await read()).inventory,saved.inventory);
     assert.equal(await page.getByRole('button',{name:'抛竿',exact:true}).count(),0);await screenshot('10-board-direct');
-    writeFileSync(`${out}/result.json`,JSON.stringify({errors,state:await read()},null,2));assert.deepEqual(errors,[]);console.log('Fishing mobile UI: catch/cancel/escape/fullscreen/catalog/list/comment/archive/buy/tip/persistence passed.');
+    writeFileSync(`${out}/result.json`,JSON.stringify({errors,state:await read()},null,2));assert.deepEqual(errors,[]);console.log('Fishing mobile UI: catch/cancel/escape/fullscreen/catalog/list/persistence/board passed.');
 }finally{await browser.close();}

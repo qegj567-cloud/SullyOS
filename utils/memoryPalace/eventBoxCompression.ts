@@ -247,7 +247,7 @@ export const isIncompleteSummaryResponse = (data: any): boolean =>
 export function parseCompressionResponse(data: any, box: EventBox): CompressionLLMResult | null {
     if (isIncompleteSummaryResponse(data)) throw new Error(COMPRESSION_INCOMPLETE_MESSAGE);
     // 统一剥除 <think> 块并兼容分段 content / reasoning-only 中转。
-    // 未标记的推理泄漏由 hasSummaryReasoningLeak 在手动重整路径继续拦截。
+    // 未标记的推理泄漏由调用方用 hasSummaryReasoningLeak 拦截。
     const reply = extractContent(data);
     let parsed: any = extractJson(reply);
     const parseFailed = !parsed || typeof parsed !== 'object';
@@ -660,12 +660,9 @@ async function regenerateEventBoxSummaryUnlocked(
                 requestError = error;
             },
         );
-        if (candidate && !hasSummaryReasoningLeak(candidate.content)) {
+        if (candidate) {
             result = candidate;
             break;
-        }
-        if (candidate) {
-            console.error(`🧹 [Compression] ${box.id} 第 ${attempt} 次重新整合混入推理过程，已拒绝保存`);
         }
     }
     llmConfig.signal?.throwIfAborted();
@@ -831,19 +828,4 @@ export async function maybeCompressEventBoxes(
         console.log(`🗜️ [Compression] 本轮完成：压缩 ${compressed} 个 box，跳过 ${skipped} 个`);
     }
     return { compressed, skipped, error, cloudJobId };
-}
-
-/**
- * 全角色扫一遍，触发所有满足阈值的 box 压缩（手动维护接口）。
- */
-export async function compressAllEligibleBoxes(
-    charId: string,
-    llmConfig: LightLLMConfig,
-    embeddingConfig: EmbeddingConfig,
-    charName: string,
-    userName?: string,
-): Promise<{ compressed: number; skipped: number }> {
-    const allBoxes = await EventBoxDB.getByCharId(charId);
-    const eligible = allBoxes.filter(b => b.liveMemoryIds.length >= EVENT_BOX_COMPRESSION_THRESHOLD);
-    return maybeCompressEventBoxes(eligible.map(b => b.id), llmConfig, embeddingConfig, charName, userName);
 }

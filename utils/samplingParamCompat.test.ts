@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams, isSamplingParamError } from './samplingParamCompat';
+import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from './samplingParamCompat';
 
 describe('clampClaudeTemperature', () => {
     it('只把 Claude 超过 1 的 temperature 压到合法上限', () => {
@@ -75,19 +75,5 @@ describe('stripSamplingParams', () => {
 
     it('没有采样参数时返回 false', () => {
         expect(stripSamplingParams({ model: 'x', messages: [] })).toBe(false);
-    });
-});
-
-describe('isSamplingParamError', () => {
-    it('命中 provider 的 temperature 废弃报文', () => {
-        expect(isSamplingParamError('temperature is deprecated for this model.')).toBe(true);
-        expect(isSamplingParamError('{"error":{"message":"temperature is not supported"}}')).toBe(true);
-        expect(isSamplingParamError('top_p is no longer supported on this model')).toBe(true);
-    });
-
-    it('对无关 400 报文不误判', () => {
-        expect(isSamplingParamError('prompt is too long: 10494')).toBe(false);
-        expect(isSamplingParamError('invalid api key')).toBe(false);
-        expect(isSamplingParamError('')).toBe(false);
     });
 });

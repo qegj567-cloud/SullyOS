@@ -170,8 +170,7 @@ export function detectCapacitorNative(): boolean {
   if (typeof cap.isNativePlatform === 'function') {
     try { return !!cap.isNativePlatform(); } catch { /* ignore */ }
   }
-  // 老版本 Capacitor 没有 isNativePlatform，退回读 platform。
-  return cap.platform === 'android' || cap.platform === 'ios';
+  return false;
 }
 
 /**

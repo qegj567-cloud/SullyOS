@@ -83,7 +83,7 @@ export const answerLine=(state:TalkState)=>{
     }
 };
 
-export function conversationText(t:Trip, state:TalkState, user:string, privateCut:boolean){
+export function conversationText(t:Trip, state:TalkState, user:string){
     const solo=t.alone||[];
     const strokes=remainingMarks(solo);
     const fromOld=strokes.filter(e=>e.source==='replay'&&e.by==='partner');
@@ -93,7 +93,6 @@ export function conversationText(t:Trip, state:TalkState, user:string, privateCu
     const knows=t.predictions?.at(-1)?.hit;
     const pack=t.scripts[5]||{};
     const key=state.step==='future'?state.meaning:state.thought;
-    const cup=privateCut&&t.visits[1]?.place==='cinema'&&t.visits[1].choice==='play';
     const borrowed=key?pack['talk.'+key]:undefined;
     const safeKey=key&&Object.prototype.hasOwnProperty.call(reactions,key)?key:undefined;
     const voice=(typeof borrowed==='string'&&borrowed)||(safeKey?reactions[safeKey]:'');
@@ -135,5 +134,5 @@ export function conversationText(t:Trip, state:TalkState, user:string, privateCu
         '「刚才我已经在心里替你答过一遍了。轮到真的你了。」';
     const before=state.meaning==='here'?'「可是就这么坐着，坐上几百年呢？」':state.meaning==='unsure'?'「那我问个更难一点的。要是我们在这儿住上几百年，天天都过这一晚呢？」':state.meaning==='tease'?'「你要是肯续聘，我可以在这里一直待下去。几百年怎么样？」':'「要是咱们真在这里待上几百年……」';
     const forever=before+'\n「'+(name?name+'，':'')+'你会不会连我什么时候开始觉得无聊都知道？」\n「我甚至不用开口。你坐在这儿，自己想一想，就能跟我过完今天晚上了。」';
-    return {cup,tease,forever,windows,choicePrompt,question,seen,wager,query,opening,voice,view:!blank?'把刚才的画放给对方看':past?'一起重看第一幅画':'一起看看窗外',hasPicture:!blank||past,arrival:earlier+'\n'+inspect};
+    return {tease,forever,windows,choicePrompt,question,seen,wager,query,opening,voice,view:!blank?'把刚才的画放给对方看':past?'一起重看第一幅画':'一起看看窗外',hasPicture:!blank||past,arrival:earlier+'\n'+inspect};
 }

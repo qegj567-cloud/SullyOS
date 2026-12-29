@@ -153,13 +153,13 @@ describe('你画我猜', () => {
         vi.spyOn(Math, 'random').mockReturnValue(0);
         const model = gameModel(async () => pencil);
         const previous = await createGameRound({ ...defaults, kind: 'draw', model });
-        expect((await revealGameRound(previous, model, signal)).answer).toBe('雨伞');
+        expect((await revealGameRound(previous, signal)).answer).toBe('雨伞');
         const next = await createGameRound({ ...defaults, kind: 'draw', model, roundIndex: 1, previousTopics: ['雨伞'] });
         expect(next.hostId).toBe('b');
         const cancelled = new AbortController();
         cancelled.abort();
         await expect(submitGameChoice(next, '蜗牛', model, cancelled.signal)).rejects.toMatchObject({ name: 'AbortError' });
-        expect((await revealGameRound(next, model, signal)).answer).toBe('蜗牛');
+        expect((await revealGameRound(next, signal)).answer).toBe('蜗牛');
     });
 
     it('bounds every coordinate and never embeds arbitrary model markup', () => {

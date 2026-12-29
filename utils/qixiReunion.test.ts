@@ -6,8 +6,6 @@ const char = { id: 'c1', name: 'Char', avatar: 'avatar.png', description: '', sy
 const user = { name: 'User' } as UserProfile;
 const meetingPlan: QixiPortraitPlan = {
     resourceType: 'meeting',
-    live2dActionIds: [],
-    live2dActionDescription: '',
     meetingExpressionKeys: ['normal', 'happy'],
 };
 

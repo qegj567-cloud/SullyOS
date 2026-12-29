@@ -105,4 +105,3 @@ export const describeSystemClass = (className: string): string | undefined => {
  * 按完整名字匹配而不是按前缀：sully-statusbar-hidden / -compact 是挂在 <html> 上的状态类，以它们开头等于选中整个页面。
  */
 export const SYSTEM_SCOPE_REGEX = new RegExp(`^\\.(?:${classNamesOf(SYSTEM_SELECTOR_GROUPS.flatMap(group => [...group.selectors])).map(name => name.slice(1)).join('|')})(?![\\w\\\\\\u0080-\\uFFFF-])`);
-export const SYSTEM_SCOPE_HINT = '系统界面可用类名（如 .launcher-desktop / .sully-app-icon / .sully-dock / .sully-statusbar）';

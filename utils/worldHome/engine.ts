@@ -313,7 +313,6 @@ export function buildWorldCardMeta(world: WorldProfile, beat: WorldCharBeat, rou
         memo: beat.memo,
         impulse: beat.impulse,
         phonePosts: beat.phone?.posts,
-        phoneGroup: beat.phone?.group,
     };
 }
 

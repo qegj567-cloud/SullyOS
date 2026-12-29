@@ -9,11 +9,9 @@
  */
 
 import type { Message } from '../../types';
-import { analyzeExplicitEntitySignals } from './explicitEntityRecall';
 import { sanitizeQuerySourceMessages } from './querySanitizer';
 
 export const CONVERSATION_ENGAGEMENT_VERSION = 2;
-export const CONVERSATION_ENGAGEMENT_ENGINE_KEY = 'os_conversation_engagement_engine';
 export const CONVERSATION_ENGAGEMENT_STORAGE_PREFIX = 'os_conversation_engagement_v2:';
 
 const SUBJECT_STALE_MS = 12 * 60 * 60 * 1000;
@@ -131,16 +129,12 @@ export interface SubjectHook {
 
 export interface ActiveConversationSubject {
     id: string;
-    label?: string;
-    entities: string[];
     startedAtTurn: number;
-    lastUpdatedAtTurn: number;
     openness: number;
     salience: number;
     confidence: number;
     knownFacts: GroundedConversationFact[];
     unresolvedHooks: SubjectHook[];
-    lastUserAct: ConversationAct;
 }
 
 export interface ProgressiveConversationStance {
@@ -169,7 +163,6 @@ export interface StoredConversationEngagementState {
     engagementState: EngagementState;
     interactionMode: ConversationInteractionMode;
     stance: ProgressiveConversationStance;
-    lastConversationAct: ConversationAct;
     lastResponseActs: ResponseAct[];
     lastAnalysis?: ConversationEngagementAnalysis;
 }
@@ -484,18 +477,6 @@ function detectConversationAct(
     };
 }
 
-function extractSubjectLabel(text: string): string | undefined {
-    const shifted = text.match(/(?:给你看|说点别的|换个话题)[：:，,\s]*(.{2,36})/u)?.[1];
-    const led = text.match(/(?:主要是|就是|关于|之前说的|那个事情|那个人)[：:，,\s]*(.{2,32})/u)?.[1];
-    const selected = (shifted || led || '').split(/[。！？!?\n]/u)[0]?.trim();
-    if (selected) return selected.slice(0, 36);
-    if (/(?:单位|公司|工作|主任|领导)/u.test(text)) return '工作中正在展开的事情';
-    if (/(?:朋友|同事|同学|那个人)/u.test(text)) return '用户提到的那个人和相关事情';
-    if (/(?:很累|事情很多|事情好多|压力)/u.test(text)) return '用户尚未展开的近况和压力';
-    if (/(?:规则|逻辑|矛盾|分析)/u.test(text)) return '正在讨论的问题';
-    return undefined;
-}
-
 function createFact(detection: DetectedConversationAct): GroundedConversationFact | undefined {
     if (!detection.hasMeaningfulDetail || detection.currentMessageIds.length === 0) return undefined;
     const text = detection.currentText.replace(/\s+/gu, ' ').trim().slice(0, 240);
@@ -544,7 +525,6 @@ function initialState(charId: string): StoredConversationEngagementState {
         engagementState: 'idle',
         interactionMode: 'reactive',
         stance: { confidence: 0, basisMessageIds: [], openAlternatives: [] },
-        lastConversationAct: 'status_update',
         lastResponseActs: [],
     };
 }
@@ -552,34 +532,17 @@ function initialState(charId: string): StoredConversationEngagementState {
 function createSubject(
     charId: string,
     detection: DetectedConversationAct,
-    charName?: string,
-    userName?: string,
 ): ActiveConversationSubject {
     const startedAtTurn = detection.currentMessageIds[0] || Date.now();
     const fact = createFact(detection);
-    const syntheticMessages: Message[] = detection.currentMessageIds.map<Message>((id, index) => ({
-        id,
-        charId,
-        role: 'user',
-        type: 'text',
-        content: index === detection.currentMessageIds.length - 1 ? detection.currentText : '',
-        timestamp: Date.now(),
-    })).filter(message => Boolean(message.content));
-    const entities = analyzeExplicitEntitySignals(syntheticMessages, charName, userName)
-        .signals.map(signal => signal.value)
-        .slice(0, 4);
     return {
         id: `${charId}:${startedAtTurn}`,
-        label: extractSubjectLabel(detection.currentText),
-        entities,
         startedAtTurn,
-        lastUpdatedAtTurn: detection.currentMessageIds.at(-1) || startedAtTurn,
         openness: Math.max(0.62, detection.opening),
         salience: Math.max(0.58, detection.salience),
         confidence: Math.max(0.58, detection.opening, detection.continuation),
         knownFacts: fact ? [fact] : [],
         unresolvedHooks: updateHooks([], detection),
-        lastUserAct: detection.primary,
     };
 }
 
@@ -817,13 +780,13 @@ export function advanceConversationEngagement(
     let subjectResumed = false;
 
     if (detection.primary === 'shift') {
-        subject = createSubject(charId, detection, charName, userName);
+        subject = createSubject(charId, detection);
         engagementState = 'opening';
         subjectCreated = true;
         subjectChanged = true;
     } else if (detection.primary === 'close') {
         if (subject) {
-            subject = { ...subject, openness: 0, lastUserAct: 'close' };
+            subject = { ...subject, openness: 0 };
             engagementState = 'closing';
         } else {
             engagementState = 'idle';
@@ -837,7 +800,7 @@ export function advanceConversationEngagement(
             || detection.primary === 'ask_stance'
             || detection.primary === 'seek_support'
         ) {
-            subject = createSubject(charId, detection, charName, userName);
+            subject = createSubject(charId, detection);
             engagementState = detection.primary === 'ask_stance' ? 'resolving' : 'opening';
             subjectCreated = true;
             subjectChanged = true;
@@ -851,7 +814,7 @@ export function advanceConversationEngagement(
         || detection.primary === 'seek_support'
         || detection.primary === 'update'
     )) {
-        subject = createSubject(charId, detection, charName, userName);
+        subject = createSubject(charId, detection);
         engagementState = detection.primary === 'ask_stance' ? 'resolving' : 'opening';
         subjectCreated = true;
         subjectChanged = true;
@@ -860,14 +823,11 @@ export function advanceConversationEngagement(
         const facts = mergeFacts(subject.knownFacts, fact);
         subject = {
             ...subject,
-            label: subject.label || extractSubjectLabel(detection.currentText),
-            lastUpdatedAtTurn: lastMessageId || subject.lastUpdatedAtTurn,
             openness: clamp01(subject.openness * 0.72 + Math.max(detection.opening, detection.continuation) * 0.38),
             salience: clamp01(subject.salience * 0.76 + detection.salience * 0.34),
             confidence: clamp01(subject.confidence + (detection.hasMeaningfulDetail ? 0.07 : 0.025)),
             knownFacts: facts,
             unresolvedHooks: updateHooks(subject.unresolvedHooks, detection),
-            lastUserAct: detection.primary,
         };
         engagementState = detection.primary === 'ask_stance' || detection.analysisReadiness >= 0.72
             ? 'resolving'
@@ -916,7 +876,6 @@ export function advanceConversationEngagement(
         engagementState,
         interactionMode,
         stance,
-        lastConversationAct: detection.primary,
         lastResponseActs: unique([responsePlan.primary, responsePlan.secondary].filter(Boolean) as ResponseAct[]),
         lastAnalysis: analysis,
     };
@@ -974,15 +933,6 @@ export function analyzeConversationEngagement(
     // 模型的答案会经状态机落进本地状态、影响下一轮，这是有意的：它就是这轮的判断。
     if (options?.persist !== false) saveConversationEngagementState(result.state);
     return result.analysis;
-}
-
-export function shouldUseLegacyDeepEngagement(): boolean {
-    try {
-        return typeof localStorage !== 'undefined'
-            && localStorage.getItem(CONVERSATION_ENGAGEMENT_ENGINE_KEY) === 'legacy';
-    } catch {
-        return false;
-    }
 }
 
 const BASE_ENGAGEMENT_RULE = `### 【谈话参与底线】

@@ -166,12 +166,7 @@ const freshGame = (userLayerColor: string = QIXI_DEFAULT_USER_LAYER_COLOR): Qixi
 const loadGame = (charId: string): QixiGameV8 | null => {
     try {
         const value = JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}${charId}`) || 'null') as QixiGameV8 | null;
-        return value?.version === 8 ? {
-            ...value,
-            bridgeFinalState: value.bridgeFinalState || 'idle',
-            reunionLineIndex: value.reunionLineIndex || 0,
-            wordCloudCharRevealed: value.wordCloudCharRevealed || 0,
-        } : null;
+        return value?.version === 8 ? value : null;
     } catch {
         return null;
     }
@@ -527,7 +522,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     const fallbackBundle = useMemo(() => createQixiFallbackBundle(), []);
     const [game, setGame] = useState<QixiGameV8>(freshGame);
     const [memoryBundle, setMemoryBundle] = useState<QixiMemoryBundle | null>(cachedAtOpen);
-    const [memoryStatus, setMemoryStatus] = useState<'idle' | 'loading' | 'memory' | 'fallback'>(cachedAtOpen?.source === 'memory' ? 'memory' : 'idle');
+    const [memoryStatus, setMemoryStatus] = useState<'idle' | 'loading' | 'memory'>(cachedAtOpen?.source === 'memory' ? 'memory' : 'idle');
     const [memoryNotice, setMemoryNotice] = useState('');
     const [loadingReady, setLoadingReady] = useState(false);
     const [materialPhaseReady, setMaterialPhaseReady] = useState<MaterialPhaseReady>(cachedAtOpen ? 3 : 0);
@@ -589,7 +584,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     const wordTurnWaiting = currentSceneId === 'wordCloud'
         && game.sceneBeat === 'idle'
         && sceneDecisions.length > game.wordCloudCharRevealed;
-    const sceneCharQuips = qixiCharQuips(currentSceneId, scenePayload);
+    const sceneCharQuips = qixiCharQuips(scenePayload);
     const activeWordCloudQuip = currentSceneId === 'wordCloud' && game.wordCloudCharRevealed > 0
         ? sceneCharQuips[Math.min(game.wordCloudCharRevealed - 1, sceneCharQuips.length - 1)]
         : '';
@@ -661,7 +656,6 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
         setMemoryNotice(`正在整理你和 ${char.name} 的聊天与共同记忆，这一步可能需要稍长时间。`);
         materialGenerationRef.current = prepareQixiMemoryBundle(char, user, apiConfig, {
             forceRegenerate,
-            strict: true,
             completedPhases: completedPhasesRef.current,
             onRecallComplete,
             onPhaseReady: (phase, bundle) => {
@@ -1109,7 +1103,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             stage: game.stage,
             apiConfirmationOpen,
             scene: ['sceneTransition', 'scene'].includes(game.stage) ? { id: currentSceneId, title: sceneMeta.title, index: game.sceneIndex + 1, beat: game.sceneBeat, completed: sceneCompleted } : undefined,
-            transitionLines: game.stage === 'sceneTransition' && currentSceneMaterialReady ? qixiTransitionLines(currentSceneId, scenePayload) : undefined,
+            transitionLines: game.stage === 'sceneTransition' && currentSceneMaterialReady ? qixiTransitionLines(scenePayload) : undefined,
             material: { status: memoryStatus, readyPhase: materialPhaseReady, currentSceneReady: currentSceneMaterialReady, evidence: activeBundle.evidence.length, artifacts: activeBundle.artifacts.length, personalizedScenes: activeBundle.personalizedSceneIds },
             layerIdentity: { userColor: sessionUserLayerColor, charColor: sessionCharLayerColor, charPerformance },
             bgm: { group: bgm.group, muted: bgm.muted },
@@ -1181,7 +1175,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     );
 
     const renderSceneTransition = () => {
-        const lines = currentSceneMaterialReady ? qixiTransitionLines(currentSceneId, scenePayload) : [];
+        const lines = currentSceneMaterialReady ? qixiTransitionLines(scenePayload) : [];
         return <main className={`q7-scene-transition is-${currentSceneId}`} style={{ '--user-color': sessionUserLayerColor, '--char-color': sessionCharLayerColor } as React.CSSProperties}>
             <CelestialBackdrop /><ExitButton onClose={onClose} />
             <div className="q7-transition-orbit" aria-hidden="true"><i className="is-user" /><i className="is-char" /><span /></div>
@@ -1222,7 +1216,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             <div className="q7-route" aria-label="七夕星路">{QIXI_SCENE_IDS.map((id, index) => <i key={id} className={`${index === game.sceneIndex ? 'is-current' : ''} ${game.completedScenes.includes(id) ? 'is-done' : ''}`}><span>{String(index + 1).padStart(2, '0')}</span></i>)}<b className="bridge-dot">∞</b></div>
             <header><p className="q7-kicker">{String(game.sceneIndex + 1).padStart(2, '0')} · {sceneMeta.intention}</p><h2>{sceneMeta.title}</h2><em>{sceneMeta.ritual}</em>{game.sceneIndex === 0 && <small>{attitudeLine}</small>}</header>
             <section className="q7-scene-grid">
-                <div className="q7-visual"><SceneObject sceneId={currentSceneId} label={scenePayload.sharedObject} beat={game.sceneBeat} visualQuips={visibleVisualCharQuips} userText={sceneObjectUserText} charText={['lostLayer', 'doubleWish'].includes(currentSceneId) ? qixiCharVisibleText(currentSceneId, scenePayload) : undefined} charMutter={currentSceneId === 'lostLayer' ? qixiCharMutter(scenePayload) : undefined} charReply={currentSceneId === 'lostLayer' ? selectedSceneOption?.charReply : undefined} charContribution={['offerings', 'nightMarket'].includes(currentSceneId) ? scenePayload.charContribution : undefined} topicOptions={currentSceneId === 'lostLayer' ? scenePayload.options : undefined} selectedTopicId={currentSceneId === 'lostLayer' ? sceneDecisions[0] : undefined} onTopicSelect={optionId => { const option = scenePayload.options.find(item => item.id === optionId); if (option) chooseOption(option.id, option.result); }} /><p><AnimatedText text={scenePayload.memoryLine} /></p></div>
+                <div className="q7-visual"><SceneObject sceneId={currentSceneId} label={scenePayload.sharedObject} beat={game.sceneBeat} visualQuips={visibleVisualCharQuips} userText={sceneObjectUserText} charText={['lostLayer', 'doubleWish'].includes(currentSceneId) ? qixiCharVisibleText(scenePayload) : undefined} charMutter={currentSceneId === 'lostLayer' ? qixiCharMutter(scenePayload) : undefined} charReply={currentSceneId === 'lostLayer' ? selectedSceneOption?.charReply : undefined} charContribution={['offerings', 'nightMarket'].includes(currentSceneId) ? scenePayload.charContribution : undefined} topicOptions={currentSceneId === 'lostLayer' ? scenePayload.options : undefined} selectedTopicId={currentSceneId === 'lostLayer' ? sceneDecisions[0] : undefined} onTopicSelect={optionId => { const option = scenePayload.options.find(item => item.id === optionId); if (option) chooseOption(option.id, option.result); }} /><p><AnimatedText text={scenePayload.memoryLine} /></p></div>
                 <div className="q7-interaction">
                     {!sceneCompleted && game.sceneBeat === 'idle' && currentSceneId === 'lostLayer' && <div className="q7-lost-instruction"><small>选择一个想和 ta 聊的话题</small><p>从输入框里挑一句现在想说的话。</p></div>}
                     {!sceneCompleted && game.sceneBeat === 'idle' && !['lostLayer', 'wordCloud'].includes(currentSceneId) && <><small>{sceneChoicePrompt[currentSceneId] || '选一种做法'}</small>{scenePayload.options.map(option => <button key={option.id} type="button" data-qixi-action={`choose-${currentSceneId}-${option.id}`} onClick={() => chooseOption(option.id, option.result)}>{option.label}<i>→</i></button>)}</>}
@@ -1440,8 +1434,8 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             {game.stage === 'touch' && game.reunion && renderTouch()}
             {game.stage === 'ending' && renderEnding()}
             <style>{`
-                @keyframes q7-sky-drift{to{transform:translate3d(1.5%,-1%,0) scale(1.02)}}@keyframes q7-ring{to{transform:rotate(360deg)}}@keyframes q7-hop{50%{transform:translateY(-15px) rotate(8deg)}}@keyframes q7-card{50%{transform:translateY(-9px) rotate(-1deg)}}@keyframes q7-thread{0%{stroke-dashoffset:410}55%,100%{stroke-dashoffset:0}}@keyframes q7-water{0%{opacity:.8;transform:scale(.3)}100%{opacity:0;transform:scale(1.25)}}@keyframes q7-other{from{opacity:0;transform:translateX(15px)}to{opacity:1;transform:none}}@keyframes q7-bridge-line{to{transform:rotate(calc(-8deg + var(--i) * 4deg)) translateX(-5%)}}@keyframes q7-name{50%{opacity:.6;filter:blur(1px)}}@keyframes q7-loading{50%{transform:scaleX(.35);opacity:.45}}@keyframes q7-portrait{from{opacity:0;transform:translateX(-50%) translateY(24px) scale(.98)}to{opacity:1;transform:translateX(-50%)}}@keyframes q7-ending{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-                @media(max-width:760px){.q7-cover>section{padding:72px 12px 50px}.q7-cover h1{font-size:53px}.q7-cover h1 small{font-size:.43em}.q7-cover blockquote{margin:27px 0 24px;font-size:12px}.q7-primary{min-height:70px}.q7-primary span{font-size:15px}.q7-story{padding:102px 20px 55px}.q7-entry h2{font-size:48px}.q7-route{left:18px;right:66px;top:max(22px,var(--chrome-top));gap:5px}.q7-route>i{width:23px;height:23px}.q7-route>i.is-current{width:29px;height:29px}.q7-route>i span{font-size:6px}.q7-scene>header{margin-bottom:28px}.q7-scene>header h2{font-size:42px}.q7-scene-grid{display:block}.q7-object{width:min(270px,72vw)}.q7-visual>p{margin-top:17px}.q7-interaction{margin-top:34px}.q7-interaction>button{font-size:13px}.q7-result>p{font-size:13px}.q7-other-layer{margin-top:23px}.q7-words{gap:8px}.q7-words button,.q7-words span{padding:8px 10px;font-size:12px}.q7-distort header{top:12%;font-size:45px}.q7-door{bottom:10%;width:82vw}.q7-chat section p{font-size:13px}}
+                @keyframes q7-sky-drift{to{transform:translate3d(1.5%,-1%,0) scale(1.02)}}@keyframes q7-ring{to{transform:rotate(360deg)}}@keyframes q7-hop{50%{transform:translateY(-15px) rotate(8deg)}}@keyframes q7-card{50%{transform:translateY(-9px) rotate(-1deg)}}@keyframes q7-thread{0%{stroke-dashoffset:410}55%,100%{stroke-dashoffset:0}}@keyframes q7-water{0%{opacity:.8;transform:scale(.3)}100%{opacity:0;transform:scale(1.25)}}@keyframes q7-other{from{opacity:0;transform:translateX(15px)}to{opacity:1;transform:none}}@keyframes q7-loading{50%{transform:scaleX(.35);opacity:.45}}@keyframes q7-portrait{from{opacity:0;transform:translateX(-50%) translateY(24px) scale(.98)}to{opacity:1;transform:translateX(-50%)}}
+                @media(max-width:760px){.q7-cover>section{padding:72px 12px 50px}.q7-cover h1{font-size:53px}.q7-cover h1 small{font-size:.43em}.q7-cover blockquote{margin:27px 0 24px;font-size:12px}.q7-primary{min-height:70px}.q7-primary span{font-size:15px}.q7-story{padding:102px 20px 55px}.q7-entry h2{font-size:48px}.q7-route{left:18px;right:66px;top:max(22px,var(--chrome-top));gap:5px}.q7-route>i{width:23px;height:23px}.q7-route>i.is-current{width:29px;height:29px}.q7-route>i span{font-size:6px}.q7-scene>header{margin-bottom:28px}.q7-scene>header h2{font-size:42px}.q7-scene-grid{display:block}.q7-object{width:min(270px,72vw)}.q7-visual>p{margin-top:17px}.q7-interaction{margin-top:34px}.q7-interaction>button{font-size:13px}.q7-result>p{font-size:13px}.q7-words{gap:8px}.q7-words button,.q7-words span{padding:8px 10px;font-size:12px}.q7-distort header{top:12%;font-size:45px}.q7-door{bottom:10%;width:82vw}.q7-chat section p{font-size:13px}}
                 @media(max-height:700px) and (max-width:760px){.q7-cover>section{padding-top:42px}.q7-moons{margin:16px 0}.q7-cover h1{font-size:44px}.q7-cover blockquote{margin:18px 0}.q7-primary{min-height:60px}.q7-object{width:220px}.q7-scene>header{margin-bottom:18px}.q7-scene>header h2{font-size:36px}}
                 @media(prefers-reduced-motion:reduce){.qixi-v7-root *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
             `}</style>

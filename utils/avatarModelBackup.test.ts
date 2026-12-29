@@ -114,9 +114,11 @@ describe('avatar model backup', () => {
       writes.push(`done:${id}`);
     });
 
-    const result = await restoreAvatarModelBackup(archive);
+    const notify = vi.fn();
+    const result = await restoreAvatarModelBackup(archive, undefined, notify);
 
-    expect(result).toMatchObject({ total: 2, restored: 2, skipped: 0, restoredBytes: 7 });
+    expect(result).toEqual({ skipped: 0 });
+    expect(notify.mock.calls.map(([, model]) => model.byteLength).reduce((sum, size) => sum + size, 0)).toBe(7);
     expect(writes).toEqual([
       `start:${vrmConfig.assetId}`,
       `done:${vrmConfig.assetId}`,
@@ -133,9 +135,10 @@ describe('avatar model backup', () => {
     const archive = await createAvatarModelBackup();
     dbMock.getAllCharacters.mockResolvedValue([{ id: 'a', name: 'A', avatar: '', videoAvatar: vrmConfig }]);
 
-    const result = await restoreAvatarModelBackup(archive);
+    const notify = vi.fn();
+    const result = await restoreAvatarModelBackup(archive, undefined, notify);
 
-    expect(result).toMatchObject({ total: 2, restored: 1, skipped: 1 });
-    expect(result.warnings[0]).toContain('B');
+    expect(result).toEqual({ skipped: 1 });
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 });

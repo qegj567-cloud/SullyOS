@@ -25,7 +25,7 @@ const reply = async (content: unknown) => { answer(Response.json({ choices: [{ m
 const click = async (node: Element | null | undefined) => { expect(node).toBeTruthy(); await act(async () => (node as HTMLElement).click()); await settle(); };
 const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent?.trim().includes(text));
 const session = (id: string, extra: any = {}) => ({
-    id, charId: 'g1', status: 'playing', initialAffinity: 50, currentAffinity: 50, currentRound: 0, maxRounds: 5, mode: 'manual', rounds: [], createdAt: 1, lastPlayedAt: 1,
+    id, charId: 'g1', status: 'playing', initialAffinity: 50, currentAffinity: 50, currentRound: 0, maxRounds: 5, rounds: [], createdAt: 1, lastPlayedAt: 1,
     openingSequence: JSON.stringify([{ speaker: 'gm', text: `${id}的开场` }]), ...extra,
 }) as any;
 const load = async (id: string) => (await DB.getAllGuidebookSessions()).find(s => s.id === id);

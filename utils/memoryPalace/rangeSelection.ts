@@ -12,8 +12,7 @@ export function getRangeEndpointLabel(
     return '';
 }
 
-export function getRangeSelectionHint(startId: number | null, endId: number | null, selectedCount: number): string {
-    if (startId != null && endId != null) return `已选 ${selectedCount} 条`;
+export function getRangeSelectionHint(startId: number | null, endId: number | null): string {
     if (startId != null) return '已选起点，请选择终点';
     if (endId != null) return '已选终点，请选择起点';
     return '未选择';

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { XhsActivityRecord } from '../types';
 import {
     collectOwnedPostsFromActivities,
-    collectPersistedOwnedNotes,
     extractPublishedNoteId,
     mergeOwnedNotes,
 } from './xhsFreeRoamOwnership';
@@ -30,15 +29,15 @@ describe('XHS free-roam owned note identity', () => {
     });
 
     it('only trusts successful posts that persisted a note id', () => {
-        const notes = collectPersistedOwnedNotes([
+        const posts = collectOwnedPostsFromActivities([
             postActivity('new-note', 3),
             postActivity(undefined, 2),
             postActivity('failed-note', 1, 'failed'),
             postActivity('new-note', 0),
-        ], '角色名');
+        ]);
 
-        expect(notes).toEqual([
-            expect.objectContaining({ noteId: 'new-note', title: 'post-3', author: '角色名' }),
+        expect(posts).toEqual([
+            expect.objectContaining({ noteId: 'new-note', title: 'post-3' }),
         ]);
     });
 
@@ -55,7 +54,10 @@ describe('XHS free-roam owned note identity', () => {
 
     it('merges profile metadata by note id instead of title', () => {
         const merged = mergeOwnedNotes(
-            [{ noteId: 'note-1', title: '重复标题', likes: 0 }],
+            [
+                { noteId: 'note-1', title: '重复标题', likes: 0 },
+                { noteId: 'note-2', title: '重复标题', likes: 0 },
+            ],
             [
                 { noteId: 'note-1', title: '重复标题', likes: 12, xsecToken: 'token-1' },
                 { noteId: 'note-2', title: '重复标题', likes: 5 },
@@ -74,7 +76,6 @@ describe('XHS free-roam owned note identity', () => {
                 { noteId: 'char-owned', title: 'same title', likes: 3 },
                 { noteId: 'other-char-owned', title: 'same title', likes: 9 },
             ],
-            false,
         );
 
         expect(merged).toEqual([

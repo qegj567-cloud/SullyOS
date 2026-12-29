@@ -38,8 +38,6 @@ export interface ApiPresetEditorModalProps {
   mode: 'create' | 'edit';
   preset?: ApiPreset | null;
   initialConfig?: DialogueApiConfig | null;
-  initialName?: string;
-  initialGroup?: string;
   source?: '设置页' | '业务面板';
   onClose: () => void;
   /** 新建或复制产生新预设时回调，供当前槽位立即绑定到该新预设。 */
@@ -85,8 +83,6 @@ export default function ApiPresetEditorModal({
   mode,
   preset,
   initialConfig,
-  initialName = '',
-  initialGroup = '',
   source = '业务面板',
   onClose,
   onCreatedPreset,
@@ -165,8 +161,8 @@ export default function ApiPresetEditorModal({
       const seed = initialConfig ? pickDialogueApi(initialConfig) : pickDialogueApi(apiConfig);
       delete seed.presetId;
       delete seed.presetFp;
-      setName(initialName);
-      setGroup(initialGroup);
+      setName('');
+      setGroup('');
       setDraft(seed);
       setModels(readCachedModelsForEndpoint(seed));
       lastCommittedJsonRef.current = '';

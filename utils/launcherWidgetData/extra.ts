@@ -167,7 +167,7 @@ export const PREVIEW_VR_RECENT = {
     at: 0,
 };
 
-export const PREVIEW_MUSIC_ROOM = { title: '晴天', artists: '周杰伦', by: '小明', vibe: '想起夏天的操场' };
+export const PREVIEW_MUSIC_ROOM = { title: '晴天', artists: '周杰伦', by: '小明' };
 
 export const PREVIEW_GUESTBOOK: WidgetGuestbookEntry[] = [
     { id: 'p1', author: '小明', content: '今天的听歌房太好蹦了，谁点的歌？' },

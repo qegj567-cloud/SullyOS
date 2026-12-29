@@ -345,7 +345,6 @@ export function appendReplay(s:Sheet, src:Sheet, who:ReplayChoice, at=endOf(s)):
     }
     return result;
 }
-export const replay=(src:Sheet,who:ReplayChoice)=>appendReplay([],src,who,0);
 
 // Stable signature of the print, not of its provenance or elapsed time.
 export const renderKey=(s:Sheet) => JSON.stringify([formatVersion,startSize,printFont,

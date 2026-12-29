@@ -94,7 +94,7 @@ describe('旧记忆迁移', () => {
 
     it('全部失败时返回每批的原因', async () => {
         vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValueOnce(new Error('密钥无效')).mockResolvedValueOnce(reply(''));
-        const result = await migrateOldMemories('mig-all', '小梨', memories, undefined, llm, embedding);
+        const result = await migrateOldMemories('mig-all', '小梨', memories, llm, embedding);
         expect(result).toMatchObject({ migrated: 0, batches: 2 });
         expect(result.failures).toEqual([
             expect.objectContaining({ label: '2026-03 上旬', reason: '密钥无效' }), expect.objectContaining({ label: '2026-03 中旬', reason: '模型返回空内容' }),
@@ -106,7 +106,7 @@ describe('旧记忆迁移', () => {
             .mockResolvedValueOnce(reply('[{"content": "没写完，"tags": []'))
             .mockResolvedValueOnce(reply(JSON.stringify([{ content: '我们聊了工作', room: 'study', importance: 5 }])));
         vi.spyOn(vectorStore, 'vectorizeAndStore').mockResolvedValue({ stored: 1, skipped: 0, storedIds: [] } as any);
-        const result = await migrateOldMemories('mig-part', '小梨', memories, undefined, llm, embedding);
+        const result = await migrateOldMemories('mig-part', '小梨', memories, llm, embedding);
         expect(result).toMatchObject({ migrated: 1, batches: 2 });
         expect(result.failures.map(item => item.label)).toEqual(['2026-03 上旬']);
     });
@@ -115,10 +115,10 @@ describe('旧记忆迁移', () => {
         const many = Array.from({ length: 8 }, (_, i) => ({ id: `m${i}`, date: `2026-03-0${i + 1}`, summary: `第 ${i + 1} 天一起去了海边`, mood: 'auto' }));
         const stop = new AbortController();
         const request = vi.spyOn(safeApi, 'safeFetchJson').mockImplementationOnce(async () => { stop.abort(); return reply('[]'); });
-        const stopped = await migrateOldMemories('mig-stop', '小梨', many, undefined, { ...llm, signal: stop.signal }, embedding);
+        const stopped = await migrateOldMemories('mig-stop', '小梨', many, { ...llm, signal: stop.signal }, embedding);
         expect(stopped.remaining).toEqual(['2026-03 上旬 (7-8/8)']);
         request.mockResolvedValue(reply('[]'));
-        expect(await migrateOldMemories('mig-stop', '小梨', many, undefined, llm, embedding, undefined, undefined, stopped.remaining)).toMatchObject({ batches: 1, failures: [], remaining: [] });
+        expect(await migrateOldMemories('mig-stop', '小梨', many, llm, embedding, undefined, undefined, stopped.remaining)).toMatchObject({ batches: 1, failures: [], remaining: [] });
         expect(JSON.parse((request.mock.calls[1][1] as any).body).messages[1].content).not.toContain('第 1 天');
     });
 });
@@ -129,7 +129,7 @@ describe('旧记忆迁移：重试时档案变过', () => {
         const many = Array.from({ length: 9 }, (_, i) => ({ id: `m${i}`, date: `2026-03-0${i + 1}`, summary: `第 ${i + 1} 天一起去了海边`, mood: 'auto' }));
         const request = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply('[]'));
         // 失败时有 8 条，重试前又多了一条
-        const result = await migrateOldMemories('mig-shift', '小梨', many, undefined, llm, embedding, undefined, undefined, ['2026-03 上旬 (7-8/8)']);
+        const result = await migrateOldMemories('mig-shift', '小梨', many, llm, embedding, undefined, undefined, ['2026-03 上旬 (7-8/8)']);
         expect(result).toMatchObject({ batches: 2, failures: [] });
         expect(request.mock.calls.map(call => JSON.parse((call[1] as any).body).messages[1].content).join()).toContain('第 9 天');
     });
@@ -332,7 +332,7 @@ describe('服务商一直忙：停下，其余的记为未完成', () => {
         const request = vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(busy);
         const result = await migrateOldMemories('mig-busy', '小梨', [
             { id: 'a', date: '2026-03-01', summary: '看日落', mood: 'auto' }, { id: 'b', date: '2026-03-15', summary: '聊工作', mood: 'auto' }, { id: 'c', date: '2026-04-15', summary: '下雨', mood: 'auto' },
-        ], undefined, llm, embedding);
+        ], llm, embedding);
         expect(request).toHaveBeenCalledTimes(1);
         expect(result).toMatchObject({ batches: 3, migrated: 0 });
         expect(result.failures.map(item => item.cause)).toEqual([busy, busy, busy]);
@@ -342,7 +342,7 @@ describe('服务商一直忙：停下，其余的记为未完成', () => {
         const request = vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(Object.assign(new Error('API Error 429: 余额不足'), { httpStatus: 429 }));
         await migrateOldMemories('mig-quota', '小梨', [
             { id: 'a', date: '2026-03-01', summary: '看日落', mood: 'auto' }, { id: 'b', date: '2026-03-15', summary: '聊工作', mood: 'auto' },
-        ], undefined, llm, embedding);
+        ], llm, embedding);
         expect(request).toHaveBeenCalledTimes(2);
     });
 

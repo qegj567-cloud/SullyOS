@@ -87,10 +87,10 @@ import { expandAndFormat } from './formatter';
 import { runConsolidation } from './consolidation';
 import { rerankDocuments } from './rerank';
 // 自动认知消化由对话入口按轮次触发，与这里按消息条数触发的记忆整理独立。
-import { MemoryNodeDB, MemoryVectorDB, MemoryLinkDB, AnticipationDB, EventBoxDB } from './db';
+import { MemoryNodeDB, MemoryVectorDB, AnticipationDB, EventBoxDB } from './db';
 import { DB, openDB } from '../db';
 import { visitPrivateMessages } from '../privateMessagePages';
-import { isMessageSemanticallyRelevant, formatMessageForPrompt } from '../messageFormat';
+import { isMessageSemanticallyRelevant } from '../messageFormat';
 import { sanitizeQuerySourceMessages } from './querySanitizer';
 import { getLocalDateKey } from '../localDate';
 import { extractExternalMemoryText } from './externalMemory';
@@ -117,7 +117,6 @@ import {
     analyzeConversationEngagement,
     clearConversationEngagementState,
     isConversationEngagementCached,
-    shouldUseLegacyDeepEngagement,
     type ConversationSignalOverrides,
 } from './conversationEngagement';
 import { isSmartContextDecisionReady, startSmartContextDecisions } from './contextDecisions';
@@ -1266,7 +1265,6 @@ export async function injectMemoryPalace(
             localContext: trace.featureFlagsSnapshot.recallRouter,
             // 同一条消息重复构建时 v2 直接用上次的分析，问了也用不上。
             engagement: trace.featureFlagsSnapshot.deepEngagement
-                && !shouldUseLegacyDeepEngagement()
                 && !isConversationEngagementCached(engagementKey, analysisMessages, char.name, userName),
         })
         : undefined;
@@ -1370,13 +1368,10 @@ export async function injectMemoryPalace(
             trace.deepEngagement = { status: 'out_of_scope' };
         } else {
             const depthStartedAt = performance.now();
-            const legacyRequested = shouldUseLegacyDeepEngagement();
-            let engine: 'conversation_v2' | 'legacy_depth' = legacyRequested ? 'legacy_depth' : 'conversation_v2';
+            let engine: 'conversation_v2' | 'legacy_depth' = 'conversation_v2';
             let depth: ReturnType<typeof analyzeDeepEngagement> | ReturnType<typeof analyzeConversationEngagement>;
             try {
-                depth = legacyRequested
-                    ? analyzeDeepEngagement(analysisMessages, char.name, userName)
-                    : analyzeConversationEngagement(engagementKey, analysisMessages, char.name, userName, { persist: !proactiveRecall && !groupRecall, overrides });
+                depth = analyzeConversationEngagement(engagementKey, analysisMessages, char.name, userName, { persist: !proactiveRecall && !groupRecall, overrides });
             } catch (error) {
                 // M3 是质量增强层。v2 状态损坏或边界输入出错时，当轮回退旧分析，不能阻断聊天。
                 // 决策模型失败不会走到这里：那只是没有覆盖表。
@@ -1582,7 +1577,6 @@ export type DiaryIngestResult =
     | { status: 'palace_disabled' }
     | { status: 'lightllm_missing' }
     | { status: 'embedding_missing' }
-    | { status: 'empty_input' }
     | { status: 'extracted_none'; stored: 0; skipped: 0 }
     | {
         status: 'done';
@@ -1640,7 +1634,6 @@ export async function ingestDiaryToPalace(
             timestamp: createdAt + 1000,
         } as Message);
     }
-    if (fakeMessages.length === 0) return { status: 'empty_input' };
 
     // 角色 / 用户档案给 LLM 当上下文
     let charContext = `[角色档案]\n名字: ${char.name}\n核心设定:\n${char.systemPrompt || '无'}\n`;
@@ -2353,7 +2346,7 @@ export interface ProcessNewMessagesOptions {
     signal?: AbortSignal;
     /** 整轮出错时把原始错误交出来，由界面在原处说明；传了它就不再点亮「查看报错」。这时返回 null，或只有云端那一份的结果（cloudPart） */
     onError?: (error: unknown) => void;
-    /** 测试或刚完成设置写入时可显式覆盖；常规路径会按 charId 从 IndexedDB 读取。 */
+    /** 测试时可显式覆盖；常规路径会按 charId 从 IndexedDB 读取。 */
     waterline?: MemoryPalaceWaterlineConfig;
 }
 
@@ -2648,8 +2641,6 @@ function failedMessageRanges(messages: Message[], batches: PipelineResult['batch
 
 /** 手动区间总结的结果 */
 export interface RangeProcessResult {
-    /** 剧场分叉时按归档批次定位原始记忆。重复候选不出现在落库集合中。 */
-    memoryNodeIds?: string[];
     stored: number;
     skipped: number;
     /** 区间内实际送 LLM 的消息条数 */
@@ -2835,7 +2826,6 @@ export async function processMessageRange(
     toMsgId: number,
     userName: string = '',
     onProgress?: (stage: string) => void,
-    fictionalDates?: ReadonlyMap<number, string>,
 ): Promise<RangeProcessResult> {
     // 复用同一把并发锁：避免和自动总结 / 另一次手动总结同时写同角色记忆产生竞态
     if (processingLocks.has(charId)) {
@@ -2865,7 +2855,7 @@ export async function processMessageRange(
 
         // 提取 + 向量化（去重开启）
         const core = await extractAndStoreMemories(
-            toProcess, charId, charName, embeddingConfig, llmConfig, userName, onProgress, false, !!fictionalDates, fictionalDates,
+            toProcess, charId, charName, embeddingConfig, llmConfig, userName, onProgress, false,
         );
 
         if (core.memories.length === 0) {
@@ -2892,11 +2882,6 @@ export async function processMessageRange(
             skipped: core.skipped,
             processedMessages: toProcess.length,
             memories: core.memories.map(m => ({ content: m.content, room: m.room, importance: m.importance, mood: m.mood, tags: m.tags })),
-            ...(charId.startsWith('story-theater:') && core.stored === core.memories.length ? {
-                // Dedup may reuse an older node without exposing its ID. A historical
-                // fork restores original floors if provenance isn't complete for this batch.
-                memoryNodeIds: core.memories.map(node => node.id),
-            } : {}),
             batches: core.batches,
             failedRanges: failedMessageRanges(toProcess, core.batches),
         };

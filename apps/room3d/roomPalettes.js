@@ -12,9 +12,9 @@ export function paletteRole(name,assetId=''){
  if(name==='woodLight')return 'wood';
  if(/^(walnut|showroom-walnut)$/.test(name))return 'woodDark';
  if(/^(gold|rope)$/.test(name))return 'warmDetail';
- if(/^(kitchen-accent|sage|showroom-sage|showroom-lavender|lavender|blush|pink|bath-accent|bath-towel|bath-cream|gaming-accent|study-sage|study-green|pillow-left)$/.test(name))return 'accent';
+ if(/^(kitchen-accent|sage|showroom-sage|showroom-lavender|lavender|pink|bath-accent|bath-towel|bath-cream|gaming-accent|study-green|pillow-left)$/.test(name))return 'accent';
  if(name==='pillow-right'||name==='kitchen-pink')return 'soft';
- if(/^(porcelain|kitchen-cream|kitchen-ceramic|cream|paper|showroom-cream|gaming-shell|study-cream|study-shelf|study-paper|bath-shell)$/.test(name))return 'body';
+ if(/^(porcelain|kitchen-cream|kitchen-ceramic|cream|paper|showroom-cream|gaming-shell|study-shelf|study-paper|bath-shell)$/.test(name))return 'body';
  if(/^(charcoal|kitchen-dark|ink|showroom-charcoal|study-shell|gaming-graphite|gaming-rubber|gaming-screen|gaming-metal)$/.test(name))return 'dark';
  if(/^(gaming-led|gaming-mint|gaming-arcade-cyan)$/.test(name))return 'light';
  return null;

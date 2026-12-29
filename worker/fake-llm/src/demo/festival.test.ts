@@ -311,9 +311,8 @@ describe('七夕：上篇 → 中篇 → 下篇与鹊桥 → 重逢立约', () =
         const seen = new Set<string>();
         for (const [char, expression] of [[nextChar(), null], [nextChar({ sprites: { normal: 'n', happy: 'h', shy: 's', chibi: 'c' } }), 'key']] as const) {
             const phases: string[] = [];
-            const { bundle, usedFallback } = await prepareQixiMemoryBundle(char, user, DEMO_API, { forceRegenerate: true, onPhaseReady: phase => { phases.push(phase); } });
+            const { bundle } = await prepareQixiMemoryBundle(char, user, DEMO_API, { forceRegenerate: true, onPhaseReady: phase => { phases.push(phase); } });
             expect(phases).toEqual(['first', 'second', 'third']);
-            expect(usedFallback).toBe(false);
             checkBundle(bundle);
             expectClean(JSON.stringify(bundle));
 

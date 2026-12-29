@@ -749,7 +749,6 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                 charAvatar: char.avatar,
                 userName,
                 timestamp: snapshot.completedAt,
-                relationFrame: bundle.relationFrame,
                 keepsakeLabels: bundle.keepsakes.filter(k => readKeepsakes[k.id]).map(k => k.label),
                 keptLabel: held?.label,
                 endingTitle: journey ? endings[journey.ending][0] : undefined,

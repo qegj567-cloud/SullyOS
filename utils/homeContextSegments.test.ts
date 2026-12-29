@@ -1,15 +1,15 @@
 import {expect,it} from 'vitest';
 import {assignHomeContextSegments} from './homeContextSegments';
-import {homeSegmentMessages as homeTurnMessages,expandHomeContextHistory} from './homeContextSegments';
+import {homeSegmentMessages,expandHomeContextHistory} from './homeContextSegments';
 import type {HomeRecord} from '../apps/room3d/types';
 import type {Message} from '../types';
 const event=(id:string,at:number,kind:HomeRecord['kind']='action',actor:HomeRecord['actor']='character'):HomeRecord=>({id,at,kind,actor,source:actor==='user'?'user':'local',text:id,roomId:'r',roomName:'客厅'});
-const row=(records:HomeRecord[],id=10)=>({...homeTurnMessages('c',records)[0],id}) as Message;
+const row=(records:HomeRecord[],id=10)=>({...homeSegmentMessages('c',records)[0],id}) as Message;
 
 it('groups short actions but preserves every speech, including spontaneous character speech',()=>{
  const events=[event('a1',1),event('a2',2),event('a3',3),event('u',4,'message','user'),event('c',5,'message'),event('a4',6),event('a5',7,'action','user'),event('initiative',8,'message'),event('u2',9,'message','user')];
  const assigned=assignHomeContextSegments([],events,undefined,0);
- const rows=homeTurnMessages('c',assigned);
+ const rows=homeSegmentMessages('c',assigned);
  expect(rows.map(r=>r.metadata.homeRecordIds)).toEqual([['a1','a2','a3'],['u'],['c'],['a4','a5'],['initiative'],['u2']]);
  expect(rows.map(r=>r.role)).toEqual(['user','user','assistant','user','assistant','user']);
 });

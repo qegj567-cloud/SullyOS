@@ -125,9 +125,7 @@ export const purgeCloudCharById = async (
 
   if (plan.clientState) {
     clearStoppedReplyReceipts(charId);
-    if (typeof ActiveMsgStore.clearCharActionResults === 'function') {
-      await ActiveMsgStore.clearCharActionResults(charId).catch(() => {});
-    }
+    await ActiveMsgStore.clearCharActionResults(charId).catch(() => {});
   }
 
   let globalConfig: Awaited<ReturnType<typeof ActiveMsgStore.getGlobalConfig>>;

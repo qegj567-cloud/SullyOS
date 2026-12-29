@@ -10,8 +10,6 @@ export const GROUP_NPC_PERSONA_MAX = 80;
 /** 一次生成最多几位。 */
 export const GROUP_NPC_GENERATE_MAX = 5;
 
-export const isGroupNpcId = (id: unknown): id is string => typeof id === 'string' && id.startsWith('npc_');
-
 export function createGroupNpc(name = '', persona = '', now = Date.now()): GroupNpc {
     return { id: `npc_${createLocalId()}`, name, persona, createdAt: now };
 }

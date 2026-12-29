@@ -82,7 +82,6 @@ const QQBridge: React.FC = () => {
   const lastForwardedIdRef = useRef<number>(0);
   const activeQQUserRef = useRef<number | null>(null);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
-  const reconnectTimerRef = useRef<number | null>(null);
 
   const log = useCallback((text: string, kind: 'info' | 'in' | 'out' | 'error' = 'info') => {
     setLogs(prev => [...prev.slice(-199), { ts: Date.now(), text, kind }]);
@@ -266,10 +265,6 @@ const QQBridge: React.FC = () => {
     return () => {
       try { ws.close(); } catch {}
       if (wsRef.current === ws) wsRef.current = null;
-      if (reconnectTimerRef.current !== null) {
-        window.clearTimeout(reconnectTimerRef.current);
-        reconnectTimerRef.current = null;
-      }
     };
   }, [enabled, wsUrl, token, char?.id, apiConfig.baseUrl, handleEvent, log]);
 

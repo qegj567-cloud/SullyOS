@@ -25,24 +25,21 @@ const scenes = [
       copy: <>在「旅途」送伙伴去群岛旅行。回来时，记得拆开 TA 从远方寄来的明信片。</> },
 ] as const;
 
-export function DesktopPetUpdatePopup({ onDone, onVisit, preview = false }: {
+export function DesktopPetUpdatePopup({ onDone, onVisit }: {
     onDone: () => void;
     onVisit: () => void;
-    preview?: boolean;
 }) {
     const [index, setIndex] = useState(0);
     const scene = scenes[index];
-    const dialog = useUpdateDialog(onDone, () => { if (!preview) trackEvent('弹出版本更新提醒', version); });
+    const dialog = useUpdateDialog(onDone, () => { trackEvent('弹出版本更新提醒', version); });
     const title = useId();
     const finished = useRef(false);
     const finish = (visit: boolean) => {
         if (finished.current) return;
         finished.current = true;
-        if (!preview) {
-            try { localStorage.setItem(PET_UPDATE_KEY, '1'); } catch { /* Allow dismissal without storage. */ }
-            if (visit) trackEvent('点立刻体验', version);
-            else trackEvent('跳过本次更新说明', version);
-        }
+        try { localStorage.setItem(PET_UPDATE_KEY, '1'); } catch { /* Allow dismissal without storage. */ }
+        if (visit) trackEvent('点立刻体验', version);
+        else trackEvent('跳过本次更新说明', version);
         if (visit) onVisit();
         else onDone();
     };

@@ -29,7 +29,7 @@ export function landscapeSlots(card,dual,special) {
   const w=h*348/424;
   return slots.map((slot,i)=>{
     const foot=cx+(dual ? (i-.5)*w*.97 : 0);
-    return {...slot,x:foot-w/2,y:floor-h,w,h,shadowX:foot,shadowY:floor};
+    return {...slot,x:foot-w/2,y:floor-h,w,h};
   });
 }
 

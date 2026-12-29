@@ -1,7 +1,5 @@
 import type { APIConfig, ApiPreset, DialogueApiConfig } from '../../types';
 import { computeSlotPresetFp, resolveGlobalMainApi, slotFromPreset } from '../../utils/apiSlots';
-import { extractModelIds } from '../../utils/modelList';
-import { safeResponseJson } from '../../utils/safeApi';
 import type { CollaborationApiProfile, CollaborationSettings } from './types';
 
 const hasConnection = (profile: CollaborationApiProfile): boolean => Boolean(
@@ -10,30 +8,19 @@ const hasConnection = (profile: CollaborationApiProfile): boolean => Boolean(
 
 export const collaborationProfileFromApi = (
   config: APIConfig | DialogueApiConfig,
-  source: 'chat' | 'preset' | 'custom',
   sourceName: string,
-  sourceId?: string,
-): CollaborationApiProfile => {
-  const base: CollaborationApiProfile = {
-    ...(config.apiType ? { apiType: config.apiType } : {}),
-    baseUrl: config.baseUrl || '',
-    apiKey: config.apiKey || '',
-    model: config.model || '',
-    ...(typeof config.maxTokens === 'number' ? { maxTokens: config.maxTokens } : {}),
-    // 跟随聊天时不沿用聊天 API 的强度，只认预设或协同自己的
-    ...(source !== 'chat' && config.reasoningEffort ? { reasoningEffort: config.reasoningEffort } : {}),
-    stream: config.stream ?? true,
-    temperature: config.temperature ?? 0.7,
-    source,
-    sourceId,
-    sourceName,
-  };
-  if (source === 'preset' && sourceId) {
-    base.presetId = sourceId;
-    base.presetFp = computeSlotPresetFp(base);
-  }
-  return base;
-};
+): CollaborationApiProfile => ({
+  ...(config.apiType ? { apiType: config.apiType } : {}),
+  baseUrl: config.baseUrl || '',
+  apiKey: config.apiKey || '',
+  model: config.model || '',
+  ...(typeof config.maxTokens === 'number' ? { maxTokens: config.maxTokens } : {}),
+  // 跟随聊天时不沿用聊天 API 的推理强度
+  stream: config.stream ?? true,
+  temperature: config.temperature ?? 0.7,
+  source: 'chat',
+  sourceName,
+});
 
 const refreshLinkedProfile = (
   profile: CollaborationApiProfile,
@@ -168,7 +155,7 @@ export const hydrateCollaborationApiSettings = (
     // 若存有 presetFp 但内联四件套被旧入口直接改过，自动脱离预设转为 custom。
     if (profile.presetId && profile.presetFp && profile.presetFp !== computeSlotPresetFp(profile)) {
       if (!hasConnection(profile)) {
-        return collaborationProfileFromApi(resolvedChatApi, 'chat', '当前 ChatApp');
+        return collaborationProfileFromApi(resolvedChatApi, '当前 ChatApp');
       }
       const detached: CollaborationApiProfile = {
         ...profile,
@@ -207,7 +194,7 @@ export const hydrateCollaborationApiSettings = (
 
     if (!profile.source) {
       if (hasConnection(profile)) return { ...profile, source: 'custom', sourceName: '协同专用配置' };
-      return collaborationProfileFromApi(resolvedChatApi, 'chat', '当前 ChatApp');
+      return collaborationProfileFromApi(resolvedChatApi, '当前 ChatApp');
     }
     if (profile.source === 'chat') {
       return refreshLinkedProfile(profile, resolvedChatApi, 'chat', '当前 ChatApp');
@@ -220,30 +207,4 @@ export const hydrateCollaborationApiSettings = (
     immersive: hydrateProfile(settings.immersive),
     focused: hydrateProfile(settings.focused),
   };
-};
-
-export const collaborationProfileMatches = (
-  profile: CollaborationApiProfile,
-  config: APIConfig,
-): boolean => profile.baseUrl.trim().replace(/\/+$/, '') === (config.baseUrl || '').trim().replace(/\/+$/, '')
-  && profile.apiKey === (config.apiKey || '')
-  && profile.model === (config.model || '');
-
-export const fetchCollaborationModels = async (
-  profile: Pick<CollaborationApiProfile, 'baseUrl' | 'apiKey'>,
-  request: typeof fetch = fetch,
-): Promise<string[]> => {
-  const baseUrl = profile.baseUrl.trim().replace(/\/+$/, '');
-  if (!baseUrl) throw new Error('请先选择一个已保存的连接');
-  const response = await request(`${baseUrl}/models`, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${profile.apiKey || 'sk-none'}`,
-      'Content-Type': 'application/json',
-    },
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const models = extractModelIds(await safeResponseJson(response));
-  if (models.length === 0) throw new Error('模型列表为空或格式不兼容');
-  return models;
 };

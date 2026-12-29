@@ -74,8 +74,6 @@ export const BUILTIN_SOUNDS: Record<string, BuiltinSound> = {
     },
 };
 
-export const BUILTIN_SOUND_KEYS = Object.keys(BUILTIN_SOUNDS);
-
 const clampVolume = (v: unknown): number => {
     const n = typeof v === 'number' ? v : Number(v);
     if (!Number.isFinite(n)) return 0.6;

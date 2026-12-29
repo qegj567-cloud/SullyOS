@@ -44,8 +44,6 @@ export const LAUNCHER_WIDGET = {
     calendar: 'widget:calendar',
 } as const;
 
-export type LauncherWidgetId = typeof LAUNCHER_WIDGET[keyof typeof LAUNCHER_WIDGET];
-
 /** 有「默认实例」的组件：只有这八个 id 会按开关、槽位自动出现在桌面上，其余种类只以 `#` 实例存在。 */
 const DEFAULT_INSTANCE_IDS: ReadonlySet<string> = new Set(Object.values(LAUNCHER_WIDGET));
 

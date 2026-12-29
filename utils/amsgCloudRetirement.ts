@@ -9,7 +9,7 @@ type Character = { id: string; name: string };
 type Attempt = { character: Character; plan: CloudCleanupPlan | null; idempotencyKey: string; ownerGeneration?: number };
 export type CloudRetirementResult =
   | { status: 'skipped' | 'unsupported' }
-  | { status: 'accepted'; operationId: string; completed: boolean }
+  | { status: 'accepted'; completed: boolean }
   | { status: 'failed'; detail: string };
 const keyFor = (connection: Connection) => `amsg2_cloud_retirements:${JSON.stringify([connection.workerUrl.trim().replace(/\/+$/, ''), connection.userId])}`;
 function readAttempts(connection: Connection): Attempt[] {
@@ -97,7 +97,7 @@ export async function retireCloudCharacter(character: Character, expectedConnect
       }
     }
     saveAttempt(connection, character.id);
-    return { status: 'accepted', operationId: operation.id, completed: describeCloudOperation(operation).complete };
+    return { status: 'accepted', completed: describeCloudOperation(operation).complete };
   } catch (failure) {
     if (failure instanceof CloudDataError && failure.code === 'CLOUD_DATA_UNSUPPORTED') return { status: 'unsupported' };
     return { status: 'failed', detail: failure instanceof Error ? failure.message : String(failure) };

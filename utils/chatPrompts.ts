@@ -411,20 +411,11 @@ export const ChatPrompts = {
         categories: EmojiCategory[],
         currentMsgs: Message[],
         realtimeConfig?: RealtimeConfig,
-        evolvedNarrative?: string,
-        userListeningContext?: {
-            songName: string;
-            artists: string;
-            lyricWindow: string[];
-            activeIdx: number;
-        } | null,
-        isListeningTogether?: boolean,
-        musicCfg?: MusicCfg,
         promptOptions?: PromptBuildOptions,
     ): Promise<string> => {
         const parts = await ChatPrompts.buildSystemPromptParts(
             char, userProfile, groups, emojis, categories, currentMsgs,
-            realtimeConfig, evolvedNarrative, userListeningContext, isListeningTogether, musicCfg,
+            realtimeConfig, undefined, undefined, undefined, undefined,
             // 本接口只返回文本，不能把深度条目移交给会被丢弃的 history 返回值。
             undefined, { ...promptOptions, history: undefined },
         );
@@ -1179,13 +1170,12 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         baseSystemPrompt += appLockTeaching;
 
         // 特殊模式结束后的第一轮必须把输出格式重新锚定到 ChatApp。
-        // 主聊天路径会从完整 DB 历史算好 returningFromMode；直接调用 ChatPrompts 的旧路径
-        // 则用 currentMsgs 兜底。不能再看固定的倒数第二条：用户可能连续发多个气泡，界面
-        // 状态也会隐藏 date/call/story 消息，而 API 历史仍会携带它们。
+        // returningFromMode 由调用方从完整 DB 历史算好传入：界面状态会隐藏 date/call/story
+        // 消息，而 API 历史仍会携带它们。
         // fire_pack 不烤：打包时确实刚挂电话，但那条主动消息可能是第二天凌晨才发出去的，
         // 角色照着这句接一句「刚才电话里说的那个……」就穿帮了。
         const returningFromMode = !forFirePack && promptOptions?.appRules === undefined
-            ? (promptOptions?.returningFromMode || detectChatModeTransition(currentMsgs))
+            ? promptOptions?.returningFromMode
             : null;
         if (returningFromMode) {
             const modeLabel: Record<ChatModeTransition, string> = {
@@ -1227,7 +1217,6 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         char: CharacterProfile,
         userProfile: UserProfile,
         emojis: Emoji[],
-        processedExcludeIds?: Set<number>,
         options?: {
             useVisionDescriptions?: boolean;
             stickerVision?: boolean;
@@ -1243,11 +1232,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         // Filter Logic
         // 新版上下文范围由 chatContextRange 先按「自适应/拉杆最大范围」取窗；
         // 这里再次校验统一边界，兼容只提供内存快照的入口。
-        let effectiveHistory = selectCharacterContextMessages(messages, char, options?.contextHighWaterMark);
-        // Memory Palace: 过滤已被记忆宫殿处理过的消息（由向量记忆替代，节省 token）
-        if (processedExcludeIds && processedExcludeIds.size > 0) {
-            effectiveHistory = effectiveHistory.filter(m => !processedExcludeIds.has(m.id));
-        }
+        const effectiveHistory = selectCharacterContextMessages(messages, char, options?.contextHighWaterMark);
         const orderedHistory = options?.protectPendingChatTurn ? protectPendingChatTurn(effectiveHistory) : effectiveHistory;
         const expandedHistory = expandHomeContextHistory(orderedHistory.slice(-limit));
         const historySlice = options?.protectPendingChatTurn ? protectPendingChatTurn(expandedHistory) : expandedHistory;

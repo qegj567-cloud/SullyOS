@@ -26,9 +26,6 @@ import {
 
 export {
   DEFAULT_ELEVENLABS_MODEL,
-  ELEVENLABS_MODEL_OPTIONS,
-  normalizeElevenLabsModel,
-  isElevenLabsV3Model,
   isElevenLabsV4Model,
 } from './elevenLabsModels';
 
@@ -383,14 +380,4 @@ export async function synthesizeSpeechElevenLabsDetailed(
   const blob = await measureSpeech('elevenlabs', () => elevenLabsFetchAudio(voiceId, apiKey, payload), options?.signal);
   if (!options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* cache failure must not block playback */ });
   return { url: URL.createObjectURL(blob), blob };
-}
-
-export async function synthesizeSpeechElevenLabs(
-  text: string,
-  char: CharacterProfile,
-  apiConfig: APIConfig,
-  options?: { languageBoost?: string; groupId?: string; emotion?: string },
-): Promise<string> {
-  const { url } = await synthesizeSpeechElevenLabsDetailed(text, char, apiConfig, options);
-  return url;
 }

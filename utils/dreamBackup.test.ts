@@ -15,7 +15,7 @@ it.each([['text_only','current'],['full','all'],['media_only','current']] as con
         const collection = { ocean: { firstAt: 1, count: 3 }, nested: { firstAt: 2, count: 1 } };
         localStorage.setItem(key, JSON.stringify(collection));
         const fragments = [{kind:'dialogue',lines:['雨在外面','雨在里面']}];
-        const log = { id: 'dream-1', timestamp: 1, archetype: 'nested', fragmentsCount: 1,
+        const log = { id: 'dream-1', timestamp: 1, archetype: 'nested',
             script: { archetype: 'nested', fragments, printing: nextPrinting('nested') } };
         await commitSpaceRows(db, { characters: [{id:'dreamer',name:'梦者',dreamLogs:[log]}] }, true);
         const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, scope)).arrayBuffer());

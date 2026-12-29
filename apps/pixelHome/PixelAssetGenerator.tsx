@@ -27,8 +27,6 @@ interface PendingImage {
   originalDataUri: string;
   // 预处理缓存（背景去除后）
   processedData?: ImageData;
-  processedWidth?: number;
-  processedHeight?: number;
   // 实时预览结果
   previewUri?: string;
   previewPalette?: string[];
@@ -206,8 +204,6 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
           name: file.name.replace(/\.[^.]+$/, ''),
           originalDataUri: dataUri,
           processedData: imageData,
-          processedWidth: canvas.width,
-          processedHeight: canvas.height,
         });
       } catch (err) {
         failed++;
@@ -264,7 +260,7 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
         ctx.drawImage(img, 0, 0);
         let imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         if (newVal) imageData = removeBackground(imageData);
-        updated.push({ ...item, processedData: imageData, processedWidth: canvas.width, processedHeight: canvas.height, previewUri: undefined });
+        updated.push({ ...item, processedData: imageData, previewUri: undefined });
       } catch {
         updated.push(item);
       }

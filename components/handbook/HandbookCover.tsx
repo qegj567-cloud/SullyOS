@@ -32,9 +32,8 @@ interface CoverProps {
 
 // ─── 装饰用的简版 Washi tape ───────────────────────────────
 const TapeStripe: React.FC<{
-    width: number; rotate: number; color: string; pattern?: 'stripe' | 'flower' | 'dot';
-    style?: React.CSSProperties;
-}> = ({ width, rotate, color, pattern = 'stripe', style }) => {
+    width: number; rotate: number; color: string; pattern?: 'stripe' | 'flower';
+}> = ({ width, rotate, color, pattern = 'stripe' }) => {
     let bg: string;
     let bgSize: string | undefined;
     if (pattern === 'flower') {
@@ -43,9 +42,6 @@ const TapeStripe: React.FC<{
         );
         bg = `${color} url("data:image/svg+xml,${svg}")`;
         bgSize = '14px 14px';
-    } else if (pattern === 'dot') {
-        bg = `${color} radial-gradient(rgba(255,255,255,0.55) 1.5px, transparent 1.5px)`;
-        bgSize = '8px 8px';
     } else {
         bg = `repeating-linear-gradient(135deg, ${color} 0 8px, rgba(255,255,255,0.4) 8px 12px, ${color} 12px 22px)`;
     }
@@ -58,7 +54,6 @@ const TapeStripe: React.FC<{
                 transform: `rotate(${rotate}deg)`,
                 boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
                 clipPath: 'polygon(2% 0, 100% 6%, 99% 100%, 0 95%)',
-                ...style,
             }}
         />
     );
@@ -381,7 +376,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                                     style={{ transform: `rotate(${tilt * 0.3}deg)` }}
                                 >
                                     {/* 散落贴纸 */}
-                                    <ScatteredStickers seed={e.id} count={2} zone="corners" />
+                                    <ScatteredStickers seed={e.id} count={2} />
 
                                     {/* 侧出的 tab 标签 */}
                                     <div

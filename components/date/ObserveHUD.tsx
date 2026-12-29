@@ -46,7 +46,6 @@ interface Theme {
     containerClass: string;
     fontClass: string;
     topLineClass: string | null;
-    corners: boolean;
     scanline: boolean;
     pulse: boolean;             // header 状态点是否脉冲（否则静态）
     headerLabel: string;
@@ -59,7 +58,7 @@ interface Theme {
     cnClass: string;
     valueClass: string;
     btnClass: string;
-    cornerClasses: [string, string, string, string]; // tl tr bl br
+    cornerClasses?: [string, string, string, string]; // tl tr bl br，不写则不画角标
 }
 
 const HOLO_BORDER: React.CSSProperties = {
@@ -77,7 +76,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         containerClass: 'rounded-xl',
         fontClass: '',
         topLineClass: 'bg-gradient-to-r from-transparent via-cyan-300/50 to-transparent',
-        corners: true, scanline: true, pulse: true,
+        scanline: true, pulse: true,
         headerLabel: 'OBSERVE',
         headerLabelClass: 'text-cyan-100/90',
         headerSubClass: 'text-violet-200/40',
@@ -99,7 +98,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         containerClass: 'rounded-lg',
         fontClass: 'font-serif',
         topLineClass: null,
-        corners: false, scanline: false, pulse: false,
+        scanline: false, pulse: false,
         headerLabel: '观 · 录',
         headerLabelClass: 'text-[#7a2e22] tracking-[0.3em]',
         headerSubClass: 'text-[#9c8a6a]',
@@ -110,7 +109,6 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         cnClass: 'text-[#786445]',
         valueClass: 'text-[#3a3027]',
         btnClass: 'text-[#9c8a6a] hover:text-[#5a4a30] hover:bg-black/5',
-        cornerClasses: ['border-[#b04a3a]/40', 'border-[#b04a3a]/40', 'border-[#b04a3a]/40', 'border-[#b04a3a]/40'],
     },
     neon: {
         container: {
@@ -121,7 +119,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         containerClass: 'rounded-lg',
         fontClass: 'font-mono',
         topLineClass: 'bg-gradient-to-r from-transparent via-fuchsia-400/70 to-transparent',
-        corners: true, scanline: true, pulse: true,
+        scanline: true, pulse: true,
         headerLabel: 'OBSERVE',
         headerLabelClass: 'text-fuchsia-300 [text-shadow:0_0_8px_rgba(255,43,214,0.8)]',
         headerSubClass: 'text-cyan-300/60',
@@ -145,7 +143,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         containerClass: 'rounded-2xl',
         fontClass: '',
         topLineClass: 'bg-gradient-to-r from-transparent via-white/70 to-transparent',
-        corners: false, scanline: false, pulse: true,
+        scanline: false, pulse: true,
         headerLabel: 'OBSERVE',
         headerLabelClass: 'text-fuchsia-50/90 tracking-[0.3em]',
         headerSubClass: 'text-white/50',
@@ -156,7 +154,6 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         cnClass: 'text-white/75',
         valueClass: 'text-white drop-shadow-[0_1px_2px_rgba(120,80,160,0.4)]',
         btnClass: 'text-white/70 hover:text-white hover:bg-white/20',
-        cornerClasses: ['border-white/60', 'border-white/60', 'border-white/60', 'border-white/60'],
     },
     terminal: {
         container: {
@@ -167,7 +164,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         containerClass: 'rounded-sm',
         fontClass: 'font-mono',
         topLineClass: null,
-        corners: false, scanline: false, pulse: false,
+        scanline: false, pulse: false,
         headerLabel: 'OBSERVE://READOUT',
         headerLabelClass: 'text-emerald-400 tracking-[0.15em]',
         headerSubClass: 'text-emerald-600/70',
@@ -178,7 +175,6 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         cnClass: 'text-emerald-500/90',
         valueClass: 'text-emerald-300',
         btnClass: 'text-emerald-500/80 hover:text-emerald-300 hover:bg-emerald-500/10',
-        cornerClasses: ['border-emerald-500/50', 'border-emerald-500/50', 'border-emerald-500/50', 'border-emerald-500/50'],
     },
 };
 
@@ -194,7 +190,7 @@ const CRYSTAL_LIGHT_CARD_THEME: Theme = {
     containerClass: 'rounded-2xl',
     fontClass: '',
     topLineClass: 'bg-gradient-to-r from-transparent via-fuchsia-300/70 to-transparent',
-    corners: false, scanline: false, pulse: true,
+    scanline: false, pulse: true,
     headerLabel: 'OBSERVE',
     headerLabelClass: 'text-fuchsia-800/90 tracking-[0.3em]',
     headerSubClass: 'text-purple-700/60',
@@ -205,7 +201,6 @@ const CRYSTAL_LIGHT_CARD_THEME: Theme = {
     cnClass: 'text-purple-900/80',
     valueClass: 'text-slate-800',
     btnClass: 'text-purple-700/75 hover:text-purple-900 hover:bg-purple-500/10',
-    cornerClasses: ['border-fuchsia-300/60', 'border-fuchsia-300/60', 'border-fuchsia-300/60', 'border-fuchsia-300/60'],
 };
 
 const getTheme = (id?: DateObserveStyleId): Theme => THEMES[id || 'hologram'] || THEMES.hologram;
@@ -224,12 +219,12 @@ const buildRows = (observation: DateObservation, config?: DateObserveConfig, cha
         }))
         .filter(r => r.value);
 
-const CornerBrackets: React.FC<{ theme: Theme }> = ({ theme }) => (
+const CornerBrackets: React.FC<{ classes: NonNullable<Theme['cornerClasses']> }> = ({ classes }) => (
     <>
-        <span className={`absolute top-0 left-0 w-3 h-3 border-t border-l rounded-tl-sm ${theme.cornerClasses[0]}`} />
-        <span className={`absolute top-0 right-0 w-3 h-3 border-t border-r rounded-tr-sm ${theme.cornerClasses[1]}`} />
-        <span className={`absolute bottom-0 left-0 w-3 h-3 border-b border-l rounded-bl-sm ${theme.cornerClasses[2]}`} />
-        <span className={`absolute bottom-0 right-0 w-3 h-3 border-b border-r rounded-br-sm ${theme.cornerClasses[3]}`} />
+        <span className={`absolute top-0 left-0 w-3 h-3 border-t border-l rounded-tl-sm ${classes[0]}`} />
+        <span className={`absolute top-0 right-0 w-3 h-3 border-t border-r rounded-tr-sm ${classes[1]}`} />
+        <span className={`absolute bottom-0 left-0 w-3 h-3 border-b border-l rounded-bl-sm ${classes[2]}`} />
+        <span className={`absolute bottom-0 right-0 w-3 h-3 border-b border-r rounded-br-sm ${classes[3]}`} />
     </>
 );
 
@@ -287,7 +282,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
     if (variant === 'card') {
         return (
             <div onClick={stop} className={`relative overflow-hidden mb-3 animate-fade-in ${theme.containerClass} ${theme.fontClass}`} style={theme.container}>
-                {theme.corners && <CornerBrackets theme={theme} />}
+                {theme.cornerClasses && <CornerBrackets classes={theme.cornerClasses} />}
                 {theme.topLineClass && <div className={`absolute inset-x-0 top-0 h-px ${theme.topLineClass}`} />}
                 <PanelHeader theme={theme} charName={charName} />
                 {body(false)}
@@ -303,7 +298,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
                 className={`control-panel relative w-[208px] overflow-hidden animate-fade-in short:flex short:max-h-[calc(var(--visual-viewport-height,100dvh)-15rem)] short:flex-col ${theme.containerClass}`}
                 style={theme.container}
             >
-                {theme.corners && <CornerBrackets theme={theme} />}
+                {theme.cornerClasses && <CornerBrackets classes={theme.cornerClasses} />}
                 {theme.topLineClass && <div className={`absolute inset-x-0 top-0 h-px ${theme.topLineClass}`} />}
                 <PanelHeader
                     theme={theme}
@@ -343,7 +338,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
                     className="fixed inset-0 z-[300] flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm animate-fade-in"
                 >
                     <div onClick={stop} className={`relative flex max-h-full w-full max-w-sm flex-col overflow-hidden ${theme.containerClass} ${theme.fontClass}`} style={theme.container}>
-                        {theme.corners && <CornerBrackets theme={theme} />}
+                        {theme.cornerClasses && <CornerBrackets classes={theme.cornerClasses} />}
                         {theme.topLineClass && <div className={`absolute inset-x-0 top-0 h-px ${theme.topLineClass}`} />}
                         <PanelHeader
                             theme={theme}

@@ -20,7 +20,6 @@ import {
   buildUserClockHint,
   countUnansweredSends,
   createSelfLog,
-  DEFAULT_MAX_UNANSWERED_SENDS,
   describeLastSkip,
   formatFireTimeFull,
   formatFireTimeShort,
@@ -35,9 +34,9 @@ import {
   renderFirePack,
   renderSelfLogBlock,
   resetGzipCompressionStateForTests,
-  resolveMaxUnansweredSends,
   unpackStateValue,
 } from './amsgFirePack';
+import { DEFAULT_MAX_UNANSWERED_SENDS, resolveMaxUnansweredSends } from './amsgLimits';
 import { gzipSync } from 'fflate';
 
 // 回归守卫：这些期望值抄的是 activeMsgClient 拆槽位前（buildTimeGapHint /

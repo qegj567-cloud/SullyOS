@@ -2,7 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import './meshy-motion-audition.css';
-import {meshySelections,meshyMotions} from '../../apps/room3d/chibi/meshyMotions';
+import {meshyMotions} from '../../apps/room3d/chibi/meshyMotions';
 
 // User-provided commercial exports stay in ignored local output, never public/.
 const base='/output/meshy-motion-audition/';
@@ -70,5 +70,5 @@ function advance(seconds:number){if(playing&&action){time+=seconds*Number(el<HTM
 const w=window as any;w.advanceTime=(ms:number)=>{manual=true;advance(ms/1000);};w.render_game_to_text=()=>JSON.stringify({ready:!!model&&!loading,loading,source:'Meshy user export',candidate:current?.id,label:current?.label,count:entries.length,clip:selectedClip,time,duration,playing,loop:el<HTMLInputElement>('loop').checked,skeleton:helper?.visible,bed:bed.visible,bones:current?.bones,coordinateSystem:'Y up; unmodified source root motion; grid at sampled minimum mesh height'});
 function tick(now:number){const dt=Math.min(.05,(now-last)/1000);last=now;if(!manual&&!document.hidden)advance(dt);else draw();requestAnimationFrame(tick);}requestAnimationFrame(tick);
 fetch(base+'manifest.json').then(r=>{if(!r.ok)throw Error('manifest missing');return r.json();}).then(manifest=>{
- entries=manifest.entries;entries.forEach((entry,i)=>{const b=document.createElement('button');b.type='button';b.dataset.id=entry.id;b.setAttribute('aria-pressed','false');b.textContent=`${String(i+1).padStart(2,'0')}  ${entry.label}`;const selection=meshySelections.find(([,key])=>meshyMotions[key].sourceName===entry.id);if(selection){b.textContent+=' · '+selection[2];b.dataset.selected='true';}b.onclick=()=>void choose(entry);el('list').append(b);});return choose(entries[0]);
+ entries=manifest.entries;entries.forEach((entry,i)=>{const b=document.createElement('button');b.type='button';b.dataset.id=entry.id;b.setAttribute('aria-pressed','false');b.textContent=`${String(i+1).padStart(2,'0')}  ${entry.label}`;const selection=Object.entries(meshyMotions).find(([,clip])=>clip.sourceName===entry.id);if(selection){b.textContent+=' · '+selection[0];b.dataset.selected='true';}b.onclick=()=>void choose(entry);el('list').append(b);});return choose(entries[0]);
 }).catch(e=>{status.textContent='没有找到本地动作包';console.error(e);});

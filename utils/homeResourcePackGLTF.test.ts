@@ -6,7 +6,7 @@ import {loadHomeGLTF} from '../apps/room3d/resourcePackGLTF';
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();vi.clearAllMocks();});
 it('resolves external textures from the same local generation with no network and releases temporary URLs',async()=>{
  vi.stubGlobal('location',{href:'https://example.test/'});const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
- read.mockResolvedValue({blob:new Blob(['model']),revision:'v1',dependencies:new Map([['room3d/wardrobe/texture.jpg',new Blob(['texture'])]])});
+ read.mockResolvedValue({blob:new Blob(['model']),dependencies:new Map([['room3d/wardrobe/texture.jpg',new Blob(['texture'])]])});
  const create=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:local-texture'),revoke=vi.spyOn(URL,'revokeObjectURL');
  parse.mockImplementation(async(bytes,base,manager)=>{expect(new TextDecoder().decode(bytes)).toBe('model');expect(manager.resolveURL(`${base}texture.jpg`)).toBe('blob:local-texture');return {scene:'loaded'};});
  expect(await loadHomeGLTF('https://example.test/room3d/wardrobe/model.glb')).toEqual({scene:'loaded'});

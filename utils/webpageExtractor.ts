@@ -211,10 +211,6 @@ export function extractXhsNoteLink(text: string): { noteId: string; xsecToken?: 
   return null;
 }
 
-export function extractXhsNoteId(text: string): string | null {
-  return extractXhsNoteLink(text)?.noteId || null;
-}
-
 /**
  * 经 sfworker 展开短链（xhslink.com / xhslink.cn 等），返回跟随 HTTP 重定向后的最终 URL。
  * 小红书短链不含 note id / xsec_token，展开后才拿得到。

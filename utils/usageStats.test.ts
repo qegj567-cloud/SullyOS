@@ -67,20 +67,16 @@ describe('消息累加与汇总', () => {
         expect(all.categories).toEqual({ private: 8, group: 1, date: 3, call: 2, vrWorld: 1, home: 2, other: 1 });
         expect(all.userChars).toBe(3 + 1 + 3 + 1 + 1); // 你好呀、嗯、大家好，8 和 11 的「好」；4 是图片正文，13/12/16 不是文字
         expect(all.assistantChars).toBe(3 + 1 + 1 + 1 + 1 + 2); // 早上好，7、9、14、15 各一个「好」，再见
-        expect([all.images, all.emojis, all.voices]).toEqual([1, 1, 1]);
         // 用户发言日：12-30、12-31、01-01、01-02、01-04
         expect(all.chatDays).toBe(5);
         expect(all.longestStreak).toBe(4);
         expect(all.busiestDay).toEqual({ date: '2026-01-04', messages: 7 });
-        expect(all.months).toBeNull();
         expect(all.firstUserMessageAt).toBe(at(2025, 12, 30, 10));
 
         const y2026 = summarizeUsage(stats, 2026);
         expect(y2026.messages).toBe(15);
         expect(y2026.chatDays).toBe(3);
         expect(y2026.longestStreak).toBe(2);
-        expect(y2026.months![0]).toBe(15);
-        expect(y2026.months!.slice(1).every(n => n === 0)).toBe(true);
         expect(y2026.firstUserMessageAt).toBe(at(2026, 1, 1, 1));
         expect(y2026.latestNight).toEqual({ timestamp: at(2026, 1, 1, 3, 30), kind: 'character', id: 'a' });
         expect(y2026.hours[3]).toBe(1);
@@ -89,7 +85,7 @@ describe('消息累加与汇总', () => {
 
         const [a, b, gone, g1] = ['a', 'b', 'gone', 'g1'].map(id => y2026.objects.find(o => o.id === id)!);
         expect(y2026.objects.map(o => o.id)).toEqual(['a', 'b', 'g1', 'gone']);
-        expect(a).toMatchObject({ kind: 'character', messages: 7, userMessages: 4, calls: 1, callSeconds: 125, encounters: 2, chatDays: 2 });
+        expect(a).toMatchObject({ kind: 'character', messages: 7, calls: 1, callSeconds: 125, encounters: 2, chatDays: 2 });
         // 第一条私聊不受时间范围影响
         expect(a.firstPrivateAt).toBe(at(2025, 12, 30, 10));
         expect(b).toMatchObject({ messages: 6, chatDays: 1, encounters: 0 });
@@ -111,7 +107,7 @@ describe('消息累加与汇总', () => {
         await write('messages', Array.from({ length: 4500 }, (_, i) => msg(i + 1, 'a', 'user', at(2026, 3, 1))));
         const { stats, rowsRead } = await refreshUsageStats();
         expect(rowsRead).toBe(4500);
-        expect(summarizeUsage(stats, 2026).months![2]).toBe(4500);
+        expect(summarizeUsage(stats, 2026).messages).toBe(4500);
     });
 });
 

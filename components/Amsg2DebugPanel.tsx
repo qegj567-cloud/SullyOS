@@ -108,7 +108,7 @@ const NextUp: React.FC<{ view: Amsg2DebugTaskView; nowMs: number }> = ({ view, n
 
 const TaskRow: React.FC<{ view: Amsg2DebugTaskView; nowMs: number }> = ({ view, nowMs }) => {
     const { task, state, occurrenceMs } = view;
-    const dead = state === 'expired' || state === 'cancelled';
+    const dead = state === 'expired';
     return (
         <li className="py-2 flex items-baseline justify-between gap-3 text-[13px]">
             <span className={`min-w-0 truncate ${dead ? 'text-slate-400' : 'text-slate-700'}`}>
@@ -121,7 +121,7 @@ const TaskRow: React.FC<{ view: Amsg2DebugTaskView; nowMs: number }> = ({ view, 
             <span className="shrink-0 tabular-nums text-slate-400">
                 {occurrenceMs == null ? '时间有误'
                     : state === 'firing' ? <span className="text-primary">正在准备</span>
-                        : dead ? `${state === 'cancelled' ? '已取消' : '原定'} ${whenLabel(occurrenceMs, nowMs)}`
+                        : dead ? `原定 ${whenLabel(occurrenceMs, nowMs)}`
                             : whenLabel(occurrenceMs, nowMs)}
             </span>
         </li>
@@ -228,7 +228,7 @@ const Amsg2DebugPanel: React.FC = () => {
     // 让整张表每秒重算一遍。状态分界（到点、过宽限）本来就是分钟级的事，晚一拍无所谓。
     const views = useMemo(() => buildAmsg2DebugTasks(characters, Date.now()), [characters]);
     const liveViews = useMemo(() => views.filter((v) => v.state === 'pending' || v.state === 'firing'), [views]);
-    const deadViews = useMemo(() => views.filter((v) => v.state === 'expired' || v.state === 'cancelled'), [views]);
+    const deadViews = useMemo(() => views.filter((v) => v.state === 'expired'), [views]);
 
     // 转屏 / 手机地址栏伸缩会把拖过的面板推到屏幕外，视口一变就拉回来。
     // 没拖过（position 为 null）时靠 right:8 自己贴边，不用管。

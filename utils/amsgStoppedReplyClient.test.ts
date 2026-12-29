@@ -10,7 +10,8 @@ import {
 import { stoppedReplyKey } from './amsgStoppedReply';
 
 beforeEach(() => {
-    clearStoppedReplyReceipts();
+    // 模块内存里还有一份，只清 localStorage 会被它并回来，所以按用例里的角色逐个清。
+    for (const charId of ['receipt-char', 'char-overflow', 'char-a', 'char-b']) clearStoppedReplyReceipts(charId);
 });
 
 it('下一轮等待本地保留正文确定后才打包，避免角色记住被丢弃的全文', async () => {

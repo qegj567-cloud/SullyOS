@@ -28,7 +28,6 @@ for(const part of splitParts(windowGeo)){
 }
 // Opaque frosted panes avoid rendering the solid room wall through the glass.
 await emit('wooden_window','原木四格窗',windowRoot,1.75,'wall',{default:[0,1.8,-2.39],paintMaterials:['woodLight']});
-const legacyWindow=catalog.findIndex(a=>a.id==='wooden_window_left');if(legacyWindow>=0)catalog.splice(legacyWindow,1);
 const [nook]=await readGeometry('art/jellyfish-home/sources/gaming-nook-geometry.glb'),parts=splitParts(nook),byId=new Map(parts.map(p=>[p.id,p]));
 const cabinet=new T.Group(),tv=new T.Group();
 // Reviewed connected surfaces from the fixed geometry-only source. Remove the

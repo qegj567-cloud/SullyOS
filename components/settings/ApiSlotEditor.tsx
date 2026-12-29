@@ -14,7 +14,6 @@ import {
   detachSlotFromPreset,
   inspectSlotPresetBinding,
   readCachedModelsForEndpoint,
-  resolveEffectiveSlot,
   slotFromPreset,
   validateApiSlotDraft,
   writeCachedModelsForEndpoint,
@@ -352,9 +351,6 @@ export default function ApiSlotEditor({
   };
 
   const getTestableSlot = (): DialogueApiConfig | null => {
-    if (binding.status === 'bound' && !manualCustomOpen) {
-      return resolveEffectiveSlot(value, apiPresets);
-    }
     const check = validateApiSlotDraft(customDraft);
     if (check.kind === 'valid') return check.normalized;
     setStatus(check.kind === 'blank' ? '请先填写 API 地址和模型' : check.message);

@@ -18,8 +18,6 @@ import {
 import { canonicalPackage } from './canonical';
 import { UPLOAD_TTL_MS, handleSubmitRequest, pruneSubmitData, randomId, uploadKey } from './submit';
 
-export type { Database, Deps, Env, PackageBucket, Statement } from './common';
-
 // ─── 名单 ───
 
 // 格式同 utils/customApps/review.ts 的 CustomAppReviewList
@@ -531,8 +529,7 @@ async function pruneScreenshots(env: Env, hashes: string[]): Promise<void> {
 }
 
 /** 某个 App + 作者当前生效的截图哈希，按 position。 */
-async function currentScreenshots(env: Env, appId: string, authorId: string | null): Promise<string[]> {
-    if (!authorId) return [];
+async function currentScreenshots(env: Env, appId: string, authorId: string): Promise<string[]> {
     const { results } = await env.DB.prepare('SELECT sha256 FROM app_screenshots WHERE app_id = ? AND author_discord_id = ? ORDER BY position')
         .bind(appId, authorId).all<{ sha256: string }>();
     return results.map(row => row.sha256);
@@ -964,7 +961,6 @@ async function handleSetFlags(request: Request, env: Env): Promise<Response> {
         name: row.name,
         version: row.version,
         authorId: row.author_discord_id,
-        previousContentFlags: parseFlags(row.content_flags),
         contentFlags: flags,
         postUrl: crossed ? null : row.post_url,
         clearedPostUrl,

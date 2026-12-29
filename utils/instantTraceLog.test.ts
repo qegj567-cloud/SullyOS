@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   appendInstantTraceEntry,
-  formatInstantTraceLog,
+  formatFullTraceLog,
   readAllInstantTraces,
   readRecentInstantTraces,
 } from './instantTraceLog';
@@ -30,11 +30,11 @@ describe('instantTraceLog 导出', () => {
     expect(readAllInstantTraces()[0].event).toBe('e19');
   });
 
-  it('导出文本能解析回来，带着构建版本和全部条目', () => {
+  it('导出文本能解析回来，带着构建版本和全部条目', async () => {
     appendInstantTraceEntry({ ts: '2026-08-20T01:32:00.000Z', event: 'runtime-scheduled-delivery-accepted', anchorMs: 1 });
     appendInstantTraceEntry({ ts: '2026-08-20T01:33:00.000Z', event: 'runtime-flush-start' });
 
-    const parsed = JSON.parse(formatInstantTraceLog());
+    const parsed = JSON.parse(await formatFullTraceLog());
     expect(parsed.count).toBe(2);
     expect(parsed.entries).toHaveLength(2);
     // 同一段 trace 在新旧构建上含义可能不同，不知道是哪个构建打的就只能靠猜。
@@ -44,7 +44,7 @@ describe('instantTraceLog 导出', () => {
     expect(parsed.entries[0].event).toBe('runtime-flush-start');
   });
 
-  it('一条都没有时返回空串（调用方据此不动作，不给用户一份空壳）', () => {
-    expect(formatInstantTraceLog()).toBe('');
+  it('一条都没有时返回空串（调用方据此不动作，不给用户一份空壳）', async () => {
+    expect(await formatFullTraceLog()).toBe('');
   });
 });

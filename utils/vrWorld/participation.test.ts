@@ -65,13 +65,13 @@ it('restoring manual participation removes stale schedules; inviting once does n
     VRScheduler.start('manual',30);
     const characters=[{id:'manual',vrState:joinVRState()},{id:'legacy',vrState:{enabled:true,intervalMinutes:60}}];
     VRScheduler.reconcile(characters.filter(c=>allowsAutomaticVR(c.vrState)).map(c=>({charId:c.id,intervalMinutes:c.vrState.intervalMinutes})));
-    expect(VRScheduler.isActiveFor('manual')).toBe(false);
+    expect(JSON.parse(localStorage.getItem('vr_schedules')||'{}')).not.toHaveProperty('manual');
     vi.advanceTimersByTime(31*60*1000);
     expect(trigger).not.toHaveBeenCalled();
     VRScheduler.triggerNow('manual','sar');
     expect(trigger).toHaveBeenCalledTimes(1);
     expect(trigger).toHaveBeenCalledWith('manual','sar',undefined,true);
-    expect(VRScheduler.isActiveFor('manual')).toBe(false);
+    expect(JSON.parse(localStorage.getItem('vr_schedules')||'{}')).not.toHaveProperty('manual');
     vi.advanceTimersByTime(31*60*1000);
     expect(trigger.mock.calls.filter(c=>c[0]==='manual')).toHaveLength(1);
     expect(trigger.mock.calls.some(c=>c[0]==='legacy')).toBe(true);

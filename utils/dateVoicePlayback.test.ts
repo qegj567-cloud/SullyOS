@@ -55,7 +55,7 @@ beforeEach(() => {
         char: { id: 'c', name: '角色', avatar: '', dateVoiceEnabled: true, dateVoiceLang: 'en', voiceProfile: { elevenLabsVoiceId: 'voice1' } },
         userProfile: { name: '用户' }, messages: [{ id: 1, role: 'assistant', content, timestamp: 1, metadata: { source: 'date' } }],
         peekStatus: '', initialState: { isNovelMode: true, currentText: content, dialogueQueue: [], dialogueBatch: [] },
-        onSendMessage: vi.fn(), onReroll: vi.fn(), onExit: vi.fn(), onEditMessage: vi.fn(), onDeleteMessage: vi.fn(), onDeleteMessages: vi.fn(), onSettings: vi.fn(),
+        onSendMessage: vi.fn(), onReroll: vi.fn(), onExit: vi.fn(), onEditMessage: vi.fn(), onDeleteMessage: vi.fn(), onDeleteMessages: vi.fn(),
     };
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

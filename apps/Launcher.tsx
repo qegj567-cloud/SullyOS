@@ -646,11 +646,10 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       return keepHiddenEntries<string>(stored, visible, id => !shown.has(id));
   };
 
-  const reorderDock = (next: string[]): boolean => {
+  const reorderDock = (next: string[]) => {
       const saved = dockForSave(next);
       setDockSaved(saved);
       void updateTheme({ launcherDockOrder: saved });
-      return true;
   };
 
   /** App 在底栏和网格之间换了位置：底栏和当前方向的布局在同一次 updateTheme 里写。 */
@@ -669,7 +668,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
    * 指针在底栏上时的落点，指针不在底栏上返回 undefined，在底栏上但放不下、或就是原来的位置返回 null。
    * 按指针的横坐标算是第几个：底栏图标挪到那里；网格上的 App 在底栏没满时插进去，满了和那一个互换。
    */
-  const dockDropAt = (pointer: LayoutPointer, clientX: number, clientY: number): { slot: number; outcome: DropOutcome; apply: () => boolean } | null | undefined => {
+  const dockDropAt = (pointer: LayoutPointer, clientX: number, clientY: number): { slot: number; outcome: DropOutcome; apply: () => void } | null | undefined => {
       const dock = dockRef.current;
       if (!dock) return undefined;
       const bounds = dock.getBoundingClientRect();
@@ -962,10 +961,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
               else tally.movedPortrait = true;
           };
           if (dockDrop) {
-              if (dockDrop.apply()) {
-                  if (pointer.kind === 'dock') tally.movedDock = true;
-                  else { tally.crossedDock = true; markOrientation(); }
-              } else tally.blocked = true;
+              dockDrop.apply();
+              if (pointer.kind === 'dock') tally.movedDock = true;
+              else { tally.crossedDock = true; markOrientation(); }
           } else if (dockDrop === null) {
               // 底栏图标在底栏里松开、没落到别的图标上，就是放回原处
               if (pointer.kind === 'app') tally.blocked = true;

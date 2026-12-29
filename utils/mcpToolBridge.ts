@@ -16,7 +16,6 @@ import { buildMcpNameMap, MCP_TAIL_REMINDER, type FakedMcpCall as FakedMcpCallCo
 // 结果格式化和正文假调用解析都是纯逻辑，住在 mcpFireCore 里给浏览器和 amsg
 // worker 共用；这里按原名转出来，调用方的引用路径不用动。
 export {
-    MCP_RESULT_MAX_CHARS,
     formatMcpToolResult,
     stripTextFakedMcpCalls,
     extractTextFakedMcpCalls,

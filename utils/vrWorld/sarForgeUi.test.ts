@@ -28,7 +28,7 @@ const mount = async () => {
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
     await act(async () => root.render(React.createElement(SARAssemblyCabinetOverlay, {
-        onClose: () => {}, characters: [{ id: 'c', name: '角色', avatar: '' }] as any, apiConfig: {} as any, userProfile: { name: '小明' } as any, groups: [],
+        onClose: () => {}, characters: [{ id: 'c', name: '角色', avatar: '' }] as any, apiConfig: {} as any, userProfile: { name: '小明' } as any,
     })));
     await settle();
 };

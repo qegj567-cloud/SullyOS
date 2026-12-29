@@ -13,13 +13,6 @@ export const SAR_ROOM_HOTSPOTS: {id:SARFacility;label:string;ariaLabel:string;x:
     {id:'garden',label:'恐龙箱庭',ariaLabel:'进入恐龙箱庭',x:790,y:1300,align:'center'},
 ];
 
-/** Sample the original artist's mask at the actor's feet, in source-image pixels. */
-export function sarRoomZoneAt(x:number,y:number):SARStandingZone|null {
-    if(!Number.isFinite(x)||!Number.isFinite(y))return null;
-    const row=mask.rows[Math.round(y)];if(!row)return null;
-    const run=row.find(([start,end])=>Math.round(x)>=start&&Math.round(x)<=end);
-    return run?run[2]===2?'fishing':'common':null;
-}
 export interface SARRoomActor {id:string;zone:SARStandingZone;anchor?:{x:number;y:number};name?:string;title?:string;headOffset?:number}
 export interface SARRoomStanding extends SARRoomActor {x:number;y:number}
 const hash=(value:string)=>Array.from(value).reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,7);

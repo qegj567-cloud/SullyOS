@@ -22,10 +22,3 @@ export function uploadedAvatarFrameCss(image:string,width:number,height:number,f
 }
 .sully-chat-message-avatar-img { border-radius: 50%; }`;
 }
-
-export async function readAvatarFrameCss(image:string):Promise<string>{
-  const img=new Image();
-  const loaded=new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(Error('头像框图片读取失败'));});
-  img.src=image;await loaded;
-  return uploadedAvatarFrameCss(image,img.naturalWidth,img.naturalHeight);
-}

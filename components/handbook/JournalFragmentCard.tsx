@@ -44,7 +44,7 @@ const STICKY_PALETTES = [
 // - 极短句 (< 14 字): 多走 bare_writing / bare_brush (涂鸦感)
 // - 短句 (14~28 字)  : 大概率 plain_para,小概率 bare_writing
 // - 中长 (≥ 28 字)   : 几乎都 plain_para; ~12% 概率走 sticky/tape_card 调味
-function pickSkin(seed: string, role: LayoutRole, isUser: boolean, charCount: number): SkinKind {
+function pickSkin(seed: string, role: LayoutRole, charCount: number): SkinKind {
     const r = seedFloat(seed, 8888);
 
     // 极短: 多走涂鸦字 (符合"角落随手写一句"的真实手账感)
@@ -69,7 +69,7 @@ function pickSkin(seed: string, role: LayoutRole, isUser: boolean, charCount: nu
 }
 
 // 彩色笔批注大幅降权 — 只在主区偶尔加一笔
-function shouldAnnotate(seed: string, role: LayoutRole): 'none' | 'light' | 'medium' {
+function shouldAnnotate(seed: string, role: LayoutRole): 'none' | 'light' {
     if (role !== 'main') return 'none';
     const r = seedFloat(seed, 7777);
     if (r > 0.78) return 'light';
@@ -83,24 +83,10 @@ interface Props {
     role: LayoutRole;
     /** 该页 hero — 强制 plain_para + 大字号 + 衬线, 视觉权重最大 */
     isHero?: boolean;
-    /** 强调预算超额时, JournalCanvas 标记某些片为 true → 渲染时剥离 ** == [color:](),
-     *  保留文字。每页累计 ≤ 2 个 emphasis 通过, 多余的从短的、非 hero 开始降级。 */
-    suppressEmphasis?: boolean;
-    onTap?: () => void;
 }
 
-// 剥离 markdown-lite 强调标记 (** ** / == == / [color:x](text)), 保留纯文字。
-// hero 不走这条 (hero 的强调永远保留)。
-function stripEmphasis(text: string): string {
-    return text
-        .replace(/\*\*([^*]+)\*\*/g, '$1')
-        .replace(/==([^=]+)==/g, '$1')
-        .replace(/\[color:[a-zA-Z#0-9]+\]\(([^)]+)\)/g, '$1');
-}
-
-const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHero, suppressEmphasis, onTap }) => {
-    const rawText = fragment?.text ?? page.content ?? '';
-    const text = suppressEmphasis ? stripEmphasis(rawText) : rawText;
+const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHero }) => {
+    const text = fragment?.text ?? page.content ?? '';
     const time = fragment?.time;
     const seedKey = fragment?.id ?? page.id;
     const isUser = page.type !== 'character_life';
@@ -120,7 +106,7 @@ const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHe
         : '23px';
 
     // hero 永远走 plain_para, 不参与 skin 抽奖
-    const skin = isHero ? 'plain_para' : pickSkin(seedKey, role, isUser, text.length);
+    const skin = isHero ? 'plain_para' : pickSkin(seedKey, role, text.length);
     const annotateLevel = isHero ? 'none' : shouldAnnotate(seedKey, role);
 
     const palIdx = Math.floor(seedFloat(seedKey, 13) * STICKY_PALETTES.length);
@@ -143,8 +129,7 @@ const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHe
 
     // ─── 作者标签 — "小满:" / "鹿鹿:" 体例, 手写体, 无圆头像 ───
     // 时间戳跟在名字后, 极小, 整行像真实日记的署名
-    const Author: React.FC<{ inkColor?: string }> = ({ inkColor }) => {
-        const c = inkColor || PAPER_TONES.ink;
+    const Author: React.FC = () => {
         return (
             <div className="flex items-baseline gap-1 mb-0.5">
                 <span
@@ -152,7 +137,7 @@ const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHe
                         ...HANDWRITTEN_STACK,
                         fontSize: fontSize + 1,
                         lineHeight: 1.1,
-                        color: c,
+                        color: PAPER_TONES.ink,
                         fontWeight: 600,
                     }}
                 >
@@ -323,9 +308,8 @@ const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHe
 
     return (
         <div
-            onClick={onTap}
             style={{
-                cursor: onTap ? 'pointer' : 'default',
+                cursor: 'default',
                 width: '100%',
                 opacity: page.excluded ? 0.35 : 1,
             }}
@@ -335,5 +319,4 @@ const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHe
     );
 };
 
-export { pickSkin };
 export default JournalFragmentCard;

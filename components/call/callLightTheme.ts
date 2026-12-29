@@ -24,7 +24,7 @@ const pair = (selector: string, lightDecl: string, darkDecl: string): void => {
 pair('.text-white', 'color:#262239', 'color:#fff');
 // 根容器自己就挂着 text-white（后代选择器够不到自身），补一条复合选择器
 rules.push('.sully-call-light.text-white{color:#262239 !important}');
-for (const alpha of [95, 90, 85, 80, 75, 70, 65, 64, 62, 60, 55, 52, 50, 48, 45, 42, 40, 38, 35, 30, 28, 25]) {
+for (const alpha of [95, 90, 85, 80, 75, 70, 65, 64, 62, 60, 55, 50, 48, 45, 40, 35, 30]) {
   const lightAlpha = Math.min(1, alpha / 100 + 0.08).toFixed(2);
   pair(`.text-white\\/${alpha}`, `color:rgba(${INK},${lightAlpha})`, `color:rgba(255,255,255,${alpha / 100})`);
 }
@@ -77,7 +77,6 @@ pair('.text-rose-200', 'color:#be123c', 'color:#fecdd3');
 pair('.text-rose-300', 'color:#e11d48', 'color:#fda4af');
 pair('.text-rose-300\\/90', 'color:#e11d48', 'color:rgba(253,164,175,0.9)');
 pair('.text-rose-300\\/80', 'color:rgba(225,29,72,0.85)', 'color:rgba(253,164,175,0.8)');
-pair('.text-rose-300\\/65', 'color:rgba(225,29,72,0.7)', 'color:rgba(253,164,175,0.65)');
 pair('.text-violet-300\\/95', 'color:#6d28d9', 'color:rgba(196,181,253,0.95)');
 pair('.text-amber-200\\/70', 'color:#b45309', 'color:rgba(253,230,138,0.7)');
 pair('.text-amber-300\\/70', 'color:#b45309', 'color:rgba(252,211,77,0.7)');

@@ -70,8 +70,8 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
         // Opening prepares commerce and resets interrupted progress in separate transactions.
         // Do not paint an intermediate snapshot containing the previous conversation's cast.
         const refresh=()=>{if(!opened.current)return;try{setMarket(readFishingMarketState());}catch(cause){setError((cause as Error).message);}};
-        window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',refresh);
-        return()=>{flushDraft();mounted.current=false;window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',refresh);};
+        window.addEventListener('vr-fishing-market-updated',refresh);
+        return()=>{flushDraft();mounted.current=false;window.removeEventListener('vr-fishing-market-updated',refresh);};
     },[npc,sceneId]);
     useEffect(()=>{
         if(!cursor)return;

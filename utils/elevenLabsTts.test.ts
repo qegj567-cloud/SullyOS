@@ -3,12 +3,12 @@ import type { APIConfig, CharacterProfile } from '../types';
 import {
   buildElevenLabsRequestBody,
   DEFAULT_ELEVENLABS_MODEL,
-  ELEVENLABS_MODEL_OPTIONS,
   cleanTextForTtsElevenLabs,
   getElevenLabsVoiceActingGuide,
   normalizeElevenLabsVoiceId,
   stripElevenLabsMarkupForDisplay,
 } from './elevenLabsTts';
+import { ELEVENLABS_MODEL_OPTIONS } from './elevenLabsModels';
 import { getElevenLabsModel, normalizeTtsProvider, setElevenLabsModel } from './ttsProvider';
 
 const character = {

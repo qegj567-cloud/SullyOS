@@ -7,13 +7,8 @@
 
 import type { MemoryRoom } from '../../utils/memoryPalace/types';
 
-// ─── 探索模式 ────────────────────────────────────────────
-
-/** 角色引领 vs 自由探索 */
-export type DiveMode = 'guided' | 'free';
-
 /** 潜行阶段 */
-export type DivePhase = 'intro' | 'exploring' | 'dialogue' | 'outro';
+export type DivePhase = 'intro' | 'exploring' | 'outro';
 
 // ─── 对话系统 ────────────────────────────────────────────
 
@@ -23,8 +18,6 @@ export interface DiveDialogue {
   text: string;
   /** 用户选项（仅 speaker === 'user_choice' 时有值） */
   choices?: DiveChoice[];
-  /** 关联的家具槽位 ID（触发来源） */
-  triggeredBy?: string;
   timestamp: number;
 }
 
@@ -63,24 +56,9 @@ export const BUFF_META: Record<BuffType, { label: string; icon: string; descript
   bond:    { label: '羁绊', icon: '✨', description: '你们一起重温了珍贵的回忆' },
 };
 
-// ─── 房间探索状态 ────────────────────────────────────────
-
-export interface RoomExploreState {
-  roomId: MemoryRoom;
-  /** 该房间中已触发对话的家具 */
-  visitedSlots: Set<string>;
-  /** 是否有"锁住"的内容（阁楼等敏感房间） */
-  hasLockedContent: boolean;
-  /** 是否已解锁 */
-  unlocked: boolean;
-}
-
 // ─── 整体潜行会话 ────────────────────────────────────────
 
 export interface DiveSession {
-  charId: string;
-  charName: string;
-  mode: DiveMode;
   phase: DivePhase;
   currentRoom: MemoryRoom;
   /** 玩家在房间中的位置 (%) */
@@ -89,56 +67,10 @@ export interface DiveSession {
   charPos: { x: number; y: number };
   /** 对话历史 */
   dialogues: DiveDialogue[];
-  /** 各房间探索状态 */
-  roomStates: Map<MemoryRoom, RoomExploreState>;
   /** 累积 buff 值 */
   buffValues: DiveBuffValues;
   /** 已访问的房间列表 */
   visitedRooms: MemoryRoom[];
-  /** 是否正在等待 LLM 回复 */
-  isLoading: boolean;
-  startedAt: number;
-}
-
-// ─── LLM 请求/响应 ───────────────────────────────────────
-
-export interface DiveLLMRequest {
-  charId: string;
-  charName: string;
-  /** 映射的用户名（用于 user_room 显示「{用户名}的房」） */
-  userName?: string;
-  room: MemoryRoom;
-  slotId?: string;
-  slotName?: string;
-  slotCategory?: string;
-  /** 从记忆宫殿检索到的相关记忆 */
-  memories: string[];
-  /** 探索模式 */
-  mode: DiveMode;
-  /** 用户的选择（如果是回复对话） */
-  userChoice?: DiveChoice;
-  /** 之前的对话上下文（最近5条） */
-  recentDialogues: DiveDialogue[];
-  /** 当前累积的 buff */
-  currentBuffs: DiveBuffValues;
-}
-
-export interface DiveLLMResponse {
-  /** 角色的对话/旁白 */
-  dialogues: Array<{
-    speaker: 'character' | 'narrator';
-    text: string;
-  }>;
-  /** 给用户的选项 */
-  choices?: Array<{
-    text: string;
-    action: DiveChoice['action'];
-    buffEffect?: Partial<DiveBuffValues>;
-  }>;
-  /** 角色是否抗拒（阁楼等） */
-  isReluctant?: boolean;
-  /** 引导模式下，角色建议去的下一个房间 */
-  suggestNextRoom?: MemoryRoom;
 }
 
 // ─── 房间剧本（一次 LLM 预生成整房间的探访） ──────────
@@ -185,13 +117,7 @@ export interface RoomScript {
 // ─── 结算 ────────────────────────────────────────────────
 
 export interface DiveResult {
-  charId: string;
-  mode: DiveMode;
   visitedRooms: MemoryRoom[];
   totalDialogues: number;
   buffs: DiveBuff[];
-  /** 主要获得的 buff 类型 */
-  primaryBuff: BuffType;
-  duration: number; // ms
-  completedAt: number;
 }

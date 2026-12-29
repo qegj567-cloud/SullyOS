@@ -6,8 +6,6 @@ import { detectAuxKind, AUX_KINDS, type AuxKind } from './auxRequests';
 import { demoReplyFor } from './demo';
 import { futureWallClock, messageText, userWords, type Message } from './text';
 
-export { messageText, userWords };
-
 export interface ToolCall {
     id: string;
     type: 'function';

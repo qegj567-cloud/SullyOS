@@ -15,6 +15,7 @@ const YEAR = '2026';
 const PER_MONTH = 20;
 const MAX_TEXT = 180;
 const MAX_DETAIL = 120;
+const SHORT_LIST_CHARS = 9000;
 
 // 沿用窗边活动对联系方式、医疗、账号及指令文本的拦截。即使有授权，
 // 也不把创伤、他人隐私、角色的心理推演或尚未发生的愿望当作店里的趣事。
@@ -321,8 +322,7 @@ export async function collectCandidates(char: CharacterProfile, recall?:RecallPo
 }
 
 /** 先让有材料的各月都出场一次，再轮到第二条。旧年仅带相识早期的少量参照。 */
-export function shortList(candidates: Candidate[], charBudget = 9000): Candidate[] {
-    if (!Number.isFinite(charBudget) || charBudget <= 2) return [];
+export function shortList(candidates: Candidate[]): Candidate[] {
     const months = new Map<string, Candidate[]>();
     for (const { id, month, text, rank, detail } of candidates) {
         const clean = safeExcerpt(text);
@@ -356,7 +356,7 @@ export function shortList(candidates: Candidate[], charBudget = 9000): Candidate
         return item.rank+8*overlap*overlap;
     };
     const selected: Candidate[] = [];
-    let remaining = Math.min(9000, charBudget) - 2; // JSON 数组括号，字段名、转义和逗号都计入预算。
+    let remaining = SHORT_LIST_CHARS - 2; // JSON 数组括号，字段名、转义和逗号都计入预算。
     for (let i = 0; i < PER_MONTH; i++) {
         for (const key of order) {
             if (current.length && !key.startsWith(YEAR) && i >= 2) continue;

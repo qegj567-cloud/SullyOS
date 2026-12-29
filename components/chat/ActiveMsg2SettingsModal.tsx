@@ -399,7 +399,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     ...pickPacingSettings(prev),
     // 开着就存 undefined（= 跟随全局默认开），只有显式关掉才落 false。
     instantChatEnabled: instantChatOn ? undefined : false,
-    lastSyncedAt: prev?.lastSyncedAt,
     ...extra,
   });
 
@@ -597,7 +596,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     onSave((prev) => buildConfig(
       prev,
       (list) => list.filter((x) => x.taskUuid !== t.taskUuid),
-      { lastSyncedAt: Date.now() },
     ));
     addToast(alreadyGone
       ? '此任务在远端已不存在（可能已经发送），已从列表移除。'
@@ -685,7 +683,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
           replaceTaskUuid: editingTaskUuid ?? undefined,
           replacedCancelFailed: result.replacedCancelFailed,
         }, Date.now()),
-        { lastSyncedAt: Date.now() },
       ));
       // 排程接口回了 success = 这条在远端确实存在，记进底账，别让它被当成「远端不存在」。
       // 编辑时旧任务已被取消才出账；取消失败的话远端新旧并存，旧 uuid 要留着。
@@ -719,7 +716,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       if (otherAiTasks.length > 0) {
         try {
           const refresh = await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
-            char, config, apiConfig, tasks: otherAiTasks,
+            char, apiConfig, tasks: otherAiTasks,
           });
           if (refresh.status === 'partial') {
             addToast(`该角色已安排的主动消息中，有 ${refresh.failed} 次的 API 凭据刷新失败，可稍后重新保存以重试。`, 'error');

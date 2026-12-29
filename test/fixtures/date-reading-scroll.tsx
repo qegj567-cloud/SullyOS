@@ -28,7 +28,7 @@ function App() {
     <div className="qa-phone"><DateSession key={session} char={{ ...character, dateAppearance: { preset: paper ? 'paper' : 'none' } }}
       userProfile={{ name: '测试用户' } as any} messages={messages} peekStatus={messages.at(-1)?.content || ''}
       encounterId="qa-current" onSendMessage={append} onReroll={append} onExit={() => setReport('退出')}
-      onEditMessage={() => {}} onDeleteMessage={() => {}} onDeleteMessages={async () => {}} onSettings={() => {}}
+      onEditMessage={() => {}} onDeleteMessage={() => {}} onDeleteMessages={async () => {}}
       onLoadMoreHistory={async () => setMessages(previous => [...makeMessages(previous[0].id - 50, 50), ...previous])}
       historyReachedEnd={messages.length > 0 && messages[0].id <= 1} />
     </div>

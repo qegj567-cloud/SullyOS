@@ -5,7 +5,7 @@ import cubes from '../assets/textures/cubes.png';
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
-import { GameSession, GameTheme, CharacterProfile, GameLog, GameActionOption, GameSummary } from '../types';
+import { GameSession, GameTheme, CharacterProfile, GameLog, GameSummary } from '../types';
 import { ContextBuilder } from '../utils/context';
 import { extractContent, extractJson } from '../utils/safeApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
@@ -272,7 +272,7 @@ const GameApp: React.FC = () => {
     const [selectedLogIds, setSelectedLogIds] = useState<Set<string>>(new Set());
     const [isForwarding, setIsForwarding] = useState(false);
     const [lastRoll, setLastRoll] = useState<number | null>(null); // 最近一次自动骰点结果（瞬时展示）
-    const [lastTokenUsage, setLastTokenUsage] = useState<{prompt?: number, completion?: number, total: number} | null>(null);
+    const [hasTokenUsage, setHasTokenUsage] = useState(false);
     const [totalTokensUsed, setTotalTokensUsed] = useState(0);
     
     const activeGameIdRef = useRef<string | null>(null);
@@ -377,12 +377,7 @@ const GameApp: React.FC = () => {
         }, gen.signal);
 
         if (json.usage?.total_tokens) {
-            const usage = {
-                prompt: json.usage.prompt_tokens || undefined,
-                completion: json.usage.completion_tokens || undefined,
-                total: json.usage.total_tokens
-            };
-            setLastTokenUsage(usage);
+            setHasTokenUsage(true);
             setTotalTokensUsed(prev => prev + json.usage.total_tokens);
         }
 
@@ -393,8 +388,8 @@ const GameApp: React.FC = () => {
     const buildSyncContext = async (players: CharacterProfile[]) => {
         let fullContext = "";
 
-        // [优化] 多人同场时，把"用户档案 / 共有世界观 / 被多名角色挂载的世界书"提取到顶部
-        // 只铺一次，避免每个角色块里重复贴同一份世界书（去重，省 token 也防串台）。
+        // [优化] 多人同场时，把"用户档案 / 共有世界观"提取到顶部
+        // 只铺一次，避免每个角色块里重复贴同一份设定（去重，省 token 也防串台）。
         const sharedScene = ContextBuilder.buildGroupSharedScene(players.map(p => ({ ...p, mountedWorldbooks: [] })), userProfile, [], 'apps.trpg');
         if (sharedScene.text) {
             fullContext += `${sharedScene.text}\n`;
@@ -407,14 +402,12 @@ const GameApp: React.FC = () => {
             const core = (await ContextBuilder.buildCoreContext({ ...p, mountedWorldbooks: [] }, userProfile, false, undefined, {
                 skipUserProfile: true,
                 skipWorldview: sharedScene.worldviewIsShared,
-                skipWorldbookIds: sharedScene.sharedWorldbookIds,
             }, { worldbookScene: 'apps.trpg' }));
             fullContext += `\n<<< 角色档案: ${p.name} (ID: ${p.id}) >>>\n本档案中的记忆仅属于 ${p.name}，不得挪用为其他角色的经历。\n${core}\n<<< ${p.name} 的角色档案结束 >>>\n`;
 
             // 2. Neural Link: Private Chat Sync
             try {
-                const msgs = await loadCharacterContextMessages(p);
-                const privateMsgs = msgs.filter(m => !m.groupId); // Only private chats (Neural Link needs full history)
+                const privateMsgs = await loadCharacterContextMessages(p);
                 
                 const lastMsg = privateMsgs[privateMsgs.length - 1];
                 const now = Date.now();
@@ -706,7 +699,7 @@ ${playerContext}
         const anchorId = contextLogs[contextLogs.length - 1]?.id;
 
         setUserInput('');
-        setLastTokenUsage(null);
+        setHasTokenUsage(false);
 
         try {
             // 2. Build Context WITH RELATIONSHIP SYNC
@@ -1609,7 +1602,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                     </span>
                                 )}
                                 {/* token 用量只在这里显示一处：本局累计 */}
-                                {lastTokenUsage && <span className="text-[10px] opacity-80 font-mono inline-flex items-center gap-0.5"><Lightning size={10} weight="fill" />{totalTokensUsed} tok</span>}
+                                {hasTokenUsage && <span className="text-[10px] opacity-80 font-mono inline-flex items-center gap-0.5"><Lightning size={10} weight="fill" />{totalTokensUsed} tok</span>}
                             </div>
                         </div>
                     </div>

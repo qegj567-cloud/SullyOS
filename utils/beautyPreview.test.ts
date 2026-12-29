@@ -4,14 +4,14 @@ import { beautyPreviewDocument } from './beautyPreview';
 
 describe('美化预览隔离', () => {
   it('预览文档禁用脚本、提交和外部连接', () => {
-    const html = beautyPreviewDocument({ format: 'sullyos-chat-decoration', version: 1, name: '样例', parts: { css: '</style><script>bad()</script>', bubbles: { customCss: '</style><img src=x onerror=bad()>' } } });
+    const html = beautyPreviewDocument({ type: 'sully_appearance_preset', version: 1, name: '样例', theme: { contentColor: '</style><script>bad()</script>' } });
     expect(html).toContain("script-src 'none'");
     expect(html).toContain("form-action 'none'");
     expect(html).not.toContain('<script>');
     expect(html.match(/<\/style>/g)).toHaveLength(1);
   });
   it('只使用示例文字，不把角色或聊天字段放进预览', () => {
-    const html = beautyPreviewDocument({ format: 'sullyos-chat-decoration', version: 1, name: '样例', parts: { css: '' }, messages: [{ text: 'secret-message' }], character: { name: 'secret-character' } });
+    const html = beautyPreviewDocument({ type: 'sully_appearance_preset', version: 1, name: '样例', theme: {}, messages: [{ text: 'secret-message' }], character: { name: 'secret-character' } });
     expect(html).not.toContain('secret-message'); expect(html).not.toContain('secret-character');
     expect(html).toContain('欢迎回家');
   });

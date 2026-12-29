@@ -163,7 +163,7 @@ const EXPERIENCE_FIELDS = [
     'activeBuffs', 'buffInjection', 'selfInsights', 'guidebookInsights', 'savedDateState', 'savedRoomState',
     'lastRoomDate', 'dreamLogs', 'specialMomentRecords', 'videoCallPerformancePersona',
     'videoCallPerformancePersonaGeneratedAt', 'homeContextBridgeVersion', 'contextFollowsMemoryPalaceHwm',
-    'hideBeforeMessageId', 'contextStartMessageId', 'contextUserStartMessageId', 'userPersona',
+    'hideBeforeMessageId', 'contextUserStartMessageId', 'userPersona',
     'writerPersona', 'writerPersonaGeneratedAt',
 ] as const;
 export function cloneCharacterForSpace(source: CharacterProfile, id: string): CharacterProfile {
@@ -269,7 +269,7 @@ async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[],
         let blob = typeof storedRef === 'string' && storedRef.startsWith('blobref:') ? await DB.getBlobAsset(storedRef.slice(8)) : null;
         let blobRef = blob?.size && /^blobref:[A-Za-z0-9_]+$/.test(storedRef) ? storedRef : undefined;
         if (!blob?.size) {
-            const inline = row?.data instanceof Blob ? row.data : row?.data?.blob;
+            const inline = row?.data?.blob;
             blob = inline instanceof Blob && inline.size ? inline : await DB.getBlobAsset(voiceId);
             if (!blob?.size) { missingVoiceIds.add(voiceId); continue; }
         }

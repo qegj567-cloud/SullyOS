@@ -24,7 +24,7 @@ async function backgroundsOf(node: React.ReactElement) {
 }
 
 it.each([
-    ['见面', () => React.createElement(DateSession, { char, userProfile: { name: '用户' }, messages: [], onSendMessage: vi.fn(), onReroll: vi.fn(), onExit: vi.fn(), onSettings: vi.fn() } as any)],
+    ['见面', () => React.createElement(DateSession, { char, userProfile: { name: '用户' }, messages: [], onSendMessage: vi.fn(), onReroll: vi.fn(), onExit: vi.fn() } as any)],
     ['视频通话', () => React.createElement(VRMVideoCallStage, { characterName: '角色', motionState: 'idle', accentColor: '#112233', backgroundUrl: URL_WITH_BRACKETS } as any)],
     ['陪伴桌面', () => React.createElement(CompanionHome)],
 ])('%s的背景地址带空格和括号时照常显示', async (_name, node) => {

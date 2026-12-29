@@ -2,7 +2,7 @@ import { splitInlineThinking } from '../assistantThinking';
 import { resolveAuxiliaryApi } from '../apiSlots';
 import { resolveAppDialogueApi } from '../characterApi';
 import { withReasoningEffort } from '../reasoningEffort';
-import type { APIConfig, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../../types';
+import type { APIConfig, CharacterProfile, Message, UserProfile } from '../../types';
 import { findSARPendingReply, isSARDeletedReply, replaceSARSimulationReply, resolveSARReplyRetry } from './sarSimulationEdits';
 import { DB } from '../db';
 import { flushLocalDocuments } from '../localDocuments';
@@ -29,8 +29,6 @@ export type SARIdentityProfile = {
     identity: string;
     lifePatch: string;
     relationship: string;
-    /** 旧卡兼容字段；新卡不再携带具体现实记忆。 */
-    memoryStance?: string;
     steelSeal: string;
     patchCost: string;
     behaviorShift: string;
@@ -50,7 +48,6 @@ export type SARIdentityProfile = {
     countdown?: string;
     hiddenTruth?: string;
     climaxChoice?: string;
-    memoryFuse?: string;
 };
 
 export type SARWorldlineProfile = {
@@ -84,8 +81,6 @@ export type SARIdentityCard = {
     createdAt: number;
     updatedAt: number;
     profile: SARIdentityProfile;
-    /** v1 推演蓝图迁移而来，原始资料没有独立钢印/代价字段。 */
-    legacy?: boolean;
     /** Retryable deletion across the document index and the message store. */
     deletionPending?: boolean;
 };
@@ -213,7 +208,6 @@ export const parseSARIdentityProfile = (raw: string): SARIdentityProfile | null 
                 identity: cleanText(parsed?.identity, 900),
                 lifePatch: cleanText(parsed?.lifePatch, 800),
                 relationship: cleanText(parsed?.relationship, 700),
-                memoryStance: cleanText(parsed?.memoryStance, 600),
                 steelSeal: cleanText(parsed?.steelSeal, 360),
                 patchCost: cleanText(parsed?.patchCost, 600),
                 behaviorShift: cleanText(parsed?.behaviorShift, 700),
@@ -231,10 +225,8 @@ export const parseSARIdentityProfile = (raw: string): SARIdentityProfile | null 
                 countdown: cleanText(parsed?.countdown, 400),
                 hiddenTruth: cleanText(parsed?.hiddenTruth, 700),
                 climaxChoice: cleanText(parsed?.climaxChoice, 600),
-                memoryFuse: cleanText(parsed?.memoryFuse, 600),
             };
-            const { memoryStance: _legacyMemoryStance, memoryFuse: _legacyMemoryFuse, ...required } = result;
-            if (Object.values(required).every(Boolean)) return result;
+            if (Object.values(result).every(Boolean)) return result;
         } catch { /* 尝试下一个候选 JSON */ }
     }
     return null;
@@ -272,14 +264,12 @@ const migrateLegacyRecord = (record: any): { card: SARIdentityCard; run: SARSimu
             storyId: record.storyId,
             createdAt: now,
             updatedAt,
-            legacy: true,
             profile: {
                 title: cleanText(blueprint.title, 80) || '旧版异格档案',
                 logline: cleanText(blueprint.logline, 240) || '由旧版推演蓝图迁移而来的异格身份。',
                 identity: cleanText(blueprint.characterState, 900) || '旧版档案未记录完整身份信息。',
                 lifePatch: cleanText(blueprint.characterState, 800) || '旧版档案未单独记录人生补丁。',
                 relationship: cleanText(blueprint.memoryPerformance, 700) || '沿用旧版关系记忆表现。',
-                memoryStance: cleanText(blueprint.memoryPerformance, 600) || '沿用旧版关系记忆表现。',
                 steelSeal: `旧版档案未单独铸造钢印；继续推演时以「${variantTitle}」作为不可绕过的人格约束。`,
                 patchCost: '旧版档案未单独记录补丁代价。',
                 behaviorShift: cleanText(blueprint.characterState, 700) || '沿用旧版角色偏移。',
@@ -599,8 +589,6 @@ export type ForgeSARIdentityInput = {
     story: SARModuleDefinition;
     apiConfig: APIConfig;
     userProfile: UserProfile;
-    groups: GroupProfile[];
-    realtimeConfig?: RealtimeConfig;
     /** 能停的一轮：保存前会 commit */
     gen?: GenerationTurn;
 };
@@ -613,8 +601,6 @@ export type ForgeSARIdentityInput = {
 export const buildSARLongTermContext = (
     char: CharacterProfile,
     userProfile: UserProfile,
-    _legacyRecallContext = '',
-    _legacyWorldbookQuery = '',
     includeRealityUserProfile = true,
 ) => {
     const roomPlate = char.memoryPalaceEnabled ? char.roomPlatesInjection?.trim() : '';
@@ -653,7 +639,7 @@ async function prepareSARDoorplateContext(
     return buildSARLongTermContext({
         ...char,
         roomPlatesInjection: freshRoomPlate,
-    }, userProfile, '', '', includeRealityUserProfile);
+    }, userProfile, includeRealityUserProfile);
 }
 
 /**
@@ -776,9 +762,6 @@ ${SAR_NARRATIVE_RULES}
   "openingLine": "角色当面说出的第一句话，只写台词，避免把下一步的责任交给用户",
   "playerPrompt": "一个可参与也可忽略的自然回应入口，不是用户必须完成的指令"
 }`;
-
-/** 暂时保留旧导出名，避免外部调用在升级期间失效。 */
-export const buildSARSimulationRequest = buildSARIdentityForgeRequest;
 
 export const buildSARIdentityRuntimePrompt = (card: SARIdentityCard, run?: SARSimulationRun) => {
     const worldline = resolveSARWorldlineProfile(card);

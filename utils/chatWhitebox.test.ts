@@ -173,7 +173,7 @@ describe('stable class names',()=>{
   }
  });
  it('names the cards sent by the desktop pet',()=>{
-  const sticker=renderToStaticMarkup(React.createElement(StickerDeliveryCard,{card:{type:'pet_sticker_pack',packId:'1',charName:'示例角色',projectRef:'',sully:false,items:[{pose:'a',label:'a',hash:'a',url:'blobref:a'}]}}));
+  const sticker=renderToStaticMarkup(React.createElement(StickerDeliveryCard,{card:{type:'pet_sticker_pack',packId:'1',charName:'示例角色',projectRef:'',items:[{pose:'a',label:'a',hash:'a',url:'blobref:a'}]}}));
   for(const part of ['header','icon','title','badge','body','cover','footer','subtitle','value','note'])expect(sticker,part).toContain(`sully-chat-card-${part}`);
   const view=renderToStaticMarkup(React.createElement(PetChatCard,{data:{type:'pet_view_card',title:'标题',text:'正文'}}));
   for(const part of ['body','label','title','desc'])expect(view,part).toContain(`sully-chat-card-${part}`);

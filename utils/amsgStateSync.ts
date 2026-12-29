@@ -392,7 +392,6 @@ export const flushAmsgState = async (reason: string): Promise<void> => {
     await ActiveMsgClient.syncCharFirePacks(currentBatch.map((snapshot) => ({
       char: snapshot.char,
       isCurrent: () => isCurrentSnapshot(snapshot),
-      config: snapshot.char.activeMsg2Config!,
       userProfile: snapshot.userProfile,
       groups: snapshot.groups,
       realtimeConfig: snapshot.realtimeConfig,
@@ -727,7 +726,7 @@ export const buildCredentialRowsToResync = async (
     const char = byId.get(charId);
     if (!char) continue;
     const row = purpose === 'chat'
-      ? buildCharChatCredRow(char, char.activeMsg2Config, resolvedMain)
+      ? buildCharChatCredRow(char, resolvedMain)
       : buildCharEmotionCredRow(charId, resolvedMain.emotionApi, resolvedMain);
     if (!row) continue;
     // 后台补传只跳过、不弹卡：用户没在发东西，等他发起请求时再问，同意后会触发一次补传。

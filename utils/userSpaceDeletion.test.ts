@@ -76,14 +76,14 @@ it('deleting the original default user preserves the shared pool, catalog and an
 
 it('keeps local data on partial cloud failure and resumes only unfinished retirements', async () => {
     await commitSpaceRows(await openSpaceDB('u_delete'), { characters: [{ id: 'second', name: 'second' }] });
-    vi.mocked(retireCloudCharacter).mockResolvedValueOnce({ status: 'accepted', operationId: 'op', completed: false }).mockResolvedValueOnce({ status: 'failed', detail: 'offline' });
+    vi.mocked(retireCloudCharacter).mockResolvedValueOnce({ status: 'accepted', completed: false }).mockResolvedValueOnce({ status: 'failed', detail: 'offline' });
     await expect(deleteUserSpace('u_delete')).rejects.toThrow('本地存档已保留');
     expect(await readSpaceStore(await openSpaceDB('u_delete'), 'characters')).toHaveLength(2);
     expect(isUserSpaceDeleting('u_delete')).toBe(true);
     expect(() => selectUserSpace('u_delete')).toThrow('正在删除');
     expect(await findCharacterSpace('char_u_delete')).toBeNull();
     await expect(inheritSpaceCharacters('u_delete', ['char_u_delete'])).rejects.toThrow('正在删除');
-    vi.mocked(retireCloudCharacter).mockClear().mockResolvedValue({ status: 'accepted', operationId: 'op2', completed: true });
+    vi.mocked(retireCloudCharacter).mockClear().mockResolvedValue({ status: 'accepted', completed: true });
     expect((await deleteUserSpace('u_delete')).cloudPending).toBe(true);
     expect(retireCloudCharacter).toHaveBeenCalledTimes(1);
     expect(vi.mocked(retireCloudCharacter).mock.calls[0][0].id).toBe('second');

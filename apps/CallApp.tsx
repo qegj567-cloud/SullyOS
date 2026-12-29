@@ -48,8 +48,6 @@ import { resolveCharTimeZone } from '../utils/timezone';
 import {
   injectMemoryPalace,
 } from '../utils/memoryPalace/pipeline';
-import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
-import { incrementDigestRound, runCognitiveDigestion } from '../utils/memoryPalace';
 import { RealtimeContextManager } from '../utils/realtimeContext';
 import { DB } from '../utils/db';
 import { ChatPrompts } from '../utils/chatPrompts';
@@ -140,7 +138,6 @@ import { setOngoingCall } from '../utils/callLiveActivity';
 import { findExpiredCallSnapshots, isCallSnapshotGone, loadCallMessages } from '../utils/callSnapshotRetention';
 import {
   companionAvatarSource,
-  companionExpressionKey,
   hasDatePortraits,
   listCompanionDateOutfits,
   normalizeCompanionSkinSetId,
@@ -164,7 +161,7 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import AppLockScreen from '../components/os/AppLockScreen';
 import { IS_PACKAGED_APP } from '../utils/iosPackage';
 import { findAppLock, readAppLockSettings, useAppLocks } from '../utils/appLock';
-type CallState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
+type CallState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
 type CallMode = 'voice' | 'video';
 type VideoCallLayout = 'stage' | 'story' | 'mini';
 type UserCameraPreviewSize = 'small' | 'medium' | 'large';
@@ -589,8 +586,6 @@ const CallApp: React.FC = () => {
   const stt = useSttInput();
   const { isListening, isTranscribing } = stt;
   const activeSttProvider = resolveSttProvider(apiConfig);
-  const [audioUrl, setAudioUrl] = useState<string>('');
-  const [traceId, setTraceId] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
@@ -601,7 +596,7 @@ const CallApp: React.FC = () => {
     getAudioFeed().useStreamAnalyser(playing ? streamingVoice.analyserRef.current : null);
     getAudioFeed().setActive(playing);
     // Keep 'thinking' while the text stream is open, so another turn cannot race it.
-    if (!callTextAbortRef.current) setCallState(previous => ['idle', 'ended'].includes(previous) ? previous : playing ? 'speaking' : 'listening');
+    if (!callTextAbortRef.current) setCallState(previous => previous === 'idle' ? previous : playing ? 'speaking' : 'listening');
     if (playing && pendingCueScheduleRef.current) {
       const pending = pendingCueScheduleRef.current;
       pendingCueScheduleRef.current = null;
@@ -932,7 +927,6 @@ const CallApp: React.FC = () => {
   const staticVideoPortrait = selectedChar && staticVideoSource
     ? resolveCompanionPortrait(selectedChar, avatarPerformance.emotion, avatarPerformance.faces || [], staticVideoSource)
     : undefined;
-  const staticVideoExpressionKey = companionExpressionKey(avatarPerformance.emotion, avatarPerformance.faces || []);
   const hasSelectedVideoVisual = selectedVisualSource === 'model'
     ? Boolean(selectedChar?.videoAvatar)
     : selectedVisualSource === 'upload'
@@ -971,7 +965,7 @@ const CallApp: React.FC = () => {
     maxDistance: number;
   } | null>(null);
   // 主回复一落地就预取 TTS，使它与高质量动作导演并行；调用方稍后按同一文本领取。
-  const prefetchedCallAudioRef = useRef<Map<string, Promise<{ url: string; traceIds: string[] }>>>(new Map());
+  const prefetchedCallAudioRef = useRef<Map<string, Promise<{ url: string }>>>(new Map());
   // 记忆宫殿后置流程要读角色最新状态（异步跑，闭包里的会过期）
   const charactersRef = useRef(characters);
   useEffect(() => { charactersRef.current = characters; }, [characters]);
@@ -1126,7 +1120,7 @@ const CallApp: React.FC = () => {
   // ── 通话语音合成统一入口：开场白 / 正常回合 / 重roll / 主动开口共用 ──
   // ElevenLabs 使用带字幕的 PCM 流；Fish 使用共享 router；MiniMax 保留原缓存和分段逻辑。
   // 抛错或返回空 url 都表示没有可播放音频，由调用方降级为纯文字。
-  const synthesizeCallAudioUrl = async (rawText: string, emotion?: string, playStream = false): Promise<{ url: string; traceIds: string[] }> => {
+  const synthesizeCallAudioUrl = async (rawText: string, emotion?: string, playStream = false): Promise<{ url: string }> => {
     if (activeTtsProvider === 'elevenlabs') {
       if (!selectedChar) throw new Error('未选择角色');
       const script = extractVoiceTag(rawText).voiceText || rawText;
@@ -1137,7 +1131,7 @@ const CallApp: React.FC = () => {
       const url = URL.createObjectURL(recording.blob);
       streamedCallAudio.current.set(url, recording);
       if (playStream) streamedAutoPlayed.current.add(url);
-      return { url, traceIds: [] };
+      return { url };
     }
     if (activeTtsProvider !== 'minimax') {
       if (!selectedChar) throw new Error('未选择角色');
@@ -1145,7 +1139,7 @@ const CallApp: React.FC = () => {
         languageBoost: voiceLang || undefined,
         emotion,
       });
-      return { url: url || '', traceIds: [] };
+      return { url: url || '' };
     }
     const minimaxApiKey = resolveMiniMaxApiKey(apiConfig);
     const voiceId = resolveVoiceId();
@@ -1274,7 +1268,7 @@ const CallApp: React.FC = () => {
       trace_ids: traceIds,
       playback_url_type: finalUrl.startsWith('blob:') ? 'blob' : 'remote',
     });
-    return { url: finalUrl, traceIds };
+    return { url: finalUrl };
   };
   const callAudioPrefetchKey = (rawText: string, emotion?: string) => `${emotion || ''}\u0000${rawText}`;
   const prefetchCallAudio = (rawText: string, emotion?: string) => {
@@ -1393,7 +1387,7 @@ const CallApp: React.FC = () => {
     }
   };
   useEffect(() => {
-    if (!callStartedAt || ['idle', 'ended'].includes(callState)) return;
+    if (!callStartedAt || callState === 'idle') return;
     const timer = window.setInterval(() => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - callStartedAt) / 1000))), 1000);
     return () => window.clearInterval(timer);
   }, [callStartedAt, callState]);
@@ -1517,8 +1511,6 @@ const CallApp: React.FC = () => {
     setCallState('idle');
     setBubbles([]);
     setDraftInput('');
-    setAudioUrl('');
-    setTraceId('');
     setReplyFailure(null);
     setErrorMessage('');
     setAvatarEmotion('calm');
@@ -1681,7 +1673,7 @@ const CallApp: React.FC = () => {
         : []
   );
 
-  const resolvePerformanceDirectorApi = (character: CharacterProfile) => {
+  const resolvePerformanceDirectorApi = () => {
     // 与情绪 Buff 复用同一套全局副 API 选择与回退规则（支持预设 ID 实时联动与 Anthropic 原生接口）。
     return resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig, apiPresets);
   };
@@ -1720,7 +1712,7 @@ const CallApp: React.FC = () => {
     const task = (async (): Promise<string | null> => {
 
       try {
-        const directorApi = resolvePerformanceDirectorApi(character);
+        const directorApi = resolvePerformanceDirectorApi();
         const baseUrl = directorApi.baseUrl?.replace(/\/+$/, '');
         if (!baseUrl) return null;
         const characterContextInput = { char: character, user: userProfile, includeDetailedMemories: true };
@@ -1750,10 +1742,7 @@ const CallApp: React.FC = () => {
         const persona = parseAvatarPerformancePersona(extractContent(data));
         if (!persona) return null;
         performancePersonaCacheRef.current.set(character.id, persona);
-        updateCharacter(character.id, {
-          videoCallPerformancePersona: persona,
-          videoCallPerformancePersonaGeneratedAt: Date.now(),
-        });
+        updateCharacter(character.id, { videoCallPerformancePersona: persona });
         return persona;
       } catch (error: any) {
         if (abort.signal.aborted) { performancePersonaAttemptedRef.current.delete(character.id); return null; } // 不算试过，下次再生成
@@ -1787,7 +1776,7 @@ const CallApp: React.FC = () => {
     signal: AbortSignal,
   ): Promise<AvatarPerformanceCue[] | null> => {
     if (!selectedChar || callMode !== 'video') return null;
-    const directorApi = resolvePerformanceDirectorApi(selectedChar);
+    const directorApi = resolvePerformanceDirectorApi();
     const baseUrl = directorApi.baseUrl?.replace(/\/+$/, '');
     if (!baseUrl) return null;
     const personality = await ensureVideoPerformancePersona(selectedChar)
@@ -1851,7 +1840,7 @@ ${sentencePlan}`;
     skipDbIds?: readonly (number | undefined)[],
     pendingTouches: AvatarTouchRecord[] = [],
     includeUserCameraContext = false,
-    userCameraSnapshotForTurn?: string,
+    userCameraSnapshotForTurn = '',
   ): Promise<ParsedCallReply> => {
     callTextAbortRef.current?.abort();
     const dialogueApi = resolveDialogueApi(apiConfig, selectedChar);
@@ -1892,11 +1881,8 @@ ${sentencePlan}`;
       const userCameraSnapshot = includeUserCameraContext
         && callMode === 'video'
         && userCameraMode === 'snapshot'
-        ? (userCameraSnapshotForTurn ?? captureUserCameraSnapshotContext())
+        ? userCameraSnapshotForTurn
         : '';
-      if (includeUserCameraContext && callMode === 'video' && userCameraMode === 'snapshot' && !userCameraSnapshot && userCameraSnapshotForTurn === undefined) {
-        addToast('摄像头画面尚未就绪，本轮仅发送文字', 'info');
-      }
       const snapshotHistory = prepareUserCameraSnapshot(messages, userCameraSnapshot);
       const characterContext = selectedChar ? (await ContextBuilder.buildCharacterContext({
         scene: 'offline.call',
@@ -1997,7 +1983,7 @@ ${sentencePlan}`;
           if (speechError) throw speechError;
           const url = URL.createObjectURL(recording.blob);
           trackBlobUrl(url); streamedCallAudio.current.set(url, recording); streamedAutoPlayed.current.add(url);
-          return { url, traceIds: [] as string[] };
+          return { url };
         });
         void audioPromise.catch(() => {});
         prefetchedCallAudioRef.current.set(callAudioPrefetchKey(preparedForAudio.text, preparedForAudio.speechEmotion), audioPromise);
@@ -2145,15 +2131,14 @@ ${sentencePlan}`;
     return playbackAttempt;
   };
 
-  const playAudio = (url?: string, cues?: AvatarPerformanceCue[], fallbackMs?: number, forceAudible = false) => {
-    const targetUrl = url || audioUrl;
+  const playAudio = (targetUrl: string, cues?: AvatarPerformanceCue[], fallbackMs?: number, forceAudible = false) => {
     const estimatedDurationMs = fallbackMs || 4000;
-    if (!targetUrl || !audioRef.current) {
+    if (!audioRef.current) {
       if (callMode === 'video') playSilentAvatarSpeech('', cues, estimatedDurationMs);
       return;
     }
     if (streamedAutoPlayed.current.delete(targetUrl)) {
-      setCallState(previous => ['idle', 'ended'].includes(previous) ? previous : 'listening');
+      setCallState(previous => previous === 'idle' ? previous : 'listening');
       return;
     }
     const recording = streamedCallAudio.current.get(targetUrl);
@@ -2169,7 +2154,6 @@ ${sentencePlan}`;
     streamingVoice.stop();
     getAudioFeed().useStreamAnalyser(null);
     clearSilentSpeechTimer();
-    if (audioUrl !== targetUrl) setAudioUrl(targetUrl);
     // 时间轴在 onPlay 时用真实音频时长调度；拿不到时长再用估计值。
     pendingCueScheduleRef.current = cues?.length ? { cues, fallbackMs: estimatedDurationMs } : null;
     const audio = canAnalyzeVoiceSource(targetUrl) ? localCallAudioRef.current! : remoteCallAudioRef.current!;
@@ -2201,15 +2185,13 @@ ${sentencePlan}`;
     setErrorMessage('');
     try {
       const voiceTag = extractVoiceTag(bubble.text);
-      const { url, traceIds } = await takeOrSynthesizeCallAudio(
+      const { url } = await takeOrSynthesizeCallAudio(
         bubble.text,
         voiceTag.emotion || bubble.performance?.emotion,
         playStream,
       );
       if (!url) throw new Error('未获得可播放音频');
       trackBlobUrl(url);
-      setAudioUrl(url);
-      setTraceId(traceIds.filter(Boolean).join(' | '));
       setBubbles(previous => previous.map(item => item.id === bubble.id ? { ...item, audioUrl: url } : item));
       setCallRecords(previous => previous.map(record => ({
         ...record,
@@ -2301,11 +2283,6 @@ ${sentencePlan}`;
       setVoiceFavoriteBusy(false);
     }
   };
-  const resumeAudio = () => {
-    if (streamedCallAudio.current.has(audioUrl)) { playAudio(audioUrl); return; }
-    if (!audioRef.current || !audioUrl) return;
-    startCallAudioElement(audioRef.current).catch(() => addToast('继续播放失败，请点击重播', 'error'));
-  };
   const pauseAudio = () => {
     streamingVoice.stop();
     clearPerformanceCueTimers();
@@ -2383,7 +2360,6 @@ ${sentencePlan}`;
             const { url } = await takeOrSynthesizeCallAudio(greetingText, greetingReply.speechEmotion);
             if (url) {
               trackBlobUrl(url);
-              setAudioUrl(url);
               setBubbles(previous => previous.map(bubble => bubble.id === greetingBubble.id ? { ...bubble, audioUrl: url } : bubble));
               window.setTimeout(() => playAudio(url, greetingReply.performanceCues, estimateSpeechMs(greetingText)), 0);
               playbackStarted = true;
@@ -2624,7 +2600,6 @@ ${sentencePlan}`;
     if (!callStartedAt) setCallStartedAt(Date.now());
     setCallState('connecting');
     turnStartingRef.current = false;
-    setTraceId('');
     setErrorMessage('');
     let assistantText = '';
     let assistantThinkingChain: string | undefined;
@@ -2668,9 +2643,8 @@ ${sentencePlan}`;
       performanceTimeline: turnPerformanceCues,
     };
     setBubbles(prev => [...prev, assistantBubble]);
-    let assistantDbId: number | undefined;
     if (selectedChar?.id) {
-      assistantDbId = await DB.saveMessage({
+      const assistantDbId = await DB.saveMessage({
         charId: selectedChar.id,
         role: 'assistant',
         type: 'text',
@@ -2705,17 +2679,11 @@ ${sentencePlan}`;
       return;
     }
     try {
-      const { url: finalUrl, traceIds } = await takeOrSynthesizeCallAudio(assistantText, turnSpeechEmotion);
+      const { url: finalUrl } = await takeOrSynthesizeCallAudio(assistantText, turnSpeechEmotion);
       if (!finalUrl) throw new Error('未获得可播放音频');
       trackBlobUrl(finalUrl);
-      setAudioUrl(finalUrl);
       setTimeout(() => playAudio(finalUrl, turnPerformanceCues, estimateSpeechMs(assistantText)), 0);
-      setTraceId(traceIds.filter(Boolean).join(' | '));
       setBubbles(prev => prev.map(b => (b.id === assistantBubbleId ? { ...b, audioUrl: finalUrl } : b)));
-      if (assistantDbId) {
-        const target = bubbles.find(b => b.id === assistantBubbleId);
-        await DB.updateMessage(assistantDbId, target?.text || assistantText);
-      }
       setCallState('listening');
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
@@ -2844,7 +2812,6 @@ ${sentencePlan}`;
           const { url: rerollAudioUrl } = await takeOrSynthesizeCallAudio(rerolled, rerollReply.speechEmotion);
           if (rerollAudioUrl) {
             trackBlobUrl(rerollAudioUrl);
-            setAudioUrl(rerollAudioUrl);
             setBubbles(prev => prev.map(b => b.id === bubble.id ? { ...b, audioUrl: rerollAudioUrl } : b));
             setTimeout(() => playAudio(rerollAudioUrl, rerollReply.performanceCues, estimateSpeechMs(rerolled)), 0);
             rerollAudioPlayed = true;
@@ -2920,7 +2887,6 @@ ${sentencePlan}`;
           const { url } = await takeOrSynthesizeCallAudio(reply.text, reply.speechEmotion);
           if (url) {
             trackBlobUrl(url);
-            setAudioUrl(url);
             setBubbles(previous => previous.map(bubble => bubble.id === nudgeBubble.id ? { ...bubble, audioUrl: url } : bubble));
             window.setTimeout(() => playAudio(url, reply.performanceCues, estimateSpeechMs(reply.text)), 0);
             playbackStarted = true;
@@ -3035,7 +3001,6 @@ ${sentencePlan}`;
         {showCallSetupGuide && (
           <CallSetupGuide
             step={callSetupGuideStep}
-            characterName={selectedChar?.name || '当前角色'}
             modelName={selectedChar?.videoAvatar?.fileName}
             modelFormat={selectedChar?.videoAvatar?.format}
             avatarSource={selectedVisualSource}
@@ -3696,7 +3661,6 @@ ${sentencePlan}`;
             model={!showLive2DSettings && roleCamera.view === 'model' ? selectedChar?.videoAvatar : undefined}
             staticAvatarSource={staticVideoSource}
             staticPortraitValue={staticVideoPortrait}
-            staticExpressionKey={staticVideoExpressionKey}
             staticSpriteConfig={selectedChar?.spriteConfig}
             rolePlacement={placement}
             motionState={displayCallState}

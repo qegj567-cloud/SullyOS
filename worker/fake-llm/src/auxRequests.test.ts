@@ -27,7 +27,6 @@ const MARKERS: Array<[AuxKind, string, string]> = [
     ['plates', 'utils/memoryPalace/roomPlateCore.ts', '安静地整理自己的"底色认知"'],
     ['schedule', 'utils/scheduleGenerator.ts', '## Task: 生成角色的今日日程 + 意识流独白'],
     ['schedule', 'utils/scheduleGenerator.ts', '## Task: 生成角色的今日思绪 + 意识流独白'],
-    ['schedule-narrative', 'utils/scheduleGenerator.ts', '请根据以上信息，写一段**进化后的内心独白**'],
     ['persona-sim', 'apps/PersonaSim.tsx', '### [导演任务：手机人生演出 Screenlife]'],
     ['dream', 'apps/DreamTheater.tsx', '### [导演任务：梦境演出 Dream Theater]'],
     ['vision', 'utils/visionApi.ts', '请准确、具体地描述图片中实际可见的内容'],

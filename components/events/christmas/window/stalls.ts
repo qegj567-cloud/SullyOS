@@ -68,31 +68,31 @@ export type Draft = {
 
 export const counter: Record<Place, {
     open: string[]; tabs: string[]; edit: string; suggestion: string;
-    early: string; swap: string;
+    swap: string;
 }> = {
     shop: {
         open: ['拉开红绳上的折页', '翻到注意事项', '撕开买家短评的封条'],
         tabs: ['商品标签', '注意事项', '买家短评'], edit: '给商品换个名字',
-        suggestion: '随身探店指南', early: '抢写第一条短评', swap: '换价签，把撰稿人列成配套',
+        suggestion: '随身探店指南', swap: '换价签，把撰稿人列成配套',
     },
     portrait: {
         open: ['封好，一起揭晓'], tabs: ['双人肖像'], edit: '题个合你心意的画名',
-        suggestion: '到此一游的两位客人', early: '猜一顶，抢先戴上', swap: '把那顶帽子扣给画家',
+        suggestion: '到此一游的两位客人', swap: '把那顶帽子扣给画家',
     },
     cinema: {
         open: ['沿着虚线撕票', '放映第二格', '放映最后一格'],
         tabs: ['第一格', '第二格', '第三格'], edit: '这幕应该怎么演',
-        suggestion: '只拍街景就好', early: '在配音之前先开口', swap: '把镜头转向导演',
+        suggestion: '只拍街景就好', swap: '把镜头转向导演',
     },
     awards: {
         open: ['拆开第一封', '拆开第二封', '启封最后的特别奖'],
         tabs: ['第一封', '第二封', '特别奖'], edit: '亲自改奖名',
-        suggestion: '今晚出来走走奖', early: '抢念获奖词', swap: '提前把奖杯交给主持人',
+        suggestion: '今晚出来走走奖', swap: '提前把奖杯交给主持人',
     },
     theatre: {
         open: ['拉开小幕', '看对方演你', '把角色换过来'],
         tabs: ['引子', '即兴戏仿', '轮到你了'], edit: '你希望纸偶怎么说',
-        suggestion: '我有自己的演法', early: '先演一遍对方的反应', swap: '交换两只纸偶的位置',
+        suggestion: '我有自己的演法', swap: '交换两只纸偶的位置',
     },
 };
 

@@ -5,7 +5,6 @@ Worker 和 D1 使用同名 `bifang`。正式入口 `https://bifang.friedsully.co
 邮局与活动纪念馆复用 `../post-office/src/index.ts`；本目录增加服务端核实诗句归属的恢复入口。部署、数据范围和恢复限制见 [迁移说明](../../docs/bifang-migration.md)。
 
 ```sh
-pnpm build:workers
 pnpm dlx wrangler@4.122.0 deploy --config worker/bifang/wrangler.toml
 ```
 

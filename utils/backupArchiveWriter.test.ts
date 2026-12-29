@@ -4,7 +4,6 @@ import { randomBytes } from 'node:crypto';
 // 假临时文件：每次写入隔一拍才落盘（模拟磁盘 IO），可整体暂停；落盘时复制一份，原片即可释放。
 const temp = vi.hoisted(() => ({
     supported: true,
-    space: null as { enough: boolean; available: number } | null,
     failAfterWrites: Infinity,
     gate: null as Promise<void> | null,
     persisted: 0,
@@ -13,7 +12,6 @@ const temp = vi.hoisted(() => ({
 }));
 vi.mock('./backupTempFile', () => ({
     isBackupTempFileSupported: async () => temp.supported,
-    checkBackupSpace: async () => temp.space,
     createBackupTempFile: async () => {
         const state = { chunks: [] as Uint8Array[], closed: false, removed: false };
         temp.files.push(state);
@@ -72,7 +70,6 @@ const macrotask = () => new Promise(resolve => setTimeout(resolve, 0));
 
 beforeEach(() => {
     temp.supported = true;
-    temp.space = null;
     temp.failAfterWrites = Infinity;
     temp.gate = null;
     temp.persisted = 0;
@@ -213,7 +210,7 @@ describe('写到一半出错', () => {
 
 describe('降级判定', () => {
     const writeSmall = async () => {
-        const writer = await openBackupArchiveWriter({ estimatedSize: 1000 });
+        const writer = await openBackupArchiveWriter();
         await writer.add('user-spaces.json', '{"format":"sully-user-spaces","name":"小明😀"}');
         await writer.add('shared/x.bin', new Blob([new Uint8Array([1, 2, 3])]), { compression: 'STORE' });
         return { writer, archive: await writer.close() };
@@ -221,7 +218,7 @@ describe('降级判定', () => {
 
     it('写内存超过 256 MiB 时整次失败，报错写明怎么做', async () => {
         temp.supported = false;
-        const writer = await openBackupArchiveWriter({ limitMemoryFallback: true });
+        const writer = await openBackupArchiveWriter();
         const chunk = new Uint8Array(8 * 1024 * 1024);
         let sent = 0;
         const source = new ReadableStream<Uint8Array>({ pull: controller => { if (sent++ > 40) controller.close(); else controller.enqueue(chunk); } });
@@ -240,19 +237,6 @@ describe('降级判定', () => {
         expect(JSON.parse(await reader.file('user-spaces.json')!.async('string')).name).toBe('小明😀');
         expect(Array.from(await reader.file('shared/x.bin')!.async('uint8array'))).toEqual([1, 2, 3]);
         await expect(archive.dispose()).resolves.toBeUndefined();
-    });
-
-    it('估算放不下的小文件写内存，放不下的大文件照样写磁盘，估算未知写磁盘', async () => {
-        temp.space = { enough: false, available: 10 };
-        expect((await writeSmall()).writer.onDisk).toBe(false);
-        expect(temp.files).toHaveLength(0);
-
-        const big = await openBackupArchiveWriter({ estimatedSize: 300 * MB });
-        expect(big.onDisk).toBe(true);
-        await big.abort();
-
-        temp.space = null;
-        expect((await writeSmall()).writer.onDisk).toBe(true);
     });
 });
 

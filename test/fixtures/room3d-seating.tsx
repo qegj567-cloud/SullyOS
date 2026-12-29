@@ -36,7 +36,7 @@ function Check(){
   }
   w.showPair=async()=>{
    const companion=await createVisitor(parts),sofa=room.items.find(i=>i.assetId==='petal_sofa')!,seat=seatTransform(room,catalog,{roomId:room.id,itemId:sofa.id,seatId:'right'})!;
-   companion.animate(1,'sit');companion.root.position.fromArray(seat.position);companion.root.position.y-=companion.seatOffset;companion.root.rotation.y=seat.rotation;visitor.root.parent!.parent!.add(companion.root);
+   companion.animate(1,'idle','seated');companion.root.position.fromArray(seat.position);companion.root.rotation.y=seat.rotation;visitor.root.parent!.parent!.add(companion.root);
    editor.advanceTime!(0);w.__companion=companion;
    const headBounds=(root:THREE.Object3D)=>{root.updateWorldMatrix(true,true);const box=new THREE.Box3();root.traverse(o=>{if(o.name==='chibi-body'&&o instanceof THREE.Mesh){const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++)if(p.getY(i)>.84)box.expandByPoint(o.localToWorld(new THREE.Vector3().fromBufferAttribute(p,i)));}});return box;};
    const left=headBounds(visitor.root),right=headBounds(companion.root);return {gap:right.min.x-left.max.x};

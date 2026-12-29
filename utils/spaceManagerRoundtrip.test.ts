@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import type { SongSheet } from '../types';
 import { getContentFavoriteById, resolveContentFavorite, saveGalleryImageContentFavorite } from './contentFavorites';
 import { DB, openSpaceDB } from './db';
+import { readScheduleCover } from './scheduleCover';
 import { putSharedImage } from './spaceAssets';
 import { cleanPictures, groupScheduleCovers, scanPictures } from './spaceManager';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
@@ -33,7 +34,7 @@ it('日程头图随整合备份或文字加媒体恢复，共用文件和已清�
         expect(groupScheduleCovers(restored)).toMatchObject([{ scheduleDays: 2, missing: false }]);
         expect(restored[0].handle).toBe(restored[1].handle);
         expect(await DB.getDailySchedule(charId, days[2])).toEqual({ ...day(days[2]), coverImage: '' });
-        expect(await DB.getScheduleCoverImage(charId)).toBeNull();
+        expect(await readScheduleCover(db, charId)).toBeNull();
     }
 });
 

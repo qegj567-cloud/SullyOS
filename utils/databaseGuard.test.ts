@@ -139,7 +139,6 @@ it('explains missing-file NotReadableError and runs two-step rescue export + chu
       missingAssets: [],
       failedSections: [],
       summaryText: '已将本机可读取的全部存档打包完成。有 1 个角色档案因原文件丢失已自动生成同编号占位档案。',
-      reportText: 'report',
     };
   });
 

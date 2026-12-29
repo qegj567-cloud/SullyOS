@@ -52,12 +52,8 @@ export function prepareHoodie(rig:ReturnType<typeof bindBlankBody>){
     continue;
    }
    let nearest=0,distance=Infinity;
-   for(let k=0;k<p.count;k++){if(partIndex&&Math.sign(p.getX(k))!==legSides[i/3])continue;const d=(p.getX(k)-v.x)**2+(p.getY(k)-v.y)**2+(p.getZ(k)-v.z)**2;if(d<distance){distance=d;nearest=k;}}
-   for(let j=0;j<4;j++){let index=si.array[nearest*4+j];
-    // The hood belongs to the shoulders, not the head it surrounds.
-    if(partIndex===0&&['head','neck'].includes(rig.skeleton.bones[index].name))index=rig.skeleton.bones.indexOf(rig.bones.chest);
-    skinIndex.push(index);skinWeight.push(sw.array[nearest*4+j]);
-   }
+   for(let k=0;k<p.count;k++){if(Math.sign(p.getX(k))!==legSides[i/3])continue;const d=(p.getX(k)-v.x)**2+(p.getY(k)-v.y)**2+(p.getZ(k)-v.z)**2;if(d<distance){distance=d;nearest=k;}}
+   for(let j=0;j<4;j++){skinIndex.push(si.array[nearest*4+j]);skinWeight.push(sw.array[nearest*4+j]);}
   }
   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setIndex(part.indices);geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(skinIndex,4));geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(skinWeight,4));geometry.computeVertexNormals();
   const material=new T.MeshStandardMaterial({color:partIndex?'#f3eee7':'#d994ae',roughness:1,metalness:0,side:T.DoubleSide});

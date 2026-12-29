@@ -69,9 +69,9 @@ it('keeps listeners on their last spoken expression through narration and the ot
     const { familiarityCast } = await import('./vrWorld/sarFamiliarity/dialogueText');
     let cast = familiarityCast({}, {speaker:'caian',text:'第一句。第二句。',expression:'normal',sentenceExpressions:['normal','warm']});
     expect(cast.caian).toBe('warm');
-    cast = familiarityCast(cast, {speaker:'aiven',text:'嗯。',expression:'happy',castExpressions:{caian:'embarrassed'}});
+    cast = familiarityCast(cast, {speaker:'aiven',text:'嗯。',expression:'happy'});
     expect(cast).toEqual({caian:'warm',aiven:'happy'});
-    cast = familiarityCast(cast, {speaker:'narrator',text:'风吹过。',castExpressions:{caian:'sad' as never}});
+    cast = familiarityCast(cast, {speaker:'narrator',text:'风吹过。'});
     expect(cast).toEqual({caian:'warm',aiven:'happy'});
 });
 

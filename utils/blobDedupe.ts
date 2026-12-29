@@ -100,8 +100,6 @@ export function rewriteRefsDeep(
 }
 
 export interface RewriteRefsResult {
-    /** 被改写并写回的表行数 */
-    rewrittenRows: number;
     /** 被改写并写回的 localStorage 键数 */
     rewrittenLocalKeys: number;
     /** 扫过的表行总数（进度/体感用） */
@@ -127,7 +125,7 @@ export async function rewriteBlobRefs(
     opts: { onProgress?: (scannedRows: number) => void; onUnreadable?: () => void } = {},
 ): Promise<RewriteRefsResult> {
     const result: RewriteRefsResult = {
-        rewrittenRows: 0, rewrittenLocalKeys: 0, scannedRows: 0, mergedRefs: new Set(),
+        rewrittenLocalKeys: 0, scannedRows: 0, mergedRefs: new Set(),
     };
     if (mapping.size === 0) return result;
 
@@ -153,10 +151,7 @@ export async function rewriteBlobRefs(
                 if (!row || typeof row !== 'object') continue;
                 if (rewriteRefsDeep(row as object, mapping, new WeakSet(), result.mergedRefs)) dirty.push(row);
             }
-            if (dirty.length > 0) {
-                await DB.putStoreRows(storeName, dirty);
-                result.rewrittenRows += dirty.length;
-            }
+            if (dirty.length > 0) await DB.putStoreRows(storeName, dirty);
             opts.onProgress?.(result.scannedRows);
         }
     }
@@ -244,7 +239,6 @@ export interface DuplicateGroupLike {
     canonical: string;
     duplicates: string[];
     size: number;
-    wastedBytes: number;
 }
 
 export interface MergePlan {
@@ -254,8 +248,6 @@ export interface MergePlan {
     bytesByToken: Map<string, number>;
     /** 因为触到裸删字段而整组跳过的组数 */
     skippedGroups: number;
-    /** 合并后能让 GC 回收的字节数（只算真的会合并的那些组） */
-    reclaimableBytes: number;
 }
 
 /**
@@ -267,7 +259,7 @@ export function buildMergePlan(
     groups: readonly DuplicateGroupLike[],
     unmergeable: ReadonlySet<string>,
 ): MergePlan {
-    const plan: MergePlan = { mapping: new Map(), bytesByToken: new Map(), skippedGroups: 0, reclaimableBytes: 0 };
+    const plan: MergePlan = { mapping: new Map(), bytesByToken: new Map(), skippedGroups: 0 };
     for (const group of groups) {
         if (group.duplicates.length === 0) continue;
         if (unmergeable.has(group.canonical) || group.duplicates.some(t => unmergeable.has(t))) {
@@ -278,7 +270,6 @@ export function buildMergePlan(
             plan.mapping.set(dup, group.canonical);
             plan.bytesByToken.set(dup, group.size);
         }
-        plan.reclaimableBytes += group.wastedBytes;
     }
     return plan;
 }

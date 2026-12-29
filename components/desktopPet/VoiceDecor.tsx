@@ -1,19 +1,15 @@
 import React,{useId} from 'react';
 
 // Small enamel charms used on the tabs and the entrance to the workshop.
-export function VoiceCharm({kind=0,size=26}:{kind?:number;size?:number}){
-    return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 36 36" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+export function VoiceCharm({kind=0}:{kind?:number}){
+    return <svg aria-hidden="true" width={26} height={26} viewBox="0 0 36 36" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       {kind===0?<g transform="rotate(-9 18 18)" stroke="#a44b62">
         <path fill="#ff9db4" d="M6 24C-1 13 6 5 17 5c12 0 16 6 16 13S26 30 16 29l-8 4 1-6z"/>
         <path fill="#fff9ee" stroke="none" d="M18 23C3 16 15 8 18 14c4-6 15 2 0 9"/>
         <path stroke="white" d="M7 15q1-4 6-6"/>
-      </g>:kind===1?<g transform="rotate(9 18 18)" stroke="#725d94">
+      </g>:<g transform="rotate(9 18 18)" stroke="#725d94">
         <rect x="6" y="4" width="24" height="28" rx="4" fill="#fff7de"/><rect x="6" y="3" width="24" height="25" rx="4" fill="#bea9ed"/>
         <path d="M11 4v23M4 10h5M4 16h5M4 22h5"/><path fill="#ffe193" d="m20 8 2 4 5 1-3 4v5l-4-2-4 2 1-5-3-4 4-1Z"/>
-      </g>:<g transform="rotate(-8 18 18)" stroke="#477f89">
-        <rect x="3" y="8" width="30" height="21" rx="3" fill="#acede2"/><path d="m4 27 11-10h6l11 10" fill="#dbfff6"/>
-        <path fill="#fffef5" d="M4 10q0-2 3-2h22q3 0 3 2L18 21Z"/>
-        <circle cx="18" cy="20" r="3.4" fill="#ffb655"/>
       </g>}
     </svg>;
 }

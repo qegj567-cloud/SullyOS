@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { MemoryFragment } from '../../types';
 import { Archive } from '@phosphor-icons/react';
-import Modal, { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS, MODAL_DANGER_SOFT_BUTTON_CLASS } from '../../components/os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS, MODAL_DANGER_SOFT_BUTTON_CLASS } from '../../components/os/Modal';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { DEFAULT_REFINE_PROMPTS } from '../../components/chat/ChatConstants';
 import { buildMemoryArchiveIndex } from '../../utils/memoryArchiveIndex';
@@ -31,10 +31,10 @@ interface MemoryArchivistProps {
      * 按日期强制从原始聊天重总结（忽略 hideBefore）。日期格式 YYYY-MM-DD。
      * overridePromptId 可选——用户在重总结小弹窗里选的模板 id。不提供则走调用方默认。
      */
-    onForceArchiveDate?: (dateStr: string, overridePromptId?: string) => Promise<void>;
-    /** 可选：传入归档模板列表 + 默认选中 id，用于重总结前让用户选模板（避开和内部月度精炼模板 state 同名） */
-    forceArchiveTemplates?: { id: string; name: string; content: string }[];
-    forceArchiveDefaultPromptId?: string;
+    onForceArchiveDate: (dateStr: string, overridePromptId?: string) => Promise<void>;
+    /** 归档模板列表 + 默认选中 id，用于重总结前让用户选模板（避开和内部月度精炼模板 state 同名） */
+    forceArchiveTemplates: { id: string; name: string; content: string }[];
+    forceArchiveDefaultPromptId: string;
 }
 
 /** 某一天的重新总结：各天分开跑，状态各看各的 */
@@ -47,20 +47,15 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ charId, memories, ref
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     // 重总结前弹出模板选择器：把 date 存起来打开 modal
     const [forcePickerDate, setForcePickerDate] = useState<string | null>(null);
-    const [forcePickerPromptId, setForcePickerPromptId] = useState<string>(forceArchiveDefaultPromptId || '');
+    const [forcePickerPromptId, setForcePickerPromptId] = useState<string>(forceArchiveDefaultPromptId);
 
     const runForceArchive = (date: string, promptId?: string) => {
         // 失败后重试沿用这次选的模板
         rememberRunInput(memoryRunKey.summarizeDay(charId, date), promptId);
-        void onForceArchiveDate?.(date, promptId);
+        void onForceArchiveDate(date, promptId);
     };
     const openForcePicker = (date: string) => {
-        if (!onForceArchiveDate || getGenerationState(memoryRunKey.summarizeDay(charId, date)).status === 'running') return;
-        // 如果没有模板数据，就退回到原行为——直接跑
-        if (!forceArchiveTemplates || forceArchiveTemplates.length === 0) {
-            runForceArchive(date);
-            return;
-        }
+        if (getGenerationState(memoryRunKey.summarizeDay(charId, date)).status === 'running') return;
         setForcePickerPromptId(forceArchiveDefaultPromptId || forceArchiveTemplates[0].id);
         setForcePickerDate(date);
     };
@@ -372,17 +367,15 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ charId, memories, ref
                             <div className="mb-3 -mt-1.5 flex items-center gap-2">
                                 <span className="text-xs font-bold text-slate-500 font-mono tracking-tight">{date}</span>
                                 {dayMemories.length > 1 && <span className="text-[11px] px-1.5 py-0.5 bg-slate-100 rounded-md text-slate-500 font-normal">{dayMemories.length} 记录</span>}
-                                {onForceArchiveDate && (
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); openForcePicker(date); }}
-                                        title={`从原始聊天重新总结 ${date}（忽略已隐藏状态）`}
-                                        className="relative before:absolute before:-inset-y-2 before:-inset-x-1 before:content-[''] ml-auto text-xs font-normal text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md px-2 py-0.5 transition-colors"
-                                    >
-                                        重新总结
-                                    </button>
-                                )}
+                                <button
+                                    onClick={(e) => { e.stopPropagation(); openForcePicker(date); }}
+                                    title={`从原始聊天重新总结 ${date}（忽略已隐藏状态）`}
+                                    className="relative before:absolute before:-inset-y-2 before:-inset-x-1 before:content-[''] ml-auto text-xs font-normal text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md px-2 py-0.5 transition-colors"
+                                >
+                                    重新总结
+                                </button>
                             </div>
-                            {onForceArchiveDate && <DaySummaryStatus charId={charId} date={date} onRetry={runForceArchive} />}
+                            <DaySummaryStatus charId={charId} date={date} onRetry={runForceArchive} />
                             <div className="bg-white rounded-xl rounded-tl-none border border-slate-100 shadow-sm divide-y divide-slate-100">
                                 {dayMemories.map((mem) => (
                                     <div 
@@ -483,7 +476,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ charId, memories, ref
                         此操作忽略隐藏起点，直接读取当天全部原始消息。请选择提示词风格：
                     </p>
                     <div className="space-y-1.5 max-h-[40vh] overflow-y-auto">
-                        {(forceArchiveTemplates || []).map(p => (
+                        {forceArchiveTemplates.map(p => (
                             <div
                                 key={p.id}
                                 onClick={() => setForcePickerPromptId(p.id)}

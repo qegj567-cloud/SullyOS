@@ -12,7 +12,7 @@ export function PhotoActions({editor,actors,refresh,compact=false,onPreview,onEx
  const photoLibrary:PhotoEntry[]=actors.find(e=>e.id===a)?.rigged?[...christmasMotions,...clips]:clips;
  const entry=photoLibrary.find(e=>e.id===selected);
  const apply=async(id:string,t:number,preview=false,actor=a,partner=b)=>{const version=++request.current;setSelected(id);setTime(t);setBusy(true);setError('');try{const e=photoLibrary.find(e=>e.id===id);if(e?.participants===2)await editor.setPhotoInteraction(id,actor,partner,t);else await editor.setPhotoPose(actor,id,t);if(version===request.current){refresh();if(preview)onPreview?.();}}catch(e){if(version===request.current)setError(e instanceof Error?e.message:'动作加载失败');}finally{if(version===request.current)setBusy(false);}};
- const permitted=photoLibrary.filter(e=>!isRomanticMotion(e.id)||(editor.canPlayPhoto??editor.canPlaySocial)?.(e.id,a,b)===true);
+ const permitted=photoLibrary.filter(e=>!isRomanticMotion(e.id)||editor.canPlayPhoto(e.id,a,b));
  const results=permitted.filter(e=>e.kind===kind&&matchesSearch(e.label,query));
  const step=(direction:number)=>{if(!results.length)return;const index=results.findIndex(e=>e.id===selected),next=results[(Math.max(0,index)+direction+results.length)%results.length];void apply(next.id,next.defaultTime??(next.kind==='pose'?0:Math.min(1,next.duration)),true);};
  return <div className="photo-action-library">

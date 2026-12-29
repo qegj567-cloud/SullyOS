@@ -117,7 +117,8 @@ Message.content              metadata.sarModuleSurface.surface
 | 文件 | 负责内容 |
 | --- | --- |
 | `apps/VRWorldApp.tsx` | 彼方总路由、SAR 独立入口、设施弹层、任意房间抓取角色、设置与回档入口 |
-| `apps/vrWorld/SARClubEvent.tsx` | 更新弹窗、NPC 舞台、凯恩固定初见对白 |
+| `apps/vrWorld/SARClubEvent.tsx` | 更新弹窗、凯恩固定初见对白 |
+| `apps/vrWorld/SARClubRoom.tsx` | 活动室房间画面、角色与 NPC 站位、设施入口 |
 | `apps/vrWorld/SARDialogueWindow.tsx` | 统一立绘、对白、分支选项、键盘操作与离开按钮 |
 | `apps/vrWorld/KanataSeason.tsx` / `KanataHolidayDialogue.tsx` | 节日日期、存档订阅、节日对话与领礼物、收藏回看 |
 | `utils/vrWorld/kanataHolidayScenes.ts` / `kanataChristmas.ts` / `kanataHalloween.ts` | 节日剧本、收录条件和一次性奖励 |

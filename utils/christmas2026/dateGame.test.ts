@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { endingKeys, extraCard, finishDate, isBalanced, statsFor, timeAt, unlocksPlan, type DateEnding, type DateTurn, type Side } from './dateGame';
 import { newDraft, readDateBook, saveDateBook, type DateBook, type DateMemory, type Draft } from './dateBook';
-import { DateDirector, giftStep, localExchange, type DateSnapshot } from './dateDirector';
+import { DateDirector, giftStep, type DateSnapshot } from './dateDirector';
 import { localCard } from './dateScript';
 import { localFinal } from './dateEndings';
 import { openSpaceDB, DB } from '../db';
@@ -26,14 +26,14 @@ describe('循环雪夜的所有选择', () => {
         expect(isBalanced([40,61,50])).toBe(false);
     });
 
-    it('完整枚举 4096 种路线和第十三张两侧，旧收集不影响解锁，十二种结局均可达',()=>{
+    it('完整枚举 4096 种路线和第十三张两侧，十二种结局均可达',()=>{
         const paths=new Map<DateEnding,Side[]>();
         for(let mask=0;mask<4096;mask++) {
             const path=pathOf(mask);
             const stats=statsFor(path);
             const [heart,clarity,energy]=stats;
             const balanced=Math.min(...stats)>=40 && Math.max(...stats)-Math.min(...stats)<=20;
-            if(unlocksPlan(path)!==balanced || unlocksPlan(path,['gift00','food00'])!==balanced) throw Error('解锁错误 '+mask);
+            if(unlocksPlan(path)!==balanced) throw Error('解锁错误 '+mask);
             const expected=balanced?'stay':heart>=85?'broke':Math.min(clarity,energy)<18?'sleep':(path[6]?'food':'gift')+path[9]+path[11];
             const ordinary:Side[]=balanced?[...path,0]:path;
             const id=finishDate(ordinary);
@@ -55,7 +55,7 @@ describe('循环雪夜的所有选择', () => {
                 expect(card.choices[0].reaction).not.toEqual(card.choices[1].reaction);
                 expect(card.choices.every(c=>c.label && c.reaction.length>0)).toBe(true);
             }
-            const result=localFinal(id,path,'小许',false,false,exchange,props.gift);
+            const result=localFinal(id,path,'小许',false,exchange,props.gift);
             expect(result.lines.length).toBeGreaterThanOrEqual(8);
             expect(result.lines.join('').length).toBeGreaterThan(240);
             expect(result.lines.every(s=>!!s.trim() && !s.includes('undefined'))).toBe(true);
@@ -66,34 +66,12 @@ describe('循环雪夜的所有选择', () => {
     });
 });
 
-describe('萨利试玩的分支回扣',()=>{
-    it('只有反夸过、又拍下合照才有第六个像素，选择录音改成呼噜声',()=>{
-        const seventh=(praise:Side,photo:Side)=>localCard(6,[0,0,praise,0,0,photo],'萨利',true).lines.join('');
-        expect(seventh(1,0)).toContain('第六个像素');
-        expect(seventh(0,0)).not.toContain('第六个像素');
-        expect(seventh(1,1)).not.toContain('第六个像素');
-        expect(seventh(1,1)).toContain('呼噜');
-    });
-    it('试玩亲自接回开场的等等，普通角色不会继承小满的虚构经历',()=>{
-        expect(localCard(0,[],'萨利',true).lines.join('')).toContain('02:43');
-        expect(localCard(11,pathOf(0),'萨利',true).lines.join('')).toContain('昨晚两点四十三');
-        const generic=turns(pathOf(0)).map(t=>t.card);
-        expect(JSON.stringify(generic)).not.toMatch(/小满|萨利|02:43|昨晚两点四十三|第六个像素/);
-    });
-    it('特殊礼物按当前输入接梗，普通角色不代入试玩回忆',()=>{
-        for (const [present,word] of [['电饭煲','木工'],['D 盘','第二份'],['等等','枕头'],['十一号','他自己']]){
-            expect(localExchange(present,[],'金色星星',true).words.join('')).toContain(word);
-            expect(localExchange(present,[],'金色星星',false).words.join('')).not.toContain(word);
-        }
-    });
-});
-
 function fixture(){
     const path:Side[]=[...pathOf(83),1];
     const history=turns(path);
     const memory:DateMemory={
         id:'this-run',ending:'secret',history,completedAt:6789,...props,
-        finale:localFinal('secret',path,'小许',false,false,exchange,props.gift),
+        finale:localFinal('secret',path,'小许',false,exchange,props.gift),
         sources:['online','local','online','local','online','online'],
     };
     const draft:Draft={...newDraft(true,'next'),...props,history:history.slice(0,9),

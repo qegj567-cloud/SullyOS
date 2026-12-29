@@ -50,9 +50,6 @@ export const normalizeMiniMaxLanguageBoost = (languageBoost?: string): string | 
   return MINIMAX_LANGUAGE_BOOST_ALIASES[value.toLowerCase()] || value;
 };
 
-// MiniMax 支持的语气标签 — 这些在 TTS 中会被正确演绎，必须保留
-export { VALID_INTERJECTION_TAGS };
-
 // MiniMax voice_setting.emotion 合法取值（整条一个值）。其余/未知一律丢弃不传。
 export const VALID_EMOTIONS = new Set([
   'happy', 'sad', 'angry', 'fearful', 'disgusted', 'surprised', 'calm', 'fluent',
@@ -124,7 +121,7 @@ export const cleanVoiceMarkupForDisplay = (text?: string | null): string => {
 
 // 设计：不再做「中文舞台指示 → 语气标签」的猜测式映射（体验差、不可预测、有损）。
 // 改为「教 LLM 直接写官方 sound tag」+「客户端只做白名单消毒」。
-// 因此这里只保留一个合法标签白名单（上方 VALID_INTERJECTION_TAGS），不保留任何中→英映射表。
+// 因此这里只保留一个合法标签白名单（voiceCues.ts 的 VALID_INTERJECTION_TAGS），不保留任何中→英映射表。
 
 /**
  * 消毒括号内容（不做任何映射，只做白名单）：
@@ -373,7 +370,7 @@ export interface MiniMaxTtsPayloadOptions {
   model?: string;
   groupId?: string;
   /** 电话经典模式保留 32k/128k 单声道音频设置。传输格式统一使用 HEX。 */
-  legacyTransport?: 'shared' | 'call';
+  legacyTransport?: 'call';
   /** 电话先处理整段再切块；切块后不能二次插入停顿。 */
   textAlreadyPrepared?: boolean;
 }
@@ -588,18 +585,4 @@ export async function synthesizeSpeechDetailed(
   // (same text + voice settings) will be served locally.
   if (!options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* ignore */ });
   return { url: URL.createObjectURL(blob), blob };
-}
-
-/**
- * Call MiniMax TTS and return a playable URL. Thin wrapper around
- * `synthesizeSpeechDetailed` — use that variant when you also need the raw blob.
- */
-export async function synthesizeSpeech(
-  text: string,
-  char: CharacterProfile,
-  apiConfig: APIConfig,
-  options?: { languageBoost?: string; groupId?: string; emotion?: string }
-): Promise<string> {
-  const { url } = await synthesizeSpeechDetailed(text, char, apiConfig, options);
-  return url;
 }

@@ -295,7 +295,7 @@ it('单个 Live2D 的独立模型 ZIP 恢复原模型文件与校准，可直接
     await DB.deleteBlobAsset(calibrated.assetId);
     const changed = vi.fn();
     const result = await restoreAvatarModelBackup(portable, undefined, changed);
-    expect(result).toMatchObject({ total: 1, restored: 1, skipped: 0 });
+    expect(result).toEqual({ skipped: 0 });
     expect((await DB.getCharacter('destination-model-owner'))?.videoAvatar).toEqual(calibrated);
     expect(changed).toHaveBeenCalledWith(expect.objectContaining({ id: 'destination-model-owner', videoAvatar: calibrated }), calibrated);
     const restored = await DB.getBlobAsset(calibrated.assetId);
@@ -1145,8 +1145,8 @@ it('identifies missing preset recordings, then copies surviving audio and lines 
     const missing = 'companion-startup-voice:absent', good = 'companion-touch-voice:legacy-present';
     const startup = { line: '早上好', translation: 'Morning', voiceLanguage: 'en', voiceAssetId: missing, voiceGeneratedAt: 1 };
     const reactions = { head: [{ id: 'a', text: '晚安', voiceAssetId: missing }, { id: 'b', text: '你好', voiceAssetId: good }] };
-    const settings = { startupPresets: [{ name: '清晨', startup }], reactions, voiceGeneratedCount: 2,
-        touchPresets: [{ name: '摸头', reactions, voiceGeneratedCount: 2 }] };
+    const settings = { startupPresets: [{ name: '清晨', startup }], reactions,
+        touchPresets: [{ name: '摸头', reactions }] };
     await DB.putBlobAsset(good, new Blob(['playable'], { type: 'audio/mpeg' }));
     await commitSpaceRows(source, { characters: [{ id: 'mixed-role', name: '阿白', voiceId: 'voice-model', memories: [], companionTouchSettings: settings }],
         assets: [{ id: missing, data: { blobRef: 'blobref:b_missing_audio' } }] });
@@ -1167,7 +1167,6 @@ it('identifies missing preset recordings, then copies surviving audio and lines 
     const copied = restored.companionTouchSettings;
     expect(copied.startupPresets[0].startup).toEqual({ line: '早上好', translation: 'Morning', voiceLanguage: 'en' });
     expect(copied.reactions.head[0]).toEqual({ id: 'a', text: '晚安' });
-    expect(copied.touchPresets[0].voiceGeneratedCount).toBe(1);
     expect(copied.touchPresets[0].reactions).toEqual(copied.reactions);
     const voice = await DB.getAssetRaw(copied.reactions.head[1].voiceAssetId);
     expect(await (await DB.getBlobAsset(voice.blobRef.slice(8)))?.text()).toBe('playable');

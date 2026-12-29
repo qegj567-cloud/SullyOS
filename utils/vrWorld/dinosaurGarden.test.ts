@@ -21,7 +21,7 @@ it('gives one real collection entry, with truthful gift provenance and no repeat
 it('keeps different individuals independent and preserves their paint and original stage when moving maps',()=>{
   let s=create(),id=first(s);s=addCatchToState(s,caught('other'));s=ensureDinosaurGarden(s,user);
   s=editDino(s,user,id,{paint:{body:'#112233',accent:'#aabbcc'}});
-  s=editDino(s,user,id,{stage:{action:'等待',text:'她坚信薄荷欠自己一块饼干。'}});
+  s=editDino(s,user,id,{stage:{text:'她坚信薄荷欠自己一块饼干。'}});
   const original=s.dinosaurGarden!.toys[id];s=setGardenMap(s,'coast');s=editDino(s,user,id,{pose:findGardenSpace(s,id)});
   expect(gardenResidents(s,'grassland')).toHaveLength(0);expect(gardenResidents(s,'coast')).toHaveLength(1);
   expect(s.dinosaurGarden!.toys[id]).toMatchObject({paint:original.paint,userStage:original.userStage,mapId:'coast'});
@@ -63,7 +63,7 @@ it('fixed coastal landmarks block touch placement, props, and character moves wh
   expect(gardenResidents(s)).toHaveLength(1);
 });
 it('Char appends a signed stage, preserves user originals, and undo appends history',()=>{
-  let s=setGardenVisits(create(),true,user),id=first(s);s=editDino(s,user,id,{stage:{action:'等待',text:'原来的饼干债务'}});
+  let s=setGardenVisits(create(),true,user),id=first(s);s=editDino(s,user,id,{stage:{text:'原来的饼干债务'}});
   const old=s.dinosaurGarden!.toys[id];s=applyGardenVisit(s,char,{action:'stage',toyId:id,stage:'吵架',words:'谈判破裂。'},prepareGardenVisit(s,char));
   const event=s.dinosaurGarden!.events.at(-1)!;expect(s.dinosaurGarden!.toys[id]).toMatchObject({userStage:old.userStage,stage:{byId:char.id,text:'谈判破裂。'}});
   s=undoGardenVisit(s,event.id,user);expect(s.dinosaurGarden!.toys[id].stage).toEqual(old.stage);expect(s.dinosaurGarden!.events.some(e=>e.id===event.id)).toBe(true);expect(s.dinosaurGarden!.events.at(-1)?.undoOf).toBe(event.id);

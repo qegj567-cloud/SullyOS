@@ -52,7 +52,7 @@ export const LIFE_REMINDER_SUBTYPE = 'life-reminder';
 export const AMSG_INSTANT_CHAT_SUBTYPE = 'instant-chat';
 
 /** 任务 metadata 里标即时对话的键（客户端排任务时写、worker 到点读）。 */
-export const AMSG_INSTANT_CHAT_FLAG = 'amsgInstantChat';
+const AMSG_INSTANT_CHAT_FLAG ='amsgInstantChat';
 
 /** 这条任务是不是即时对话（客户端刚发完消息在等回复）。 */
 export const isInstantChatTask = (metadata: Record<string, unknown> | undefined | null): boolean =>

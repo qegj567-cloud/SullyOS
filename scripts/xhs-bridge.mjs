@@ -212,13 +212,7 @@ const handlers = {
     'check-login': async (_body) => runCli('check-login'),
 
     'search': async (body) => {
-        const cliArgs = ['--keyword', body.keyword || ''];
-        if (body.sort_by) cliArgs.push('--sort-by', body.sort_by);
-        if (body.note_type) cliArgs.push('--note-type', body.note_type);
-        if (body.publish_time) cliArgs.push('--publish-time', body.publish_time);
-        if (body.search_scope) cliArgs.push('--search-scope', body.search_scope);
-        if (body.location) cliArgs.push('--location', body.location);
-        const result = await runCli('search-feeds', cliArgs);
+        const result = await runCli('search-feeds', ['--keyword', body.keyword || '']);
         cacheTokensFromFeeds(result.data?.feeds);
         return result;
     },
@@ -269,9 +263,7 @@ const handlers = {
         if (!xsecToken) {
             return { code: 1, data: { error: '缺少 xsec_token，点赞失败' } };
         }
-        const cliArgs = ['--feed-id', body.feed_id, '--xsec-token', xsecToken];
-        if (body.unlike) cliArgs.push('--unlike');
-        return runCli('like-feed', cliArgs);
+        return runCli('like-feed', ['--feed-id', body.feed_id, '--xsec-token', xsecToken]);
     },
 
     'favorite-feed': async (body) => {
@@ -279,9 +271,7 @@ const handlers = {
         if (!xsecToken) {
             return { code: 1, data: { error: '缺少 xsec_token，收藏失败' } };
         }
-        const cliArgs = ['--feed-id', body.feed_id, '--xsec-token', xsecToken];
-        if (body.unfavorite) cliArgs.push('--unfavorite');
-        return runCli('favorite-feed', cliArgs);
+        return runCli('favorite-feed', ['--feed-id', body.feed_id, '--xsec-token', xsecToken]);
     },
 
     'user-profile': async (body) => {

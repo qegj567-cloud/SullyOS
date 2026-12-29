@@ -23,8 +23,6 @@ import { heldLockNames, runExclusive } from '../webLock';
 import { trackCloudGenOutcome, type CloudGenSettleDetail } from './analytics';
 import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_PURPOSE_META, type CloudGenJobRecord, type CloudGenPurpose } from './types';
 
-export { CLOUD_GEN_JOBS_KEY, isCloudGenStorageKey } from './types';
-
 /** running 超过这么久，前台巡查就去问一次云端任务状态。只管巡查多久问一次，能不能重新发起看问到的结果。 */
 export const CLOUD_GEN_STALE_MS = 20 * 60_000;
 /**

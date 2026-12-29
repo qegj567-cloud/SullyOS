@@ -116,7 +116,6 @@ const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
     );
 };
 
-/** 每种设置项的编辑器。没有登记的设置项不显示。 */
 const CalendarScopeEditor = ({config, onChange}: FieldEditorProps) => {
     const {characters} = useOS();
     return <div className="space-y-1.5">{[{id:'',name:'全部日程与待办',avatar:undefined},
@@ -125,7 +124,8 @@ const CalendarScopeEditor = ({config, onChange}: FieldEditorProps) => {
             onPick={()=>onChange({...config,scope:c.id})} />)}</div>;
 };
 
-const FIELD_EDITORS: Partial<Record<WidgetField, { label: string; Editor: React.ComponentType<FieldEditorProps> }>> = {
+/** 每种设置项的编辑器。 */
+const FIELD_EDITORS: Record<WidgetField, { label: string; Editor: React.ComponentType<FieldEditorProps> }> = {
     character: { label: '角色', Editor: CharacterFieldEditor },
     group: { label: '群聊', Editor: GroupFieldEditor },
     calendarScope: { label:'月历范围', Editor:CalendarScopeEditor },
@@ -189,9 +189,7 @@ export function WidgetInstanceSheet({ name, sizes, size, fields, config, removab
                     </section>
                 )}
                 {fields.map(field => {
-                    const entry = FIELD_EDITORS[field];
-                    if (!entry) return null;
-                    const { label, Editor } = entry;
+                    const { label, Editor } = FIELD_EDITORS[field];
                     return (
                         <section key={field}>
                             <h4 className={sectionTitle}>{label}</h4>

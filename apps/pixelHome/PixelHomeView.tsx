@@ -1,7 +1,7 @@
 /**
  * Pixel Home — 像素家园主入口
  *
- * 管理4个子视图：俯瞰地图、单房间编辑、资产生成器、资产仓库
+ * 管理5个子视图：俯瞰地图、单房间编辑、资产仓库（含工坊）、捏人、记忆潜行
  * 处理资产替换/添加流程
  */
 
@@ -14,7 +14,6 @@ import { ROOM_META } from './roomTemplates';
 import { downloadPreset, importPreset, readFileAsText } from './presetManager';
 import PixelHomeMap from './PixelHomeMap';
 import PixelRoomEditor from './PixelRoomEditor';
-import PixelAssetGenerator from './PixelAssetGenerator';
 import AssetLibrary from './AssetLibrary';
 import PixelCharEditor from './PixelCharEditor';
 import MemoryDiveMode from './MemoryDiveMode';
@@ -62,7 +61,6 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
   const [pixelUserSprite, setPixelUserSprite] = useState<string | null>(null);
   /** 打开捏人界面时编辑的是"角色"还是"用户自己" */
   const [editorTarget, setEditorTarget] = useState<'char' | 'user'>('char');
-  const [lastDiveResult, setLastDiveResult] = useState<DiveResult | null>(null);
 
   const pendingSlotRef = useRef<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -160,7 +158,6 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
   const handleDiveExit = useCallback((result: DiveResult | null) => {
     setViewMode('map');
     if (result) {
-      setLastDiveResult(result);
       const primaryBuff = result.buffs[0];
       if (primaryBuff) {
         addToast?.(`记忆潜行结束！获得「${primaryBuff.label}」+${primaryBuff.value}`, 'success');
@@ -302,7 +299,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
         <BackButton
           onClick={() => {
             if (viewMode === 'map') { onBack(); return; }
-            // 仓库若是从房间中"添加/替换家具"进入的，应回到房间；其它（全局仓库/工坊/捏人/单房间编辑）一律回地图
+            // 仓库若是从房间中"添加/替换家具"进入的，应回到房间；其它（全局仓库/捏人/单房间编辑）一律回地图
             if (viewMode === 'library' && pendingSlotRef.current) {
               pendingSlotRef.current = null;
               setViewMode('room');
@@ -316,7 +313,6 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
         <span className="font-bold text-slate-800 text-[15px] tracking-wide truncate px-2">
           {viewMode === 'map' && `${charName} 的记忆宫殿`}
           {viewMode === 'room' && getRoomDisplayName(selectedRoom)}
-          {viewMode === 'generator' && '像素工坊'}
           {viewMode === 'library' && (pendingSlotRef.current === '__add__' ? '选择要放置的家具' : pendingSlotRef.current ? '选择替换素材' : '仓库 / 工坊')}
           {viewMode === 'charEditor' && (editorTarget === 'user' ? '捏我自己' : `捏${charName}`)}
         </span>
@@ -335,7 +331,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
             }} />
         )}
         {viewMode === 'room' && (
-          <PixelRoomEditor charId={charId} charName={charName}
+          <PixelRoomEditor charId={charId}
             charSprite={pixelCharSprite || charAvatar} userName={userName}
             roomId={selectedRoom} layout={homeState.rooms.find(r => r.roomId === selectedRoom)!}
             assets={assets} onUpdate={handleRoomUpdate} onOpenLibrary={handleOpenLibrary} />
@@ -349,9 +345,6 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
             onSave={handleSaveChar}
             onCancel={() => setViewMode('map')}
           />
-        )}
-        {viewMode === 'generator' && (
-          <PixelAssetGenerator onGenerated={handleAssetsChanged} />
         )}
         {viewMode === 'library' && (
           <AssetLibrary assets={assets} onChanged={handleAssetsChanged}

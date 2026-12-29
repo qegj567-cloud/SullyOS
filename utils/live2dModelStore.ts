@@ -1037,12 +1037,11 @@ const createConfig = async (
   blob: Blob,
   sourceEntries: PackageEntry[],
   fileName: string,
-  parsed?: ParsedPackage,
-  runtimeEntries: PackageEntry[] = sourceEntries,
-  persistRuntimeCache = false,
+  parsed: ParsedPackage,
+  runtimeEntries: PackageEntry[],
+  persistRuntimeCache: boolean,
   runtimePackageEncoding: NonNullable<Live2DAvatarConfig['runtimePackageEncoding']> = 'store-v1',
 ): Promise<Live2DAvatarConfig> => {
-  const inspected = parsed || await parsePackage(sourceEntries);
   const assetId = makeAssetId();
   await DB.putBlobAsset(assetId, blob);
   if (persistRuntimeCache) {
@@ -1053,22 +1052,22 @@ const createConfig = async (
       console.warn('[live2d] 2K import cache write skipped:', error);
     }
   }
-  seedLive2DRuntimePackage(assetId, runtimeEntries, 'balanced');
+  seedLive2DRuntimePackage(assetId, runtimeEntries);
   return {
     version: 1,
     format: 'live2d',
     assetId,
-    fileName: fileName || inspected.modelName,
-    modelPath: inspected.modelPath,
+    fileName: fileName || parsed.modelName,
+    modelPath: parsed.modelPath,
     byteLength: blob.size,
     fileCount: sourceEntries.length,
     importedAt: Date.now(),
     runtimePackageEncoding,
     textureQuality: 'balanced',
     actionPolicyVersion: 2,
-    framing: inspected.framing || { scale: 1, offsetX: 0, offsetY: 0 },
-    lipSyncParameterIds: inspected.lipSyncParameterIds,
-    actions: inspected.actions,
+    framing: parsed.framing || { scale: 1, offsetX: 0, offsetY: 0 },
+    lipSyncParameterIds: parsed.lipSyncParameterIds,
+    actions: parsed.actions,
   };
 };
 
@@ -1158,25 +1157,6 @@ export const saveLive2DModelFromZip = async (
   }
 };
 
-/** Restores the stored package into browser Files with the original relative paths. */
-export const loadLive2DModelFiles = async (config: Live2DAvatarConfig): Promise<File[]> => {
-  const packageBlob = await DB.getBlobAsset(config.assetId);
-  if (!packageBlob) throw new Live2DStoredModelIncompleteError('Live2D 模型文件已丢失，请重新导入。');
-  const opened = await openStreamingLive2DZip(packageBlob);
-  try {
-    const files: File[] = [];
-    for (const entry of opened.entries) {
-      const path = normalizePath(entry.filename);
-      const file = new File([await extractStreamingZipEntry(entry)], basename(path), { type: mimeForPath(path) });
-      Object.defineProperty(file, 'webkitRelativePath', { configurable: true, value: path });
-      files.push(file);
-    }
-    return files;
-  } finally {
-    await opened.reader.close().catch(() => {});
-  }
-};
-
 const blobToDataUrl = (blob: Blob, mimeType: string): Promise<string> => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result || ''));
@@ -1190,7 +1170,7 @@ const blobToDataUrl = (blob: Blob, mimeType: string): Promise<string> => new Pro
 interface Live2DRuntimePackage {
   entries: Map<string, Blob>;
   textureUrls: Map<string, Promise<string>>;
-  source: 'stored-package' | 'persistent-cache' | 'source-zip' | 'legacy-zip';
+  source: 'stored-package' | 'persistent-cache' | 'source-zip';
   unpackMs: number;
 }
 
@@ -1290,7 +1270,7 @@ const revokeRuntimeTextureUrls = async (pending: Promise<Live2DRuntimePackage>):
     const urls = await Promise.allSettled(runtimePackage.textureUrls.values());
     for (const result of urls) {
       if (result.status !== 'fulfilled' || !result.value.startsWith('blob:')) continue;
-      URL.revokeObjectURL(result.value.split('#', 1)[0]);
+      URL.revokeObjectURL(result.value);
     }
     runtimePackage.textureUrls.clear();
   } catch {
@@ -1307,9 +1287,8 @@ const removeLive2DRuntimeMemoryCache = (cacheKey: string): void => {
 const seedLive2DRuntimePackage = (
   assetId: string,
   entries: PackageEntry[],
-  quality: Live2DTextureQuality = 'balanced',
 ): void => {
-  const cacheKey = live2DRuntimeMemoryCacheKey(assetId, quality);
+  const cacheKey = live2DRuntimeMemoryCacheKey(assetId, 'balanced');
   const runtimePackage: Live2DRuntimePackage = {
     entries: new Map(entries.map(entry => [normalizePath(entry.path), entry.blob])),
     textureUrls: new Map<string, Promise<string>>(),
@@ -1372,7 +1351,7 @@ const getLive2DRuntimePackage = async (
           ? `正在从源包逐张生成${quality === 'hd' ? '高清 4K' : '轻量 2K'}运行纹理…`
           : '首次优化旧模型：正在低内存解包并建立运行缓存…');
         packageBlob = await DB.getBlobAsset(assetId);
-        source = config.runtimePackageEncoding === 'zip-v1' ? 'source-zip' : 'legacy-zip';
+        source = 'source-zip';
       }
     }
     if (!packageBlob) throw new Live2DStoredModelIncompleteError('Live2D 模型文件已丢失，请重新导入。');
@@ -1396,7 +1375,7 @@ const getLive2DRuntimePackage = async (
     // Existing users keep the original portable ZIP, while a derived STORE archive
     // is written once beside it. It is a disposable cache, so backup/restore can
     // omit it and rebuild naturally.
-    if (source === 'legacy-zip' || source === 'source-zip' || optimized.resizedTextures.length > 0) {
+    if (source === 'source-zip' || optimized.resizedTextures.length > 0) {
       const cacheEntries = pairs.map(([path, blob]) => ({ path, blob }));
       void buildStoredLive2DPackage(cacheEntries)
         .then(blob => DB.putBlobAsset(persistentCacheId, blob))

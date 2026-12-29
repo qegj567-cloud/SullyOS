@@ -14,7 +14,7 @@ import { useFrameGesture } from '../../hooks/useFrameGesture';
 import './SARFamiliarityEffects.css';
 import './sar-artifacts.css';
 
-export interface SARFamiliarityEffectsProps {
+interface SARFamiliarityEffectsProps {
     effect: FamiliarityEffect;
     npc: FamiliarityNpc;
     flags: Record<string, string | boolean>;
@@ -36,11 +36,8 @@ const number = (value: unknown, fallback: number) => typeof value === 'number' &
 function dateLabel(draft: Record<string, unknown>) { return typeof draft.date === 'string' ? draft.date : new Date().toLocaleDateString('zh-CN'); }
 function discountLabel(effect: FamiliarityEffect) {
     const text = `${effect.title || ''} ${effect.text || ''}`;
-    const reduction = text.match(/[-−]\s*(\d+)\s*%/), folded = text.match(/([\d.]+)\s*折/), rate = text.match(/(\d+)\s*%/);
+    const reduction = text.match(/[-−]\s*(\d+)\s*%/), rate = text.match(/(\d+)\s*%/);
     if (reduction) return String((100 - Number(reduction[1])) / 10);
-    if (folded) return folded[1];
-    if (/八折/.test(text)) return '8';
-    if (/九折/.test(text)) return '9';
     return rate ? String(Number(rate[1]) / 10) : '9';
 }
 function copy(text: string | undefined, props: SARFamiliarityEffectsProps) {
@@ -158,7 +155,7 @@ function MemoryCard(props: SARFamiliarityEffectsProps) {
     return <div className="srf-fx-memory-wrap sar-memory-stage"><SARMemoryObject name={props.npc === 'aiven' ? 'Aiven' : props.userName}/><h3>{copy(props.effect.title, props)}</h3>{props.effect.text && <p className="srf-fx-memory-description">{copy(props.effect.text, props)}</p>}</div>;
 }
 
-function Chimera({ onReady }: { onReady?: () => void }) {
+function Chimera() {
     const host = useRef<HTMLDivElement>(null), [failed, setFailed] = useState(false), [ready, setReady] = useState(false);
     useEffect(() => {
         let disposed = false; let engine: { dispose: () => void } | undefined;
@@ -166,7 +163,7 @@ function Chimera({ onReady }: { onReady?: () => void }) {
             if (disposed || !host.current) return;
             const id = 'familiarity-chimera-preview', now = Date.now();
             const base = { ...market.createFishingMarketState(1), inventory: [{ id, speciesId: 'aiven-chimera', ownerId: 'user', ownerName: '', caughtAt: now, weather: 'clear' as const, weatherLabel: '', weatherSource: 'simulated' as const, sizeCm: 12, quality: 1 as const, origin: { kind: 'gift' as const, actorId: 'sar-evan', actorName: '艾文', at: now } }], dinosaurGarden: { version: 2 as const, gridVersion: 1 as const, activeMapId: 'grassland', maps: catalog.createGardenMaps(), toys: {}, events: [], visitsEnabled: false, revision: 0 } };
-            const state = garden.syncGardenToys(base), renderer = render.createGardenRenderer(host.current, { play: () => {}, selectProp: () => {}, select: () => {}, place: () => {}, ready: () => { if (!disposed) { setReady(true); onReady?.(); } }, error: () => { if (!disposed) setFailed(true); } });
+            const state = garden.syncGardenToys(base), renderer = render.createGardenRenderer(host.current, { play: () => {}, selectProp: () => {}, select: () => {}, place: () => {}, ready: () => { if (!disposed) setReady(true); }, error: () => { if (!disposed) setFailed(true); } });
             engine = renderer;
             state.dinosaurGarden!.toys[id].pose = { x: 1.6, z: 1.45, rotation: 0 };
             state.dinosaurGarden!.toys[id].mapId = 'grassland';
@@ -180,14 +177,14 @@ function Chimera({ onReady }: { onReady?: () => void }) {
 
 function ScatteredProps({ items }: { items: string[] }) {
     return <div className="srf-fx-loot" aria-label="刚刚钓上来的东西">{items.map((item, i) => <div className="srf-fx-loot-item" key={`${item}:${i}`} style={{ '--i': i, '--tilt': `${[-6, 5, -2, 7, -4, 3, -5][i % 7]}deg` } as React.CSSProperties}>
-        <span className="srf-fx-loot-art">{/鱼/.test(item) ? <FishArt speciesId="cloud-carp" size={74} /> : /恐龙/.test(item) ? <DinoIcon species="triceratops" color="#b5a0be" /> : /券/.test(item) ? <Ticket size={49} weight="duotone" /> : /胸牌/.test(item) ? <IdentificationCard size={47} weight="duotone" /> : /存档卡/.test(item) ? <FloppyDisk size={46} weight="duotone" /> : /雨靴/.test(item) ? <svg viewBox="0 0 70 65" role="img" aria-label="雨靴"><path d="M18 5h30l-3 32 15 9c6 4 5 14-1 14H12c-4-2-4-7-1-12l8-12z" fill="#bba789" stroke="#756552" strokeWidth="2" /><path d="M11 54h48M19 10h27" stroke="#f2e6cd" strokeWidth="4" /></svg> : <Cpu size={47} weight="duotone" />}</span><small>{item}</small>
+        <span className="srf-fx-loot-art">{/鱼/.test(item) ? <FishArt speciesId="cloud-carp" size={74} /> : /券/.test(item) ? <Ticket size={49} weight="duotone" /> : /胸牌/.test(item) ? <IdentificationCard size={47} weight="duotone" /> : /存档卡/.test(item) ? <FloppyDisk size={46} weight="duotone" /> : /雨靴/.test(item) ? <svg viewBox="0 0 70 65" role="img" aria-label="雨靴"><path d="M18 5h30l-3 32 15 9c6 4 5 14-1 14H12c-4-2-4-7-1-12l8-12z" fill="#bba789" stroke="#756552" strokeWidth="2" /><path d="M11 54h48M19 10h27" stroke="#f2e6cd" strokeWidth="4" /></svg> : <Cpu size={47} weight="duotone" />}</span><small>{item}</small>
     </div>)}</div>;
 }
 
 function Celebration(props: SARFamiliarityEffectsProps) {
-    const [cycle, setCycle] = useState(0), coupons = props.effect.kind === 'coupon-rain';
-    if (!coupons && props.inScene) return createPortal(<div className="srf-global-confetti" aria-hidden="true">{Array.from({ length: 56 }, (_, i) => <i key={i} style={{ '--x': ((i * 37 + 11) % 100) + '%', '--delay': ((i % 9) * .09) + 's', '--drift': ((i % 2 ? 1 : -1) * (24 + i % 80)) + 'px', '--turn': (180 + i * 43) + 'deg', '--color': ['#d4b46e', '#82ada1', '#c792a0', '#87a8c2', '#eee0ac'][i % 5] } as React.CSSProperties}/> )}</div>, document.body);
-    return <div className={`srf-fx-celebration ${coupons ? 'is-coupons' : ''}`}><div className="srf-fx-particles" key={cycle} aria-hidden="true">{Array.from({ length: coupons ? props.effect.items?.length || 3 : 28 }, (_, i) => <i key={i} style={{ '--x': `${((i * 37 + 11) % 96) + 2}%`, '--delay': `${(i % 7) * .085}s`, '--turn': `${i * 43}deg`, '--color': ['#cfb178', '#c6a6a0', '#a6b8c4', '#e1ccb0'][i % 4] } as React.CSSProperties}>{coupons && <><Ticket size={24} /><span>9 折券</span></>}</i>)}</div><div className="srf-fx-celebration-focus">{coupons ? <Ticket size={63} weight="duotone" /> : <Sparkle size={63} weight="duotone" />}<h3>{copy(props.effect.title, props)}</h3>{props.effect.text && <p>{copy(props.effect.text, props)}</p>}<button type="button" onClick={() => setCycle(value => value + 1)}>再看一次</button></div></div>;
+    const [cycle, setCycle] = useState(0);
+    if (props.effect.kind === 'confetti') return createPortal(<div className="srf-global-confetti" aria-hidden="true">{Array.from({ length: 56 }, (_, i) => <i key={i} style={{ '--x': ((i * 37 + 11) % 100) + '%', '--delay': ((i % 9) * .09) + 's', '--drift': ((i % 2 ? 1 : -1) * (24 + i % 80)) + 'px', '--turn': (180 + i * 43) + 'deg', '--color': ['#d4b46e', '#82ada1', '#c792a0', '#87a8c2', '#eee0ac'][i % 5] } as React.CSSProperties}/> )}</div>, document.body);
+    return <div className="srf-fx-celebration is-coupons"><div className="srf-fx-particles" key={cycle} aria-hidden="true">{Array.from({ length: props.effect.items?.length || 3 }, (_, i) => <i key={i} style={{ '--x': `${((i * 37 + 11) % 96) + 2}%`, '--delay': `${(i % 7) * .085}s`, '--turn': `${i * 43}deg`, '--color': ['#cfb178', '#c6a6a0', '#a6b8c4', '#e1ccb0'][i % 4] } as React.CSSProperties}><Ticket size={24} /><span>9 折券</span></i>)}</div><div className="srf-fx-celebration-focus"><Ticket size={63} weight="duotone" /><h3>{copy(props.effect.title, props)}</h3>{props.effect.text && <p>{copy(props.effect.text, props)}</p>}<button type="button" onClick={() => setCycle(value => value + 1)}>再看一次</button></div></div>;
 }
 
 export function SARFamiliarityEffects(props: SARFamiliarityEffectsProps) {
@@ -196,8 +193,6 @@ export function SARFamiliarityEffects(props: SARFamiliarityEffectsProps) {
     const inspectable = !!props.inScene && !['confetti', 'coupon-rain', 'notice'].includes(effect.kind);
     const title = copy(effect.title, props) || '物品详情';
     const confirmed = draft.confirmed === true;
-    const confirm = () => onDraftChange({ ...draft, confirmed: true, date: dateLabel(draft) });
-    const ownConfirmation = ['photo-studio', 'membership-card', 'mystery-button'].includes(effect.kind);
     useEffect(() => { if (props.replay && effect.interactive && !draft.confirmed) onDraftChange({ ...draft, confirmed: true }); }, [props.replay, effect.interactive, draft.confirmed]);
     return <section className={`srf-fx srf-fx-${effect.kind} ${inspectable ? 'is-inspectable' : ''}`} aria-label={copy(effect.title, props) || '特别演出'} onClick={event => {
         if (!inspectable || !(event.target instanceof Element) || event.target.closest('button,input,select,summary,a,canvas')) return;
@@ -215,7 +210,6 @@ export function SARFamiliarityEffects(props: SARFamiliarityEffectsProps) {
             : effect.kind === 'loot-burst' ? <div className="srf-fx-loot-wrap"><small>FROM THE WATER</small><h3>{copy(effect.title, props)}</h3><div className="srf-fx-loot-scene"><div className="srf-fx-loot-npc is-caian"><SARNpcChibi who="caian" /><small>凯恩</small></div><ScatteredProps items={(effect.items || []).map(item => copy(item, props))} /><div className="srf-fx-loot-npc is-aiven"><SARNpcChibi who="aiven" /><small>艾文</small></div></div></div>
             : effect.kind === 'discount' ? <div className="srf-fx-discount-stage"><div className="srf-fx-discount-ticket"><small>SAR / MODULE SHOP</small><strong>{discountLabel(effect)}<em>折</em></strong><p>{copy(effect.title, props)}</p><span>{copy(effect.text, props) || '模块商店限时优惠'}</span><i /><i /></div></div>
             : effect.kind === 'mystery-button' ? <div className="srf-fx-mystery"><small>SAR / UNKNOWN DEVICE</small><button type="button" className={confirmed ? 'is-pressed' : ''} aria-label="按下神秘按钮" onClick={() => onDraftChange({ ...draft, confirmed: true, mysteryPressed: true })}>{confirmed ? <Check size={48} /> : <Question size={48} weight="bold" />}</button><h3>{copy(effect.title, props) || '一个意义不明的按钮'}</h3><p>{confirmed ? '咔哒。' : copy(effect.text, props) || '似乎可以按下去。'}</p></div>
-            : <div className="srf-fx-notice-panel"><Sparkle size={33} weight="duotone" /><h3>{copy(effect.title, props)}</h3>{effect.text && <p>{copy(effect.text, props)}</p>}{!!effect.items?.length && <ul>{effect.items.map((item, i) => <li key={i}>{copy(item, props)}</li>)}</ul>}</div>}
-        {effect.interactive && !ownConfirmation && !props.replay && <button type="button" className="srf-fx-primary srf-fx-confirm" onClick={confirm}>{confirmed ? <><Check size={16} />看清了</> : effect.kind === 'chimera' ? '仔细看过了' : '继续看看'}</button>}
+            : <div className="srf-fx-notice-panel"><Sparkle size={33} weight="duotone" /><h3>{copy(effect.title, props)}</h3>{effect.text && <p>{copy(effect.text, props)}</p>}</div>}
     </section>;
 }

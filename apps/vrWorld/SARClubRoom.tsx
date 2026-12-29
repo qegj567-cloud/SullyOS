@@ -11,7 +11,7 @@ import {HalloweenPumpkins} from './KanataHalloween';
 import {useKanataSeason} from './KanataSeason';
 import {normalizeKanataTitle} from '../../utils/vrWorld/kanataTitle';
 import './sar-club-room.css';
-import {sarRoomView,type SARRoomView} from '../../utils/vrWorld/sarClub';
+import type {SARRoomView} from '../../utils/vrWorld/sarClub';
 import {isSARActivityOccupant} from '../../utils/vrWorld/participation';
 import {acknowledgeSARUpdateNotice,hasReadSARUpdateNotice,type SARFacilityUpdateNotice} from '../../utils/vrWorld/sarUpdateNotices';
 import {SARUpdateDialogue} from './SARUpdateDialogue';
@@ -21,11 +21,10 @@ interface Props {
     onOpenGacha:()=>void;onOpenCabinet:()=>void;onOpenModuleShop:()=>void;
     onOpenFishingMarket:(entry:'water'|'board'|'garden')=>void;
     occupants?:CharacterProfile[];npcEnabled?:boolean;caianMet?:boolean;
-    labelsHidden?:boolean;
     roomView?:SARRoomView;
     onTalkToCaian?:()=>void;onTalkToAiven?:()=>void;onSelectCharacter?:(char:CharacterProfile)=>void;
 }
-export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,onOpenFishingMarket,occupants:providedOccupants=[],npcEnabled=false,caianMet=false,labelsHidden=false,roomView,onTalkToCaian,onTalkToAiven,onSelectCharacter}:Props){
+export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,onOpenFishingMarket,occupants:providedOccupants=[],npcEnabled=false,caianMet=false,roomView:view='all',onTalkToCaian,onTalkToAiven,onSelectCharacter}:Props){
     const occupants=useMemo(()=>providedOccupants.filter(char=>char.id==='user'||isSARActivityOccupant(char)),[providedOccupants]);
     const viewport=useRef<HTMLDivElement>(null),[size,setSize]=useState({width:0,height:0}),[roster,setRoster]=useState(false);
     const [updateNotice,setUpdateNotice]=useState<SARFacilityUpdateNotice|null>(null),pendingNotice=useRef<SARFacilityUpdateNotice|null>(null);
@@ -62,7 +61,6 @@ export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,
         enterFacility(notice);
     };
     useEffect(()=>{if(!npcEnabled&&pendingNotice.current)finishNotice(false);},[npcEnabled]);
-    const view=sarRoomView({roomView,labelsHidden});
     const roomArt=useSARRoomArt();
     const {holiday,dialogueHoliday,phase,completed}=useKanataSeason();
     return <div className={`sar-club-room sar-room-view-${view}${view==='text-hidden'?' sar-room-ui-hidden':''}`} data-room-view={view}>

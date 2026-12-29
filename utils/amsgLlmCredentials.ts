@@ -22,7 +22,7 @@ import { isAnthropicEndpoint, normalizeLlmBaseUrl, type LlmApiType } from './llm
  * （改配置后的后台补传，退避 + 底账那一套跟 tool_config 共用同一个套路）。
  */
 
-import type { APIConfig, ActiveMsg2CharacterConfig, CharacterProfile } from '../types';
+import type { APIConfig, CharacterProfile } from '../types';
 import type { CloudGenPurpose } from './amsgCloudGenJob';
 
 /** 凭据行的值：三个字段全必填，服务端只查非空、不做格式校验。 */
@@ -91,10 +91,6 @@ export const ALL_CREDENTIAL_PURPOSES: readonly LlmCredentialPurpose[] = [
 export const charCredId = (charId: string, purpose: LlmCredentialPurpose): string =>
   `char:${charId}/${purpose}`;
 
-/** 这个角色名下全部可能的 credId（删角色时按它清云端那几行）。 */
-export const charCredIds = (charId: string): string[] =>
-  ALL_CREDENTIAL_PURPOSES.map((purpose) => charCredId(charId, purpose));
-
 const CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join('|')})$`);
 
 /** 把 credId 拆回「哪个角色、什么用途」；不认识的形状返回 null。 */
@@ -131,7 +127,6 @@ export const toCredentialValue = (
  */
 export const buildCharChatCredRow = (
   char: Pick<CharacterProfile, 'id' | 'dialogueApi' | 'showThinkingChain' | 'activeMsg2Config'>,
-  _config: ActiveMsg2CharacterConfig | undefined,
   apiConfig: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'temperature' | 'maxTokens'>,
 ): LlmCredentialRow | null => {
   const api = resolveDialogueApi(apiConfig as APIConfig, char);

@@ -3,21 +3,17 @@ import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {expect,it,vi} from 'vitest';
 import DecorationGuide from '../components/chat/DecorationGuide';
-import DecorationUpdatePopup from '../components/chat/DecorationUpdatePopup';
-import {DECORATION_UPDATE_KEY,DECORATION_GUIDE_KEY,needsDecorationGuide,finishDecorationGuide} from './decorationGuide';
+import {DECORATION_GUIDE_KEY,needsDecorationGuide,finishDecorationGuide} from './decorationGuide';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 vi.stubGlobal('ResizeObserver',class {observe(){} disconnect(){}});
 HTMLDialogElement.prototype.showModal=function(){this.open=true;};
 HTMLDialogElement.prototype.close=function(){this.open=false;};
-it('acknowledges the announcement independently of completing the first-use guide',async()=>{
- localStorage.clear();const host=document.createElement('div');document.body.append(host);const root=createRoot(host);const closed=vi.fn();
+it('marks the first-use guide as done',()=>{
+ localStorage.clear();
  try{
-  await act(async()=>root.render(React.createElement(DecorationUpdatePopup,{onClose:closed})));
-  expect(localStorage.getItem(DECORATION_UPDATE_KEY)).toBeNull();expect(needsDecorationGuide()).toBe(true);
-  await act(async()=>host.querySelector('button')!.click());
-  expect(closed).toHaveBeenCalledOnce();expect(localStorage.getItem(DECORATION_UPDATE_KEY)).toBe('1');expect(needsDecorationGuide()).toBe(true);
+  expect(needsDecorationGuide()).toBe(true);
   finishDecorationGuide();expect(needsDecorationGuide()).toBe(false);expect(localStorage.getItem(DECORATION_GUIDE_KEY)).toBe('1');
- }finally{await act(async()=>root.unmount());host.remove();localStorage.clear();}
+ }finally{localStorage.clear();}
 });
 it('highlights actual controls, waits for clicks, and hides below native dialogs',async()=>{
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);const next=vi.fn();const skip=vi.fn();

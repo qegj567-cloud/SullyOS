@@ -179,7 +179,7 @@ describe('buildFetchFailureDetail', () => {
             online: true,
             pageOrigin: 'https://qegj567-cloud.github.io',
             pageProtocol: 'https:',
-            requestPurpose: '剧情见面生成',
+            explicitMeta: { purpose: '剧情见面生成' },
             requestSummary: summarizeFetchRequestBody(JSON.stringify({
                 messages: [{ role: 'system', content: '设定' }, { role: 'assistant', content: '<content>' }],
                 stream: true,
@@ -210,7 +210,7 @@ describe('buildFetchFailureDetail', () => {
             online: true,
             pageOrigin: 'https://qegj567-cloud.github.io',
             pageProtocol: 'https:',
-            requestPurpose: '记忆提取',
+            explicitMeta: { purpose: '记忆提取' },
             requestSummary: summarizeFetchRequestBody(JSON.stringify({
                 messages: [{ role: 'system', content: '设定' }, { role: 'assistant', content: '<content>' }],
                 stream: false,

@@ -62,8 +62,7 @@ it('聊天装扮的「我」允许单独显示禁止二改白框下的角色头�
     const root=createRoot(host);
     try {
         await act(async()=>root.render(React.createElement(OSPreviewProvider,{value:os},React.createElement(ChatAppearanceWardrobe,{
-            character:char,theme:os.theme,themes:[PRESET_THEMES.default],updateCharacter:vi.fn(),updateTheme:vi.fn(),
-            onSaveBubble:vi.fn(),onBgUpload:vi.fn(),onOpenWorkshop:vi.fn(),onClose:vi.fn(),
+            character:char,theme:os.theme,themes:[PRESET_THEMES.default],onClose:vi.fn(),
         }))));
         await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="我 · 当前搭配"]')!.click());
         await waitForUi(()=>!!document.querySelector('[aria-label="调整个人头像"]'));
@@ -146,7 +145,6 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
                 origin: {kind: 'self'},
                 theme: {} as any,
                 sources,
-                onOpenWorkshop: () => {},
                 onClose: () => {},
                 onSaved: () => {},
                 onApply,

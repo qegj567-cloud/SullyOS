@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as memoryPipeline from './memoryPalace/pipeline';
-import { DatePrompts, DATE_STYLE_PRESETS, extractObservation, stripObservation, hasObservation, resolveObserveFields, OBSERVE_OPEN, OBSERVE_CLOSE } from './datePrompts';
+import { DatePrompts, DATE_STYLE_PRESETS, extractObservation, hasObservation, resolveObserveFields, OBSERVE_OPEN, OBSERVE_CLOSE } from './datePrompts';
 import type { CharacterProfile, UserProfile, Message, MountedWorldbook } from '../types';
 import { buildCharacterResponsePrinciples } from './characterResponsePrinciples';
 import { buildChatRequestPayload } from './chatRequestPayload';
@@ -375,8 +375,7 @@ ${OBSERVE_CLOSE}`;
         expect(hasObservation(observation)).toBe(false);
     });
 
-    it('stripObservation 去块保正文；hasObservation 判定有效性', () => {
-        expect(stripObservation(`${block}\n[normal] 正文`)).toBe('[normal] 正文');
+    it('hasObservation 判定有效性', () => {
         expect(hasObservation({ time: '黄昏' })).toBe(true);
         expect(hasObservation({})).toBe(false);
         expect(hasObservation(null)).toBe(false);

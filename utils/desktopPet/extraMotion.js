@@ -83,8 +83,7 @@ export function createExtraMotion(layerPainter, tone, hideFace = false, hideEffe
     function sparks(cx, cy, ang, u, col) {
       if (u <= 0 || u >= 1) return;
       for (let i = -1; i < 2; i++) {
-        const rad = ((ang + i * 32) * Math.PI) / 180,
-          r = 10 + u * 31;
+        const r = 10 + u * 31;
         around(0, 0, ang + i * 32, cx, cy, () => {
           c.beginPath();
           c.lineWidth = 6 * sin(Math.PI * u);

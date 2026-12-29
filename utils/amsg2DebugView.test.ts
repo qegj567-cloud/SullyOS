@@ -163,18 +163,12 @@ describe('buildAmsg2DebugTasks', () => {
       task({ taskUuid: 'ingrace0-0000-0000-0000-000000000000', firstSendTime: new Date(now - 30_000).toISOString() }),
       task({ taskUuid: 'expired0-0000-0000-0000-000000000000', firstSendTime: new Date(now - H).toISOString() }),
       task({ taskUuid: 'daily000-0000-0000-0000-000000000000', firstSendTime: new Date(now - 3 * DAY).toISOString(), recurrenceType: 'daily' }),
-      task({ taskUuid: 'cancel00-0000-0000-0000-000000000000', status: 'cancelled' }),
     ];
     const views = buildAmsg2DebugTasks([char(cases)], now);
     for (const view of views) {
       const live = view.state === 'pending' || view.state === 'firing';
       expect(live).toBe(isPendingTask(view.task, now));
     }
-  });
-
-  it('已取消的任务标成 cancelled，不会混进待触发里', () => {
-    const views = buildAmsg2DebugTasks([char([task({ status: 'cancelled' })])], now);
-    expect(views[0].state).toBe('cancelled');
   });
 
   it('一次性任务过点超过送达宽限后标成 expired', () => {

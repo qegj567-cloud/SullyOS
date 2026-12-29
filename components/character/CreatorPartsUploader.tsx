@@ -63,7 +63,6 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                     name: p.name || `自定义${labelOfCategory(p.categoryKey!)}`,
                     src: p.src,
                     tintable: p.tintable,
-                    shadowSrc: p.shadowSrc,
                     createdAt: Date.now(),
                 };
                 await DB.saveCustomCreatorPart(await creatorPartToBlobRefs(part));

@@ -169,8 +169,8 @@ const sanitizeFavorite = (value: unknown): ContentFavorite | null => {
 };
 
 const loadIndex = async (): Promise<ContentFavorite[]> => {
-    const raw = await DB.getAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID).catch(() => null) as Partial<ContentFavoritesIndex> | ContentFavorite[] | null;
-    const items = Array.isArray(raw) ? raw : raw?.items;
+    const raw = await DB.getAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID).catch(() => null) as Partial<ContentFavoritesIndex> | null;
+    const items = raw?.items;
     if (!Array.isArray(items)) return [];
     return items.map(sanitizeFavorite).filter((item): item is ContentFavorite => !!item);
 };
@@ -398,8 +398,7 @@ interface FavoriteImageAsset {
 
 const resolveImageReference = async (reference: ContentFavoriteReference): Promise<string | null> => {
     if (reference.source === 'favorite_asset') {
-        const raw = await DB.getAssetRaw(reference.assetId).catch(() => null) as Partial<FavoriteImageAsset> | string | null;
-        if (typeof raw === 'string') return raw;
+        const raw = await DB.getAssetRaw(reference.assetId).catch(() => null) as Partial<FavoriteImageAsset> | null;
         return typeof raw?.imageUrl === 'string' && raw.imageUrl ? raw.imageUrl : null;
     }
     if (reference.source === 'gallery') {

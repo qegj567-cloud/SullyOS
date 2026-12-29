@@ -6,14 +6,14 @@ import {AppID} from '../../types';
 import TokenImg from '../../components/os/TokenImg';
 import type {HomeEditor} from './editor';
 
-export default function HomelyMusic({editor,visible=true,active=true}:{editor:HomeEditor;visible?:boolean;active?:boolean}) {
+export default function HomelyMusic({editor,active=true}:{editor:HomeEditor;active?:boolean}) {
   const {current,playing,duration,loadingSong,togglePlay,nextSong,queue}=useMusic();
   const {progress}=useMusicProgress();
   const {openApp}=useOS();
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{editor.setHomelyMusic?.({playing:active&&playing&&!loadingSong,position:progress});},[editor,active,playing,loadingSong,progress,current?.id]);
   useEffect(()=>()=>editor.setHomelyMusic?.({playing:false,position:0}),[editor]);
-  if(!visible||!current)return null;
+  if(!current)return null;
   if(!expanded)return <section className="homely-music homely-music-compact" aria-label="音乐播放器"><button className="homely-music-summary" aria-label={`展开音乐播放器：${current.name}`} aria-expanded={false} onClick={()=>setExpanded(true)}><MusicNotes size={14}/><span>{current.name}</span></button><button className="homely-music-toggle" onClick={togglePlay} disabled={loadingSong} aria-label={playing?'暂停音乐':'播放音乐'}>{playing?<Pause size={15} weight="fill"/>:<Play size={15} weight="fill"/>}</button></section>;
   return <section className="homely-music" aria-label="音乐播放器">
     <button className="homely-music-collapse" aria-label="收起音乐播放器" aria-expanded={true} onClick={()=>setExpanded(false)}><Minus size={18}/></button>

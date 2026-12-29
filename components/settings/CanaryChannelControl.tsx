@@ -31,8 +31,8 @@ const GLOW_CSS = `
 @media (prefers-reduced-motion: reduce) { .canary-glow-band { animation: none; opacity: 0.6; } }
 `;
 
-/** 各国叫法在屏幕上的横向位置和出场错开，取一半就够热闹。 */
-const RISING_HELLOS = CANARY_NAMES.slice(0, 8).map((text, index) => ({
+/** 各国叫法在屏幕上的横向位置和出场错开。 */
+const RISING_HELLOS = CANARY_NAMES.map((text, index) => ({
     text,
     left: `${8 + ((index * 37) % 84)}%`,
     delay: `${(index * 0.33).toFixed(2)}s`,

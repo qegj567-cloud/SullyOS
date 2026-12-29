@@ -54,10 +54,10 @@ export function statsFor(path:Side[]):DateStats{
 export function isBalanced(v:DateStats){
     return Math.min(...v)>=40 && Math.max(...v)-Math.min(...v)<=20;
 }
-export function unlocksPlan(path:Side[],_old:DateEnding[]=[]){
+export function unlocksPlan(path:Side[]){
     return path.length===12&&isBalanced(statsFor(path));
 }
-export function finishDate(path:Side[],_old:DateEnding[]=[]):DateEnding|undefined{
+export function finishDate(path:Side[]):DateEnding|undefined{
     if(path.length<12)return;
     const [heart,clarity,energy]=statsFor(path);
     if(isBalanced([heart,clarity,energy])){

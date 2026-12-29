@@ -19,20 +19,15 @@ export function useDoubaoSpeechDraft(config?: CompanionSttConfig) {
   React.useEffect(reset, [config?.apiKey, config?.resourceId]);
   const resourceId = spec ?? config?.resourceId ?? 'volc.seedasr.sauc.duration';
   const apiKey = normalizeApiCredential(key) || (clear ? '' : config?.apiKey ?? '');
-  const savedMode = apiKey ? config?.provider ?? 'browser' : 'browser';
-  const configDraft: CompanionSttConfig = { provider: savedMode, resourceId, apiKey };
-  return { key, setKey, clear, setClear, resourceId, setSpec, reset, configDraft,
-    edited: Boolean(key || clear || spec), hasSavedKey: Boolean(config?.apiKey) };
+  return { key, setKey, clear, setClear, resourceId, setSpec, reset, apiKey, hasSavedKey: Boolean(config?.apiKey) };
 }
 
-export function DoubaoSpeechSettings({ form, save, beforeTest }: {
+export function DoubaoSpeechSettings({ form, save }: {
   form: ReturnType<typeof useDoubaoSpeechDraft>;
   save(config: CompanionSttConfig): void;
-  beforeTest?(): void;
 }) {
-  const { key, setKey, clear, setClear, resourceId, setSpec, configDraft } = form;
-  const draft: CompanionSttConfig = { ...configDraft, provider: 'doubao' };
-  const apiKey = draft.apiKey;
+  const { key, setKey, clear, setClear, resourceId, setSpec, apiKey } = form;
+  const draft: CompanionSttConfig = { provider: 'doubao', resourceId, apiKey };
   const [message, setMessage] = useState('');
   return <div className="space-y-3">
     <div>
@@ -52,7 +47,7 @@ export function DoubaoSpeechSettings({ form, save, beforeTest }: {
     </div>
     <p className="mx-1 text-xs leading-relaxed text-slate-500">开始识别后，麦克风音频和语音 Key 经应用语音代理发送至豆包。Key 保存在本机并随系统配置备份。</p>
     <CompanionApiTest look="system" label="测试豆包语音识别" description="说一句话并停顿，显示识别文字后自动停止。测试使用当前填写的 Key。" config={draft}
-      disabled={!apiKey} begin={() => beforeTest?.()} run={(signal, progress) => testCompanionStt(draft, signal, progress)}/>
+      disabled={!apiKey} begin={() => {}} run={(signal, progress) => testCompanionStt(draft, signal, progress)}/>
     <button type="button" className={clear && !apiKey ? MODAL_DANGER_BUTTON_CLASS : MODAL_PRIMARY_BUTTON_CLASS} disabled={!apiKey && !clear}
       onClick={() => { save({ ...draft, provider: apiKey ? 'doubao' : 'browser' }); form.reset(); setMessage(apiKey ? '已保存，同行和电话共用此语音设置。' : '已移除语音 Key'); }}>
       {clear && !apiKey ? '确认移除豆包 Key' : '保存并使用豆包'}</button>

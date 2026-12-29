@@ -64,15 +64,12 @@ const PAL = {
     hot: 'var(--tg-hot)',
     peri: 'var(--tg-peri)',
     gold: '#d9bd85',
-    heart: 'var(--tg-heart)',
-    heartDeep: 'var(--tg-heart-deep)',
     night: '#3a3560',
 };
 // —— 纸质锚色：世界里的道具（木牌/纸卷/手机弹窗/气泡）专用，不跟随明暗方案 ——
 const PAPER = {
     line: '#b3a3e0',
     lineSoft: 'rgba(179,163,224,0.45)',
-    ink: '#7a6cb8',
     hi: '#6b5b9e',
     dim: '#a99bd4',
     cream: '#fdf9f2',
@@ -119,10 +116,6 @@ const makeVars = (st: TgStyle): React.CSSProperties => {
             '--tg-macc-soft': hsl(lineH, gold ? 48 : (mute ? 22 : 58), 74),
             '--tg-macc-glow60': hsl(lineH, 55, 58, 0.6),
             '--tg-rim3': hsl(h, sat(30), 40),
-            '--tg-heart': hsl(accentH, gold ? 48 : 58, 76),
-            '--tg-heart-deep': hsl(accentH, gold ? 52 : 60, 68),
-            '--tg-gem': hsl(accentH, 55, 70, 0.75),
-            '--tg-cloud-shadow': hsl(h, sat(30), 30),
             '--tg-glow16': 'rgba(0,0,0,0.22)',
             '--tg-glow25': 'rgba(0,0,0,0.32)',
             '--tg-glow35': 'rgba(0,0,0,0.42)',
@@ -154,10 +147,6 @@ const makeVars = (st: TgStyle): React.CSSProperties => {
         '--tg-macc-soft': hsl(lineH, gold ? 46 : (mute ? 22 : 58), 68),
         '--tg-macc-glow60': hsl(lineH, 55, 52, 0.5),
         '--tg-rim3': hsl(h, sat(42), 84),
-        '--tg-heart': hsl(accentH, 70, 78),
-        '--tg-heart-deep': hsl(accentH, 66, 70),
-        '--tg-gem': hsl(accentH, 70, 72, 0.75),
-        '--tg-cloud-shadow': hsl(h, sat(52), 85),
         '--tg-glow16': hsl(h, sat(42), 60, 0.16),
         '--tg-glow25': hsl(h, sat(45), 62, 0.25),
         '--tg-glow35': hsl(h, sat(48), 64, 0.35),
@@ -175,7 +164,7 @@ const FLOOR_HORIZON = 65; // 与 RoomApp 一致：地平线 65%
 
 // —— 兜底家具（角色从没装修过小屋时）——
 // 注意：不能 import RoomApp（它是 lazy chunk，引了会把整个小屋 App 拽进主包），
-// 这里放一份轻量镜像：通用默认 = RoomApp.DEFAULT_FURNITURE；Sully = SULLY_FURNITURE 的
+// 这里放一份轻量兜底：通用默认是书桌加盆栽；Sully 是 RoomApp 里 SULLY_FURNITURE 的
 // 摆位副本（去掉了舞台用不到的 descriptionPrompt）。Sully 首次进过小小窝后 roomConfig
 // 会自动落库，此副本只服务于「装完还没进过屋」的新档。
 const FALLBACK_DEFAULT: RoomItem[] = [
@@ -236,16 +225,6 @@ const Sparkles = React.memo<{ items: Sp[] }>(({ items }) => (
     </>
 ));
 
-// 四角宝石（rotate-45 小方块，华丽卡片标配）
-const GemCorners = React.memo<{ color?: string; inset?: number }>(({ color = 'var(--tg-gem)', inset = 8 }) => (
-    <>
-        {[[0, 0], [1, 0], [0, 1], [1, 1]].map(([r, b], i) => (
-            <span key={i} className="absolute w-1.5 h-1.5 rotate-45 pointer-events-none"
-                style={{ [r ? 'right' : 'left']: inset, [b ? 'bottom' : 'top']: inset, background: color } as React.CSSProperties} />
-        ))}
-    </>
-));
-
 // 页面氛围层：主色底渐变 + 静态星野（多重 radial-gradient 星点）+ 顶部柔光
 const BackDecor = React.memo(() => (
     <div className="absolute inset-0 pointer-events-none">
@@ -277,16 +256,7 @@ const StageItem = React.memo<{ item: RoomItem; onTap: (item: RoomItem) => void }
     </div>
 ));
 
-// ─── 挂在横幅下的小电子钟（时钟功能为主，天色只是表盘氛围）────────────
-// 表盘小屏按时段换底：清晨/白天/黄昏/夜晚/夜深啦；SVG 太阳/弯月，无 emoji 无大云窗。
-const CLOCK_PHASES = {
-    dawn: { label: '清晨', bg: 'linear-gradient(160deg, #ffe9d6, #ffd9e8)', fg: '#9a6f4d', sub: 'rgba(154,111,77,0.75)' },
-    day: { label: '白天', bg: 'linear-gradient(160deg, #bfe0f7, #e8f5fd)', fg: '#3f6f9e', sub: 'rgba(63,111,158,0.75)' },
-    dusk: { label: '黄昏', bg: 'linear-gradient(160deg, #ffc9a3, #e8a7c8)', fg: '#7d4458', sub: 'rgba(125,68,88,0.8)' },
-    night: { label: '夜晚', bg: 'linear-gradient(160deg, #3a3560, #575083)', fg: '#f0edff', sub: 'rgba(240,237,255,0.75)' },
-    late: { label: '夜深啦', bg: 'linear-gradient(160deg, #232045, #3a3560)', fg: '#e4defc', sub: 'rgba(228,222,252,0.78)' },
-} as const;
-type ClockPhase = keyof typeof CLOCK_PHASES;
+type ClockPhase = 'dawn' | 'day' | 'dusk' | 'night' | 'late';
 const clockPhaseOf = (h: number): ClockPhase => (h >= 23 || h < 5) ? 'late' : h < 8 ? 'dawn' : h < 17 ? 'day' : h < 20 ? 'dusk' : 'night';
 
 // ─── 直播看板（云窗位）：一整张 banner——营业中/电子时间都是排版在图上的文字层 ──
@@ -753,7 +723,6 @@ const FloorPhone = React.memo<{ unread: number; open: boolean; msgs: { id: numbe
 const DOCK_GLYPHS: Record<string, React.ReactNode> = {
     heart: <svg viewBox="0 0 24 24" className="w-full h-full" fill="currentColor"><path d="M12 21s-7.5-4.9-9.8-9.2C.7 8.9 2.4 5.4 5.7 5.1c1.9-.2 3.7.8 4.7 2.4h3.2c1-1.6 2.8-2.6 4.7-2.4 3.3.3 5 3.8 3.5 6.7C19.5 16.1 12 21 12 21z" transform="scale(0.92) translate(1,1)" /></svg>,
     neural: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="7" r="3" /><circle cx="5" cy="17" r="2" /><circle cx="19" cy="17" r="2" /><path d="M10 9.5 6.3 15M14 9.5l3.7 5.5M7 17h10" /></svg>,
-    talk: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3c-1.4 0-2.8-.3-4-.9L3 20l1.2-4.3a8 8 0 0 1-1.2-4.2A8.4 8.4 0 0 1 11.5 3.2 8.4 8.4 0 0 1 21 11.5z" /><circle cx="8.5" cy="11.5" r="0.6" fill="currentColor" /><circle cx="12" cy="11.5" r="0.6" fill="currentColor" /><circle cx="15.5" cy="11.5" r="0.6" fill="currentColor" /></svg>,
     home: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 10v9h13v-9" /><path d="M10 19v-5h4v5" /></svg>,
     album: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2.5" /><path d="M8 3.5v17" /><path d="M14.2 8.4l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z" fill="currentColor" stroke="none" /></svg>,
     gear: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.2 3h-4l-.4 2.5a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.5h4l.4-2.5a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z" /></svg>,
@@ -764,7 +733,6 @@ const DOCK_GLYPHS: Record<string, React.ReactNode> = {
 const ICON = {
     palette: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-3.9-4-7.4-9-7.4Z" /><circle cx="7.5" cy="11" r="1" fill="currentColor" stroke="none" /><circle cx="10.5" cy="7.5" r="1" fill="currentColor" stroke="none" /><circle cx="14.5" cy="7.5" r="1" fill="currentColor" stroke="none" /><circle cx="17" cy="11" r="1" fill="currentColor" stroke="none" /></svg>,
     door: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M5 21V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v17" /><path d="M3 21h18" /><circle cx="13" cy="12" r="0.9" fill="currentColor" stroke="none" /></svg>,
-    tv: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><rect x="3" y="7" width="18" height="12" rx="2" /><path d="M8 3l4 4 4-4" /><path d="M17 11v4" /></svg>,
     moon: <svg viewBox="0 0 24 24" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M20 13.5A8 8 0 1 1 10.5 4a6.3 6.3 0 0 0 9.5 9.5Z" /></svg>,
 };
 
@@ -1011,7 +979,6 @@ const TamagotchiHome: React.FC = () => {
     })), [schedule, curSlot?.startTime]);
     const charUnread = char ? (unreadMessages[char.id] || 0) : 0;
 
-    const openRoom = useCallback(() => openApp(AppID.Room), [openApp]);
     const openChat = useCallback(() => openApp(AppID.Chat), [openApp]);
     // 世界化入口：带意图打开小屋 App（RoomApp 挂载时消费，落到对应分区 / 开梦境）
     const openHomeland = useCallback(() => { roomLaunch.request({ tab: 'worldHome' }); openApp(AppID.Room); }, [openApp]);
@@ -1196,7 +1163,7 @@ const TamagotchiHome: React.FC = () => {
                     <HangingSign text={signText} onTap={() => setScrollOpen(true)} />
                     {scrollOpen && <DayScroll slots={scrollSlots} manual={isScheduleManual(char)} onPeek={i => runTheater(schedule?.slots[i])} onClose={() => setScrollOpen(false)} />}
 
-                    {/* 右侧世界之门：家园 / 像素家园 / 梦境 */}
+                    {/* 右侧世界之门：家园 / 梦境 */}
                     <WorldPortals onHome={openHomeland} onDream={openDream} />
 
                     {/* 地板上的 ta 的手机（未读会亮；点开小弹窗，一键去回） */}

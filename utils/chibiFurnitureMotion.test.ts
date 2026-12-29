@@ -40,7 +40,7 @@ it('body 2 palms reach the actual wheel and standing rhythm buttons without chan
  for(let frame=0;frame<40;frame++){
  const time=1+frame*.09;
  a.animate(time,kind,kind==='race'?'seated':'standing',pose);a.parent.updateMatrixWorld(true);
- const beat=kind==='rhythm'?rhythmFrame(activity,time):null,targets=beat?beat.hands:racingHands(activity.hands,time,activity.wheel);
+ const beat=kind==='rhythm'?rhythmFrame(activity,time):null,targets=beat?beat.hands:racingHands(time,activity.wheel);
  const errors=['R','L'].map((side,i)=>a.rig.bones[side+'_hand'].localToWorld(furniturePalm(side,kind==='race')).distanceTo(new T.Vector3(...targets[i]).multiplyScalar(.7)));
  expect(Math.max(...errors),kind+' height '+height+' t '+time).toBeLessThan(.03);
  if(kind==='race')for(const side of ['R','L']){
@@ -76,7 +76,7 @@ it('grip contacts stay on the actual GLB rim as the whole wheel turns in every r
   const activity=gamingActivities(room,catalog,{body2:true})[0],item=room.items[0];object.position.set(item.x,item.y,item.z);object.rotation.y=angle;object.userData.itemId=item.id;
   for(const time of [1,2,3]){
    effects.update([object],activity,time);object.updateMatrixWorld(true);
-   for(const hand of racingHands(activity.hands,time,activity.wheel)){
+   for(const hand of racingHands(time,activity.wheel)){
     const goal=new T.Vector3(...hand).multiplyScalar(.7).applyAxisAngle(new T.Vector3(0,1,0),activity.rotation).add(new T.Vector3(...activity.position));let closest=Infinity;
     for(let i=0;i<rim.geometry.attributes.position.count;i++)closest=Math.min(closest,new T.Vector3().fromBufferAttribute(rim.geometry.attributes.position,i).applyMatrix4(rim.matrixWorld).distanceTo(goal));
     expect(closest).toBeLessThan(.045);

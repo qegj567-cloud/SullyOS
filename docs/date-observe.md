@@ -56,7 +56,7 @@
 
 | 文件 | 职责 |
 |------|------|
-| `utils/datePrompts.ts` | `buildObserveBlock`（提示词）、`extractObservation`/`stripObservation`/`hasObservation`（解析）、`OBSERVE_OPEN`/`OBSERVE_CLOSE` |
+| `utils/datePrompts.ts` | `buildObserveBlock`（提示词）、`extractObservation`/`hasObservation`（解析）、`OBSERVE_OPEN`/`OBSERVE_CLOSE` |
 | `components/date/ObserveHUD.tsx` | 观测面板组件，`variant: 'hud' \| 'card'`、`THEMES` 五样式、`OBSERVE_STYLES` 选择器元数据 |
 | `components/date/ObserveSettings.tsx` | 设置面板：开关 + 样式选择（实时预览）+ 每维度自定义 + 一键重置 |
 | `components/date/DateSession.tsx` | 调 extractObservation、驱动 HUD、持久化、菜单快捷开关（传 `config={char.dateObserve}` 给 HUD） |

@@ -343,11 +343,7 @@
 .friend-feed-views { padding: 12px 20px; border-bottom: 1px solid var(--ff-line); }
 .friend-feed-views button { padding: 7px 0; color: var(--ff-muted); font-size: 12px; }
 .friend-feed-views button[aria-pressed=true] { color: var(--ff-control-accent); border-bottom: 2px solid currentColor; font-weight: 700; }
-.friend-feed-discovery-intro { padding: 20px; }
-.friend-feed-discovery-intro p, .friend-feed-import > p, .friend-feed-import > small { color: var(--ff-muted); font-size: 12px; line-height: 1.8; }
-.friend-feed-import { display: flex; flex-direction: column; gap: 16px; }
-.friend-feed-import h2 { margin: 0; font-size: 20px; }
-.friend-feed-import label, .friend-feed-advanced label { display: flex; flex-direction: column; gap: 8px; font-size: 12px; margin-top: 12px; }
+.friend-feed-advanced label { display: flex; flex-direction: column; gap: 8px; font-size: 12px; margin-top: 12px; }
 .friend-feed-source { border-left: 2px solid var(--ff-accent); background: var(--ff-bg); padding: 12px; margin: 12px 0; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
 .friend-feed-source > div { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .friend-feed-source > div > span, .friend-feed-source > small, .friend-feed-source-hint { color: var(--ff-muted); font-size: 11px; }
@@ -357,7 +353,6 @@
 .friend-feed-source details[open] summary { font-size: 11px; color: var(--ff-muted); }
 .friend-feed-source p { white-space: pre-wrap; margin: 8px 0; }
 .friend-feed-source a { color: var(--ff-control-accent); text-decoration: underline; text-underline-offset: 3px; }
-.friend-feed-discovery-intro .friend-feed-primary, .friend-feed-import > .friend-feed-primary { padding: 10px 14px; }
 .friend-feed[data-theme=journal] { --ff-bg: #fafaf7; --ff-paper: #fafaf7; --ff-ink: #17191d; --ff-accent: #2349eb; --ff-muted: #71747d; --ff-line: #dfe0df; }
 .friend-feed[data-theme=journal] .friend-feed-header { border-bottom: 1px solid var(--ff-ink); padding: 15px 18px; }
 .friend-feed[data-theme=journal] .friend-feed-header h1 { font-size: 27px; font-weight: 900; letter-spacing: -.06em; }

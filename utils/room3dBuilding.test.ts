@@ -1,7 +1,7 @@
 import {ROOM_HALF,MAX_BUILDING_LENGTH} from '../apps/room3d/dimensions.js';
 import {describe,it,expect} from 'vitest';
 import furniture from '../public/room3d/catalog.json';
-import {BUILDING_ASSETS,ROOM_EDGES,placeBuildingOnEdge,snapBuildingToEdge,exteriorWallRemainders} from '../apps/room3d/building.js';
+import {BUILDING_ASSETS,ROOM_EDGES,placeBuildingOnEdge,snapBuildingToEdge} from '../apps/room3d/building.js';
 import {createBuildingTemplates} from '../apps/room3d/buildingMeshes.js';
 import {createHome,findPlace,placementError,moveFurniture,validateHome,clone} from '../apps/room3d/model.js';
 import * as T from 'three';
@@ -15,15 +15,6 @@ describe('room building segments',()=>{
    const near={...next,[edge.axis]:edge.at*.96};expect(snapBuildingToEdge(near)).toEqual(next);
   }
   const table=findPlace(furniture.find(a=>a.id==='table')!,r,catalog);expect(placementError({...table,z:ROOM_HALF.z},r,catalog)).toContain('地板');
- });
- it('replaces only the occupied exterior interval and restores it when moved or stored',()=>{
-  const r=createHome(catalog).rooms[0];r.items=[];
-  const wall=placeBuildingOnEdge({...findPlace(high,r,catalog),assetId:'wall_fence',length:2,x:0},'back');
-  expect(exteriorWallRemainders([wall],catalog)).toEqual({back:[[-ROOM_HALF.x,-1],[1,ROOM_HALF.x]]});
-  expect(exteriorWallRemainders([{...wall,stored:true}],catalog)).toEqual({});
-  expect(exteriorWallRemainders([{...wall,z:0}],catalog)).toEqual({});
-  const next=placeBuildingOnEdge({...wall,id:'second',x:2},'back');
-  expect(exteriorWallRemainders([wall,next],catalog)).toEqual({back:[[-ROOM_HALF.x,-1],[3,ROOM_HALF.x]]});
  });
  it('uses adjustable length for rotated bounds and furniture collisions',()=>{
   const r=createHome(catalog).rooms[0];r.items=[];

@@ -6,7 +6,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
 import { DB } from '../db';
 import { safeFetchJson } from '../safeApi';
 import { libraryCardPrompt, libraryReadingText } from './libraryCard';
-import { buildAnnotation, buildNovel } from './novel';
+import { buildAnnotation, buildNovelAsync } from './novel';
 import { runVRSession, type VRSessionDeps } from './runSession';
 
 vi.mock('../safeApi', async importOriginal => ({ ...await importOriginal<typeof import('../safeApi')>(), safeFetchJson: vi.fn() }));
@@ -27,7 +27,7 @@ it.each([false, true])('从自己的书签开始读，并将已读梗概、原�
     // The third text in the current window is long enough to put the ending in a later visit.
     const texts = ['没在本轮读到的序章', '他把手贴到镜面。陆冬自己变成了狗。', '他回身追着尾巴跑。' + '蹄声。'.repeat(13000), '未读结局解开了诅咒'.repeat(200)];
     const novel: VRWorldNovel = {
-        ...buildNovel('镜中的陆冬', ''), id: bookId, categoryId: id, summary: '书封泄漏大结局',
+        ...await buildNovelAsync('镜中的陆冬', ''), id: bookId, categoryId: id, summary: '书封泄漏大结局',
         segments: texts.map((text, idx) => ({ idx, text, chars: text.length })),
     };
     await DB.saveVRNovel(novel);
@@ -99,7 +99,7 @@ it('旧卡仅恢复当轮已存的书名和阅读范围；多条新批注在私�
 it('单卡手动从本机补节选，在同一书签与重读批注之间只认原轮次，再次点击不写入', async () => {
     const char = { id: 'reader-repair', name: '林夏' } as CharacterProfile;
     const userProfile = { name: '我' } as UserProfile;
-    const book = { ...buildNovel('旧册', ''), segments: ['上一轮', '林夏摸了摸狗耳朵。', '寻回尾巴的结局'].map((text,idx) => ({idx,text,chars:text.length})) };
+    const book = { ...await buildNovelAsync('旧册', ''), segments: ['上一轮', '林夏摸了摸狗耳朵。', '寻回尾巴的结局'].map((text,idx) => ({idx,text,chars:text.length})) };
     await DB.saveVRNovel(book);
     const note = { ...buildAnnotation({ novelId: book.id, segIdx: 1, authorId: char.id, authorName: char.name, content: '原来是我。' }), createdAt: 1000 };
     await DB.saveVRAnnotation(note);

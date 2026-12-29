@@ -31,7 +31,6 @@ export interface StirAction {
     eventType: SimEventType;
     involvedNpcIds: string[];
     eventDesc: string;
-    worldStory?: boolean;
 }
 
 export interface AddNpcAction {
@@ -71,7 +70,6 @@ const ActionPanel: React.FC<{
             eventType,
             involvedNpcIds: autoInvolved,
             eventDesc: eventDesc || `${EVENT_TYPES.find(e => e.type === eventType)?.label}事件`,
-            worldStory: true,
         });
         // 只带搅局方式（EVENT_TYPES 里写死的六选一）；eventDesc 是用户自由输入，绝不采。
         trackEvent('搅动世界（搅局）', { eventType });

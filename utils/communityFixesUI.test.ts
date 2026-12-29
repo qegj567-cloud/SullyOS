@@ -90,7 +90,7 @@ it('ledger all-history and month views separate income and export their actual s
 });
 
 it('story maker edits CSS and keeps it when changing the base preset before saving',async()=>{
- await act(async()=>root.render(React.createElement(DecorationDraftEditor,{preset:makeWorkshopPreset('story'),origin:{kind:'self'} as any,theme:{} as any,sources:[],maker:'story',onOpenWorkshop:()=>{},onClose:()=>{},onSaved:()=>{}})));
+ await act(async()=>root.render(React.createElement(DecorationDraftEditor,{preset:makeWorkshopPreset('story'),origin:{kind:'self'} as any,theme:{} as any,sources:[],maker:'story',onClose:()=>{},onSaved:()=>{}})));
  const css='.meeting-reading { --meeting-paper: #ffeedd; }';
  await change(document.querySelector('textarea[aria-label="剧情界面 CSS"]')!,css);
  await change(document.querySelector('select')!,'night');

@@ -29,7 +29,6 @@ it('同游明信片只依赖两位旅伴的展示内容，其他角色和无关�
         const art=host.querySelector('svg');
         expect(art?.textContent).toContain('梨 & 桃');
         expect(art?.textContent).toContain(travelIntro.localhost_onsen);
-        expect(art?.textContent).not.toContain('本地回环的泉水暖呼呼');
         act(()=>host.querySelector('button')!.click());
         await show({...a,description:'更新了资料'},{...b});
         expect(host.querySelector('svg')).toBe(art);

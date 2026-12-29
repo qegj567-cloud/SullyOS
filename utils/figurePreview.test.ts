@@ -22,7 +22,7 @@ it('keeps meshes unchanged through a long drag and commits only the final value 
 });
 it('coalesces face inputs but previews a paused facial adjustment without a mesh change',()=>{
  const initial=setup();let last=initial;
- for(let i=1;i<=12;i++){last={...initial,face:cleanFace({browOffsetY:i})};render(last,true);act(()=>vi.advanceTimersByTime(10));expect(current.preview).toBe(initial);}
+ for(let i=1;i<=12;i++){last={...initial,face:cleanFace({preserveLineart:i})};render(last,true);act(()=>vi.advanceTimersByTime(10));expect(current.preview).toBe(initial);}
  act(()=>vi.advanceTimersByTime(80));expect(current.preview).toBe(last);expect(current.preview.layers).toBe(initial.layers);
 });
 it('cancels a pending rebuild on a new gesture or unmount',()=>{

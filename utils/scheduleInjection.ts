@@ -2,7 +2,7 @@
  * 日程 → prompt 文本的纯渲染层。
  *
  * 零运行时依赖（只 import type），浏览器与 Cloudflare Worker 共用同一份：
- *  - 前台聊天走 ContextBuilder.buildScheduleInjection（转发到这里）；
+ *  - 前台聊天走 ContextBuilder.buildCurrentScheduleContext（转发到这里）；
  *  - 主动消息到点生成走 utils/amsgFireScene.ts，由 worker 在 fire 时刻按角色时区调用。
  *
  * 放在这里而不是 utils/context.ts：那个模块拖着 DB / 记忆宫殿等一堆浏览器依赖，
@@ -72,12 +72,11 @@ export const resolveScheduleSlots = (
  * 构建日程注入文本
  *
  * 两段式，独立叠加：
- * 1) 当前时段硬事实——每轮都注入，不受 evolvedNarrative 影响
- * 2) 意识流独白——evolvedNarrative > flowNarrative > 当前 slot innerThought
+ * 1) 当前时段硬事实——每轮都注入
+ * 2) 意识流独白——flowNarrative > 当前 slot innerThought
  */
 export const buildScheduleInjection = (
     schedule: RenderableSchedule | null,
-    evolvedNarrative?: string,
     now: Date = new Date(),
     options: ScheduleInjectionOptions = {},
 ): string => {
@@ -109,7 +108,7 @@ export const buildScheduleInjection = (
     }
 
     // 旧日程可能缺凌晨或其他时段的独白，只能用当前活动自己的想法补上。
-    const narrative = evolvedNarrative || schedule.flowNarrative?.[period] || currentSlot?.innerThought;
+    const narrative = schedule.flowNarrative?.[period] || currentSlot?.innerThought;
 
     // 3. 拼接：硬事实 → 意识流（可选）
     const preamble = `此刻你的心中盘旋着这些想法……\n`;

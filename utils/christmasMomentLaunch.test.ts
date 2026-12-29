@@ -64,12 +64,11 @@ describe('圣诞限定时光首登弹窗（12.24–12.25）', () => {
     });
 
     it('渲染平安夜/圣诞夜文案与赴约入口，不默认猜测或写死任何角色名', () => {
+        vi.setSystemTime(new Date(2026, 11, 24, 12));
         const eve = renderToStaticMarkup(
             React.createElement(ChristmasMomentPopup, {
                 onDone: () => {},
                 onVisit: () => {},
-                dateKey: '2026-12-24',
-                preview: true,
             }),
         );
         expect(eve).toContain('圣诞前夕，好像有人在找你');
@@ -78,12 +77,11 @@ describe('圣诞限定时光首登弹窗（12.24–12.25）', () => {
         expect(eve).not.toContain('Sully');
         expect(eve).not.toContain('xmas-moment-handwritten');
 
+        vi.setSystemTime(new Date(2026, 11, 25, 12));
         const day = renderToStaticMarkup(
             React.createElement(ChristmasMomentPopup, {
                 onDone: () => {},
                 onVisit: () => {},
-                dateKey: '2026-12-25',
-                preview: true,
             }),
         );
         expect(day).toContain('圣诞夜，好像有人在找你');

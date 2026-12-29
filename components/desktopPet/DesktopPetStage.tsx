@@ -39,7 +39,7 @@ import {
 import {createLocalId} from '../../utils/localId';
 import {localReaction} from '../../utils/desktopPet/localReactions';
 import {useLocalChatter} from '../../utils/desktopPet/useLocalChatter';
-import {petChat, openPetChat, petEvent, visitCare, savePetCard} from '../../utils/desktopPet/actions';
+import {petChat, openPetChat, petEvent, savePetCard} from '../../utils/desktopPet/actions';
 import {appLabel, blocked, comment} from '../../utils/desktopPet/commentary';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {PaperSkiff} from './PetSailing';
@@ -420,7 +420,6 @@ export default function Stage({state: saved}: {state: PetState}) {
     // Only a deliberate drop (y=1) puts a pet on the composer. Editing can
     // pause roaming but never changes the user's chosen position or motion.
     const avoidKeyboard=keyboard && !inChat;
-    const compactStage = avoidKeyboard || chars.every(c=>state.pets[c.id]?.peek);
     const sideGripKey=chars.filter(c=>state.pets[c.id]?.peek).map(c=>[c.id,state.pets[c.id].x,state.pets[c.id].y].join(':')).join('|');
     useEffect(()=>{
         if(sideGripKey && !locked && !performance && area.current)return watchPetGrips(area.current);
@@ -1231,7 +1230,7 @@ export default function Stage({state: saved}: {state: PetState}) {
 
     return (
         <div
-            className={'pet-stage pet-size-' + state.size + (compactStage ? ' pet-compact' : '')}
+            className="pet-stage"
             data-tw-static="self"
             data-pet-theme={theme}
             style={{...themeStyle, '--pet': scalePx + 'px'} as React.CSSProperties}

@@ -37,7 +37,7 @@ describe('dev debug HTTP log capture', () => {
       status: 500,
     });
 
-    const [entry] = readDevDebugLog('api');
+    const [entry] = readDevDebugLog();
     expect(entry).toBeDefined();
     const serialized = JSON.stringify(entry);
     expect(serialized).not.toContain(token);

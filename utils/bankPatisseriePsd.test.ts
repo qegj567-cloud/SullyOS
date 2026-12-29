@@ -152,9 +152,6 @@ describe('bankPatisseriePsd & patisserie pack integrity', () => {
                     shopState: {
                         actionPoints: 100,
                         shopName: 'Sully甜品屋',
-                        shopLevel: 1,
-                        appeal: 100,
-                        background: '',
                         staff: [],
                         unlockedRecipes: [],
                     },
@@ -180,7 +177,6 @@ describe('bankPatisseriePsd & patisserie pack integrity', () => {
             const date = '2026-12-04';
             const state = openCafeDay(migrateBankStateToV3(null,[],date),[],[],date,1);
             const issues = state.shop.patisserieStudio!.dailyZines!;
-            issues[0].shift!.genre = '二次元整活';
             issues.push({ ...issues[0], id: 'archive', dateStr: '2026-12-03' });
             state.shop.guestbook = Array.from({ length: 12 }, (_, idx) => ({
                 id: `gb-${idx}`,
@@ -190,8 +186,7 @@ describe('bankPatisseriePsd & patisserie pack integrity', () => {
                 timestamp: 1000 + idx,
             }));
             const lounge = renderToStaticMarkup(React.createElement(CafeLoungeView, {
-                shop:state.shop, characters:[{ id: 'c1', name: '小禾', avatar: '' } as any], onCook:()=>{}, onServe:()=>{}, onTaste:async()=>{},
-                onDeleteIssue:()=>{}, onStar:()=>{},
+                shop:state.shop, characters:[{ id: 'c1', name: '小禾', avatar: '' } as any], onCook:()=>{}, onServe:()=>{},                onDeleteIssue:()=>{}, onStar:()=>{},
             }));
             expect(lounge.match(/class="cafe-tag"/g)).toHaveLength(4);
             expect(lounge).toContain('Petit Patisse');

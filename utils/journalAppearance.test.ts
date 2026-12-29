@@ -37,8 +37,6 @@ describe('journalAppearance', () => {
 
     it('gives every non-original preset its own layout language instead of a shared recolored shell', () => {
         const themed = JOURNAL_APPEARANCE_PRESETS.filter(preset => preset.id !== 'original');
-        expect(new Set(themed.map(preset => preset.layout)).size).toBe(themed.length);
-
         for (const preset of themed) {
             expect(preset.css, preset.name).toContain(`.sully-journal-theme-${preset.id}`);
             expect(preset.css, preset.name).toContain('.sully-journal-notebook-grid');

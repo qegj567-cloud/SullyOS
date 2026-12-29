@@ -48,7 +48,6 @@ try{
     assert.equal(await page.getByRole('button',{name:'图鉴',exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'让 ta 去钓鱼',exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'让 ta 逛布告板',exact:true}).count(),0);
-    assert.equal(await page.evaluate(()=>JSON.parse(window.render_game_to_text()).tab),'board');
     assert.deepEqual(await readShared(),shared);
     await page.screenshot({path:`${out}/02b-board.png`});
     await page.getByRole('button',{name:'离开布告板',exact:true}).click();

@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { Message, GroupProfile, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule } from '../types';
-import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
+import MessageItem from '../components/chat/MessageItem';
 import { ChatImageGroup } from '../components/chat/ChatImage';
 import { useCropPicker } from '../components/os/ImageCropDialog';
 import { renderGroupMessageBody } from '../components/chat/GroupMessageBody';
@@ -49,7 +49,6 @@ import { buildChatFineTuneCss } from '../utils/chatFineTuneCss';
 import { useReducedBlur } from '../utils/blurPolicy';
 import { parseDirectorActions, readRoundRobinReply, parseGroupTopicBox } from '../utils/groupChat/parse';
 import { GroupPacketMeta, PacketReceiptMeta, ClaimResult, claimPacket, effectivePacketStatus, makePacketMeta } from '../utils/groupChat/redpacket';
-import { messageLogText } from '../utils/groupChat/format';
 import { trackEvent } from '../utils/analytics';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll, type AmsgDirtyReason } from '../utils/amsgStateSync';
 import StickerLibrary from '../components/chat/StickerLibrary';
@@ -206,18 +205,16 @@ const PRESET_THEME_GROUP: ChatTheme = {
 };
 
 /**
- * 流式预览的临时气泡，不落库。thinking 是轮询模式当前成员的心象；handoverAfterId 非空时进入落库交接：
+ * 流式预览的临时气泡，不落库。handoverAfterId 非空时进入落库交接：
  * 这个 id 之后的成员消息先不画，整轮落完再连同预览一起换掉，免得同一段话出现两遍。
  */
 interface GroupStreamPreview {
     bubbles: GroupPreviewBubble[];
-    thinking?: { charId: string; text: string };
     handoverAfterId?: number;
 }
 
-const samePreviewContent = (a: GroupStreamPreview | null, b: Pick<GroupStreamPreview, 'bubbles' | 'thinking'>): boolean =>
-    !!a && a.thinking?.text === b.thinking?.text && a.thinking?.charId === b.thinking?.charId
-    && a.bubbles.length === b.bubbles.length
+const samePreviewContent = (a: GroupStreamPreview | null, b: Pick<GroupStreamPreview, 'bubbles'>): boolean =>
+    !!a && a.bubbles.length === b.bubbles.length
     && a.bubbles.every((bubble, i) => bubble.charId === b.bubbles[i].charId && bubble.text === b.bubbles[i].text);
 
 // 一轮群聊回复的占位和停止句柄按群存在模块里，和私聊的 chatReplyLock 同一套：
@@ -318,7 +315,7 @@ const GroupChat: React.FC = () => {
     // UI State — 面板状态对齐私聊 ChatInputArea 的 showPanel 约定
     const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars'>('none');
     const [activeEmojiCategory, setActiveEmojiCategory] = useState('default');
-    const [modalType, setModalType] = useState<'none' | 'create' | 'settings' | 'transfer' | 'member_select' | 'message-options' | 'edit-message' | 'packet-detail' | 'chrome-css' | 'chrome-sound' | 'chrome-layout' | 'html-prompt' | 'help' | 'games'>('none');
+    const [modalType, setModalType] = useState<'none' | 'create' | 'settings' | 'transfer' | 'message-options' | 'edit-message' | 'packet-detail' | 'chrome-css' | 'chrome-sound' | 'chrome-layout' | 'html-prompt' | 'help' | 'games'>('none');
     const [tempHtmlPrompt, setTempHtmlPrompt] = useState('');
     const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
     const [replyTarget, setReplyTarget] = useState<Message | null>(null);
@@ -576,7 +573,6 @@ const GroupChat: React.FC = () => {
         const count = !historyWindow.isOpen() ? visibleCount : tailOnly ? MESSAGE_PAGE_SIZE : HISTORY_FULL_COUNT;
         const { messages: msgs, totalCount } = await readGroupWindow(groupId, count);
         applyRecentMessages(groupId, msgs, totalCount);
-        return msgs;
     };
     // 一轮回复落的消息经模块里的通知送到当前挂着的这一页（发起那一轮的页面可能早已卸载）。
     const refreshMessagesRef = useRef(refreshMessages);
@@ -793,7 +789,7 @@ const GroupChat: React.FC = () => {
         // 把被换掉的那轮当旧稿交给模型，让它知道这是重写、别复读（对应私聊的 rerollPrompt）。
         // 旧回复这时只从界面和提示词里拿掉，新的一轮全部落库后才删（settleReroll）。
         // 群聊不注入情绪 buff，私聊重 roll 的 skipEmotionInjection 在这里没有对应的东西要清。
-        void triggerGroupAI(undefined, { rerollOriginals: messages.slice(start) });
+        void triggerGroupAI({ rerollOriginals: messages.slice(start) });
     };
 
     const handleReroll = async () => {
@@ -1323,11 +1319,9 @@ const GroupChat: React.FC = () => {
     };
 
     // 两种模式共用：单个成员的角色档案，拆成稳定块（进 system 前缀）和易变块（进尾段）。
-    // analysisMsgs：语境分析看的群记录，轮询模式传本轮开始时那份，同一轮的成员都对着用户那一轮分析。
     const buildMemberBlock = async (member: CharacterProfile,
         currentMsgs: Message[],
         sharedScene: ReturnType<typeof ContextBuilder.buildGroupSharedScene>,
-        analysisMsgs: Message[],
     ): Promise<{ stable: string; volatile: string }> => {
         const timelineCap = activeGroup?.memberTimelineCap ?? DEFAULT_MEMBER_TIMELINE_CAP;
         const archivedThrough = activeGroup?.archivedThroughMessageId || 0;
@@ -1338,7 +1332,7 @@ const GroupChat: React.FC = () => {
         const { member: recalled, trace } = await recallForGroupMember({
             member,
             queryMessages: liveGroupMsgs.slice(-30).filter(m => !m.type || m.type === 'text'),
-            analysisMessages: analysisMsgs.filter(m => m.id > archivedThrough).slice(-30),
+            analysisMessages: liveGroupMsgs.slice(-30),
             userName: userProfile.name,
             nameOf,
         });
@@ -1512,23 +1506,20 @@ const GroupChat: React.FC = () => {
     const startStreamPreview = (
         groupId: string,
         signal: AbortSignal,
-        compute: (text: string, reasoning: string) => Pick<GroupStreamPreview, 'bubbles' | 'thinking'>,
-        wantReasoning: boolean,
+        compute: (text: string) => Pick<GroupStreamPreview, 'bubbles'>,
     ) => {
         let text = '';
-        let reasoning = '';
         let shown = false;
         const pump = createCoalescedRunner(() => {
             if (signal.aborted) return;
-            const next = compute(text, reasoning);
-            if (next.bubbles.length || next.thinking) shown = true;
+            const next = compute(text);
+            if (next.bubbles.length) shown = true;
             setGroupStreamPreview(groupId, prev => samePreviewContent(prev, next) ? prev : next);
         }, STREAM_PREVIEW_INTERVAL_MS);
         const clear = () => { pump.stop(); setGroupStreamPreview(groupId, null); };
         signal.addEventListener('abort', clear, { once: true });
         const hooks: StreamHooks = {
             onDelta: (_delta, fullText) => { text = fullText; pump.schedule(); },
-            ...(wantReasoning ? { onReasoningDelta: (_delta: string, fullReasoning: string) => { reasoning = fullReasoning; pump.schedule(); } } : {}),
         };
         return {
             hooks,
@@ -1590,7 +1581,7 @@ const GroupChat: React.FC = () => {
             // 稳定块进 system 前缀，每轮变的（时间、召回、私聊近况）按成员收进尾段
             const memberSections: string[] = [];
             for (const member of groupMembers) {
-                const block = await buildMemberBlock(member, currentMsgs, sharedScene, currentMsgs);
+                const block = await buildMemberBlock(member, currentMsgs, sharedScene);
                 context += block.stable;
                 memberSections.push(block.volatile);
             }
@@ -1646,7 +1637,7 @@ const GroupChat: React.FC = () => {
             // 流式跟主 API 的流式开关走，和私聊同一判断。显式写 stream:true，透明流式升级层就不再改写、把整包拼回去。
             const directorStream = !!(mainApi.stream ?? apiConfig.stream ?? false);
             const preview = directorStream
-                ? startStreamPreview(activeGroup.id, abort.signal, text => ({ bubbles: directorPreviewBubbles(text, [...activeGroup.members, ...npcs.map(npc => npc.id)]) }), false)
+                ? startStreamPreview(activeGroup.id, abort.signal, text => ({ bubbles: directorPreviewBubbles(text, [...activeGroup.members, ...npcs.map(npc => npc.id)]) }))
                 : null;
             let data: any;
             try {
@@ -1838,7 +1829,7 @@ const GroupChat: React.FC = () => {
                 if (!dialogueApi.baseUrl || !dialogueApi.model) throw new GroupConfigError('请配置该角色或设置中的 API');
                 const psycheActive = isGroupPsycheActive(group, member);
                 const { header, sharedScene, historyClock, groupGap } = buildGroupSystemHeader(currentMsgs, groupMembers, [member], npcRoster);
-                const memberBlock = await buildMemberBlock(member, currentMsgs, sharedScene, currentMsgs);
+                const memberBlock = await buildMemberBlock(member, currentMsgs, sharedScene);
                 const history = buildGroupHistoryBlock(preparedHistory, characters, emojis, userProfile.name, 3,
                     { useVisionDescriptions: visionOn, timeZone: historyClock.timeZone, hideTimestamps: historyClock.hideTimestamps, npcs: group.npcs });
                 const emojiContextStr = buildEmojiContextStr(emojis, categories, group.members);
@@ -2100,7 +2091,6 @@ const GroupChat: React.FC = () => {
                 } else if (notices) roundToast(notices, 'info');
             }
             noteRoundRobinRound({ ...stats, stopped: abort.signal.aborted, lastError });
-            setGroupStreamPreview(group.id, null);
             setMcpStatus('');
             await settleReroll(group, landing, rerollOriginals);
             // 播放到一半被停止时已经落库的那几条同样进了成员的私聊背景
@@ -2111,7 +2101,7 @@ const GroupChat: React.FC = () => {
     };
 
     // 触发入口：按群设置分发到导演/轮询；生成中再点 = 停止
-    const triggerGroupAI = async (_msgs?: Message[], opts?: { rerollOriginals?: Message[] }) => {
+    const triggerGroupAI = async (opts?: { rerollOriginals?: Message[] }) => {
         autoReply.cancel();
         unlockWhiteboxAudio();
         if (!activeGroup) return;
@@ -2368,8 +2358,6 @@ const GroupChat: React.FC = () => {
                     avatar: activeGroup?.avatar || characters.find(c => c.id === activeGroup?.members[0])?.avatar || '',
                     activeBuffs: [],
                 }}
-                isTyping={isTyping}
-                isSummarizing={isSummarizing}
                 isMemoryPalaceProcessing={topicArchive.running}
                 memoryPalaceStatusText={topicArchive.label}
                 lastTokenUsage={lastTokenUsage}
@@ -2383,7 +2371,7 @@ const GroupChat: React.FC = () => {
                 triggerIcon={isTyping ? 'stop' : 'lightning'}
                 hideTrigger={inputPreferences.sendButtonGenerates && !isTyping}
                 onClose={() => setView('list')}
-                onTriggerAI={() => triggerGroupAI(messages)}
+                onTriggerAI={() => triggerGroupAI()}
                 onShowCharsPanel={openGroupSettings}
                 hideBuffs
                 headerStyle={osTheme.chatHeaderStyle}
@@ -2486,17 +2474,7 @@ const GroupChat: React.FC = () => {
                     );
                 })}</ChatImageGroup>
                 {historyWindow.range && <ChatHistoryEdge direction="newer" hasMore={hasNewerHistoryWindow} onExtend={historyWindow.extend} />}
-                {/* 流式预览：心象卡与临时气泡，落库后整轮换成正式消息。 */}
-                {streamPreview && !selectionMode && !hasNewerHistoryWindow && streamPreview.thinking && (() => {
-                    const psycheOptions = memberPsycheOptions.get(streamPreview.thinking.charId);
-                    return (
-                        <div className="group flex items-end justify-start relative px-3 mb-1.5 animate-fade-in">
-                            <div className="relative max-w-[72%] min-w-0 ml-12">
-                                <ThinkingChainBlock chain={streamPreview.thinking.text} styleId={psycheOptions?.styleId} customColors={psycheOptions?.customColors} />
-                            </div>
-                        </div>
-                    );
-                })()}
+                {/* 流式预览的临时气泡，落库后整轮换成正式消息。 */}
                 {streamPreview && !selectionMode && !hasNewerHistoryWindow && streamPreview.bubbles.map((bubble, i, bubbles) => {
                     const member = characters.find(c => c.id === bubble.charId);
                     const memberName = member ? chatCharacterDisplayName(member) : groupSenderName(activeGroup, [], bubble.charId, '未知成员');

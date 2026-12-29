@@ -1,5 +1,6 @@
 import {expect,it} from 'vitest';
-import {arrangeSARRoomActors,sarRoomZoneAt,SAR_ROOM_HOTSPOTS,type SARRoomActor} from './sarRoomLayout';
+import {arrangeSARRoomActors,SAR_ROOM_HOTSPOTS,type SARRoomActor} from './sarRoomLayout';
+import {sarRoomZoneAt} from '../../test/fixtures/sarRoomZones';
 
 it('keeps feet inside the supplied zone, separates occupants and handles a crowded room without recycling positions',()=>{
     const actors:SARRoomActor[]=[{id:'caian',zone:'common',anchor:{x:740,y:945}},{id:'aiven',zone:'fishing',anchor:{x:880,y:1745}},...Array.from({length:60},(_,i)=>({id:`visitor-${i}`,zone:i%2?'common' as const:'fishing' as const}))];

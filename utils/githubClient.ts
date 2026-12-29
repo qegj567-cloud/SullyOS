@@ -268,7 +268,7 @@ const ghRequest = async (
     config: CloudBackupConfig,
     fullUrl: string,
     method: GhMethod,
-    opts: { headers?: Record<string, string>; body?: BodyInit | ArrayBuffer | Blob; binary?: boolean } = {},
+    opts: { headers?: Record<string, string>; body?: string; binary?: boolean } = {},
 ): Promise<GhResponse> => {
     const baseHeaders = opts.headers || {};
 
@@ -280,7 +280,7 @@ const ghRequest = async (
         const res = await fetch(proxify(fullUrl), {
             method: 'POST',
             headers,
-            body: (opts.body as BodyInit | undefined) ?? null,
+            body: opts.body ?? null,
         });
         const respHeaders: Record<string, string> = {};
         res.headers.forEach((v, k) => { respHeaders[k.toLowerCase()] = v; });
@@ -298,27 +298,11 @@ const ghRequest = async (
         // WebView CORS 直连 GitHub。注意：binary 上传不会走到这条路 —
         // uploadOneAsset 的 native 分支专门用 fetch() 处理 Blob body，
         // 因为 CapacitorHttp 不能正确转发二进制 body（桥会 JSON 化）。
-        let data: any = undefined;
-        let dataType: 'file' | undefined;
-        if (opts.body !== undefined && opts.body !== null) {
-            if (opts.body instanceof Blob) {
-                data = await blobToBase64(opts.body);
-                dataType = 'file';
-            } else if (opts.body instanceof ArrayBuffer) {
-                data = await blobToBase64(new Blob([opts.body]));
-                dataType = 'file';
-            } else if (typeof opts.body === 'string') {
-                data = opts.body;
-            } else {
-                data = opts.body;
-            }
-        }
         const response = await CapacitorHttp.request({
             url: fullUrl,
             method,
             headers: baseHeaders,
-            data,
-            ...(dataType ? { dataType } : {}),
+            data: opts.body,
             responseType: opts.binary ? 'arraybuffer' : 'json',
         });
         const respData = response.data;
@@ -338,7 +322,7 @@ const ghRequest = async (
     const res = await fetch(fullUrl, {
         method,
         headers: baseHeaders,
-        body: (opts.body as BodyInit | undefined) ?? null,
+        body: opts.body ?? null,
         redirect: 'follow',
     });
     const respHeaders: Record<string, string> = {};

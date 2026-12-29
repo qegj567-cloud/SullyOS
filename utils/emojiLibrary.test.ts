@@ -263,7 +263,7 @@ it('only includes sent user stickers for opted-in private chat; optional vision 
         metadata: { stickerName: '眨眼' },
     } as Message;
     const history = (messages: Message[], enabled: boolean, descriptions = false) =>
-        ChatPrompts.buildMessageHistory(messages, 10, char, {} as any, [], undefined, {
+        ChatPrompts.buildMessageHistory(messages, 10, char, {} as any, [], {
             stickerVision: enabled,
             useVisionDescriptions: descriptions,
         }).apiMessages;
@@ -306,10 +306,10 @@ it('only includes sent user stickers for opted-in private chat; optional vision 
 });
 
 it('shares a workshop look across poses, restores it with media, and keeps it out of standalone packs',async()=>{
-    const group={id:'chibi_stickers_pet-a',name:'桌宠',personalOnly:false,allowedCharacterIds:['pet-a']};
+    const group={id:'pet_stickers_personal',name:'桌宠',personalOnly:true};
     const project=new Blob([JSON.stringify({figure:{body:'01'},hairColor:'#345678'})],{type:'application/vnd.sully.chibi+json'});
     for(const [name,image,pose] of [['喝咖啡',gif,'reaction-coffee'],['读书',png,'reaction-read']] as const){
-        await importSticker({name,group:group.name,read:async()=>image},group,true,new Map(),'pet-a',{project,pose,sully:false});
+        await importSticker({name,group:group.name,read:async()=>image},group,true,new Map(),{project,pose});
     }
     const items=await DB.getEmojis();
     const ref=items[0].chibiSource!.projectRef;

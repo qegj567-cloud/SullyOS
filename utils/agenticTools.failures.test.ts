@@ -35,7 +35,6 @@ const mocked = core as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
 const ctx = (realtimeConfig: Record<string, unknown>): AgenticToolCtx => ({
   char: { name: '测试角色' },
-  userProfile: { name: '用户' } as any,
   realtimeConfig: realtimeConfig as any,
 });
 
@@ -56,7 +55,6 @@ const feishuCtx = ctx({
 
 const xhsCtx = (mcp: Record<string, unknown>): AgenticToolCtx => ({
   char: { name: '测试角色', xhsEnabled: true },
-  userProfile: { name: '用户' } as any,
   realtimeConfig: { xhsMcpConfig: { enabled: true, serverUrl: 'https://example.test/xhs', ...mcp } } as any,
 });
 

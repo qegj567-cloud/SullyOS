@@ -23,7 +23,7 @@ it('沉浸式协同只调用专用 API；已有云端私聊仍属于私聊，不
     const save = vi.spyOn(DB, 'saveMessage');
     const request = vi.fn(async () => Response.json({choices:[{message:{content:'这是贺卡文件。'}}]}));
     vi.stubGlobal('fetch', request);
-    const context = await buildLiveCollaborationChatContext({ char,user:{name:'小明'} as any,groups:[],emojis:[],categories:[],recentChatMessages:history,chatContextLimit:2 });
+    const context = await buildLiveCollaborationChatContext({ char,user:{name:'小明'} as any,groups:[],emojis:[],categories:[],recentChatMessages:history });
     await runCollaborationTurn({ profile:{baseUrl:'https://cowork.example/v1',apiKey:'cowork-key',model:'cowork-model',stream:false,temperature:.85},
         ...context,characterId:char.id,userName:'小明',messages:[{id:'task',sessionId:'work',role:'user',content:'设计贺卡网页',createdAt:3}] });
     expect(request).toHaveBeenCalledOnce();

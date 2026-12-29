@@ -3,7 +3,7 @@ import type { DialogueApiConfig } from '../types';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import { readFriendFeedApi, saveFriendFeedApi } from '../utils/friendFeedApi';
 
-export default function FriendFeedApi(_props: { onSaved?: () => void; onBack?: () => void }) {
+export default function FriendFeedApi() {
   const [savedSlot, setSavedSlot] = useState<DialogueApiConfig | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');

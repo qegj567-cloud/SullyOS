@@ -292,7 +292,7 @@ describe('MCP 工具循环', () => {
                 ? { content: `先记一下\n${tag('中间')}`, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'roll_dice', arguments: '{}' } }] }
                 : { content: `掷出了 4\n${tag('最终')}` } }] });
         });
-        const data = await completeGroupChatWithMcp({ url: 'https://api.example.com/chat/completions', headers: {}, body: { model: 'm', messages: [] }, groupId: GROUP, userName: '小明' });
+        const data = await completeGroupChatWithMcp({ url: 'https://api.example.com/chat/completions', headers: {}, body: { model: 'm', messages: [] }, groupId: GROUP, userName: '小明', meta: { appId: 'groupchat', appName: '群聊', purpose: '群聊成员发言' } });
         expect(round).toBe(2);
         const drafts = [draft('a', 'A', data.choices[0].message.content)];
         await play(fallbackTimeline(drafts), drafts);

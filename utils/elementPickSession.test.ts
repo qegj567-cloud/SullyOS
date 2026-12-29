@@ -51,7 +51,7 @@ const tap=async(target:Element)=>{await act(async()=>{for(const type of ['pointe
 const type=async(area:HTMLTextAreaElement,text:string)=>act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,text);area.dispatchEvent(new Event('input',{bubbles:true}));});
 const area=(label:string)=>document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
 
-const whitebox=()=>React.createElement(DecorationDraftEditor,{preset:makeWorkshopPreset('whitebox'),origin:{kind:'self'},theme:{} as any,sources:[],maker:'whitebox',onOpenWorkshop:()=>{},onClose:()=>{},onSaved:()=>{}});
+const whitebox=()=>React.createElement(DecorationDraftEditor,{preset:makeWorkshopPreset('whitebox'),origin:{kind:'self'},theme:{} as any,sources:[],maker:'whitebox',onClose:()=>{},onSaved:()=>{}});
 
 it('leaves the editor, picks across the app and returns with the unsaved draft plus a new rule',async()=>{
   await render(whitebox());
@@ -192,7 +192,7 @@ it('restores the bubble maker with its tab, dirty state and undo history',async(
   expect(css().value).toBe('');
 });
 it('reopens the psyche maker above the outfit page it was opened from',async()=>{
-  await render(React.createElement(DecorationDraftEditor,{preset:{...makeWorkshopPreset('whitebox'),parts:{}},origin:{kind:'self'},theme:{} as any,sources:[],onOpenWorkshop:()=>{},onClose:()=>{},onSaved:()=>{}}));
+  await render(React.createElement(DecorationDraftEditor,{preset:{...makeWorkshopPreset('whitebox'),parts:{}},origin:{kind:'self'},theme:{} as any,sources:[],onClose:()=>{},onSaved:()=>{}}));
   await act(async()=>document.querySelector<HTMLElement>('.decoration-side-toggle')!.click());
   await act(async()=>[...document.querySelectorAll<HTMLElement>('.decoration-draft button')].find(item=>item.textContent?.endsWith('心象'))!.click());
   await press(document,'编辑并另存当前心象');

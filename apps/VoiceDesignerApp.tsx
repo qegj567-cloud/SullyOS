@@ -134,7 +134,7 @@ const VoiceDesignerEditor: React.FC = () => {
     if (!apiKey) return addToast('请先在「设置」中配置 MiniMax API Key', 'error');
     setIsLoadingVoices(true);
     try {
-      const result = await fetchMiniMaxVoices(apiKey, 'all');
+      const result = await fetchMiniMaxVoices(apiKey);
       const allVoices = [...result.system_voice, ...result.voice_cloning, ...result.voice_generation];
       setAvailableVoices(allVoices);
       addToast(`已加载 ${allVoices.length} 个音色`, 'success');
@@ -423,12 +423,12 @@ const VoiceDesignerEditor: React.FC = () => {
   // ── Slider component ──
   const Slider: React.FC<{
     label: string; value: number; min: number; max: number; step: number;
-    onChange: (v: number) => void; unit?: string; showValue?: boolean;
-  }> = ({ label, value, min, max, step, onChange, unit = '', showValue = true }) => (
+    onChange: (v: number) => void; unit?: string;
+  }> = ({ label, value, min, max, step, onChange, unit = '' }) => (
     <div className="space-y-1">
       <div className="flex justify-between items-center">
         <span className="text-[11px] text-slate-500">{label}</span>
-        {showValue && <span className="text-[11px] font-mono text-slate-600">{value}{unit}</span>}
+        <span className="text-[11px] font-mono text-slate-600">{value}{unit}</span>
       </div>
       <input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(parseFloat(e.target.value))}
         className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-violet-500" />

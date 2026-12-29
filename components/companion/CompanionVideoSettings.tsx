@@ -7,7 +7,7 @@ import React, { useRef, useState } from 'react';
 import { ArrowUpRight, CaretDown } from '@phosphor-icons/react';
 import type { APIConfig, CompanionVideoApiConfig } from '../../types';
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from '../../utils/apiConfigNormalize';
-import { COMPANION_VIDEO_PROVIDERS, DEFAULT_COMPANION_VIDEO, domesticMiniMaxVideoKey, isOfficialCompanionMiniMax, resolveCompanionVideoApi, selectedVideoProvider, videoProfile, videoNeedsOwnEndpoint, type CompanionVideoProvider } from '../../utils/companion/videoProviders';
+import { COMPANION_VIDEO_PROVIDERS, domesticMiniMaxVideoKey, isOfficialCompanionMiniMax, resolveCompanionVideoApi, selectedVideoProvider, videoProfile, videoNeedsOwnEndpoint, type CompanionVideoProvider } from '../../utils/companion/videoProviders';
 import { CompanionApiTest, type BeginCompanionTest } from './CompanionApiTest';
 import { companionVideoRouteLabel, testCompanionVideoDirect } from '../../utils/companion/videoConnection';
 import { testCompanionVideo, testMiniMaxReferenceVideo } from '../../utils/companion/apiTests';
@@ -16,20 +16,19 @@ import '../settings/dialogueApiFields.css';
 
 const providers = Object.entries(COMPANION_VIDEO_PROVIDERS).map(([value, guide]) => ({ value, label: guide.name }));
 
-function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }: { config?: CompanionVideoApiConfig; domesticMiniMaxKey: string; overseasKey: string; save: (config: CompanionVideoApiConfig) => void; begin: BeginCompanionTest }) {
-  const initial = config ?? DEFAULT_COMPANION_VIDEO;
-  const provider = initial.provider ?? 'custom';
-  const [showEndpoint, setShowEndpoint] = useState(!initial.provider || initial.provider === 'custom' || videoNeedsOwnEndpoint(initial.baseUrl));
-  const [baseUrl, setBaseUrl] = useState(initial.baseUrl);
-  const [model, setModel] = useState(initial.model);
+function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }: { config: CompanionVideoApiConfig; domesticMiniMaxKey: string; overseasKey: string; save: (config: CompanionVideoApiConfig) => void; begin: BeginCompanionTest }) {
+  const provider = config.provider ?? 'custom';
+  const [showEndpoint, setShowEndpoint] = useState(!config.provider || config.provider === 'custom' || videoNeedsOwnEndpoint(config.baseUrl));
+  const [baseUrl, setBaseUrl] = useState(config.baseUrl);
+  const [model, setModel] = useState(config.model);
   const [key, setKey] = useState('');
   const [clearKey, setClearKey] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const guide = COMPANION_VIDEO_PROVIDERS[provider];
   const blocked = videoNeedsOwnEndpoint(baseUrl);
-  const sameEndpoint = normalizeApiBaseUrl(baseUrl) === config?.baseUrl && provider === (config?.provider ?? 'custom');
+  const sameEndpoint = normalizeApiBaseUrl(baseUrl) === config.baseUrl && provider === (config.provider ?? 'custom');
   const draft: CompanionVideoApiConfig = { provider, baseUrl: normalizeApiBaseUrl(baseUrl), model: normalizeApiModel(model),
-    apiKey: normalizeApiCredential(key) || (!clearKey && sameEndpoint ? config?.apiKey ?? '' : '') };
+    apiKey: normalizeApiCredential(key) || (!clearKey && sameEndpoint ? config.apiKey ?? '' : '') };
   const officialMiniMax = isOfficialCompanionMiniMax(draft);
   const testConfig = resolveCompanionVideoApi(draft, domesticMiniMaxKey, overseasKey);
   const useSharedKey = officialMiniMax && !draft.apiKey && !!(provider === 'minimax-overseas' ? overseasKey : domesticMiniMaxKey);
@@ -53,11 +52,11 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
       <span>Key</span>
       <div className="min-w-0">
         <ApiSecretInput aria-label="视频 API Key" className={`${FIELD_CLASS} font-mono text-left`} value={key} onApply={next => { setKey(next); setMessage(null); }}
-          placeholder={useSharedKey ? `沿用${provider === 'minimax-overseas' ? '海外' : '国内'} MiniMax Key` : config?.apiKey && sameEndpoint && !clearKey ? '已保存，留空保留原 Key' : '粘贴视频服务的 Key'}/>
+          placeholder={useSharedKey ? `沿用${provider === 'minimax-overseas' ? '海外' : '国内'} MiniMax Key` : config.apiKey && sameEndpoint && !clearKey ? '已保存，留空保留原 Key' : '粘贴视频服务的 Key'}/>
         {!blocked && provider !== 'custom' && !useSharedKey && <ExternalLink href={guide.keys}>获取视频模型 Key</ExternalLink>}
       </div>
     </div>
-    {config?.apiKey && sameEndpoint && <Checkbox checked={clearKey} onChange={setClearKey} label="保存时移除视频专用 Key" className="min-h-9 px-1 text-xs text-slate-600"/>}
+    {config.apiKey && sameEndpoint && <Checkbox checked={clearKey} onChange={setClearKey} label="保存时移除视频专用 Key" className="min-h-9 px-1 text-xs text-slate-600"/>}
     <details className="group border-t border-slate-100" open={showEndpoint} onToggle={event => setShowEndpoint(event.currentTarget.open)}>
       <summary className={COLLAPSE_ROW_CLASS}>模型与接口地址<CaretDown size={16} className="shrink-0 text-slate-400 transition-transform group-open:rotate-180"/></summary>
       <div className="dialogue-api-fields pb-1">
@@ -92,12 +91,12 @@ function ExternalLink({ href, children }: { href: string; children: React.ReactN
   return <a className="relative before:absolute before:-inset-x-2 before:-top-2 before:-bottom-2.5 before:content-[''] mt-1.5 mr-1 flex w-fit ml-auto items-center gap-1 text-xs text-primary-text font-bold" href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true"/></a>;
 }
 
-export function CompanionVideoSettings({ api, initialProvider, saveVideoApi, onBeginTest }: {
-  api: APIConfig; initialProvider?: CompanionVideoProvider; onBeginTest?: BeginCompanionTest; saveVideoApi(config: CompanionVideoApiConfig): void;
+export function CompanionVideoSettings({ api, initialProvider, saveVideoApi }: {
+  api: APIConfig; initialProvider?: CompanionVideoProvider; saveVideoApi(config: CompanionVideoApiConfig): void;
 }) {
   const [provider, setProvider] = useState<CompanionVideoProvider>(initialProvider ?? selectedVideoProvider(api));
   const active = useRef<() => void>();
-  const begin: BeginCompanionTest = cancel => { active.current?.(); active.current = cancel; onBeginTest?.(cancel); };
+  const begin: BeginCompanionTest = cancel => { active.current?.(); active.current = cancel; };
   return <div className="companion-video-settings dialogue-api-fields text-slate-800">
     <div className="api-field-row">
       <span>服务商</span>

@@ -278,7 +278,7 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
         ...entry, path: aliasBinary(`blobs/${entry.id}`),
     })) : [];
     let staging: BackupArchiveWriter | undefined;
-    const getWriter = async () => staging ??= await openBackupArchiveWriter({ limitMemoryFallback: true });
+    const getWriter = async () => staging ??= await openBackupArchiveWriter();
     let staged: BackupArchiveFile | undefined, stagedZip: BackupZipReader | undefined;
     try {
         for (const [field, { pages, count, fromShards }] of paged) {

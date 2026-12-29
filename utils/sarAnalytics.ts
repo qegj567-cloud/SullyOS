@@ -64,12 +64,3 @@ export function trackSARModuleEnd(target: string): void {
     if (target === 'character') trackEvent('提前结束SAR模块', { 对象: '角色' });
     else if (target === 'user') trackEvent('提前结束SAR模块', { 对象: '自己' });
 }
-
-export function trackAnniversaryDownload(result: string): void {
-    switch (result) {
-        case 'shared': trackEvent('保存周年赠礼', { 结果: '分享' }); break;
-        case 'downloaded': trackEvent('保存周年赠礼', { 结果: '下载' }); break;
-        case 'cancelled': trackEvent('保存周年赠礼', { 结果: '取消' }); break;
-        case 'failed': trackEvent('保存周年赠礼', { 结果: '失败' }); break;
-    }
-}

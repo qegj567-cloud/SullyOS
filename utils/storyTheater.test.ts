@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { CharacterProfile, Message, StoryTheaterPreset, UserProfile } from '../types';
 import { STORY_PRESET_SIMPLE_CHOICES } from '../components/date/story/StoryPresetMaker';
 import {
-    appendStoryAffinityInput,
     appendStoryAffinityInputs,
     appendStoryUserTurn,
     applyStoryPresetChoice,
@@ -18,7 +17,6 @@ import {
     buildStoryIdentityGuard,
     buildStoryPrefillInstruction,
     buildStoryMultiAffinityGuide,
-    buildStoryWorldbookScanMessages,
     compileStoryPreset,
     prepareStoryGenerationSettings,
     reconcileStoryAffinityScores,
@@ -477,9 +475,8 @@ describe('剧情沙盒辅助逻辑', () => {
         expect(dedupeTheaterWorldbooks(chars).map(book => book.id).sort()).toEqual(['a', 'b']);
     });
 
-    it('用当前轮输入立即触发关键词世界书，并保持最多二十条扫描窗口', () => {
+    it('用当前轮输入立即触发关键词世界书', () => {
         const history = Array.from({ length: 25 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `旧消息 ${index}` }));
-        const scanMessages = buildStoryWorldbookScanMessages(history, '我现在肘击他');
         const payload = ContextBuilder.buildWorldbookRequest({ scene: 'apps.storyTheater', books: [{
             id: 'elbow',
             title: '肘击规则',
@@ -488,12 +485,10 @@ describe('剧情沙盒辅助逻辑', () => {
             key: ['肘击'],
             constant: false,
             position: 1,
-        }], history: scanMessages.map(message => ({ role: message.role || 'user', content: message.content })), userName: '条条', charName: '苏利',
+        }], history: [...history, { role: 'user', content: '我现在肘击他' }], userName: '条条', charName: '苏利',
             render: slots => [{ role: 'system', content: slots.before + slots.after }],
         });
 
-        expect(scanMessages).toHaveLength(20);
-        expect(scanMessages.at(-1)).toEqual({ role: 'user', content: '我现在肘击他' });
         expect(JSON.stringify(payload)).toContain('触发成功');
     });
 
@@ -683,11 +678,11 @@ describe('手机端预设分层', () => {
 
 describe('本轮关系备注', () => {
     it('只把填写内容附在模型输入里并转义用户文本', () => {
-        const modelInput = appendStoryAffinityInput('推开门。', { delta: 4, reason: '因为他 <留下> & 等我' });
+        const modelInput = appendStoryAffinityInputs('推开门。', [{ delta: 4, reason: '因为他 <留下> & 等我' }]);
         expect(modelInput).toContain('<delta>+4</delta>');
         expect(modelInput).toContain('<reason>因为他 &lt;留下&gt; &amp; 等我</reason>');
         expect(modelInput).toContain('<awareness>unnoticed</awareness>');
-        expect(appendStoryAffinityInput('推开门。', { delta: 0, reason: '' })).toBe('推开门。');
+        expect(appendStoryAffinityInputs('推开门。', [{ delta: 0, reason: '' }])).toBe('推开门。');
     });
 
     it('多人关系备注按角色分别发送并要求逐人输出双向五维面板', () => {

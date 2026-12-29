@@ -15,5 +15,4 @@
 .sar-module-monitor-person,.sar-module-monitor-detail{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sar-module-monitor-person strong{font-size:12px;overflow-wrap:anywhere}.sar-module-monitor-person>span{font-size:11px;white-space:nowrap;color:#546956;font-variant-numeric:tabular-nums}
 .sar-module-monitor-detail{font-size:12px;min-height:44px}.sar-module-monitor-detail>span{overflow-wrap:anywhere}.sar-module-monitor-detail button{flex-shrink:0;min-height:44px;padding:0 0 0 8px;border:0;background:none;text-decoration:underline;text-underline-offset:3px;font-size:12px}
-.sar-module-monitor-detail small{font-size:11px;flex-shrink:0;color:#647366}
 .sar-module-monitor-body p{margin:0;padding:9px 14px 12px;font-size:12px;line-height:1.7;color:#5c6a60;border-top:1px solid #d4d9ce}

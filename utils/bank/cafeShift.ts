@@ -58,7 +58,6 @@ export function resolveShiftChoice(state: BankFullState, date: string, choiceInd
     const choice = shift?.choices?.[choiceIndex];
     if (!studio || !issue || !shift || !choice || shift.chosenIndex !== undefined) return state;
 
-    const claimBonus = !shift.bonusClaimed;
     const nextRelations = { ...studio.petRelations };
     if (choice.relationDelta && shift.actorIds?.length === 2) {
         const [a, b] = shift.actorIds;
@@ -71,7 +70,6 @@ export function resolveShiftChoice(state: BankFullState, date: string, choiceInd
     const updatedShift: CafeShiftStory = {
         ...shift,
         chosenIndex: choiceIndex,
-        bonusClaimed: true,
         body: choice.body,
     };
 
@@ -79,7 +77,7 @@ export function resolveShiftChoice(state: BankFullState, date: string, choiceInd
         ...state,
         shop: {
             ...state.shop,
-            actionPoints: state.shop.actionPoints + (claimBonus ? shiftDecisionReward : 0),
+            actionPoints: state.shop.actionPoints + shiftDecisionReward,
             patisserieStudio: {
                 ...studio,
                 petRelations: nextRelations,

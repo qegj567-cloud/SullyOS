@@ -127,11 +127,6 @@ const FLOOR_PRESETS = [
     { name: '素色地毯', value: '#d1d5db' },
 ];
 
-const DEFAULT_FURNITURE: RoomItem[] = [
-    { id: 'desk', name: '书桌', type: 'furniture', image: ASSET_LIBRARY.furniture[1].image, x: 20, y: 55, scale: 1.2, rotation: 0, isInteractive: true, descriptionPrompt: '这里是书桌，可能乱糟糟的，也可能整整齐齐。' },
-    { id: 'plant', name: '盆栽', type: 'decor', image: ASSET_LIBRARY.decor[0].image, x: 85, y: 40, scale: 0.8, rotation: 0, isInteractive: true, descriptionPrompt: '角落里的植物。' },
-];
-
 // User-provided layout (Perfectly aligned!)
 const SULLY_FURNITURE: RoomItem[] = [
   {
@@ -1796,7 +1791,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 {homeTab === 'worldHome' ? (
                     /* 家园分区：直接内嵌大世界本体，保持顶部三栏（不再跳走/不再多一层封面） */
                     <div className={`-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] relative z-10 flex-1 min-h-0 overflow-hidden ${worldHomeFull ? '' : 'mt-3'}`}>
-                        <WorldHomeApp key={worldShortcut.sequence} embedded launchWorldId={worldShortcut.id}
+                        <WorldHomeApp key={worldShortcut.sequence} launchWorldId={worldShortcut.id}
                             onLaunchConsumed={() => setWorldShortcut(previous => ({ ...previous, id: undefined }))} onFullscreen={setWorldHomeFull} />
                     </div>
                 ) : (

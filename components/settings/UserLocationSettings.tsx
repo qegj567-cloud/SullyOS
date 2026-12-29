@@ -13,22 +13,20 @@ import { getUserLocationPreview } from '../../utils/userLocation';
 import { MAX_PRIVACY_REGIONS, type UserLocationConfig, type UserPrivacyRegion } from '../../utils/userLocationPrivacy';
 
 export const awarenessSections = {"holidays":"节假日","weather":"天气","news":"新闻与网页读取","notion":"Notion","feishu":"飞书","xhs":"小红书","orders":"点单服务"} as const;
-export type UserLocationSettingsPage = keyof typeof awarenessSections | 'calls' | 'characters' | 'main' | 'location' | 'regions' | 'amap' | 'geoapify' | 'about';
+export type UserLocationSettingsPage = keyof typeof awarenessSections | 'characters' | 'location' | 'regions' | 'about';
 export const USER_LOCATION_PAGE_TITLES: Record<UserLocationSettingsPage, string> = {
-    ...awarenessSections, calls: '感知调用详细设定', characters: '定位可见角色', main: '实时感知配置', location: '真实定位', regions: '隐藏地点', amap: '高德 API', geoapify: '全球街道 · Geoapify', about: '定位说明',
+    ...awarenessSections, characters: '定位可见角色', location: '真实定位', regions: '隐藏地点', about: '定位说明',
 };
-export const getUserLocationParentPage = (page: UserLocationSettingsPage): UserLocationSettingsPage =>
-    page in awarenessSections || page === 'location' || page === 'main' ? 'main' : 'location';
 
 // 折叠说明保留 <details> 的语义，但藏掉浏览器默认三角，换成和设置页其他折叠行一样的箭头
 const FOLD_SUMMARY = 'flex cursor-pointer list-none items-center gap-1.5 py-2 text-primary-text [&::-webkit-details-marker]:hidden';
 const FOLD_ARROW = <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" aria-hidden="true" className="h-3 w-3 shrink-0 opacity-60 transition-transform group-open:rotate-180"><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>;
 
-export default function UserLocationSettings({ value, onChange, onSave, page, onNavigate, onBusyChange, userName, hideBack = false, characters = [] }: {
+export default function UserLocationSettings({ value, onChange, onSave, page, onNavigate, onBusyChange, userName, characters = [] }: {
     value: UserLocationConfig; onChange: (config: UserLocationConfig) => void; onSave: () => boolean;
     page: UserLocationSettingsPage; onNavigate: (page: UserLocationSettingsPage) => void;
     onBusyChange?: (busy: boolean) => void;
-    hideBack?: boolean; userName?: string; characters?: Pick<CharacterProfile, 'id'|'name'|'avatar'>[];
+    userName?: string; characters?: Pick<CharacterProfile, 'id'|'name'|'avatar'>[];
 }) {
     const [busy, setBusy] = useState(false), [message, setMessage] = useState('');
     const [previewText, setPreviewText] = useState('');
@@ -39,8 +37,8 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
     useEffect(() => { setPreviewText(''); setFailureHint(''); setPreviewSource(undefined); }, [value, userName]);
     useLocalBackHandler(() => {
         if (busy) return true;
-        if (page === 'main' || (hideBack && page === 'location')) return false;
-        onNavigate(getUserLocationParentPage(page)); return true;
+        if (page === 'location') return false;
+        onNavigate('location'); return true;
     }, 40);
     const updateRegion = (id: string, patch: Partial<UserPrivacyRegion>) => onChange({ ...value, regions: value.regions.map(region => region.id === id ? { ...region, ...patch } : region) });
     const addCurrentRegion = async () => {
@@ -71,9 +69,7 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
     const addManual = () => onChange({ ...value, regions: [...value.regions, { id: crypto.randomUUID(), name: '隐藏地点', latitude: NaN, longitude: NaN, radiusKm: 3 }] });
     const pageLink = (target: UserLocationSettingsPage, title: string, detail: string) => <button type="button" disabled={busy} onClick={() => onNavigate(target)} className="flex min-h-14 w-full items-center justify-between gap-3 border-b border-slate-200 py-3 text-left disabled:opacity-40"><span><span className="block text-xs font-bold text-slate-700">{title}</span><span className="mt-1 block text-xs text-slate-500">{detail}</span></span><span aria-hidden="true" className="text-xl text-slate-400">›</span></button>;
     return <section className="space-y-3">
-        {!hideBack && page !== 'main' && <button type="button" disabled={busy} onClick={() => onNavigate(getUserLocationParentPage(page))} className="min-h-11 text-xs text-primary-text disabled:opacity-40">{getUserLocationParentPage(page) === 'main' ? '‹ 返回实时感知' : '‹ 返回真实定位'}</button>}
-        {(page === 'main' || page === 'location') && <label className="flex items-center justify-between gap-3"><span className="text-sm font-bold text-slate-700">真实定位</span><Switch aria-label="开启真实定位" checked={value.enabled} disabled={busy} onChange={next => onChange({ ...value, enabled: next })} /></label>}
-        {page === 'main' && value.enabled && <button type="button" disabled={busy} onClick={() => onNavigate('location')} className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-xs text-primary-text disabled:opacity-40"><span>设置与预览</span><span aria-hidden="true" className="text-xl">›</span></button>}
+        {page === 'location' && <label className="flex items-center justify-between gap-3"><span className="text-sm font-bold text-slate-700">真实定位</span><Switch aria-label="开启真实定位" checked={value.enabled} disabled={busy} onChange={next => onChange({ ...value, enabled: next })} /></label>}
         {page === 'location' && value.enabled && <>
         <label className="block"><span className={FIELD_LABEL_CLASS}>定位方式</span><select aria-label="定位方式" value={value.provider || 'basic'} disabled={busy} onChange={event => { const provider = event.target.value as NonNullable<UserLocationConfig['provider']>; setMessage(''); onChange({ ...value, provider }); setShowKey(false); }} className={FIELD_CLASS}><option value="basic">免费 · 全球大概地区，无需 Key</option><option value="amap">高德 · 街道和附近地点，需填写 Key</option><option value="geoapify">全球 · 街道地址，Geoapify 免费 Key</option></select></label>
         {value.provider === 'amap' && <div className="space-y-3">

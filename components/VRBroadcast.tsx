@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 /**
  * 「彼方」大世界喇叭 —— 当某角色正在登入彼方、调用 API 行动时，
@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
  * vr-session-start / vr-session-end 事件，全局挂载（App 根级）。
  */
 
-interface ActiveSession { charId: string; charName: string; room: string; novelTitle?: string; }
+interface ActiveSession { charId: string; charName: string; room: string; }
 
 const ROOM_LABEL: Record<string, { name: string }> = {
     library: { name: '图书馆' },
@@ -17,7 +17,6 @@ const ROOM_LABEL: Record<string, { name: string }> = {
 
 const VRBroadcast: React.FC = () => {
     const [active, setActive] = useState<ActiveSession[]>([]);
-    const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         const onStart = (e: Event) => {
@@ -35,7 +34,6 @@ const VRBroadcast: React.FC = () => {
         return () => {
             window.removeEventListener('vr-session-start', onStart);
             window.removeEventListener('vr-session-end', onEnd);
-            if (hideTimer.current) clearTimeout(hideTimer.current);
         };
     }, []);
 
@@ -66,7 +64,6 @@ const VRBroadcast: React.FC = () => {
                 <span className="relative text-[12px] opacity-80 sully-pill-icon" style={{ filter: 'drop-shadow(0 0 5px rgba(180,195,255,.6))' }}>✦</span>
                 <span className="relative text-[11px] tracking-[0.04em] text-white/90 whitespace-nowrap font-light sully-pill-title">
                     <span className="text-amber-200/90 font-normal">{cur.charName}</span>{extra} 正漫游于彼方 · {room.name}
-                    {cur.novelTitle ? ` 读《${cur.novelTitle}》` : ''}
                 </span>
                 <span className="relative flex gap-1 sully-pill-dots">
                     {[0, 1, 2].map(i => (

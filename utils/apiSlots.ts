@@ -317,27 +317,7 @@ export function autoBindUniquePreset<T extends DialogueApiConfig>(
   return { slot: next, boundPresetId: matched.id };
 }
 
-// ─── 非 React 共享存储读取与版本号通知（供云端凭据同步与非组件调用链直接读取最新值） ───
-
-let configVersion = 1;
-const listeners = new Set<() => void>();
-
-export function getApiConfigVersion(): number {
-  return configVersion;
-}
-
-export function bumpApiConfigVersion(): number {
-  configVersion += 1;
-  for (const listener of listeners) {
-    try { listener(); } catch (err) { console.warn('[apiSlots] listener error', err); }
-  }
-  return configVersion;
-}
-
-export function subscribeApiSlotChanges(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
+// ─── 非 React 共享存储读取（供云端凭据同步与非组件调用链直接读取最新值） ───
 
 export function readStoredPresets(): ApiPreset[] {
   try {

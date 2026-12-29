@@ -490,8 +490,6 @@ describe('theme contrast & style inheritance boundaries', () => {
             selectedCount: 0,
             onCancelSelection: noop,
             activeCharacter: { id: 'c1', name: '示例角色', avatar: '' },
-            isTyping: false,
-            isSummarizing: false,
             statusText: '在线',
             onClose: noop,
             onTriggerAI: noop,
@@ -513,8 +511,6 @@ describe('theme contrast & style inheritance boundaries', () => {
             selectedCount: 0,
             onCancelSelection: noop,
             activeCharacter: { id: 'g1', name: '测试群', avatar: '' },
-            isTyping: false,
-            isSummarizing: false,
             statusText: '3 成员',
             onClose: noop,
             onTriggerAI: noop,
@@ -543,7 +539,7 @@ describe('theme contrast & style inheritance boundaries', () => {
   });
 
   it('shields dark overlays (including self-elements and descendants) from CALL_LIGHT_THEME_CSS and styles optgroup options', async () => {
-    const baseUtilities = '.text-white{color:#fff}.text-white\\/70{color:rgba(255,255,255,0.7)}.text-white\\/28{color:rgba(255,255,255,0.28)}';
+    const baseUtilities = '.text-white{color:#fff}.text-white\\/70{color:rgba(255,255,255,0.7)}';
 
     await act(async () => {
       root.render(
@@ -599,8 +595,6 @@ describe('theme contrast & style inheritance boundaries', () => {
     expect(live2dSource).toContain('[&_option]:bg-[#12101b] [&_option]:text-white');
 
     expect(CALL_LIGHT_THEME_CSS).toContain('.sully-call-light .sully-stage-dark{color-scheme:dark}');
-    expect(CALL_LIGHT_THEME_CSS).toContain('.sully-call-light .text-white\\/25');
-    expect(CALL_LIGHT_THEME_CSS).toContain('.sully-call-light .text-white\\/28');
 
     // Light-mode CallApp group filter chip keeps its on-primary foreground (white here) & preferences switch thumb keeps white background
     await act(async () => {

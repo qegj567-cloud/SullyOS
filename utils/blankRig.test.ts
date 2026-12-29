@@ -2,7 +2,6 @@ import {describe,it,expect} from 'vitest';
 import * as T from 'three';
 import {createBlankBody} from '../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../apps/room3d/chibi/blankRig';
-import {dressBlankBody} from '../apps/room3d/chibi/blankClothes';
 import {dressHoodie} from '../apps/room3d/chibi/hoodieClothes';
 import {BLANK_SCALE} from '../apps/room3d/chibi/blankBody';
 import sourceBody from '../apps/room3d/chibi/blankBody.json';
@@ -42,19 +41,6 @@ describe('Blank Buddy skinning',()=>{
     }
    }
    outfit.setVisible(false);expect(Array.from(rig.mesh.geometry.index!.array)).toEqual(original);
-  }finally{outfit.resources.forEach(r=>r.dispose());dispose();}
- });
- it('skins the garment on the same skeleton and restores covered body faces when removed',()=>{
-  const {rig,dispose}=setup(),index=Array.from(rig.mesh.geometry.index!.array),groups=rig.mesh.geometry.groups.map(g=>({...g}));
-  const outfit=dressBlankBody(rig);
-  try{
-   expect(outfit.mesh.skeleton).toBe(rig.skeleton);
-   expect(rig.mesh.geometry.index!.count).toBeLessThan(index.length);
-   const g=outfit.mesh.geometry,w=g.attributes.skinWeight,v=new T.Vector3();
-   for(const pose of ['relaxed','arm','knee'] as const){rig.setPose(pose);outfit.mesh.updateWorldMatrix(true,false);
-    for(let i=0;i<g.attributes.position.count;i++){outfit.mesh.getVertexPosition(i,v);expect(Number.isFinite(v.lengthSq())).toBe(true);expect(w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)).toBeCloseTo(1,5);}
-   }
-   outfit.setVisible(false);expect(Array.from(rig.mesh.geometry.index!.array)).toEqual(index);expect(rig.mesh.geometry.groups).toEqual(groups);
   }finally{outfit.resources.forEach(r=>r.dispose());dispose();}
  });
  it('binds all vertices with normalized valid influences without changing the approved rest shape',()=>{

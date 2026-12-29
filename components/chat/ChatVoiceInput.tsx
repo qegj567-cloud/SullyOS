@@ -36,7 +36,7 @@ export default function ChatVoiceInput({ config, ...actions }: Omit<VoiceDialogP
     return <ChatVoiceDialog {...actions} listen={listen} />;
 }
 
-export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
+function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
     const [label, setLabel] = useState('按住说话');
     const [draft, setDraft] = useState('');
     const [error, setError] = useState('');

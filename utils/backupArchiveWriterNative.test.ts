@@ -16,7 +16,6 @@ const fs = vi.hoisted(() => ({
 }));
 vi.mock('./backupTempFile', () => ({
     isBackupTempFileSupported: async () => { throw new Error('写原生文件时不该探测 OPFS'); },
-    checkBackupSpace: async () => null,
     createBackupTempFile: async () => { throw new Error('写原生文件时不该建 OPFS 临时文件'); },
 }));
 vi.mock('@capacitor/filesystem', () => {

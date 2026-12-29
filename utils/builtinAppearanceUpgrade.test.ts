@@ -33,7 +33,7 @@ async function oldIcons() {
 }
 it('recognizes stored original image bytes, persists the new portable icon once, and preserves all existing assets', async () => {
     const icons = await oldIcons();await DB.saveAsset('wallpaper', 'my-wallpaper');
-    const before = await DB.getAllAssets();
+    const before = await DB.getRawStoreData('assets');
     const added = await upgradeBuiltinSullyBibiIcon(icons);
     expect(added).toMatch(/^blobref:/);expect(await DB.getAsset('icon_friend_feed')).toBe(added);
     expect(Buffer.from(await (await getBlobForRef(added!))!.arrayBuffer())).toEqual(bytes('icon-friend_feed.webp'));

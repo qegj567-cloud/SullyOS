@@ -3,11 +3,11 @@ import * as T from 'three';
 import {createBlankBody} from '../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../apps/room3d/chibi/blankRig';
 import {createBlankMotion} from '../apps/room3d/chibi/blankMotion';
-import {createMeshySampler,meshyMotions,meshySelections} from '../apps/room3d/chibi/meshyMotions';
+import {createMeshySampler,meshyMotions,type MeshyMotion} from '../apps/room3d/chibi/meshyMotions';
 
 it('keeps the eight approved source identities and holds one-shot endpoints',()=>{
- expect(meshySelections.map(s=>s[0])).toEqual(['01','04','06','07','08','09','10','13']);
- for(const [,id]of meshySelections){
+ expect(Object.keys(meshyMotions)).toEqual(['sleep','sit-alternate','dress-once','coffee-drink','wave-alternate-1','wave-alternate-2','walk','yoga']);
+ for(const id of Object.keys(meshyMotions) as MeshyMotion[]){
   const clip=meshyMotions[id],pose=Object.fromEntries(Object.keys(clip.tracks).map(n=>[n,new T.Quaternion()])),root=new T.Vector3(),sample=createMeshySampler(id);
   expect(clip.sourceSha256).toMatch(/^[a-f0-9]{64}$/);sample(clip.duration,pose,root);const end=pose.hips.clone(),position=root.clone();
   sample(clip.duration+5,pose,root);expect(pose.hips.angleTo(end)).toBeLessThan(1e-6);expect(root.distanceTo(position)).toBeLessThan(1e-6);

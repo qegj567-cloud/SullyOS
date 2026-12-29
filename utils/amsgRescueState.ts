@@ -6,10 +6,7 @@
 //
 // 完整的设计与取舍见 docs/amsg2-rescue.md。
 
-/** Worker 环境变量名：设了（且够长）就开启救援页。 */
-export const AMSG_RESCUE_TOKEN_ENV = 'AMSG_RESCUE_TOKEN';
-
-/** 救援口令最短长度。短于它视为没开启，防止弱口令被猜中。 */
+/** 救援口令（Worker 环境变量 AMSG_RESCUE_TOKEN）最短长度。短于它视为没开启，防止弱口令被猜中。 */
 export const AMSG_RESCUE_TOKEN_MIN_LENGTH = 16;
 
 /** 救援模式开着、或最近一次活动距今不超过这么久，前端就要警告。 */

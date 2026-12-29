@@ -27,8 +27,6 @@ export interface ParsedPsdPart {
     tintable: boolean;
     /** 部件本体（透明 PNG data URL，画布尺寸） */
     src: string;
-    /** @deprecated 旧「正片叠底=投影层」机制的产物，新导入不再产出；字段保留仅为下游类型兼容。 */
-    shadowSrc?: string;
     warnings: string[];
 }
 
@@ -36,8 +34,6 @@ export interface PsdImportResult {
     parts: ParsedPsdPart[];
     /** 全局提示（画布尺寸不对之类） */
     warnings: string[];
-    docWidth: number;
-    docHeight: number;
 }
 
 /** 类目别名 → key（与 character_creator.html 的 PARTS key 对应） */
@@ -201,5 +197,5 @@ export async function parseCreatorPsd(buffer: ArrayBuffer): Promise<PsdImportRes
     }
 
     if (!parts.length) warnings.push('未解析出任何部件：请确认结构为"顶层组=类目，组内每个图层=一个部件"');
-    return { parts, warnings, docWidth: W, docHeight: H };
+    return { parts, warnings };
 }

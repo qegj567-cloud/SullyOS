@@ -29,15 +29,15 @@ interface Props {
 }
 
 // Category definitions with icons and colors
-const CATEGORIES: Record<string, { icon: Icon; label: string; color: string; gradient: string }> = {
-    food: { icon: ForkKnife, label: '餐饮', color: '#FF7043', gradient: 'from-orange-400 to-red-500' },
-    transport: { icon: Bus, label: '交通', color: '#42A5F5', gradient: 'from-blue-400 to-indigo-500' },
-    shopping: { icon: ShoppingBag, label: '购物', color: '#AB47BC', gradient: 'from-purple-400 to-pink-500' },
-    entertainment: { icon: GameController, label: '娱乐', color: '#66BB6A', gradient: 'from-green-400 to-teal-500' },
-    bills: { icon: Receipt, label: '账单', color: '#FFA726', gradient: 'from-yellow-400 to-orange-500' },
-    health: { icon: Pill, label: '医疗', color: '#EF5350', gradient: 'from-red-400 to-rose-500' },
-    education: { icon: Books, label: '学习', color: '#5C6BC0', gradient: 'from-indigo-400 to-purple-500' },
-    other: { icon: Package, label: '其他', color: '#78909C', gradient: 'from-gray-400 to-slate-500' }
+const CATEGORIES: Record<string, { icon: Icon; label: string; color: string }> = {
+    food: { icon: ForkKnife, label: '餐饮', color: '#FF7043' },
+    transport: { icon: Bus, label: '交通', color: '#42A5F5' },
+    shopping: { icon: ShoppingBag, label: '购物', color: '#AB47BC' },
+    entertainment: { icon: GameController, label: '娱乐', color: '#66BB6A' },
+    bills: { icon: Receipt, label: '账单', color: '#FFA726' },
+    health: { icon: Pill, label: '医疗', color: '#EF5350' },
+    education: { icon: Books, label: '学习', color: '#5C6BC0' },
+    other: { icon: Package, label: '其他', color: '#78909C' }
 };
 
 const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDeleteTx, apiConfig, dailyBudget = 100 }) => {

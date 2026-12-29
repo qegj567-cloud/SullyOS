@@ -978,7 +978,7 @@ function validateCallB(parsed: any): parsed is Like520CallBResult {
 
 interface CallOptions<T> {
     label: string;
-    purpose?: string;
+    purpose: string;
     apiConfig: ApiConfig;
     characterContext: Omit<CharacterContextInput, 'scene'>;
     userPrompt: string;
@@ -1013,7 +1013,7 @@ async function callLike520LLM<T>(opts: CallOptions<T>): Promise<T> {
         appName: '520特别活动',
         charId: char.id,
         charName: char.name,
-        purpose: opts.purpose || '520活动剧情生成',
+        purpose: opts.purpose,
     });
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) throw new Error('模型返回内容为空。请重试。');

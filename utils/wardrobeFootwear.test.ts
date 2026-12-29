@@ -80,7 +80,7 @@ describe('footwear on the current body',()=>{
   const outfit=await dressApprovedWardrobe(rig,{shoes:'shoe-geta'});
   animate(0,'walk','standing');for(let t=1;t<=60;t++)animate(t/30,'walk','standing');
   expect(root.position.y).toBeCloseTo(.18,5);
-  animate(3,'sit','seated');for(let t=1;t<=60;t++)animate(3+t/30,'sit','seated');
+  animate(3,'idle','seated');for(let t=1;t<=60;t++)animate(3+t/30,'idle','seated');
   expect(root.userData.wardrobeLift.applied).toBeLessThan(.001);
   const seatedY=root.position.y;outfit.dispose();expect(root.position.y).toBeCloseTo(seatedY,3);
  });

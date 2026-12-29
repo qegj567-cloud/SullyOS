@@ -85,16 +85,8 @@ export async function changeMusicAlbum(songOrId: Song | number, select = false) 
   }
   const afterAlbum = JSON.stringify(album);
   const afterQueue = beforeQueue !== null || select ? serializeMusicQueue(state, album) : null;
-  // 两个键同批提交。旧版同步 Storage 在第二次写入抛错时也要恢复专辑。
+  // 两个键在同一批里提交，写库失败时一起回退。
   if (afterAlbum !== beforeAlbum) localStorage.setItem(LS_LOCAL_ALBUM_KEY, afterAlbum);
-  try {
-    if (afterQueue !== null && afterQueue !== beforeQueue) localStorage.setItem(LS_STATE_KEY, afterQueue);
-  } catch (error) {
-    if (afterAlbum !== beforeAlbum && localStorage.getItem(LS_LOCAL_ALBUM_KEY) === afterAlbum) {
-      if (beforeAlbum === null) localStorage.removeItem(LS_LOCAL_ALBUM_KEY);
-      else localStorage.setItem(LS_LOCAL_ALBUM_KEY, beforeAlbum);
-    }
-    throw error;
-  }
+  if (afterQueue !== null && afterQueue !== beforeQueue) localStorage.setItem(LS_STATE_KEY, afterQueue);
   await flushLocalDocuments();
 }

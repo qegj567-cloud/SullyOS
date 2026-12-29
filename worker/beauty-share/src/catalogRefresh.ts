@@ -65,11 +65,9 @@ export class CatalogRefresh {
 }
 
 export function catalogJob(env: Env, request: Request) {
-  if (!env.CATALOG_REFRESH) throw Error('Catalog refresh binding missing');
   return env.CATALOG_REFRESH.get(env.CATALOG_REFRESH.idFromName('public-catalog')).fetch(request);
 }
 export async function catalogMutation<T>(env: Env, mutate: () => Promise<T>): Promise<T> {
-  if (!env.CATALOG) return mutate();
   const ticket = crypto.randomUUID();
   const send = (action: string) => catalogJob(env, new Request('https://catalog.internal/job', {
     method: 'POST', body: JSON.stringify({ action, ticket }),

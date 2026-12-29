@@ -9,7 +9,7 @@ import {connectedWeiboProfile, friendAccounts, resolveFriendFeedSettings,type We
 import {formatUnknownError} from './errorSelfCheck';
 import {summarizeHtmlErrorBody} from './networkFailureDiagnosis';
 import {packageHas} from './iosPackage';
-const KEY='sully:weibo-session:v2', LEGACY_KEY='sully:weibo-session:v1';
+const KEY='sully:weibo-session:v2';
 const CONNECTION_LIFETIME=24*60*60*1000;
 export const WEIBO_CONNECTION_CHANGED='sully:weibo-connection-changed';
 export interface WeiboSession {
@@ -39,13 +39,13 @@ function validSession(s:WeiboSession):boolean {
         && Array.isArray(s.cookies) && s.cookies.length<=40 && JSON.stringify(s.cookies).length<=14000
         && s.cookies.every(c=>c&&typeof c.name==='string'&&typeof c.value==='string'&&typeof c.domain==='string'&&typeof c.path==='string'&&typeof c.hostOnly==='boolean');
 }
-export function disconnectWeibo() {epoch++; try {sessionStorage.removeItem(KEY);sessionStorage.removeItem(LEGACY_KEY);} catch {} if(typeof window!=='undefined') window.dispatchEvent(new Event(WEIBO_CONNECTION_CHANGED));}
+export function disconnectWeibo() {epoch++; try {sessionStorage.removeItem(KEY);} catch {} if(typeof window!=='undefined') window.dispatchEvent(new Event(WEIBO_CONNECTION_CHANGED));}
 if(typeof window!=='undefined') {window.addEventListener(PROXY_WORKER_CHANGED_EVENT,disconnectWeibo);
     window.addEventListener('storage',e=>{if(e.key==='sully_proxy_worker_url_v1' || e.key===null) disconnectWeibo();});}
 export function readWeiboConnection():WeiboConnection|undefined {
     // iOS 安装包不带微博接入（docs/ios-package.md）：一律视为未连接，也不清掉别的标签页可能留下的会话。
     if(!packageHas('weibo'))return undefined;
-    try {sessionStorage.removeItem(LEGACY_KEY);const c=JSON.parse(sessionStorage.getItem(KEY)||'null');
+    try {const c=JSON.parse(sessionStorage.getItem(KEY)||'null');
         const now=Date.now();
         if(c && c.proxy===getProxyWorkerUrl() && validSession(c.session) && c.session.kind==='account' && c.uid===c.session.uid
             && Number.isSafeInteger(c.expires) && c.expires>now && c.expires<=now+CONNECTION_LIFETIME)return c;
@@ -190,13 +190,6 @@ export async function syncWeiboOwnPosts(circleId:string,older=false,signal?:Abor
     });
     return syncWeibo(circleId,'user',older,signal);
 }
-/** Browse real profiles without importing their entire history into the home feed. */
-export async function readWeiboProfilePosts(uid:string,page=1,signal?:AbortSignal) {
-    uid=parseWeiboUid(uid);const result=await fetchWeibo('posts',{uid,page},signal);
-    if(!Array.isArray(result.posts)||result.posts.length>50||!result.posts.every(p=>isFriendFeedSource(p)&&p.platform==='weibo'&&p.accountId===uid))throw Error('微博主页内容格式不正确');
-    if(result.nextPage!==null&&(!Number.isInteger(result.nextPage)||result.nextPage!<=page||result.nextPage!>200))throw Error('微博主页分页格式不正确');
-    return {posts:result.posts,nextPage:result.nextPage!};
-}
 export async function readWeiboOriginalComments(uid:string,mid:string,cursor='0',signal?:AbortSignal) {
     const result=await fetchWeibo('comments',{uid:parseWeiboUid(uid),mid,cursor},signal);
     if(!Array.isArray(result.comments)||result.comments.length>120||!result.comments.every(isWeiboOriginalComment)
@@ -215,7 +208,6 @@ async function syncWeiboIdentity(signal?:AbortSignal) {
     });
     signal?.throwIfAborted();
     if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换，请重新同步');
-    return connection;
 }
 /** Default after login: the real home timeline from accounts the user follows. */
 export async function syncWeiboHome(circleId:string,signal?:AbortSignal) {
@@ -227,14 +219,6 @@ export async function syncWeiboHome(circleId:string,signal?:AbortSignal) {
     signal?.throwIfAborted();
     if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换，请重新同步');
     return {...await syncWeibo(circleId,'following',false,signal),profileError};
-}
-/** Only the explicit own-profile control binds and reads the user's own posts. */
-export async function syncMyWeibo(circleId:string,signal?:AbortSignal) {
-    const connection=await syncWeiboIdentity(signal);
-    await saveWeiboBinding('user',connection.uid);
-    signal?.throwIfAborted();
-    if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换，请重新同步');
-    return syncWeibo(circleId,'user',false,signal);
 }
 const commentReads = new Map<string,Promise<void>>();
 /** Read-only import; no reply jobs, activity notices, or memory cards. */

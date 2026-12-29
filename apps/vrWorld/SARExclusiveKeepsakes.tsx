@@ -20,12 +20,6 @@ export function SARExclusiveKeepsakes({ market, backRef, onDetailChange }: { mar
     useEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [filter, currentPage, selectedId]);
     useEffect(() => { onDetailChange(selected?.title||null); return ()=>onDetailChange(null); }, [selected?.title,onDetailChange]);
     useEffect(() => { backRef.current = () => { if (!selectedId) return false; setSelectedId(null); return true; }; return () => { backRef.current = null; }; }, [selectedId]);
-    useEffect(() => {
-        const host = window as Window & { render_game_to_text?: () => string };
-        const render = () => JSON.stringify({ mode: 'sar-exclusive-keepsakes', filter, selectedId, page: currentPage + 1, pages, entries: matches.map(item => ({ id: item.id, title: item.title, npc: item.npc })) });
-        host.render_game_to_text = render;
-        return () => { if (host.render_game_to_text === render) delete host.render_game_to_text; };
-    }, [entries, filter, selectedId, currentPage]);
     if (selected?.souvenir) return <SARFamiliarityKeepsake embedded item={selected.souvenir} onClose={() => setSelectedId(null)}/>;
     return <>
         <main ref={scroll} className="sar-hub-warehouse sar-exclusive-shelf">

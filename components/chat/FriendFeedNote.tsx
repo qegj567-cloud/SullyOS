@@ -1,6 +1,6 @@
 import React from 'react';
 import {ChatCircle} from '@phosphor-icons/react';
-import type {FriendFeedCommentNote} from '../../utils/friendFeedEmotion';
+import type {FriendFeedCommentNote} from '../../utils/friendFeedNotes';
 import './friendFeedNote.css';
 
 /** A quiet timeline annotation: one preview line, details only when requested. */

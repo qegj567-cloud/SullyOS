@@ -408,8 +408,6 @@ describe('SAR Chat 特殊格式气泡对齐', () => {
             target: 'character',
             phase: 'active',
             surface,
-            canonicalField: 'content',
-            surfaceField: 'metadata.sarModuleSurface.surface',
         };
 
         await applyAssistantPostProcessing(canonical, ctx);

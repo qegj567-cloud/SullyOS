@@ -48,7 +48,7 @@ try{
         }else{
             assert.equal(actual.sar.club,undefined);assert.equal(actual.sar.fishingMarket,undefined);
             assert.deepEqual(actual.input, await target.page.evaluate(async () => (await import('/utils/chatInputPreferences.ts')).DEFAULT_CHAT_INPUT_PREFERENCES));
-            assert.deepEqual(actual.flags,{anniversary:null,release:null});
+            assert.deepEqual(actual.flags,{anniversary:null});
         }
         if(mode!=='media_only'){
             assert.deepEqual(actual.input,expected.input);assert.deepEqual(actual.flags,expected.flags);

@@ -189,9 +189,6 @@ export async function markHomeSecretsSeen(charId: string, ids: string[]) {
     await mutate(charId, state => {for (const secret of state.secrets) if (ids.includes(secret.id)) secret.seen = true;});
 }
 
-// Compatibility for callers: secrets enter only through ranged history.
-export async function buildHomeSecretsContext(_charId: string): Promise<string> {return '';}
-
 export async function readSecretNotes(charId: string): Promise<Message[]> {
     const db = await openDB();
     return new Promise((resolve, reject) => {

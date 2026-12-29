@@ -19,7 +19,7 @@ import { isAnthropicEndpoint, readLlmResponseText, statusInOkBody, type LlmReque
 import { normalizeAssistantCompletion, readAssistantMessage, splitInlineThinking } from './assistantThinking';
 import { SseAssembler, formatApiErrorPayload, isSseResponseText, parseSseToCompletion, type SseFeedDelta, type SseStreamErrorInfo } from './sseCompletion';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
-import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readFinishReason, readRequestMaxTokens } from './outputLimit';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readRequestMaxTokens } from './outputLimit';
 import { hasProviderConsent } from './providerConsent';
 import { annotateFailure, explainFailure, isNotRetryable, isShownInPlace, type RetryTicket, type RetryTicketInit, type ShownInPlaceInit } from './requestFailure';
 import { LLM_RETRY_LIMIT, llmRetryDelay, type LlmFailure } from './llmRetry';
@@ -65,7 +65,7 @@ export type SafeFetchInit = LlmRequestInit & ShownInPlaceInit & {
  */
 function assertOutputNotCutOff(data: any, maxTokens: number | undefined, options?: OutputLimitOptions): void {
     if (options?.allowEmptyAtOutputLimit || !isEmptyCompletionAtOutputLimit(data)) return;
-    throw createOutputLimitError({ finishReason: readFinishReason(data), maxTokens, fixed: options?.fixedOutputLimit });
+    throw createOutputLimitError({ maxTokens, fixed: options?.fixedOutputLimit });
 }
 
 async function readResponseBody(response: Response, info?: LlmResponseInfo, onChunk?: () => void): Promise<any> {

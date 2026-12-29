@@ -19,7 +19,7 @@ it('生成方式默认自动，切换后交出新值；暂无日程或只有固�
     const render = (char: object, scheduleData: Partial<DailySchedule> | null = null, generating = false) => act(async () => root.render(
         createElement(ChatModals, { modalType: 'schedule', setModalType: vi.fn(), activeCharacter: { id: 'c', name: '小明', ...char }, isScheduleFeatureEnabled: true, isScheduleGenerating: generating,
             onScheduleModeChange: onMode, onScheduleStyleChange: vi.fn(), onScheduleReroll: onReroll, scheduleData,
-            emojis: [], categories: [], messages: [], allCharacters: [], archivePrompts: [], newCategoryName: '', editContent: '' } as any)));
+            emojis: [], categories: [], allCharacters: [], archivePrompts: [], newCategoryName: '', editContent: '' } as any)));
     const text = () => document.body.textContent!;
     const buttons = (label: string) => [...document.body.querySelectorAll('button')].filter(node => node.textContent!.trim() === label);
     const checked = () => document.body.querySelector('[aria-label="日程生成方式"] [aria-checked="true"]')!.textContent;

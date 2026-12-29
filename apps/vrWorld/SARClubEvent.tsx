@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import SARClubRoom from './SARClubRoom';
 import { SARDialogueWindow, visibleDialogueChoices } from './SARDialogueWindow';
 import {keepDialogueGuest} from '../../utils/vrWorld/sarDialogueStaging';
-import type {CharacterProfile} from '../../types';
 import { CaretRight } from '@phosphor-icons/react';
 import {
     getSARDialogueNode,
@@ -10,7 +8,6 @@ import {
     type SARDialogueChoice,
     type SARIntroReaction,
     type SARNpcPreference,
-    type SARRoomView,
 } from '../../utils/vrWorld/sarClub';
 
 
@@ -49,22 +46,6 @@ export const SARUpdateModal: React.FC<{
         </div>
     </div>
 );
-
-export const SARClubStage: React.FC<{
-    npcEnabled: boolean;
-    caianMet: boolean;
-    onTalkToCaian: () => void;
-    onTalkToAiven?: () => void;
-    occupants?: CharacterProfile[];
-    onSelectCharacter?: (char:CharacterProfile) => void;
-    onOpenGacha: () => void;
-    onOpenCabinet: () => void;
-    onOpenModuleShop: () => void;
-    onOpenFishingMarket: (entry: 'water' | 'board' | 'garden') => void;
-    fullPage?: boolean;
-    labelsHidden?: boolean;
-    roomView?: SARRoomView;
-}> = ({fullPage:_,...props}) => <SARClubRoom {...props}/>;
 
 export const SARCaianDialogue: React.FC<{
     onClose: () => void;

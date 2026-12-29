@@ -190,7 +190,6 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     }, [activeEntry?.id, addToast, deletingEntry, deletingStory, deleteLabel, deletingLine, remoteVectorConfig]);
 
     const selectMask = useCallback((selection: StoryTheaterMaskSelection) => {
-        if (maskLocked) return;
         setActiveEntry(current => {
             if (!current || current.writesToCharacterMemory) return current;
             const characterIds = selection.type === 'character'
@@ -215,7 +214,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                 updatedAt: Date.now(),
             };
         });
-    }, [characters, maskLocked]);
+    }, [characters]);
 
     const openEntryEditor = useCallback(async (entry: StoryTheaterEntry) => {
         const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
@@ -265,7 +264,6 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         onSave={saveMask}
         onDelete={deleteMask}
         onBack={() => setView('editor')}
-        locked={maskLocked}
     />;
 
     if (view === 'editor' && activeEntry) return <StoryTheaterEditor onArchived={reflectEntry} key={`${activeEntry.id}:${activeEntry.updatedAt}`}

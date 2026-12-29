@@ -113,7 +113,7 @@ it.each([
 ] as Partial<Message>[])('关闭感知也遮住 $type 消息的时间戳', override => {
     const message = { ...makeHistory()[1], ...override };
     const { apiMessages } = ChatPrompts.buildMessageHistory(
-        [message], 20, makeChar(false, true), user, [], undefined, { useVisionDescriptions: true },
+        [message], 20, makeChar(false, true), user, [], { useVisionDescriptions: true },
     );
     const text = textOf(apiMessages);
     expect(text).not.toContain('[2026-10-02 02:17]');

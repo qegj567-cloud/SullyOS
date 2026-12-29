@@ -13,12 +13,11 @@ interface Props {
     onChangeSharedPrompt: (patch: NonNullable<UserProfile['thinkingChainPrompt']>) => void;
     translationApi?: DialogueApiConfig; dialogueApi?: DialogueApiConfig; apiPresets?: ApiPreset[];
     onChangeTranslationApi?: (api: DialogueApiConfig | undefined) => void;
-    onAddApiPreset?: (name: string, api: DialogueApiConfig) => void;
 }
 const HELP_SEEN_KEY = 'os_thinking_help_seen_v1';
 
 const ThinkingChainSettingsModal: React.FC<Props> = ({ isOpen, onClose, character, sharedPrompt, onChangeCharacter, onChangeSharedPrompt,
-    translationApi, dialogueApi, apiPresets, onChangeTranslationApi, onAddApiPreset }) => {
+    translationApi, dialogueApi, apiPresets, onChangeTranslationApi }) => {
     const value = getThinkingChainSettings(character, { thinkingChainPrompt: sharedPrompt });
     const [draftPrompt, setDraftPrompt] = useState(value.customPrompt);
     const changeScope = (scope: 'character' | 'space') => {
@@ -81,7 +80,7 @@ const ThinkingChainSettingsModal: React.FC<Props> = ({ isOpen, onClose, characte
                     <p className="thinking-setting-hint sully-chat-dialog-section-desc">关闭后不显示新回复的心象，旧记录保留。</p>
                 </section>
                 {onChangeTranslationApi && dialogueApi && <ThinkingTranslationSettings value={translationApi} dialogueApi={dialogueApi}
-                    presets={apiPresets} onChange={onChangeTranslationApi} onAddPreset={onAddApiPreset} />}
+                    presets={apiPresets} onChange={onChangeTranslationApi} />}
                 <section className="sully-chat-dialog-section">
                     <div className="thinking-setting-heading">
                         <h3 className="sully-chat-dialog-section-title"><label htmlFor="thinking-prompt-scope">提示词作用范围</label></h3>

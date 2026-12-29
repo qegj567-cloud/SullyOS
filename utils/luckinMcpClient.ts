@@ -252,15 +252,14 @@ const ensureInitialized = async (signal?: AbortSignal): Promise<void> => {
 // ========== 公开 API ==========
 
 /** 拉取工具清单 (会触发首次 initialize, 之后内存缓存) */
-export const listLuckinTools = async (forceRefresh = false, signal?: AbortSignal): Promise<LuckinToolDef[]> => {
-    signal?.throwIfAborted();
+export const listLuckinTools = async (forceRefresh = false): Promise<LuckinToolDef[]> => {
     if (forceRefresh) {
         initialized = false;
         sessionId = null;
         cachedTools = [];
         initPromise = null;
     }
-    await ensureInitialized(signal);
+    await ensureInitialized();
     return cachedTools;
 };
 
@@ -500,21 +499,19 @@ const sendLuckinToolCall = async (toolName: string, args: Record<string, any>, s
 };
 
 /** 测试连接: 仅验证 token 是否能成功 initialize + 拿到 tools */
-export const testLuckinConnection = async (signal?: AbortSignal): Promise<{ ok: boolean; message: string; tools?: LuckinToolDef[] }> => {
-    signal?.throwIfAborted();
+export const testLuckinConnection = async (): Promise<{ ok: boolean; message: string; tools?: LuckinToolDef[] }> => {
     try {
         initialized = false;
         sessionId = null;
         cachedTools = [];
         initPromise = null;
-        const tools = await listLuckinTools(false, signal);
+        const tools = await listLuckinTools();
         if (!tools.length && lastToolsListError) {
             return { ok: false, message: `握手成功，但拉取工具清单失败: ${lastToolsListError}` };
         }
         if (!tools.length) return { ok: true, message: '已连接, 但工具清单为空 (可能服务侧未挂载工具)', tools };
         return { ok: true, message: `已连接, 获取到 ${tools.length} 个工具`, tools };
     } catch (e: any) {
-        signal?.throwIfAborted();
         return { ok: false, message: formatUnknownError(e, '连接失败') };
     }
 };

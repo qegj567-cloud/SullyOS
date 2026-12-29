@@ -224,7 +224,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             {formatDate(wallClock)}
                         </span>
                         {/* 浅色嵌入时卡片不跟随所选配色，在这里换配色看不到效果；入口留在聊天和桌面的日程卡上 */}
-                        {!previewNow&&!useLightSurface&&<ScheduleAppearanceButton compact />}
+                        {!previewNow&&!useLightSurface&&<ScheduleAppearanceButton />}
                     </div>
                     {charTzName && (
                         <span className="text-[9px] font-bold opacity-40 tracking-wide">

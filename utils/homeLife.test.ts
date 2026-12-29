@@ -1,8 +1,9 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {chooseHomeAction} from './homeAutonomy';
-import {homeRecords,editHomeRecord,homeReplyHistory} from './homeRecords';
-import {buildHomeActivityContext} from './homeActivityContext';
-import {parseHomeReply,buildHomeConversationPrompt,generateHomeReply} from './homeConversation';
+import {homeRecords,editHomeRecord} from './homeRecords';
+import {ContextBuilder} from './context';
+import {buildHomeScenePrompt,generateHomeReply} from './homeConversation';
+import {parseHomeReply} from './homeReplyParser';
 import type {HomeRecord,HomeScene,HomeAction} from '../apps/room3d/types';
 import type {CharacterProfile,APIConfig,UserProfile} from '../types';
 vi.mock('./chatContextRange',async importOriginal=>({...await importOriginal<typeof import('./chatContextRange')>(),loadCharacterContextRange:vi.fn(async()=>({hwm:0,messages:[{id:1,charId:'c',timestamp:1,role:'user',type:'text',content:'范围内聊天'}]}))}));
@@ -23,16 +24,18 @@ describe('local home life',()=>{
  it('edits and deletes the same records seen by other contexts, without resurrecting legacy events',()=>{
   const records=[record('u','user','原始内容'),record('a','character','旧回复')];
   const home={...char.home3D!,records:editHomeRecord(records,'a','更正后的回复'),activityLog:[{at:1,label:'旧缓存',roomName:'客厅'}]} as any;
-  expect(buildHomeActivityContext({...char,home3D:home})).toContain('更正后的回复');
-  expect(buildHomeActivityContext({...char,home3D:home})).not.toContain('旧回复');
+  expect(homeRecords(home).map(e=>e.text)).toEqual(['原始内容','更正后的回复']);
   expect(homeRecords({...home,records:[]})).toEqual([]);
-  expect(buildHomeActivityContext({...char,home3D:{...home,records:[]}})).toBe('');
  });
- it('regenerates using only the preceding history, without leaking future turns',async ()=>{
-  const records=[record('u','user'),record('a','character'),record('future','user')];
-  expect(homeReplyHistory(records,'a').map(e=>e.id)).toEqual(['u']);
-  const prompt=(await buildHomeConversationPrompt(char,user,scene));
-  expect(prompt).not.toContain('future');expect(prompt).toContain('书房');expect(prompt).toContain('已有');
+ it('ignores malformed imported legacy events',()=>{
+  const entry={kind:'activity-start',at:1000,roomId:'study',roomName:'书房',label:'直播'};
+  const records=homeRecords({activityLog:[entry,null,{...entry,at:1e30}]} as any);
+  expect(records.map(e=>e.text)).toEqual(['开始直播']);
+ });
+ it('does not bypass shared-history limits with a second journal injection',async()=>{
+  const lived={...char,home3D:{...char.home3D!,records:[record('a','character','家园记录标记')]}};
+  expect(await ContextBuilder.buildVolatileCoreState(lived)).not.toContain('家园记录标记');
+  for(const detailed of [true,false])expect(await ContextBuilder.buildCoreContext(lived,user,detailed)).not.toContain('家园记录标记');
  });
  it('accepts prose or valid speech but never executes hallucinated or away actions',()=>{
   expect(parseHomeReply('```json\n{"text":"来啦","actionId":"stream"}\n```',scene)).toEqual({text:'来啦',actionId:'stream'});
@@ -45,10 +48,10 @@ describe('local home life',()=>{
   expect(parseHomeReply('我们聊聊吧',scene).text).toBe('我们聊聊吧');
   expect(()=>parseHomeReply('{"text":',scene)).toThrow();
  });
- it('describes executable targets and includes scene records even before the first character save',async ()=>{
-  const prompt=(await buildHomeConversationPrompt({...char,home3D:undefined},user,{...scene,furniture:[{id:'chair',name:'窗边座椅'},{id:'decoration',name:'不可互动的壁画'}],actions:[{...action('sit'),actor:'character',target:'窗边座椅'}]}));
-  expect(prompt).not.toContain('家园经历（独立场景记录）');expect(prompt).toContain('窗边座椅');expect(prompt).toContain('全部由你执行');expect(prompt).toContain('实际行为');
-  expect(prompt).not.toContain('不可互动的壁画');expect(prompt).not.toContain('家具清单');expect(prompt).toContain('和小雨当面交流');expect(prompt).toContain('不替小雨说话');
+ it('describes the current scene and its executable targets',()=>{
+  const prompt=buildHomeScenePrompt(user,{...scene,actions:[{...action('sit'),actor:'character',target:'窗边座椅'}]});
+  expect(prompt).toContain('书房');expect(prompt).toContain('窗边座椅');expect(prompt).toContain('全部由你执行');expect(prompt).toContain('实际行为');
+  expect(prompt).not.toContain('家具清单');expect(prompt).toContain('和小雨当面交流');expect(prompt).toContain('不替小雨说话');
  });
  it('calls the configured API with bounded visible context and propagates failures',async()=>{
   const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{message:{content:'{"text":"刚才在家休息呢"}'}}]})));

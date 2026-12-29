@@ -456,9 +456,8 @@ describe('优化资源存储（一次性批量迁移）', () => {
         for (const key of ['normal', 'shy']) expect(isBlobRef(c.dateSkinSets[0].sprites[key])).toBe(true);
     });
 
-    it('见面存档：currentSprite 整个删掉，情绪键先反查出来补上', async () => {
-        // 这个字段是历史残留（新存档只记 currentSpriteKey），存的是整张立绘的 base64 副本。
-        // 反查必须发生在立绘转令牌之前，否则值就对不上了。
+    it('见面存档：currentSprite 整个删掉', async () => {
+        // 这个字段是历史残留，存的是整张立绘的 base64 副本。
         await DB.saveCharacter({
             id: 'c-saved', name: '有存档的角色',
             sprites: { normal: TINY_PNG, happy: TINY_JPEG },
@@ -469,22 +468,7 @@ describe('优化资源存储（一次性批量迁移）', () => {
 
         const c: any = (await DB.getAllCharacters()).find(x => x.id === 'c-saved')!;
         expect(c.savedDateState.currentSprite).toBeUndefined();   // 空间归零
-        expect(c.savedDateState.currentSpriteKey).toBe('happy');  // 表情没丢
         expect(isBlobRef(c.sprites.happy)).toBe(true);
-    });
-
-    it('见面存档：已经记了情绪键的存档，不覆盖它', async () => {
-        await DB.saveCharacter({
-            id: 'c-saved2', name: '新存档',
-            sprites: { normal: TINY_PNG, happy: TINY_JPEG },
-            savedDateState: { currentSprite: TINY_JPEG, currentSpriteKey: 'normal', timestamp: 1 },
-        } as any);
-
-        await optimizeResourceStorage();
-
-        const c: any = (await DB.getAllCharacters()).find(x => x.id === 'c-saved2')!;
-        expect(c.savedDateState.currentSpriteKey).toBe('normal');
-        expect(c.savedDateState.currentSprite).toBeUndefined();
     });
 
     it('彼方 Q 版形象、查手机通讯录头像、活动卡片头像都转', async () => {

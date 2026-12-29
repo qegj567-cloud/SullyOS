@@ -158,8 +158,5 @@ export const createAmsg2StallTracker = () => {
       }
       return stalledRounds >= AMSG2_MAX_STALLED_ROUNDS;
     },
-    get stalledRounds() {
-      return stalledRounds;
-    },
   };
 };

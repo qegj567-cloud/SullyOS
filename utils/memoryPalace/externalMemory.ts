@@ -73,25 +73,21 @@ export interface ExternalMemoryExtractionResult {
 }
 
 /** 保留原文顺序，优先在换行处分批；不对内容做摘要或字符截断。 */
-export function splitExternalMemoryText(
-    rawText: string,
-    chunkChars: number = EXTERNAL_MEMORY_CHUNK_CHARS,
-): string[] {
+export function splitExternalMemoryText(rawText: string): string[] {
     const text = rawText.replace(/\r\n?/g, '\n').trim();
     if (!text) return [];
     const lengthInfo = getExternalMemoryLengthInfo(text);
     if (lengthInfo.overLimit) {
         throw new Error(getExternalMemoryOverLimitMessage(text));
     }
-    if (chunkChars < 1) throw new Error('分批长度必须大于 0');
 
     const chunks: string[] = [];
     let cursor = 0;
     while (cursor < text.length) {
-        let end = Math.min(cursor + chunkChars, text.length);
+        let end = Math.min(cursor + EXTERNAL_MEMORY_CHUNK_CHARS, text.length);
         if (end < text.length) {
             // 至少走过本批 60% 后才回找自然边界，避免遇到很早的换行就切出碎片。
-            const minNaturalBreak = cursor + Math.floor(chunkChars * 0.6);
+            const minNaturalBreak = cursor + Math.floor(EXTERNAL_MEMORY_CHUNK_CHARS * 0.6);
             const newline = text.lastIndexOf('\n', end);
             if (newline >= minNaturalBreak) end = newline + 1;
         }

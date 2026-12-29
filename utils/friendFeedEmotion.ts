@@ -23,7 +23,6 @@ import {friendCommunityPrompt, friendRelationshipBlocked} from './friendFeedComm
 import {friendFeedExcerpt as excerpt, friendLocalComments, friendCommentKey, removedCommentFingerprint, FRIEND_FEED_EXCERPT_LIMIT} from './friendFeedMaterial';
 import {FRIEND_USER_AUTHOR_RULE, hasFriendAuthorOverride, normalizeFriendIdentityName} from './friendFeedIdentity';
 import {activeFriendAccounts, friendAccountRef, friendAccountName, friendGraphStamp, friendKnownIdentity, friendPublicName, followsFriendPost, knowsFriendAccount, projectFriendPost, setFriendAccountFollow} from './friendFeedGraph';
-export {FRIEND_FEED_HISTORY_UPDATED, friendFeedCommentContext, type FriendFeedCommentNote} from './friendFeedNotes';
 import {friendIdentityEvidence,friendIdentityRecall,friendRecognitionPrompt,validateFriendRecognitions,type FriendIdentityEvidence,type FriendUserDisclosure} from './friendFeedRecognition';
 import {resolveFriendActingAccount} from './friendFeedGraph';
 
@@ -44,7 +43,7 @@ interface BrowseRequest {
     userName?: string;
     identityStamp?:string;
     identityEvidence?:FriendIdentityEvidence[];
-    source?: 'emotion' | 'main' | 'immediate' | 'refresh' | 'comments';
+    source: 'emotion' | 'main' | 'immediate' | 'refresh' | 'comments';
     noticeIds?:string[]; followIds?:string[];
     cloudUuid?:string; refreshKind?: FriendRefreshKind; refreshLeaseId?: string;
     refreshPostCount?: number;
@@ -102,7 +101,7 @@ export async function prepareFriendFeedEmotionTask(
     // 停用后所有入口都拿不到任务，也不去同步微博评论（docs/builtin-app-toggle.md）。
     if (isAppDisabled(AppID.FriendFeed)) return;
     if (forceJobId && source !== 'immediate') return;
-    if (!forceJobId && source === 'emotion' && random() >= FRIEND_FEED_BROWSE_PROBABILITY) return;
+    if (source === 'emotion' && random() >= FRIEND_FEED_BROWSE_PROBABILITY) return;
     // Only the selected character's readable candidates may be hydrated. No extra LLM request.
     if(source!=='refresh' && readWeiboConnection()) {
         const feed=await readFriendFeed(), now=Date.now();
@@ -112,7 +111,7 @@ export async function prepareFriendFeedEmotionTask(
         for(const n of feed.notices||[])if(!n.done&&n.lease&&n.lease.until>now)pending.add(n.postId);
         const candidates=friendPostsForCharacter(feed,charId).filter(p=>(!forceJobId || job?.postId===p.id)
             && (source!=='comments'||p.id===commentPostId) && (source!=='emotion'||!pending.has(p.id))
-            && (source!=='main'||!!job||notices.some(n=>n.postId===p.id)))
+            && (source!=='main'||notices.some(n=>n.postId===p.id)))
             .sort((a,b)=>b.createdAt-a.createdAt).slice(0,5);
         await Promise.allSettled(candidates.filter(p=>p.source?.platform==='weibo' && (!p.weiboComments || now-p.weiboComments.fetchedAt>60000))
             .map(p=>syncWeiboComments(p.id)));
@@ -132,12 +131,12 @@ export async function prepareFriendFeedEmotionTask(
                 job.done = true;
         }
         const now = Date.now();
-        const notices=source==='main' && !forceJobId ? (feed.notices||[]).filter(n=>n.charId===charId && !n.done && (!n.lease || n.lease.until<=now)
+        const notices=source==='main' ? (feed.notices||[]).filter(n=>n.charId===charId && !n.done && (!n.lease || n.lease.until<=now)
             && visible.some(p=>p.id===n.postId && (p.authorId===charId || followsFriendPost(feed,charId,p)))).slice(0,5) : [];
         const disclosureEvidence=source==='main'?friendIdentityEvidence(feed,charId,characters,userName,[],userDisclosure):[];
         const identityRecall=source==='main'?friendIdentityRecall(feed,charId,characters,userName,userDisclosure):'';
-        if(source==='main' && !forceJobId && !notices.length&&!disclosureEvidence.length&&!identityRecall)return;
-        const identityOnly=source==='main'&&!notices.length&&!forceJobId;
+        if(source==='main' && !notices.length&&!disclosureEvidence.length&&!identityRecall)return;
+        const identityOnly=source==='main'&&!notices.length;
         const job = forceJobId ? feed.replyJobs?.find(j => !j.done && j.charId === charId && j.id === forceJobId
             && (!j.lease || j.lease.until <= now))
             : undefined;
@@ -374,8 +373,8 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
             for(const notice of feed.notices||[])if(notice.lease?.id===request.id)delete notice.lease;
             return reject(disabled?'哔哔已停用，内容未保存':'生成期间账号或关系设置发生变化，请重新刷新');
         }
-        if (source && ((request.source && request.source !== source) || (source === 'emotion' && request.jobId))) return false;
-        if (['refresh','comments'].includes(request.source||'') && (!request.refreshLeaseId || feed.refreshLease?.id !== request.refreshLeaseId || feed.refreshLease.until <= Date.now())) return reject('本次刷新已过期或被其他窗口替换，请重新刷新');
+        if (source && (request.source !== source || (source === 'emotion' && request.jobId))) return false;
+        if (['refresh','comments'].includes(request.source) && (!request.refreshLeaseId || feed.refreshLease?.id !== request.refreshLeaseId || feed.refreshLease.until <= Date.now())) return reject('本次刷新已过期或被其他窗口替换，请重新刷新');
         state.requests = state.requests.filter(r => r.id !== row.requestId);
         const job = feed.replyJobs?.find(j => j.id === request.jobId);
         if (request.jobId && (request.source !== 'immediate' || !job || job.done || job.charId !== charId || job.lease?.id !== request.id
@@ -386,9 +385,9 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
             kind = 'none'; selfDropped = true;
             for (const key of SELF_ACTION_FIELDS) delete row[key];
         } else if (selfError) return reject(selfError);
-        const circle = feed.circles.find(c => c.id === (request.circleId || feed.posts.find(p => p.id === row.postId)?.circleId));
+        const circle = feed.circles.find(c => c.id === request.circleId);
         if (!char || !circle?.memberIds.includes(charId)) return false;
-        const audienceIds = (request.audienceIds || circle.memberIds).filter(id =>
+        const audienceIds = request.audienceIds.filter(id =>
             circle.memberIds.includes(id) && characters.some(c => c.id === id));
         const currentNpcCount = resolveFriendFeedSettings(feed.settings).npcEnabled && char.phoneState?.allowFictionalContacts!==false ? request.npcCount || 0 : 0;
         const npcKind = request.source === 'refresh' ? 'post' : request.source === 'main' || request.source === 'comments' || job ? 'comment' : undefined;
@@ -446,7 +445,7 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
         if ((kind === 'post' || kind === 'repost') && (!request.canPost || job || feed.posts.some(p =>
             !p.synced && p.authorId === charId && (request.source !== 'refresh' && Date.now() - p.createdAt < RESERVATION_TIME || friendPostText(p)===friendPostText({text:(row.text as string).trim(),imageCards:cards}))))) return reject('本人动态与已有内容重复，或本轮不允许发帖');
         const repostSource = kind === 'repost' ? target(row.postId)?.source : undefined;
-        if (kind === 'repost' && (!repostSource || !['emotion','main'].includes(request.source||'') || !circle.realContentEnabled
+        if (kind === 'repost' && (!repostSource || !['emotion','main'].includes(request.source) || !circle.realContentEnabled
             || feed.posts.some(p => p.circleId === circle.id && p.authorId === charId
                 && p.source?.platform === repostSource.platform && p.source.externalId === repostSource.externalId))) return false;
         const normalize = normalizeFriendIdentityName;
@@ -496,7 +495,7 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
             npcNames.add(name);
             return true;
         });
-        const npcQuota = request.source === 'refresh' ? Math.min(currentNpcCount, (request.refreshPostCount || 1) - (kind === 'post' ? 1 : 0)) : currentNpcCount;
+        const npcQuota = request.source === 'refresh' ? Math.min(currentNpcCount, request.refreshPostCount! - (kind === 'post' ? 1 : 0)) : currentNpcCount;
         let npcPosts = 0;
         npcs = keepFriendNpcs(npcs, (n, kept) => kept.length < npcQuota && (n.kind !== 'post' || request.source === 'refresh' || ++npcPosts <= 3));
         const recognitions=validateFriendRecognitions(row.learnIdentities,feed,charId,characters,user?.name||'我',request.identityEvidence||[]);

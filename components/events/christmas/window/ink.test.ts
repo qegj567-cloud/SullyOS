@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GLASS_MOTIFS } from '../GlassArt';
 import {
     appendReplay, blank, clearSheet, clipLine, companion, coverage, endOf, inspect, isSheet, joinStamp,
-    openingGesture, openStamp, partnerLead, renderKey, replay, seed, stamp, stroke, touches, undo, vacant, visible, writeText,
+    openingGesture, openStamp, partnerLead, renderKey, seed, stamp, stroke, touches, undo, vacant, visible, writeText,
     type Sheet,
 } from './ink';
 import { asset, illustrate, knownMotif } from './stencils';
@@ -20,9 +20,9 @@ describe('The sixth minute · window vectors',()=>{
         const original=seed();
         expect(isSheet(original)).toBe(true);
         expect(original[0]).toMatchObject({source:'seed',by:'partner',motif:'纸飞机'});
-        expect(replay(original,'me')).toEqual([]);
+        expect(appendReplay([],original,'me',0)).toEqual([]);
         expect(undo(original)).toBe(original);
-        expect(replay(original,'partner')[0]).toMatchObject({
+        expect(appendReplay([],original,'partner',0)[0]).toMatchObject({
             original:'opening',source:'replay',by:'partner',triggeredBy:'me',
         });
         expect(companion(blank(),'__proto__')[0].motif).toBe('雪人');
@@ -46,7 +46,7 @@ describe('The sixth minute · window vectors',()=>{
         const pair=companion(wiped,'雪人');
         expect(pair.every(e=>e.mist)).toBe(true);
         expect(stamp([],'心',at(.4,.5))[0].mist).toBe(true);
-        const copy=replay(refresh(pair),'all');
+        const copy=appendReplay([],refresh(pair),'all',0);
         expect(inspect(copy,pair)).toBe('exact');
         const restored=stroke(copy,[gesture[0]],'erase');
         expect(restored.at(-1)?.targets).toContain(copy[0].id);
@@ -58,10 +58,6 @@ describe('The sixth minute · window vectors',()=>{
         const art=asset(name);
         expect(art.groups.length).toBeGreaterThan(1);
         expect(art.accessories.every(knownMotif)).toBe(true);
-        expect(art.entry).toEqual(art.groups[0].points[0]);
-        expect(art.exit).toEqual(art.groups.at(-1)?.points.at(-1));
-        expect(art.bounds.right).toBeGreaterThan(art.bounds.left);
-        expect(art.bounds.bottom).toBeGreaterThan(art.bounds.top);
         const draw=companion(blank(),name);
         expect(isSheet(draw)).toBe(true);
         const paths=draw[0].paths;
@@ -88,7 +84,7 @@ describe('The sixth minute · window vectors',()=>{
         original=stroke(original,[at(.5,.75)],'erase',4701);
         original=undo(clearSheet(original,5200),5602);
         const key=renderKey(original);
-        const copy=replay(refresh(original),'all');
+        const copy=appendReplay([],refresh(original),'all',0);
         expect(isSheet(copy)).toBe(true);
         expect(copy.map(e=>e.at)).toEqual(original.map(e=>e.at-original[0].at));
         expect(copy.map(e=>e.original)).toEqual(original.map(e=>e.id));
@@ -123,7 +119,7 @@ describe('The sixth minute · window vectors',()=>{
         expect(openStamp(undo(both),'partner')).toBe(left[0]);
         const cut=stroke(left,[{...l[0],t:0}],'erase');
         expect(openStamp(cut,'partner')).toBeUndefined();
-        const lonely=replay(both,'partner');
+        const lonely=appendReplay([],both,'partner',0);
         expect(lonely[0].targets).toEqual([]);
         expect(isSheet(lonely)).toBe(true);
         expect(companion(mark(),'雪人')[1].kind).toBe('asset');
@@ -141,7 +137,7 @@ describe('The sixth minute · window vectors',()=>{
         expect(coverage(wipe)).toBe(0);
         expect(inspect(wipe,tap)).toBe('empty');
         expect(inspect(undo(wipe),tap)).toBe('exact');
-        expect(replay(wipe,'me')).toEqual([]);
+        expect(appendReplay([],wipe,'me',0)).toEqual([]);
         expect(stroke(tap,[],'pen')).toBe(tap);
     });
     it('clears mist without taking out a line that has not happened yet',()=>{
