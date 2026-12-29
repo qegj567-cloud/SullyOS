@@ -67,6 +67,8 @@ import { NotionManager, FeishuManager, RealtimeContextManager } from '../utils/r
 import { normalizeFreeWeatherSource } from '../utils/realtimeWorldCore';
 import WeatherSourceSettings from '../components/settings/WeatherSourceSettings';
 import { XhsMcpClient } from '../utils/xhsMcpClient';
+import { describeLiteTest, reportXhsFailure } from '../utils/xhsShareRead';
+import { classifyXhsFailure } from '../utils/xhsDiagnostics';
 import { resolveXhsDeploymentMode } from '../utils/xhsMcpConfig';
 import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
 import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled as saveMcdEnabled, testMcdConnection, resetMcdSession } from '../utils/mcdMcpClient';
@@ -750,6 +752,15 @@ const Settings: React.FC = () => {
   const [rtXhsPlatform, setRtXhsPlatform] = useState<'xhs' | 'rednote' | undefined>(realtimeConfig.xhsMcpConfig?.platform);
   const [rtXhsGuideOpen, setRtXhsGuideOpen] = useState(false);
   const [rtTestStatuses, setRtTestStatuses] = useState<Record<string, string>>({});
+  const [xhsTestLink, setXhsTestLink] = useState('');
+  const [xhsTesting, setXhsTesting] = useState(false);
+  const xhsTestRun = useRef(0);
+  useEffect(() => {
+      xhsTestRun.current++;
+      setXhsTesting(false);
+      setXhsTestLink('');
+      setRtTestStatuses(previous => ({ ...previous, 'xhs-lite': '' }));
+  }, [rtXhsCookie, rtXhsMcpEnabled, rtXhsMode, XHS_LITE_URL, showRealtimeModal]);
   const renderRtTestStatus = (key: string) => {
       const status = rtTestStatuses[key];
       return status ? <div role="status" aria-live="polite" className={`p-3 rounded-xl text-xs font-medium whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${status.includes('成功') ? 'bg-emerald-100 text-emerald-700' : status.includes('失败') || status.includes('错误') ? 'bg-red-100 text-red-600' : 'bg-slate-100 text-slate-600'}`}>{status}</div> : null;
@@ -2200,6 +2211,7 @@ const Settings: React.FC = () => {
 
   // 测试小红书 Bridge 连接
   const testXhsMcp = async () => {
+      if (xhsTesting) return;
       const statusKey = rtXhsMode === 'lite' ? 'xhs-lite' : 'xhs-local';
       const setRtTestStatus = (value: string) => setRtTestStatuses(previous => ({ ...previous, [statusKey]: value }));
       const urlToUse = rtXhsMode === 'lite' ? XHS_LITE_URL : rtXhsLocalUrl;
@@ -2212,22 +2224,42 @@ const Settings: React.FC = () => {
           setRtTestStatus('请先粘贴小红书 cookie');
           return;
       }
-      setRtTestStatus('正在连接...');
+      const lite = rtXhsMode === 'lite';
+      if (lite) setShowRtXhsCookie(false);
+      const run = ++xhsTestRun.current;
+      const start = performance.now();
+      setXhsTesting(true);
+      setRtTestStatus(lite ? '正在检查代理和登录状态…' : '正在连接...');
       try {
           const result = await XhsMcpClient.testConnection(
               urlToUse,
               cookieToUse,
+              undefined,
+              lite,
           );
+          if (run !== xhsTestRun.current) return;
+          if (lite) {
+              if (result.loggedIn && xhsTestLink.trim()) {
+                  setRtTestStatus('代理 · 已连通\n账号 · 已登录\n笔记 · 正在读取…');
+              }
+              const status = await describeLiteTest(result, urlToUse, xhsTestLink, start, cookieToUse || '');
+              if (run !== xhsTestRun.current) return;
+              setRtTestStatus(status);
+              setXhsTestLink('');
+          }
           if (result.connected) {
               // 昵称 / 用户 ID / xsecToken 一律不带
-              trackEvent('测试小红书桥接连接', { mode: rtXhsMode === 'lite' ? 'lite' : 'local', result: 'connected' });
+              trackEvent('测试小红书桥接连接', { mode: lite ? 'lite' : 'local', result: 'connected',
+                  ...(lite && { 登录: result.loggedIn ? '已登录' : '校验未通过' }) });
+              if (lite && !result.loggedIn) return;
+              if (lite) XhsMcpClient.setCookie(cookieToUse);
               const toolCount = result.tools?.length || 0;
               const tokenInfo = result.xsecToken ? ' | xsecToken 已获取' : '';
               const platformInfo = result.platform ? ` | 平台: ${result.platform === 'rednote' ? 'RedNote' : '小红书'}` : '';
               const loginInfo = result.loggedIn
                   ? `${platformInfo} | ${result.nickname ? `账号: ${result.nickname}` : '已登录'}${result.userId ? ` (ID: ${result.userId})` : ''}${tokenInfo}`
                   : ' | 未登录，请检查 cookie 或登录小红书';
-              setRtTestStatus(`连接成功! ${toolCount} 个功能可用${loginInfo}`);
+              if (!lite) setRtTestStatus(`连接成功! ${toolCount} 个功能可用${loginInfo}`);
               // 自动填充：只在用户未手动填写时覆盖
               if (result.nickname && !rtXhsNickname) setRtXhsNickname(result.nickname);
               if (result.userId && !rtXhsUserId) setRtXhsUserId(result.userId);
@@ -2249,11 +2281,14 @@ const Settings: React.FC = () => {
               syncAmsgToolConfigAndPrompts(nextConfig, { characters, userProfile, groups });
           } else {
               trackEvent('测试小红书桥接连接', { mode: rtXhsMode === 'lite' ? 'lite' : 'local', result: 'failed' });
-              setRtTestStatus(`连接失败: ${result.error}`);
+              if (!lite) setRtTestStatus(`连接失败: ${result.error}`);
           }
       } catch (e: any) {
+          if (run !== xhsTestRun.current) return;
           trackEvent('测试小红书桥接连接', { mode: rtXhsMode === 'lite' ? 'lite' : 'local', result: 'network-error' });
-          setRtTestStatus(`网络错误: ${e.message}`);
+          setRtTestStatus(`连接测试失败，${reportXhsFailure('连接测试', classifyXhsFailure(e), start)}`);
+      } finally {
+          if (run === xhsTestRun.current) setXhsTesting(false);
       }
   };
 
@@ -4067,8 +4102,23 @@ const Settings: React.FC = () => {
                                   />
                               )}
                           </div>
-                          <button onClick={testXhsMcp} className="w-full py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl active:scale-95 transition-transform">测试连接</button>
+                          <label className="block space-y-1">
+                              <span className={FIELD_LABEL_CLASS}>测试笔记（可选）</span>
+                              <input value={xhsTestLink} disabled={xhsTesting} autoComplete="off" spellCheck={false}
+                                  onChange={e => {
+                                      setXhsTestLink(e.target.value);
+                                      setRtTestStatuses(previous => ({ ...previous, 'xhs-lite': '' }));
+                                  }}
+                                  placeholder="粘贴笔记链接或分享文案" className={FIELD_CLASS} />
+                          </label>
+                          <p className="text-xs leading-relaxed text-slate-500">留空只检查代理和登录。填入后会读取这篇笔记，不保存测试链接，也不发到聊天。</p>
+                          <button type="button" disabled={xhsTesting} onClick={testXhsMcp} className="w-full py-2.5 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-60">
+                              {xhsTesting ? '测试中…' : xhsTestLink.trim() ? '测试连接并读取笔记' : '测试连接'}
+                          </button>
                           {renderRtTestStatus('xhs-lite')}
+                          {rtTestStatuses['xhs-lite']?.includes('失败') && (
+                              <p className="text-xs leading-relaxed text-slate-500">设置底部的「本次运行错误记录」可查看失败步骤和耗时。反馈时只截对应错误，别发账号、Cookie 或分享链接。</p>
+                          )}
                           <div className="grid grid-cols-2 gap-2">
                               <div>
                                   <label className={FIELD_LABEL_CLASS}>小红书昵称</label>
