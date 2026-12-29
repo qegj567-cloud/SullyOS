@@ -8,6 +8,7 @@ import { restoreAssetFilesInPlace } from './backupBlobs';
 import { writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { getXhsCardDisplay } from './xhsCardDisplay';
+import { retrySharedXhsNote } from './sendSharedXhsNote';
 
 it('rewrites only changed numeric message IDs after expanding old image references', async () => {
     const expected = [
@@ -134,4 +135,17 @@ it.each(['text_only', 'full'] as const)('%s 备份恢复后，小红书分享仍
     expect(restored).toEqual(before);
     expect(restored.map(row => getXhsCardDisplay(row.metadata!.xhsNote, true).likes))
         .toEqual([undefined, 77, undefined, undefined, 0]);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
+        data: { note: { desc: '恢复后补回的正文' } },
+    }));
+    try {
+        const result = await retrySharedXhsNote(restored[2], 'https://bridge.test/api');
+        expect(result?.message).toMatchObject({
+            id: restored[2].id, timestamp: restored[2].timestamp,
+            metadata: { originalShareText, originalShareUrl, xhsNote: { detailStatus: 'loaded', desc: '恢复后补回的正文' } },
+        });
+        expect((await DB.getMessagesByIds(ids)).map(row => row.id)).toEqual(ids);
+    } finally {
+        fetch.mockRestore();
+    }
 });

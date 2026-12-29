@@ -13,11 +13,13 @@
 import { classifyFetchFailure, parseTargetUrl, summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 import { formatUnknownError } from './errorSelfCheck';
 import { buildXhsNoteLink } from './xhsNoteLink';
+import { classifyXhsFailure, type XhsFailure } from './xhsDiagnostics';
 
 export interface McpToolResult {
     success: boolean;
     data?: any;
     error?: string;
+    failure?: XhsFailure;
 }
 export const XHS_SPIDER_V3_EXPERIMENT = Object.freeze({
     optInValue: 'spider-v3-isolated-cookie',
@@ -31,6 +33,8 @@ export const XHS_SPIDER_V3_EXPERIMENT = Object.freeze({
 
 type BackendProtocol = 'mcp' | 'bridge';
 type XhsPlatform = 'xhs' | 'rednote';
+// 设置里的测试用当前输入，不能让未通过校验的草稿替换聊天正在用的登录信息。
+export type LiteTestSession = { cookie: string; platform?: XhsPlatform };
 
 // 这里只识别传输协议，不代表部署位置：本地 Skills 与云端 Lite 都走 bridge /api。
 const detectMode = (serverUrl: string): BackendProtocol => {
@@ -202,33 +206,43 @@ const bridgePost = async (
     endpoint: string,
     body: Record<string, any> = {},
     signal?: AbortSignal,
+    diagnose = false,
+    testSession?: LiteTestSession,
 ): Promise<McpToolResult> => {
     signal?.throwIfAborted();
     const baseUrl = serverUrl.replace(/\/+$/, '').replace(/\/api$/, '');
     const url = `${baseUrl}/api/${endpoint}`;
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const ck = resolveLiteCookie();
+    const ck = testSession ? testSession.cookie : resolveLiteCookie();
     if (ck) headers['x-xhs-cookie'] = ck;
-    const requestPlatform = endpoint === 'check-login'
+    const requestPlatform = testSession ? testSession.platform ?? 'auto' : endpoint === 'check-login'
         ? litePlatform
         : (litePlatform === 'auto' ? resolvePersistedLitePlatform() : litePlatform);
     if (requestPlatform !== 'auto') headers['x-xhs-platform'] = requestPlatform;
 
+    const requestSignal = signal ?? (diagnose ? AbortSignal.timeout(20_000) : undefined);
+    let status: number | undefined;
+    const fail = (error: string, cause: unknown): McpToolResult => ({
+        success: false, error,
+        ...(diagnose && { failure: classifyXhsFailure(cause, status, status ? 'empty' : 'network') }),
+    });
     try {
         const resp = await fetch(url, {
-            signal,
+            // 手动测试和私聊会单独写脱敏诊断，避免全局拦截器重复记录原始响应。
+            ...(diagnose && { __sullyHandlesFailure: true }),
+            signal: requestSignal,
             method: 'POST',
             headers,
             body: JSON.stringify(body),
         });
-
+        status = resp.status;
         if (resp.status === 401) {
-            return { success: false, error: '未登录，请先登录小红书' };
+            return fail('未登录，请先登录小红书', null);
         }
 
         if (!resp.ok) {
-            const rawErr = await resp.text().catch(() => '');
+            const rawErr = await resp.text();
             let errMsg = '';
             try {
                 const errData = rawErr ? JSON.parse(rawErr) : {};
@@ -238,27 +252,27 @@ const bridgePost = async (
                     ? summarizeHtmlErrorBody(rawErr).headline
                     : rawErr.trim().slice(0, 200);
             }
-            return { success: false, error: errMsg || `HTTP ${resp.status}` };
+            return fail(errMsg || `HTTP ${resp.status}`, errMsg);
         }
 
         let data = await resp.json();
         if (data?.error) {
-            return { success: false, error: formatUnknownError(data.error, '小红书接口报错') };
+            return fail(formatUnknownError(data.error, '小红书接口报错'), data);
         }
         if (endpoint === 'get-feed-detail' && !hasNoteDetail(data)) {
-            return { success: false, error: '小红书未返回笔记详情' };
+            return fail('小红书未返回笔记详情', data);
         }
         const detectedPlatform = data?.platform || data?.data?.platform;
-        if (detectedPlatform === 'xhs' || detectedPlatform === 'rednote') {
+        if (!testSession && (detectedPlatform === 'xhs' || detectedPlatform === 'rednote')) {
             litePlatform = detectedPlatform;
         }
-        if (endpoint === 'get-feed-detail' && ck) {
+        if (endpoint === 'get-feed-detail' && ck && !(diagnose && body.load_all_comments === false)) {
             data = await trySpiderV3CommentPatch(baseUrl, body, ck, data, signal);
         }
         return { success: true, data };
     } catch (e: any) {
         signal?.throwIfAborted();
-        return { success: false, error: formatUnknownError(e, '小红书请求失败') };
+        return fail(formatUnknownError(e, '小红书请求失败'), requestSignal?.aborted ? requestSignal.reason : e);
     }
 };
 
@@ -621,34 +635,41 @@ export const XhsMcpClient = {
     },
 
 
-    testConnection: async (serverUrl: string, cookie?: string, signal?: AbortSignal): Promise<{ connected: boolean; tools?: string[]; error?: string; nickname?: string; userId?: string; loggedIn?: boolean; xsecToken?: string; platform?: XhsPlatform }> => {
+    testConnection: async (serverUrl: string, cookie?: string, signal?: AbortSignal, diagnoseLite = false): Promise<{ connected: boolean; tools?: string[]; error?: string; failure?: XhsFailure; nickname?: string; userId?: string; loggedIn?: boolean; xsecToken?: string; platform?: XhsPlatform }> => {
         signal?.throwIfAborted();
-        if (cookie !== undefined) XhsMcpClient.setCookie(cookie);
+        if (!diagnoseLite && cookie !== undefined) XhsMcpClient.setCookie(cookie);
         const mode = detectMode(serverUrl);
 
         if (mode === 'bridge') {
+            const healthSignal = signal ?? AbortSignal.timeout(10_000);
             try {
                 const baseUrl = serverUrl.replace(/\/+$/, '').replace(/\/api$/, '');
                 // 探活必须自带超时：代理/网关把连接吞掉时裸 fetch 会一直挂着，界面永远停在
                 // 「连接中」，用户只能当成卡死。10s 到点主动断，走下面的 catch 出一句人话。
                 const healthResp = await fetch(`${baseUrl}/api/health`, {
-                    signal: signal ?? AbortSignal.timeout(10000),
+                    ...(diagnoseLite && { __sullyHandlesFailure: true }),
+                    signal: healthSignal,
                 });
-                if (!healthResp.ok) return { connected: false, error: `Bridge 服务未响应 (HTTP ${healthResp.status})` };
+                if (!healthResp.ok) return { connected: false, error: `Bridge 服务未响应 (HTTP ${healthResp.status})`, failure: classifyXhsFailure(null, healthResp.status) };
+                if (diagnoseLite && (await healthResp.json())?.status !== 'ok') {
+                    return { connected: false, failure: { reason: 'invalid', http: healthResp.status } };
+                }
 
-                const loginResult = await bridgePost(serverUrl, 'check-login', undefined, signal);
+                const session: LiteTestSession | undefined = diagnoseLite ? { cookie: cookie ?? '' } : undefined;
+                const loginResult = await bridgePost(serverUrl, 'check-login', undefined, signal, diagnoseLite, session);
                 const tools = ['check-login', 'search', 'list-feeds', 'get-feed-detail', 'publish', 'publish-video', 'long-article', 'post-comment', 'reply-comment', 'like-feed', 'favorite-feed', 'user-profile', 'login', 'get-qrcode'];
                 let loggedIn = false, nickname: string | undefined, userId: string | undefined, platform: XhsPlatform | undefined;
-                if (loginResult.success && loginResult.data) {
+                if (loginResult.success && loginResult.data && loginResult.data.success !== false) {
                     const d = loginResult.data;
                     if (typeof d === 'string') {
-                        loggedIn = d.includes('已登录') || d.includes('logged');
+                        loggedIn = d.includes('已登录') || (/\blogged in\b/i.test(d) && !/\bnot logged/i.test(d));
                         const nameMatch = d.match(/用户名[:：]\s*(.+)/);
                         if (nameMatch) nickname = nameMatch[1].trim();
                         const idMatch = d.match(/(?:用户ID|user_id|userId|red_id|ID)[:：]\s*(\S+)/i);
                         if (idMatch) userId = idMatch[1].trim();
                     } else {
-                        loggedIn = !!(d.logged_in || d.loggedIn || d.is_logged_in || d.isLoggedIn || d.logged);
+                        const loginFlag = d.logged_in ?? d.loggedIn ?? d.is_logged_in ?? d.isLoggedIn ?? d.logged;
+                        loggedIn = diagnoseLite ? [true, 1, 'true', '1'].includes(loginFlag) : !!loginFlag;
                         nickname = d.nickname || d.name || d.username || d.user_name || undefined;
                         userId = d.user_id || d.userId || d.id || d.red_id || undefined;
                         platform = d.platform === 'xhs' || d.platform === 'rednote' ? d.platform : undefined;
@@ -658,15 +679,19 @@ export const XhsMcpClient = {
                 let xsecToken: string | undefined;
                 if (loggedIn) {
                     try {
-                        const feedResult = await bridgePost(serverUrl, 'list-feeds', undefined, signal);
+                        if (session) session.platform = platform;
+                        const feedResult = await bridgePost(serverUrl, 'list-feeds', undefined, signal, diagnoseLite, session);
                         if (feedResult.success) xsecToken = extractFirstXsecToken(feedResult.data);
+                        else if (diagnoseLite) console.warn('[XHS] 推荐列表未返回可用凭证', feedResult.failure);
                     } catch {
         signal?.throwIfAborted(); /* 非关键，静默忽略 */ }
                 }
-                return { connected: true, tools, nickname, userId, loggedIn, xsecToken, platform };
+                const failure = loggedIn ? undefined : loginResult.failure ?? classifyXhsFailure(
+                    loginResult.data, 200, loginResult.data?.logged_in === false ? 'login' : 'invalid');
+                return { connected: true, tools, nickname, userId, loggedIn, xsecToken, platform, failure };
             } catch (e: any) {
                 signal?.throwIfAborted();
-                return { connected: false, error: describeXhsConnectFailure(e, serverUrl) };
+                return { connected: false, error: describeXhsConnectFailure(e, serverUrl), failure: classifyXhsFailure(healthSignal?.aborted ? healthSignal.reason : e, undefined, 'network') };
             }
         }
 
@@ -745,7 +770,9 @@ export const XhsMcpClient = {
             : mcpCallTool(serverUrl, 'get_recommend', undefined, signal);
     },
 
-    getNoteDetail: async (serverUrl: string, noteUrl: string, xsecToken?: string, options?: { loadAllComments?: boolean }, signal?: AbortSignal): Promise<McpToolResult> => {
+    getNoteDetail: async (serverUrl: string, noteUrl: string, xsecToken?: string, options?: {
+        loadAllComments?: boolean; diagnose?: boolean; testSession?: LiteTestSession;
+    }, signal?: AbortSignal): Promise<McpToolResult> => {
         signal?.throwIfAborted();
         const feedId = extractNoteIdFromUrl(noteUrl);
         const token = xsecToken || extractXsecTokenFromUrl(noteUrl) || '';
@@ -762,7 +789,7 @@ export const XhsMcpClient = {
                 xsec_source: xsecSource,
                 load_all_comments: loadAllComments,
                 click_more_replies: loadAllComments,
-            }, signal);
+            }, signal, options?.diagnose, options?.testSession);
         }
         const args: Record<string, any> = { url: noteUrl };
         if (xsecToken) args.xsec_token = xsecToken;
