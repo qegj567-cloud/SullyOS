@@ -19,7 +19,6 @@ import {
 } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useGeneration } from '../../hooks/useGeneration';
-import { throwIfAborted } from '../../utils/abortSignal';
 import GenerationStatus from './GenerationStatus';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import { AppID, type AvatarTouchRegion, type CompanionStartupSettings, type CompanionTouchReaction, type CompanionTouchSettings, type DailySchedule } from '../../types';
@@ -1762,7 +1761,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           : activeCompanionSource === 'date' ? 'expression' : 'full',
         signal: gen.signal,
       });
-      throwIfAborted(gen.signal);
+      gen.signal.throwIfAborted();
 
       // 台词到手先存成预设，语音随后逐条并入：语音合成要几分钟，中途离开或刷新都不丢已完成的部分。
       const now = Date.now();
@@ -1817,7 +1816,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         voiceFailures = voiceResult.failures.length;
       }
 
-      throwIfAborted(gen.signal);
+      gen.signal.throwIfAborted();
       trackEvent('生成桌面触碰反馈', {
         形象: activeCompanionSource === 'upload'
           ? '图片 / GIF'

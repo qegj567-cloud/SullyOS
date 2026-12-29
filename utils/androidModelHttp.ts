@@ -24,7 +24,7 @@ export function useAndroidModelHttp(resource: RequestInfo | URL, init: LlmReques
 // stays on its existing transport. Abort releases the caller, not the provider.
 export const androidModelHttp: typeof fetch = async (resource, init = {}) => {
     const signal = init.signal;
-    if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+    signal?.throwIfAborted();
     const headers: Record<string, string> = {};
     const input = new Headers(init.headers);
     for (const name of ['Authorization', 'Content-Type', 'Accept', 'X-Api-Key']) {
@@ -39,7 +39,7 @@ export const androidModelHttp: typeof fetch = async (resource, init = {}) => {
             responseType: 'text', disableRedirects: true, connectTimeout: 30000, readTimeout: 180000,
         });
         const reply = signal ? await Promise.race([pending, new Promise<never>((_, reject) => {
-            onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+            onAbort = () => reject(signal.reason);
             signal.addEventListener('abort', onAbort, { once: true });
             if (signal.aborted) onAbort();
         })]) : await pending;

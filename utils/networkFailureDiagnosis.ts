@@ -552,8 +552,8 @@ export const probeOriginReachability = async (
     probeCooldown.set(target.origin, at);
 
     const timeoutMs = opts?.timeoutMs ?? 6000;
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         await fetchImpl(`${target.origin}/`, {
             method: 'GET',
@@ -561,14 +561,14 @@ export const probeOriginReachability = async (
             cache: 'no-store',
             credentials: 'omit',
             redirect: 'follow',
-            signal: controller?.signal,
+            signal: controller.signal,
         });
         return 'reachable';
     } catch (e) {
         const { name } = readError(e);
         return name === 'AbortError' ? 'timeout' : 'unreachable';
     } finally {
-        if (timer !== undefined) clearTimeout(timer);
+        clearTimeout(timer);
     }
 };
 

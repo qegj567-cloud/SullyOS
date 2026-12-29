@@ -21,7 +21,6 @@ import { ContextBuilder } from '../utils/context';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
 import { useGeneration } from '../hooks/useGeneration';
 import { getGenerationState } from '../utils/generationRuns';
-import { throwIfAborted } from '../utils/abortSignal';
 import type { RequestFailure } from '../utils/requestFailure';
 import { createLocalId } from '../utils/localId';
 import GenerationStatus from './os/GenerationStatus';
@@ -909,7 +908,7 @@ ${answerSummary}
                 useCORS: true,
                 logging: false,
             });
-            throwIfAborted(gen.signal);
+            gen.signal.throwIfAborted();
             const imageBase64 = canvas.toDataURL('image/png');
             setPhase('loading_comment');
 

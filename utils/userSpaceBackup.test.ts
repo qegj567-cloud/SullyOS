@@ -229,16 +229,14 @@ it('备份中夹带的悬浮球图片不会写入现有用户或迁入新用户'
     expect(readSpaceLocal(imported.id)[NAV_APPEARANCE_KEY]).toBeUndefined();
 });
 
-it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色', async () => {
+it('整合备份可以中途取消、重新导出并还原角色', async () => {
     const controller = new AbortController();
-    Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined });
     const db = await openSpaceDB('default');
     const character = { id: 'mobile-backup', name: '旧手机角色' };
     await commitSpaceRows(db, { characters: [character] });
     const reason = new Error('用户中途取消');
     await expect(exportUserSpaces('full', 'current', () => controller.abort(reason), {includeBackendConnection:false,includeApiKeys:false}, undefined, controller.signal)).rejects.toBe(reason);
     const retry = new AbortController();
-    Object.defineProperty(retry.signal, 'throwIfAborted', { value: undefined });
     const reader = await openBackupZip(await exportUserSpaces('full', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, undefined, retry.signal));
     try {
         await commitSpaceRows(db, { characters: [] }, true);

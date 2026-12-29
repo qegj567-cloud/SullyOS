@@ -28,13 +28,6 @@ import OverflowRow from '../os/OverflowRow';
 import { CssCodeExpandModal } from './CssCodeEditor';
 import { useElementPick, usePickDraft } from '../../utils/elementPickSession';
 
-const cloneTheme = (theme: ChatTheme): ChatTheme => {
-    if (typeof structuredClone === 'function') {
-        return structuredClone(theme);
-    }
-    return JSON.parse(JSON.stringify(theme));
-};
-
 /**
  * 一侧气泡里的图片改存令牌：底纹 / 贴纸 / 头像挂件三个字段，还是 base64 的换成
  * `blobref:<id>`（二进制进 blob_assets，见 utils/blobRef.ts），其余值原样。
@@ -522,7 +515,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     // 去选元素时整个制作器会卸载，回来从这份草稿恢复，撤销记录也在里面
     const picked = usePickDraft('bubble-maker', (): PickedDraft => ({ editingTheme, lastSavedTheme, isDirty, undoStack, redoStack, userFollowAi, lastUsableCss, previewSceneId, toolSection }));
     const [initialThemeId] = useState(() => `theme-${Date.now()}`);
-    const [editingTheme, setEditingTheme] = useState<ChatTheme>(()=>picked?.editingTheme??(initialTheme?{...cloneTheme(initialTheme),id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
+    const [editingTheme, setEditingTheme] = useState<ChatTheme>(()=>picked?.editingTheme??(initialTheme?{...structuredClone(initialTheme),id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
     const [activeTab, setActiveTab] = useState<'user' | 'ai' | 'css'>(picked ? 'css' : 'user');
     const [toolSection, setToolSection] = useState<'base' | 'sticker' | 'avatar'>(picked?.toolSection ?? 'base'); 
     const [previewSceneId, setPreviewSceneId] = useState(picked?.previewSceneId ?? PREVIEW_SCENES[0].id);
@@ -530,7 +523,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const [isPreviewDark, setIsPreviewDark] = useState(false);
     const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
     const [userFollowAi, setUserFollowAi] = useState(picked?.userFollowAi ?? false);
-    const [lastSavedTheme, setLastSavedTheme] = useState<ChatTheme>(() => picked?.lastSavedTheme ?? cloneTheme(initialTheme?{...initialTheme,id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
+    const [lastSavedTheme, setLastSavedTheme] = useState<ChatTheme>(() => picked?.lastSavedTheme ?? structuredClone(initialTheme?{...initialTheme,id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
     const [isDirty, setIsDirty] = useState(picked?.isDirty ?? false);
     const [pendingDiscardAction, setPendingDiscardAction] = useState<(() => void) | null>(null);
     const [pendingDeleteTheme, setPendingDeleteTheme] = useState<ChatTheme | null>(null);
@@ -674,7 +667,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             const next = updater(prev);
             if (next === prev) return prev;
             if (trackHistory) {
-                setUndoStack(history => [...history, cloneTheme(prev)]);
+                setUndoStack(history => [...history, structuredClone(prev)]);
                 setRedoStack([]);
             }
             if (markDirty) {
@@ -711,9 +704,9 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const requestClose = () => withDiscardGuard(() => closeApp());
 
     const editSavedTheme = (theme: ChatTheme) => withDiscardGuard(() => {
-        const copy = cloneTheme(theme);
+        const copy = structuredClone(theme);
         setEditingTheme(copy);
-        setLastSavedTheme(cloneTheme(copy));
+        setLastSavedTheme(structuredClone(copy));
         setLastUsableCss('');
         setIsDirty(false);
         setIsAppliedToPreview(true);
@@ -766,7 +759,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     // 一串死字符串、图全空。所以先在一份深拷贝上把令牌换回内嵌的 data URL
     // （resolveBlobRefsDeep 是原地改的，绝不能拿库里那套主题去喂）。
     const exportSavedTheme = async (theme: ChatTheme) => {
-        const portable = cloneTheme(theme);
+        const portable = structuredClone(theme);
         try {
             await resolveBlobRefsDeep(portable);
         } catch {
@@ -919,7 +912,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             setSavingEmbedded(true);
             try {
                 await onSaveTheme(draft);
-                setLastSavedTheme(cloneTheme(draft));
+                setLastSavedTheme(structuredClone(draft));
                 setIsDirty(false);
             } catch (error) {
                 addToast(error instanceof Error ? error.message : '保存失败', 'error');
@@ -937,7 +930,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             await addCustomTheme(savedTheme);await writeDecorationOrigin('bubble-'+savedTheme.id,remixOrigin(origin));
             setEditingTheme(savedTheme);
         }catch(e){addToast(e instanceof Error?e.message:'保存失败','error');return;}
-        setLastSavedTheme(cloneTheme(savedTheme));
+        setLastSavedTheme(structuredClone(savedTheme));
         setIsDirty(false);
         setIsAppliedToPreview(true);
         addToast('已保存到气泡库', 'success');
@@ -1110,8 +1103,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         const previous = undoStack[undoStack.length - 1];
         const nextUndo = undoStack.slice(0, -1);
         setUndoStack(nextUndo);
-        setRedoStack(stack => [...stack, cloneTheme(editingTheme)]);
-        setEditingTheme(cloneTheme(previous));
+        setRedoStack(stack => [...stack, structuredClone(editingTheme)]);
+        setEditingTheme(structuredClone(previous));
         setIsDirty(true);
         setIsAppliedToPreview(false);
     };
@@ -1121,8 +1114,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         const next = redoStack[redoStack.length - 1];
         const nextRedo = redoStack.slice(0, -1);
         setRedoStack(nextRedo);
-        setUndoStack(stack => [...stack, cloneTheme(editingTheme)]);
-        setEditingTheme(cloneTheme(next));
+        setUndoStack(stack => [...stack, structuredClone(editingTheme)]);
+        setEditingTheme(structuredClone(next));
         setIsDirty(true);
         setIsAppliedToPreview(false);
     };

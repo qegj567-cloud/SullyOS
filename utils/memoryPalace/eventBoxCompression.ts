@@ -33,7 +33,6 @@ import { bulkSetArchived } from './supabaseVector';
 import { safeFetchJson, extractContent, extractJson } from '../safeApi';
 import { withReasoningEffort } from '../reasoningEffort';
 import { isStillBusy } from '../requestFailure';
-import { throwIfAborted } from '../abortSignal';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { CLOUD_WAIT_LABEL, hasPendingResult } from './cloudWork';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
@@ -647,7 +646,7 @@ async function regenerateEventBoxSummaryUnlocked(
     let result: CompressionLLMResult | null = null;
     let requestError: unknown;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         requestError = undefined;
         const candidate = await callCompressionLLM(
             box,
@@ -669,7 +668,7 @@ async function regenerateEventBoxSummaryUnlocked(
             console.error(`🧹 [Compression] ${box.id} 第 ${attempt} 次重新整合混入推理过程，已拒绝保存`);
         }
     }
-    throwIfAborted(llmConfig.signal);
+    llmConfig.signal?.throwIfAborted();
     if (!result) {
         // 请求本身失败（密钥、额度、超时…）和回复不能用分开说
         throw requestError ?? new Error('副 API 两次均未返回有效的整合回忆。原内容已保留，请重试或更换模型。');
@@ -725,7 +724,7 @@ async function regenerateEventBoxSummaryUnlocked(
         remoteCfg,
         { skipDedup: true, commit: async entries => {
             if (entries.length !== 1) throw new Error('整合回忆向量不完整，原内容已保留');
-            throwIfAborted(llmConfig.signal);
+            llmConfig.signal?.throwIfAborted();
             committed = await EventBoxDB.commitRegeneration(
                 box, sourceNodes, entries[0], result.name, now, undefined,
                 box.liveMemoryIds.filter(id => !sourceIdSet.has(id)),

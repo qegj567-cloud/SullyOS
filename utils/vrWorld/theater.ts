@@ -17,7 +17,6 @@ import { resolveAuxiliaryApi } from '../apiSlots';
 import { withReasoningEffort } from '../reasoningEffort';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { extractContent, safeFetchJson } from '../safeApi';
-import { throwIfAborted } from '../abortSignal';
 import type { ApiCallMeta } from '../apiCallLog';
 import { STAGE_BUBBLE_MAX } from './constants';
 import {
@@ -158,7 +157,7 @@ async function reviewBatch(script: VRScript, charAssigns: VRCastAssign[], ctx: T
 export async function collectActorNotes(script: VRScript, cast: VRCastAssign[], mode: VRStageMode, ctx: TheaterCtx, api: TheaterApi, { received = [], signal, onNote }: CollectNotesOptions = {}): Promise<void> {
     const pending = cast.filter(a => !a.isNpc && !received.some(isNoteOf(a)) && ctx.characters.some(c => c.id === a.actorId));
     if (pending.length === 0) return;
-    const deliver = async (note: VRActorNote) => { throwIfAborted(signal); await onNote?.(note); };
+    const deliver = async (note: VRActorNote) => { signal?.throwIfAborted(); await onNote?.(note); };
     if (mode === 'two-call') {
         const notes = await reviewBatch(script, pending, ctx, api, signal);
         for (const note of notes) await deliver(note);
@@ -170,7 +169,7 @@ export async function collectActorNotes(script: VRScript, cast: VRCastAssign[], 
         try {
             await deliver(await reviewByRole(script, cast, a, ctx.characters.find(c => c.id === a.actorId)!, ctx, api, signal));
         } catch (error) {
-            throwIfAborted(signal);
+            signal?.throwIfAborted();
             if (failures.length) console.warn('[Theater] 演员意见生成失败', error);
             failures.push(error);
         }

@@ -34,7 +34,6 @@ import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { runGeneration } from '../utils/generationRuns';
 import { partialFailure, recallRunInput, rememberRunInput } from '../utils/memoryRuns';
-import { throwIfAborted } from '../utils/abortSignal';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
 import { pageRunKey } from '../components/handbook/JournalPageEditor';
 
@@ -225,7 +224,7 @@ const HandbookApp: React.FC = () => {
             const failed: (string | null)[] = [];
             let firstError: unknown;
             for (const [index, author] of authors.entries()) {
-                throwIfAborted(gen.signal);
+                gen.signal.throwIfAborted();
                 gen.progress(`${nameOf(author)} 正在写，第 ${index + 1} / ${authors.length} 位`);
                 try {
                     const entry = await DB.getHandbook(date);
@@ -233,13 +232,13 @@ const HandbookApp: React.FC = () => {
                         date, charId: author, pages: entry?.pages || [], layouts: entry?.layouts || [],
                         characters, userProfile, apiConfig, signal: gen.signal,
                     });
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     await upsertEntry(date, prev => {
                         const next = replaceRegeneratedPage(prev, null, { newPage, placements });
                         return next && { ...prev, pages: next.pages, layouts: recomputeLayouts(date, next.layouts, next.pages) };
                     });
                 } catch (error) {
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     if (isProviderConsentDeclined(error)) throw error;
                     console.warn(`[Handbook v2] 补写第 ${index + 1} 位失败:`, error); // 界面只写明第一个原因
                     failed.push(author);

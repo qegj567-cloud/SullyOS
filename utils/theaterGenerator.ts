@@ -22,7 +22,6 @@ import { ContextBuilder } from './context';
 import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
 import { DB } from './db';
 import { resolveCharTimeZone } from './timezone';
-import { throwIfAborted } from './abortSignal';
 import { safeFetchJson, extractContent } from './safeApi';
 import { isScheduleFeatureOn } from './scheduleGenerator';
 import { getFlowNarrativeKey } from './scheduleInjection';
@@ -224,7 +223,7 @@ export async function generateSlotTheater(
         const prompt = buildTheaterPrompt('', char, userProfile, slot, backdrop, styleHint);
 
         const messages = await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.scheduleTheater' }, [{ role: 'user', content: prompt }]);
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
@@ -240,7 +239,7 @@ export async function generateSlotTheater(
         }, 0, 0, { appName: '日程系统', charId: char.id, charName: char.name, purpose: '小剧场生成' });
         const lines = parseTheaterLines(extractContent(data));
         if (lines.length === 0) throw new Error('模型未返回小剧场内容。请重试。');
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
 
         const theater: SlotTheater = { lines, generatedAt: Date.now() };
 

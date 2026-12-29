@@ -1,4 +1,3 @@
-import { throwIfAborted } from '../abortSignal';
 import { isStillBusy, logShownInPlace } from '../requestFailure';
 import { isChatConversationEntry } from './trace';
 
@@ -2030,7 +2029,7 @@ async function extractAndStoreMemories(
         console.log(`🏰 [Pipeline] 开始提取记忆：${toProcess.length} 条消息，分 ${chunks.length} 批（每批 ~${EXTRACT_CHUNK_MESSAGES} 条）`);
 
         // 开头的关联检索自己吞错误，停止要在这里认出来
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         const allMemories: import('./types').MemoryNode[] = [];
         const allCrossTimeLinks: { newMemoryId: string; existingMemoryId: string }[] = [];
         const allEventBoxHints: import('./extraction').EventBoxHint[] = [];
@@ -2056,7 +2055,7 @@ async function extractAndStoreMemories(
                 extractionResult.unpinIds.forEach(id => allUnpinIds.add(id));
                 batchResults.push({ index: ci + 1, total: chunks.length, extracted: extractionResult.memories.length, ok: true });
             } catch (e: any) {
-                throwIfAborted(llmConfig.signal);
+                llmConfig.signal?.throwIfAborted();
                 if (storyCommit) throw new Error(`剧情记忆提取失败（第 ${ci + 1}/${chunks.length} 批）：${e?.message || e}`);
                 // 有一批失败就整次作废的，和服务商一直忙的，都不再为后面的批次花钱：一起记为失败，下次重试
                 const halt = requireAllBatches || isStillBusy(e);
@@ -2400,7 +2399,7 @@ export async function processNewMessages(
     options: ProcessNewMessagesOptions = {},
 ): Promise<PipelineResult | null> {
     const { signal } = options;
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     if (!force && !options.manualMaintenanceStep && readMaintenanceSettings().enabled) return makeSkipResult('manual');
     // 并发锁：同一角色同时只能跑一次
     if (processingLocks.has(charId)) {
@@ -2431,14 +2430,14 @@ export async function processNewMessages(
             const { takeCloudExtraction } = await import('./extractionCloud');
             taken = await takeCloudExtraction(charId, { signal, onWait: () => onProgress?.(CLOUD_WAIT_LABEL) });
         } catch (error) {
-            throwIfAborted(signal);
+            signal?.throwIfAborted();
             if (error instanceof MemoryWorkBusyError) return makeSkipResult('lock');
             return reportPipelineFailure(charId, error, options);
         }
     }
     const processRest = async (): Promise<PipelineResult | null> => {
         if (processingLocks.has(charId)) return taken ? reportPipelineFailure(charId, new MemoryWorkBusyError(), options) : makeSkipResult('lock');
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         processingLocks.add(charId);
         try {
             return await processBuffer(charId, charName, embeddingConfig, llmConfig, userName, force, onProgress, options, automatic);
@@ -2634,7 +2633,7 @@ async function processBuffer(
         return signal?.aborted ? { ...pipelineResult, stopped: true } : pipelineResult;
 
     } catch (err: any) {
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         return reportPipelineFailure(charId, err, options);
     }
 }
@@ -2796,7 +2795,7 @@ export async function importExternalMemoryText(
             batches: extraction.batches,
         };
     } catch (error: any) {
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         // 原因随返回值交给界面在原处说明
         console.warn('❌ [ExternalImport] 外部记忆导入失败:', error);
         return {
@@ -2902,7 +2901,7 @@ export async function processMessageRange(
             failedRanges: failedMessageRanges(toProcess, core.batches),
         };
     } catch (err: any) {
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         // 原因随返回值交给界面在原处说明
         console.warn(`❌ [Pipeline] processMessageRange 失败 (charId=${charId}):`, err);
         return { stored: 0, skipped: 0, processedMessages: 0, memories: [], batches: [], error: err?.message || String(err || '未知错误'), cause: err };

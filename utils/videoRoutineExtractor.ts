@@ -1,6 +1,5 @@
 import type { APIConfig, WorkoutMove, WorkoutRoutine } from '../types';
 import { migrateDataUrlToRef } from './blobRef';
-import { throwIfAborted } from './abortSignal';
 import { callLifeAiCompletion, extractLooseJson } from './lifeAiParser';
 import { HOST } from './platformWording';
 
@@ -226,7 +225,7 @@ export async function extractWorkoutRoutineFromVideo(opts: {
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             for (let i = 0; i < batch.length; i++) {
-                throwIfAborted(opts.signal);
+                opts.signal?.throwIfAborted();
                 const t = batch[i];
                 await seekVideoFrame(video, t);
                 const c = i % cols;
@@ -288,7 +287,7 @@ ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名
         if (opts.saveThumbnails !== false) {
             opts.onStage?.('正在保存精简动作参考小图…');
             for (let i = 0; i < routine.moves.length; i++) {
-                throwIfAborted(opts.signal);
+                opts.signal?.throwIfAborted();
                 const move = routine.moves[i];
                 if (move.isRest) continue;
                 const atSec = moveTimestamps[i];

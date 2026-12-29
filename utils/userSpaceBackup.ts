@@ -1,6 +1,5 @@
 import { bankMediaRow, restoreBankMedia } from './bank/cafeBackupMedia';
 import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from './homeWidgetMedia';
-import { throwIfAborted } from './abortSignal';
 import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } from './backupReminder';
 import { restoreGalleryMedia, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
@@ -371,7 +370,7 @@ async function copyLegacyCompanionVoices(ids: Iterable<string>, db: IDBDatabase)
     }
 }
 async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, include: BackupPreferences, onMissingAssets?: (items: BackupMissingAsset[]) => void, rescue?: RescueExportHooks, signal?: AbortSignal, nativeFile?: NativeBackupFileTarget): Promise<Blob | NativeBackupFile> {
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     if (!rescue) await migrateLegacyDocuments();
     const started = Date.now();
     let entries = 0;

@@ -10,7 +10,6 @@ import { checkStoryRecording, storyRecordingGuide } from '../storyMemorySettings
 import type { MemoryEntity, MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { extractContent, safeFetchJson } from '../safeApi';
-import { throwIfAborted } from '../abortSignal';
 import { SHOWN_IN_PLACE } from '../requestFailure';
 import { parseCompleteExternalMemoryReply } from './externalMemory';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
@@ -765,7 +764,7 @@ export async function extractMemoriesFromBuffer(
         responseInfo.bodyRead = true;
         return parseExtractionResponse(data, request.parse);
     } catch (err) {
-        throwIfAborted(llmConfig.signal); // 用户停止不是失败，不进「查看报错」
+        llmConfig.signal?.throwIfAborted(); // 用户停止不是失败，不进「查看报错」
         const report = extractionFailureReport(llmConfig, responseInfo, messages.length, charName, err);
         // 带停止信号的是用户点的，原因写在原处；后台自动整理的才点亮「查看报错」
         if (llmConfig.signal) console.error(SHOWN_IN_PLACE, report);

@@ -30,7 +30,6 @@ import { getLifeSimToneEmoji } from '../utils/lifeSimTone';
 import { extractJson, extractContent } from '../utils/safeApi';
 import { requestCompletion } from '../utils/chatCompletion';
 import { withReasoningEffort } from '../utils/reasoningEffort';
-import { throwIfAborted } from '../utils/abortSignal';
 import { dismissGeneration, getGenerationState, stopGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { generationText, useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
@@ -397,7 +396,7 @@ const LifeSimApp: React.FC = () => {
         const canUseApi = !!(resolvedApiConfig?.baseUrl && resolvedApiConfig?.model);
 
         for (const [index, charId] of initialState.charQueue.entries()) {
-            throwIfAborted(gen.signal);
+            gen.signal.throwIfAborted();
             const char = characters.find(c => c.id === charId);
             if (!char) continue;
             const s = await updateState(current => current.createdAt === city && current.turnNumber === turn
@@ -442,7 +441,7 @@ const LifeSimApp: React.FC = () => {
             try {
                 decision = await gen.wait(decide());
             } catch (error) {
-                throwIfAborted(gen.signal);
+                gen.signal.throwIfAborted();
                 // 失败不写成剧情：轮回到用户，剩下的角色留在队列里，重试时从这名角色接着走
                 await updateState(current => current.createdAt === city && current.turnNumber === turn
                     ? { ...current, isProcessingCharTurn: false, currentActorId: 'user', charQueue: initialState.charQueue.slice(index) } : null);

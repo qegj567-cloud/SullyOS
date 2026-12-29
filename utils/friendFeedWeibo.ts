@@ -170,11 +170,11 @@ export async function readWeiboHome(mode:WeiboHomeMode,cursor='0',signal?:AbortS
 /** The displayed batch keeps upstream order; enabled imports retain the normal context permissions. */
 export async function readWeiboHomePage(circleId:string,mode:WeiboHomeMode,cursor='0',signal?:AbortSignal) {
     const feed=await readFriendFeed();
-    if(signal?.aborted)throw signal.reason;
+    signal?.throwIfAborted();
     if(resolveFriendFeedSettings(feed.settings).weiboHomeMode!==mode)throw Error('首页模式已变化，请重新读取');
     const stream=feed.weiboStreams?.find(s=>s.circleId===circleId);
     if(!stream)await setWeiboStream(circleId,true);
-    if(signal?.aborted)throw signal.reason;
+    signal?.throwIfAborted();
     if(stream?.enabled===false)return readWeiboHome(mode,cursor,signal);
     const result=await syncWeibo(circleId,'following',cursor!=='0',signal,{cursor,browse:true});
     return {posts:result.posts!,nextCursor:result.nextCursor!};
@@ -183,7 +183,7 @@ export async function readWeiboHomePage(circleId:string,mode:WeiboHomeMode,curso
 export async function syncWeiboOwnPosts(circleId:string,older=false,signal?:AbortSignal) {
     const connection=readWeiboConnection();if(!connection)throw Error('请先连接微博');
     await mutateFriendFeed(feed=>{
-        if(signal?.aborted)throw signal.reason;
+        signal?.throwIfAborted();
         if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换');
         if(!feed.weiboBindings?.some(b=>b.ownerId==='user'))feed.weiboBindings=[...(feed.weiboBindings||[]),
             {ownerId:'user',uid:connection.uid,enabled:true,generation:createLocalId(),since:Date.now(),initialized:false,page:1}];
@@ -206,14 +206,14 @@ export async function readWeiboOriginalComments(uid:string,mid:string,cursor='0'
 /** Read the scanned identity without changing any RP homepage binding. */
 async function syncWeiboIdentity(signal?:AbortSignal) {
     const connection=readWeiboConnection();if(!connection)throw Error('请先连接微博');
-    if(signal?.aborted)throw signal.reason;
+    signal?.throwIfAborted();
     const profile=await readWeiboProfile(connection.uid,signal);
     await mutateFriendFeed(feed=>{
-        if(signal?.aborted)throw signal.reason;
+        signal?.throwIfAborted();
         if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换，请重新同步');
         feed.settings={...resolveFriendFeedSettings(feed.settings),weiboProfile:{uid:profile.uid,name:profile.name,avatar:profile.avatar}};
     });
-    if(signal?.aborted)throw signal.reason;
+    signal?.throwIfAborted();
     if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换，请重新同步');
     return connection;
 }
@@ -224,7 +224,7 @@ export async function syncWeiboHome(circleId:string,signal?:AbortSignal) {
     try{await syncWeiboIdentity(signal);}catch(e){if(signal?.aborted)throw e;profileError=e instanceof Error?e.message:'账号资料读取失败';}
     if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换，请重新同步');
     await setWeiboStream(circleId,true);
-    if(signal?.aborted)throw signal.reason;
+    signal?.throwIfAborted();
     if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换，请重新同步');
     return {...await syncWeibo(circleId,'following',false,signal),profileError};
 }
@@ -232,7 +232,7 @@ export async function syncWeiboHome(circleId:string,signal?:AbortSignal) {
 export async function syncMyWeibo(circleId:string,signal?:AbortSignal) {
     const connection=await syncWeiboIdentity(signal);
     await saveWeiboBinding('user',connection.uid);
-    if(signal?.aborted)throw signal.reason;
+    signal?.throwIfAborted();
     if(readWeiboConnection()?.id!==connection.id)throw Error('微博连接已切换，请重新同步');
     return syncWeibo(circleId,'user',false,signal);
 }
@@ -273,11 +273,11 @@ export async function syncWeiboComments(postId:string,older=false):Promise<void>
 }
 /** One upstream page per user action. Old pages never emit new-activity notifications. */
 export async function syncWeibo(circleId:string,ownerId:string|'following',older=false,signal?:AbortSignal,browse?:{cursor:string;browse:true}):Promise<WeiboSyncResult> {
-    if(signal?.aborted)throw signal.reason;
+    signal?.throwIfAborted();
     const lock=`${circleId}:${ownerId}`;if(running.has(lock))throw Error('正在同步该微博，请等待本次读取完成');running.add(lock);
     try {
         const feed=await readFriendFeed(), connection=readWeiboConnection(), generation=epoch;
-        if(signal?.aborted)throw signal.reason;
+        signal?.throwIfAborted();
         const target=ownerId==='following'?feed.weiboStreams?.find(b=>b.circleId===circleId):feed.weiboBindings?.find(b=>b.ownerId===ownerId);
         if(!target?.enabled)throw Error('请先开启微博来源');
         const page='page' in target ? target.page : undefined, cursor='cursor' in target ? target.cursor : undefined;
@@ -294,7 +294,7 @@ export async function syncWeibo(circleId:string,ownerId:string|'following',older
         if(browse){summary.posts=[];summary.nextCursor=result.nextCursor??null;}
         const userName=(await DB.getUserProfile())?.name||'我';
         await mutateFriendFeed((state,chars)=>{
-            if(signal?.aborted)throw signal.reason;
+            signal?.throwIfAborted();
             if(generation!==epoch || !connection || readWeiboConnection()?.id!==connection.id)throw Error('连接已变化，未写入旧响应');
             const current=ownerId==='following'?state.weiboStreams?.find(b=>b.circleId===circleId):state.weiboBindings?.find(b=>b.ownerId===ownerId);
             if(!current?.enabled || current.generation!==target.generation)throw Error('来源绑定已变化，请重新同步');

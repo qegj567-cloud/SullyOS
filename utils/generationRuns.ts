@@ -4,7 +4,6 @@
  *
  * 切换用户空间会重新加载页面（docs/user-spaces.md），这里的状态随之清空，key 里不用带空间。
  */
-import { throwIfAborted } from './abortSignal';
 import { httpStatusAction, textErrorAdvice, type ErrorAdvice } from './errorSelfCheck';
 import { trackGenerationOutcome } from './generationAnalytics';
 import { STOP_TAP_GRACE_MS } from './groupChat/roundRegistry';
@@ -39,7 +38,7 @@ export class GenerationTurn {
 
     /** 结果已完整到手、准备写库时调用：之后不能再停。已经停止的抛错，写库不会执行。返回是否第一次调用。 */
     commit(): boolean {
-        throwIfAborted(this.signal);
+        this.signal.throwIfAborted();
         if (this.closed) return false;
         this.closed = true;
         this.onCommit?.();
@@ -61,7 +60,7 @@ export class GenerationTurn {
         });
         try {
             const result = await Promise.race([task, cancelled]);
-            throwIfAborted(this.signal);
+            this.signal.throwIfAborted();
             return result;
         } finally {
             this.signal.removeEventListener('abort', abort);

@@ -11,7 +11,7 @@ type Toolbox=ReturnType<typeof buildMcpOpenAITools>;
 export async function completeCollaborationWithMcp({body,toolbox,request,signal,onStatus}:{
  body:Body;toolbox:Toolbox;request:(body:Body)=>Promise<any>;signal?:AbortSignal;onStatus?:(text:string)=>void;
 }){
- const check=()=>{if(signal?.aborted)throw signal.reason??new DOMException('已停止协同','AbortError');};
+ const check=()=>{signal?.throwIfAborted();};
  const native={...body,tools:toolbox.tools,tool_choice:'auto'};
  let current=getMcpUseNativeTools()?native:buildMcpRejectedToolsFallbackBody(native);
  let previousSignatures=new Set<string>(),stalled=0,executed=0;

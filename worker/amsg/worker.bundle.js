@@ -849,7 +849,7 @@ function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
     const abort = () => {
       clearTimeout(timer);
-      reject(signal?.reason ?? new DOMException("\u64CD\u4F5C\u5DF2\u53D6\u6D88", "AbortError"));
+      reject(signal.reason);
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", abort);
@@ -21103,7 +21103,7 @@ var XhsMcpClient = {
       try {
         const baseUrl = serverUrl.replace(/\/+$/, "").replace(/\/api$/, "");
         const healthResp = await fetch(`${baseUrl}/api/health`, {
-          signal: signal ?? (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(1e4) : void 0)
+          signal: signal ?? AbortSignal.timeout(1e4)
         });
         if (!healthResp.ok) return { connected: false, error: `Bridge \u670D\u52A1\u672A\u54CD\u5E94 (HTTP ${healthResp.status})` };
         const loginResult = await bridgePost(serverUrl, "check-login", void 0, signal);

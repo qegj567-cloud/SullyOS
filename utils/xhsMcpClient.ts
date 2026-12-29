@@ -630,7 +630,7 @@ export const XhsMcpClient = {
                 // 探活必须自带超时：代理/网关把连接吞掉时裸 fetch 会一直挂着，界面永远停在
                 // 「连接中」，用户只能当成卡死。10s 到点主动断，走下面的 catch 出一句人话。
                 const healthResp = await fetch(`${baseUrl}/api/health`, {
-                    signal: signal ?? (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined),
+                    signal: signal ?? AbortSignal.timeout(10000),
                 });
                 if (!healthResp.ok) return { connected: false, error: `Bridge 服务未响应 (HTTP ${healthResp.status})` };
 

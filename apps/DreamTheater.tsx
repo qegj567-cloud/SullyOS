@@ -13,7 +13,6 @@ import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/d
 import { DB } from '../utils/db';
 import { cancelCloudGenJob } from '../utils/cloudGen/registry';
 import { submitCloudGeneration } from '../utils/cloudGen/run';
-import { throwIfAborted } from '../utils/abortSignal';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { getGenerationState } from '../utils/generationRuns';
@@ -639,7 +638,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
         const s = await generation.run('正在生成梦境', async gen => {
             try {
                 const messages = await buildDreamMessages({ char, userProfile, forcedArchetype: chosenArchetype });
-                throwIfAborted(gen.signal);
+                gen.signal.throwIfAborted();
                 // 交上了（或上一份还在云端跑、刚刚落地），结果回来由 cloudGen/landers/dream 放进「还没看的梦」；
                 // 没交上照原样在本机生成。
                 const jobId = await submitCloudGeneration({

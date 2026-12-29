@@ -156,7 +156,7 @@ export function parseDateFinal(raw: string): DateFinal {
 }
 
 function check(signal: AbortSignal) {
-    if (signal.aborted) throw signal.reason ?? new DOMException('已停止圣诞约会生成', 'AbortError');
+    signal.throwIfAborted();
 }
 
 
@@ -235,7 +235,7 @@ async function generate(input: DateRequest, task: string, part: number | 'gift')
     const controller = new AbortController();
     const abort = () => controller.abort(input.signal.reason);
     const missed = new Promise<never>((_,reject) => {
-        controller.signal.addEventListener('abort', () => reject(controller.signal.reason ?? new Error('已取消')), {once:true});
+        controller.signal.addEventListener('abort', () => reject(controller.signal.reason), {once:true});
     });
     const timeout = setTimeout(() => controller.abort(new Error('雪夜生成超时')), 120_000);
     input.signal.addEventListener('abort',abort,{once:true});

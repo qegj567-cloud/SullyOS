@@ -431,7 +431,7 @@ export function isDialogueApiReady(globalApi: APIConfig, char: CharacterProfile)
 }
 
 function checkCancellation(signal?: AbortSignal): void {
-    if (signal?.aborted) throw signal.reason ?? new DOMException('已停止守夜生成', 'AbortError');
+    signal?.throwIfAborted();
 }
 
 /**

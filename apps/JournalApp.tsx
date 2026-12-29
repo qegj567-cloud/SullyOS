@@ -22,7 +22,6 @@ import JournalAppearanceButton, { JournalAppearanceStyle } from '../components/j
 import JournalThemeArtwork from '../components/journal/JournalThemeArtwork';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { warnOnSaveFailure } from '../utils/saveFailureNotice';
-import { throwIfAborted } from '../utils/abortSignal';
 import { runGeneration } from '../utils/generationRuns';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
 import { useGeneration, useGenerationsSettled } from '../hooks/useGeneration';
@@ -767,7 +766,7 @@ ${charPart}
                         userProfile.name,
                     );
                 } catch (e: any) {
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     if (isProviderConsentDeclined(e)) throw e;
                     console.warn('🏰 [Journal] 入宫失败:', e);
                     palaceResult = null;

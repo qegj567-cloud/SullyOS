@@ -375,7 +375,7 @@ export async function safeFetchJson(
                 // 串联外部 signal：外部 abort 也触发内部
                 if (callerSignal.aborted) {
                     clearTimeout(timeoutHandle);
-                    throw callerSignal.reason ?? new DOMException('aborted', 'AbortError');
+                    throw callerSignal.reason;
                 }
                 forwardAbort = () => ac.abort(callerSignal.reason);
                 callerSignal.addEventListener('abort', forwardAbort, { once: true });

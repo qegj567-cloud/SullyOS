@@ -20,7 +20,6 @@ import { safeFetchJson, extractJson, extractContent } from '../utils/safeApi';
 import { generationText, useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { getGenerationState, type GenerationTurn } from '../utils/generationRuns';
-import { throwIfAborted } from '../utils/abortSignal';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
 import { CaretLeft, Door, Sparkle, Image, GearSix, Camera, MoonStars, ArrowUUpLeft, ArrowUUpRight, CopySimple, Images, Eye, EyeSlash } from '@phosphor-icons/react';
 import { FURNITURE_ICONS } from '../utils/furnitureIcons';
@@ -892,12 +891,12 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             });
             if (unsaved.length > 0) addToast(`房间已更新，${unsaved.join('、')}保存失败`, 'error');
         } catch (error) {
-            throwIfAborted(gen.signal);
+            gen.signal.throwIfAborted();
             // 当天没有房间时才用简化版顶上；原因照样在原处显示，可以重试
             const latest = await DB.getCharacter(c.id);
             if (latest && !(latest.lastRoomDate === todayStr && latest.savedRoomState) && !isProviderConsentDeclined(error)) {
                 await generateGreetingOnly(c, todayStr, gen).catch(fallbackError => {
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     console.warn('[Room] 简化版也没有生成', fallbackError);
                 });
             }

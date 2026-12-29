@@ -1,7 +1,6 @@
 import GenerationStatus from '../components/os/GenerationStatus';
 import { describeGenerationError } from '../utils/generationRuns';
 import { bindLlmRetryNotice } from '../utils/llmRetryNotice';
-import { throwIfAborted } from '../utils/abortSignal';
 import { annotateFailure, logShownInPlace } from '../utils/requestFailure';
 import { STOP_TAP_GRACE_MS } from '../utils/groupChat/roundRegistry';
 import type { ErrorAdvice } from '../utils/errorSelfCheck';
@@ -1793,7 +1792,7 @@ const CallApp: React.FC = () => {
     if (!baseUrl) return null;
     const personality = await ensureVideoPerformancePersona(selectedChar)
       || buildLocalPerformancePersona(selectedChar);
-    throwIfAborted(signal);
+    signal.throwIfAborted();
     const normalizedReply = sanitizeAssistantOutput(replyText);
     const voiceCopy = extractVoiceTag(normalizedReply);
     const spokenText = (voiceCopy.display || voiceCopy.voiceText || normalizedReply).trim();

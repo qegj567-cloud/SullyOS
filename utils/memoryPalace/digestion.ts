@@ -35,7 +35,6 @@ import { fulfillAnticipation, disappointAnticipation, createAnticipation } from 
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
 import { withReasoningEffort } from '../reasoningEffort';
-import { throwIfAborted } from '../abortSignal';
 import { describeOutputLimit } from '../outputLimit';
 import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
 import { getCloudGenJob } from '../cloudGen/registry';
@@ -1077,7 +1076,7 @@ async function digestUnderLock({ charId, charName, charPersona, llmConfig, trigg
     /** 云端那次刚审过的 */
     reviewed?: ReadonlySet<string>;
 }): Promise<DigestResult | null> {
-    throwIfAborted(llmConfig.signal);
+    llmConfig.signal?.throwIfAborted();
     // 收集材料
     const snapshotAt = Date.now();
     const material = await gatherDigestMaterial(charId, reviewed);
@@ -1115,7 +1114,7 @@ async function digestUnderLock({ charId, charName, charPersona, llmConfig, trigg
     let executed: ExecutedDigestion;
     try {
         const actions = await callDigestLLM(charId, charName, charPersona, material, llmConfig, userName);
-        throwIfAborted(llmConfig.signal); // 停止后不写回；开始写回以后就把这一轮做完
+        llmConfig.signal?.throwIfAborted(); // 停止后不写回；开始写回以后就把这一轮做完
         // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
         executed = await executeActions(actions, charId, material);
     } catch (err) {

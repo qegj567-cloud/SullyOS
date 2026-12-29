@@ -52,7 +52,6 @@ import {
 } from '../types';
 import { getLastRealUserMessageAt } from './amsg2ExpireGuard';
 import { getLastAwayAnchorAt } from './awayMessageCore';
-import { throwIfAborted } from './abortSignal';
 import { sortMessagesChronologically } from './dateHistory';
 import { AMSG_BUNDLE_VERSION, compareBundleVersions } from './amsgBundleVersion';
 import { recordRescueFromConfigCheck } from './amsgRescueAlert';
@@ -377,14 +376,8 @@ const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => n
   work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
 });
 
-const timeoutSignal = (ms: number): AbortSignal | undefined =>
-  typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(ms) : undefined;
-
 /** SDK 自己发的请求收不了 signal：到点先走，由调用方按失败处理。 */
-const withinTimeout = <T>(work: Promise<T>, ms: number): Promise<T> => {
-  const signal = timeoutSignal(ms);
-  return signal ? untilAborted(work, signal) : work;
-};
+const withinTimeout = <T>(work: Promise<T>, ms: number): Promise<T> => untilAborted(work, AbortSignal.timeout(ms));
 
 const isAbortLike = (error: unknown): boolean =>
   (error as { name?: string } | null)?.name === 'AbortError' || (error as { name?: string } | null)?.name === 'TimeoutError';
@@ -436,7 +429,7 @@ export const fetchWorkerDiagnostics = async (): Promise<AmsgDiagnosticsProbe> =>
     // 自带超时：连不上 Cloudflare 时 TCP 可以干等几十秒，而这个面板正是用户来问
     // 「到底怎么了」的地方——转圈转到天荒地老跟没有体检没区别。超时会被翻成
     // 「等太久」那一句，它跟「不通」的处理办法本来就不一样。
-    const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(8000) : undefined;
+    const signal = AbortSignal.timeout(8000);
     const { status, body } = await fetchWithAuthRaw('debug', config, { method: 'GET', signal }, '体检');
     const report = parseAmsgDebugReport(body);
     if (report) return { reachable: true, report };
@@ -480,7 +473,7 @@ export const fetchWorkerTickReport = async (): Promise<AmsgTickReportResult> => 
 
   try {
     // 超时的理由同 fetchWorkerDiagnostics：两边是一起等的，这边干等会拖住整块体检。
-    const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(8000) : undefined;
+    const signal = AbortSignal.timeout(8000);
     const { status, body } = await fetchWithAuthRaw('tick-report', config, { method: 'GET', signal }, '体检');
     const report = status === 200 ? parseAmsgTickReport(body) : null;
     if (report) return { ok: true, report };
@@ -1686,9 +1679,7 @@ export const resolveChatMessagesForUpload = async (
     role: message.role,
     content: message.content === null || typeof message.content !== 'object'
       ? message.content
-      : (typeof structuredClone === 'function'
-        ? structuredClone(message.content)
-        : JSON.parse(JSON.stringify(message.content))),
+      : structuredClone(message.content),
   }));
   await resolveBlobRefsDeep(copy);
   return copy;
@@ -2740,7 +2731,7 @@ const fetchWithAuthRaw = async (
   try {
     const response = await fetch(`${resolveWorkerFetchBase(config.workerUrl, config.useRelay, config.relayToken)}/${path}`, {
       ...init,
-      signal: init.signal ?? (body == null ? timeoutSignal(WORKER_READ_TIMEOUT_MS) : undefined),
+      signal: init.signal ?? (body == null ? AbortSignal.timeout(WORKER_READ_TIMEOUT_MS) : undefined),
       headers,
       body,
     });
@@ -3227,7 +3218,7 @@ export const ActiveMsgClient = {
     const config = await ensureWorkerReady();
     // amsg-shared Web Push waits up to 30s. Leave room for that upstream result,
     // encryption and transport; a 15s client abort hides the actual push error.
-    const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(45_000) : undefined;
+    const signal = AbortSignal.timeout(45_000);
     const { status, body } = await fetchWithAuthRaw(
       'test-push',
       config,
@@ -3629,7 +3620,7 @@ export const ActiveMsgClient = {
     options?: { allowWhenDisabled?: boolean; timeoutMs?: number },
   ): Promise<{ uuid: string; alreadyGone: boolean }> {
     const config = await ensureWorkerReady({ allowWhenDisabled: options?.allowWhenDisabled });
-    const signal = typeof options?.timeoutMs === 'number' && options.timeoutMs > 0 && typeof AbortSignal?.timeout === 'function'
+    const signal = typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
       ? AbortSignal.timeout(options.timeoutMs)
       : undefined;
     const response = await fetchWithAuth(`cancel-message?id=${encodeURIComponent(taskUuid)}`, config, {
@@ -4186,8 +4177,7 @@ export const ActiveMsgClient = {
       };
     });
     try {
-      const signal = timeoutSignal(BACKGROUND_JOB_PROBE_TIMEOUT_MS);
-      await (signal ? untilAborted(asking, signal) : asking);
+      await withinTimeout(asking, BACKGROUND_JOB_PROBE_TIMEOUT_MS);
     } catch (error) {
       console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 后台任务能力问不到，接下来一分钟不再问${known() ? '，沿用上次的答复' : ''}`, error);
       backgroundJobUnreachable = { workerUrl: config.workerUrl, at: Date.now() };
@@ -4343,7 +4333,7 @@ export const ActiveMsgClient = {
 
     const postSchedule = async () => (await sendEnvelope(client, async (gzip) => {
       const encrypted = await encryptPayload(client, payload, { gzip });
-      throwIfAborted(params.signal);
+      params.signal?.throwIfAborted();
       try {
         return await fetchWithAuthRaw('schedule-message', globalConfig, {
           method: 'POST',
@@ -4877,7 +4867,7 @@ export const ActiveMsgClient = {
       let signal: AbortSignal | undefined;
       const timeoutMs = options?.timeoutMs;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      if (typeof timeoutMs === 'number' && timeoutMs > 0 && typeof AbortController !== 'undefined') {
+      if (typeof timeoutMs === 'number' && timeoutMs > 0) {
         const controller = new AbortController();
         signal = controller.signal;
         timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -5076,7 +5066,7 @@ export const ActiveMsgClient = {
       const config = await ensureWorkerReady();
       let signal: AbortSignal | undefined;
       const timeoutMs = options?.timeoutMs;
-      if (typeof timeoutMs === 'number' && timeoutMs > 0 && typeof AbortController !== 'undefined') {
+      if (typeof timeoutMs === 'number' && timeoutMs > 0) {
         const controller = new AbortController();
         signal = controller.signal;
         timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -5189,7 +5179,7 @@ export const ActiveMsgClient = {
   ): Promise<AmsgCronTriggerState | null> {
     try {
       const config = await ensureWorkerReady({ allowWhenDisabled: options?.allowWhenDisabled });
-      const signal = typeof options?.timeoutMs === 'number' && options.timeoutMs > 0 && typeof AbortSignal?.timeout === 'function'
+      const signal = typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
         ? AbortSignal.timeout(options.timeoutMs)
         : undefined;
       const { status, body } = await readWorkerEndpoint('cron-trigger', config, '后台任务状态', { share: options?.share, signal });
@@ -5233,7 +5223,7 @@ export const ActiveMsgClient = {
     options?: { allowWhenDisabled?: boolean; timeoutMs?: number; source?: 'manual' | 'master' },
   ): Promise<{ ok: boolean; message: string; code?: string }> {
     const config = await ensureWorkerReady({ allowWhenDisabled: options?.allowWhenDisabled });
-    const signal = typeof options?.timeoutMs === 'number' && options.timeoutMs > 0 && typeof AbortSignal?.timeout === 'function'
+    const signal = typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
       ? AbortSignal.timeout(options.timeoutMs)
       : undefined;
     const { status, body } = await fetchWithAuthRaw(

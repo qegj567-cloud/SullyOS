@@ -27,7 +27,6 @@ import {
 import { DB } from './db';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { safeFetchJson, extractJson } from './safeApi';
-import { throwIfAborted } from './abortSignal';
 import { isProviderConsentDeclined } from './providerConsent';
 import { ContextBuilder, type CharacterContextInput } from './context';
 import { LAYOUT_TEMPLATES, pickTemplate } from './handbookLayouts';
@@ -170,7 +169,7 @@ async function callLLM(
         console.log(`[Handbook v2] LLM 返回 ${raw.length} chars (${elapsed}s)`);
         return raw.trim();
     } catch (e: any) {
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         if (isProviderConsentDeclined(e)) throw e;
         console.warn('[Handbook v2] LLM call failed:', e); // 原因由界面在原处说明
         throw new HandbookRequestError(e?.message || String(e), e?.httpStatus, { cause: e });
@@ -722,7 +721,7 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
 
     // 一笔都没写成且有人请求失败：这是失败，不能当成「大家都没什么想写的」
     if (filled.length === 0 && firstRequestError) throw firstRequestError;
-    if (filled.length === 0) throwIfAborted(signal);
+    if (filled.length === 0) signal?.throwIfAborted();
 
     // ─── 6. 收尾 ──
     const allSlots = template.pages.flat();

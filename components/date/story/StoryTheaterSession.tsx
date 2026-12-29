@@ -25,7 +25,6 @@ import { recallStory, storyRecallContext, type StoryRecall } from '../../../util
 import { splitStoryWorldReply, storyWorldGuide } from '../../../utils/storyWorld';
 import StoryWorldPanel from './StoryWorldPanel';
 import { MeetingGeneration } from '../../../utils/meetingGeneration';
-import { throwIfAborted } from '../../../utils/abortSignal';
 import { Archive, ArrowBendDownRight, ArrowClockwise, ArrowLeft, Broadcast, CaretDown, CaretLeft, CaretRight, ChatCircleDots, Clock, Database, DownloadSimple, Eye, EyeSlash, FilmSlate, GearSix, HeartStraight, Key, MapPin, PencilSimple, SlidersHorizontal, SpinnerGap, Trash, X } from '@phosphor-icons/react';
 import { StoryComposer } from './StoryComposer';
 import { useOS } from '../../../context/OSContext';
@@ -668,7 +667,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         purpose = '剧情见面生成',
     ): Promise<string> => {
         const generationSettings = prepareStoryGenerationSettings(settings, entry.omitSamplingParams === true);
-        throwIfAborted(generation.signal);
+        generation.signal.throwIfAborted();
         const data = await generation.wait(safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             signal: generation.signal,
@@ -905,13 +904,13 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 savedInput = !continueRequested && !!typedText;
                 await loadMessages();
             }
-            throwIfAborted(generation.signal);
+            generation.signal.throwIfAborted();
 
             // 归档不能只放在成功生成之后：一旦会话已经碰到上游上下文上限，正文永远生成
             // 不出来，后置归档也就永远没有机会执行。重试已有 user 楼层时先归档，窗口可自愈。
             const promptEntry = await archiveIfNeeded() || entry;
             // 归档本身可能正在写事件盒，等它安全结束后再放开输入。
-            throwIfAborted(generation.signal);
+            generation.signal.throwIfAborted();
 
             const current = (await DB.getMessagesByCharId(threadId, true))
                 .filter(message => message.metadata?.source === 'story_theater')
@@ -921,7 +920,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             const hasScenario = effectivePreset.document.prompts.some(p => p.enabled && !p.section && p.marker === 'scenario');
             const worldGuide = !promptEntry.writesToCharacterMemory ? storyWorldGuide(promptEntry.storyMemory) : '';
 
-            throwIfAborted(generation.signal);
+            generation.signal.throwIfAborted();
             const [actorContext, maskMemoryContext, recall] = await generation.wait(Promise.all([
                 buildActorContexts(modelText),
                 buildMaskMemoryContext(modelText),

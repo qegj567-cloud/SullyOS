@@ -22,7 +22,6 @@ import type {
 } from '../../types';
 import { resolveAuxiliaryApi, resolveEffectiveSlot } from '../apiSlots';
 import { resolveDialogueApi } from '../characterApi';
-import { throwIfAborted } from '../abortSignal';
 import type { GenerationTurn } from '../generationRuns';
 import { isStillBusy, logShownInPlace } from '../requestFailure';
 import { DB } from '../db';
@@ -495,7 +494,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
                 const beat = parseCharBeat(requireReply(data), char, memberNames, world.npcs.map(n => n.name));
                 // 落库前剔除和最近动态重复的 post（上一轮 + 本轮已演绎角色）
                 dropDuplicatePosts(beat, collectRecentPosts(lastBeats, beats));
-                throwIfAborted(gen?.signal);
+                gen?.signal?.throwIfAborted();
                 const committed = await DB.commitWorldEpisode(worldId, episodeId, (latest, stored) => {
                     migrateWorldDaySegs(latest);
                     const relationshipsBefore = latest.relationships.map(r => ({ ...r }));
@@ -570,7 +569,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
                     }),
                 }, 2, 0, { appName: '家园', purpose: `NPC世界引擎 · ${world.name}` });
                 npcParsed = parseNpcScene(requireReply(npcData));
-                throwIfAborted(gen?.signal);
+                gen?.signal?.throwIfAborted();
             } catch (e) {
                 if (gen?.signal.aborted) return { ok: false, reason: 'stopped', episode };
                 npcFailure = { error: e };
@@ -664,7 +663,7 @@ async function closeDueChapter(
             toLabel: worldTimeLabel(world, Math.max(fromClock, toClock - 1)),
             index, prevSynopsis: world.chapters?.at(-1)?.synopsis, signal: gen?.signal,
         });
-        throwIfAborted(gen?.signal);
+        gen?.signal?.throwIfAborted();
         await DB.updateWorld(world.id, latest => ({
             chapters: [...(latest.chapters || []), chapter],
             simSummarizedClock: toClock,

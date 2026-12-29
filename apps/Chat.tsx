@@ -36,7 +36,6 @@ import { AppID, CharacterProfile, Message, MessageType, MemoryFragment, Emoji, E
 import { processImageToBlob } from '../utils/file';
 import { imageFailure } from '../hooks/useImagePicker';
 import { extractContent, safeFetchJson } from '../utils/safeApi';
-import { throwIfAborted } from '../utils/abortSignal';
 import { describeGenerationError, getGenerationState, runGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { useGeneration, useGenerationsSettled, type GenerationView } from '../hooks/useGeneration';
 import { translateVoiceText } from '../utils/voiceTranslation';
@@ -2855,7 +2854,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 mergePalaceFragmentsIntoMemories,
             } = await import('../utils/memoryPalace/pipeline');
             const pendingBefore = await getMemoryPalaceOneShotPendingCount(char.id, retainedCount, gen.signal);
-            throwIfAborted(gen.signal);
+            gen.signal.throwIfAborted();
             const hwmBefore = getMemoryPalaceHighWaterMark(char.id);
             if (charIdAtStart === activeCharIdRef.current) setVectorizePendingCount(pendingBefore);
             gen.progress(pendingBefore > 0 ? `待处理 ${pendingBefore} 条` : '正在同步原文边界');
@@ -3168,7 +3167,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             summary = summary.replace(/^["']|["']$/g, '').trim();
 
             if (summary) {
-                throwIfAborted(gen.signal);
+                gen.signal.throwIfAborted();
                 const memory: MemoryFragment = { id: memoryId, date: dateStr, summary: summary, mood: 'archive' };
                 const remaining = new Set(unfinishedIds);
                 dayMsgs.forEach(m => remaining.delete(m.id));

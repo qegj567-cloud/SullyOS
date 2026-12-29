@@ -6,7 +6,6 @@
  * 传进来：停止取消云端任务，离开不取消。
  */
 import type { Message } from '../types';
-import { throwIfAborted } from './abortSignal';
 import {
     acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, dismissCloudGenJob, getCloudGenJobById, closeCloudGenJob,
     listCloudGenJobs, subscribeCloudGenJobs, wasCloudGenJobLost,
@@ -106,7 +105,7 @@ export type DateCloudOutcome =
  * 说还要的不传，页面不再等，任务照跑，回复到了存进见面记录。
  */
 const cloudTurn = (generation: MeetingGeneration, keepOnLeave: () => boolean): GenerationTurn => {
-    throwIfAborted(generation.signal);
+    generation.signal.throwIfAborted();
     const turn = new GenerationTurn();
     generation.signal.addEventListener('abort', () => { if (!(generation.left && keepOnLeave())) turn.abort(); }, { once: true });
     return turn;
@@ -118,7 +117,7 @@ const awaitReply = async (jobId: string, generation: MeetingGeneration): Promise
     // 回复开始写库就不能再停，与本机拿到正文后一样。commit 也让 finish 不再记埋点，成功、失败由落地函数记
     const commit = () => { if (!generation.signal.aborted) generation.commit(); };
     const record = await waitForCloudGenJob(jobId, cloudTurn(generation, always).signal, commit);
-    throwIfAborted(generation.signal);
+    generation.signal.throwIfAborted();
     commit();
     if (!record) return { route: 'discarded' };
     dismissIfViewing(record);
@@ -162,11 +161,11 @@ export const settlePreviousDateReply = async (
     const settle = async () => {
         for (;;) {
             const previous = await askCloudGenSlot({ purpose: 'date', charId }, { signal });
-            throwIfAborted(generation.signal);
+            generation.signal.throwIfAborted();
             if (!previous) return;
             const isOwn = previous.jobId === own?.jobId;
             await waitForCloudGenJob(previous.jobId, signal, () => { if (isOwn && ownRunning() && !generation.signal.aborted) generation.commit(); });
-            throwIfAborted(generation.signal);
+            generation.signal.throwIfAborted();
             if (!isOwn) dismissIfViewing(previous);
         }
     };
@@ -187,7 +186,7 @@ export const generateDateReplyInCloud = (input: CloudGenSubmitInput & { subject:
     generation.handedOver = () => dateJobs(input.char.id).some(r => r.status === 'running' && r.subject === input.subject);
     const run = async (): Promise<DateCloudOutcome> => {
         const jobId = await submitCloudGeneration(input, cloudTurn(generation, generation.handedOver));
-        throwIfAborted(generation.signal);
+        generation.signal.throwIfAborted();
         return jobId ? awaitReply(jobId, generation) : { route: 'local' };
     };
     return generation.wait(run());

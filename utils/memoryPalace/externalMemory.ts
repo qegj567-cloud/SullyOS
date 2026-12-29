@@ -8,7 +8,6 @@
  * - 输出可直接转成 MemoryNode，供后续 embedding / 建链。
  */
 
-import { throwIfAborted } from '../abortSignal';
 import type { MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
@@ -317,7 +316,7 @@ export async function extractExternalMemoryText(
     const importedAt = Date.now();
 
     for (let index = 0; index < chunks.length; index++) {
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         onProgress?.(`正在清洗第 ${index + 1} / ${chunks.length} 批`);
         let lastError: unknown;
         let completed = false;
@@ -371,7 +370,7 @@ export async function extractExternalMemoryText(
                 batches.push({ index: index + 1, total: chunks.length, extracted: nodes.length, ok: true });
                 completed = true;
             } catch (error) {
-                throwIfAborted(llmConfig.signal);
+                llmConfig.signal?.throwIfAborted();
                 lastError = error;
                 console.warn(`🏰 [ExternalImport] 第 ${index + 1}/${chunks.length} 批第 ${attempt + 1} 次清洗未通过`, error, (error as Error)?.cause ?? '');
                 // A timeout/network failure may still be generating upstream; do not bill twice.

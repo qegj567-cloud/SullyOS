@@ -6,7 +6,6 @@ import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { scheduleActivityKey, startContractActivity } from './contractActivity';
 import { ContextBuilder } from './context';
 import { DB } from './db';
-import { throwIfAborted } from './abortSignal';
 import { safeFetchJson, extractContent, extractJson } from './safeApi';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { getDailyScheduleForChar, scheduleRevision } from './dailySchedule';
@@ -450,7 +449,7 @@ async function runDailyScheduleRequestLocally(
         __sullyFixedOutputLimit: true,
     }, 0, 0, request.meta);
     const schedule = await landDailyScheduleResponse(data, char, {
-        date: request.date, homePrompt: request.homePrompt, generatedAt: request.snapshotAt, base, fixed: request.fixed, beforeSave: () => throwIfAborted(signal),
+        date: request.date, homePrompt: request.homePrompt, generatedAt: request.snapshotAt, base, fixed: request.fixed, beforeSave: () => signal.throwIfAborted(),
     });
     if (!schedule) throw new Error('返回的日程不完整。原日程已保留，请重新生成。');
     return schedule;
@@ -551,7 +550,7 @@ async function waitForRound(char: CharacterProfile, round: ScheduleRound, signal
             markScheduleStoppedToday(char);
             if (--round.waiting === 0) round.abandon();
             else if (shown && --round.shownBy === 0) markSignalShownInPlace(round.signal, false);
-            reject(signal.reason ?? new DOMException('已停止生成', 'AbortError'));
+            reject(signal.reason);
         };
         if (signal.aborted) leave();
         else signal.addEventListener('abort', leave, { once: true });
@@ -639,7 +638,7 @@ export async function requestDailySchedule(
             const request = await buildDailyScheduleRequest(char, userProfile);
             date = request.date;
             const { trySubmitCloudGeneration } = await import('./cloudGen/submit');
-            throwIfAborted(roundSignal);
+            roundSignal.throwIfAborted();
             const context: ScheduleCloudContext = { date: request.date, force, base, homePrompt: request.homePrompt, ...(request.fixed ? { fixed: request.fixed } : {}) };
             const outcome = await trySubmitCloudGeneration({
                 purpose: 'schedule',
@@ -660,7 +659,7 @@ export async function requestDailySchedule(
             if (outcome && outcome.route !== 'local') return null;
             // 交云端中途出错时登记可能已经写下：那份按在飞算，本机不再生成第二份。
             if (!outcome && getScheduleCloudJob(char)?.status === 'running') return null;
-            throwIfAborted(roundSignal);
+            roundSignal.throwIfAborted();
             return await runDailyScheduleRequestLocally(char, apiConfig, request, base, roundSignal);
         } catch (error) {
             if (!roundSignal.aborted && !(error instanceof ScheduleChangedError)) markScheduleGenerationFailed(char.id, date);

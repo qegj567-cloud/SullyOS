@@ -4767,7 +4767,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           return result;
       } catch (e: any) {
           setOp({ status: 'idle', message: '', progress: 0 });
-          if (exportOptions.signal?.aborted) throw exportOptions.signal.reason;
+          exportOptions.signal?.throwIfAborted();
           const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
           console.error("Export Failed", e ?? errMsg);
           // Older mobile engines may ignore ErrorOptions.cause. Keep the IDB error

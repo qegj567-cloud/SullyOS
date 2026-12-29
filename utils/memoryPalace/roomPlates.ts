@@ -36,7 +36,6 @@ import { safeFetchJson } from '../safeApi';
 import { withReasoningEffort } from '../reasoningEffort';
 import { describeOutputLimit } from '../outputLimit';
 import { isStillBusy } from '../requestFailure';
-import { throwIfAborted } from '../abortSignal';
 import { runExclusive } from '../webLock';
 import { getLocalDateKey } from '../localDate';
 import { isExplicitEmptyArray } from './jsonUtils';
@@ -302,7 +301,7 @@ async function consolidatePlatesUnlocked(
 
     if (beforeWrite) {
         if (!(await beforeWrite())) throw new Error('整理期间有记忆被删除或修改');
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
     }
 
     const updated = await writePlateItems(charId, items, snapshot, snapshotAt);

@@ -36,7 +36,6 @@ import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } fr
 import { trimHistoryThrough } from '../utils/dateSessionHistory';
 import { trackEvent } from '../utils/analytics';
 import { MeetingGeneration, MeetingStoppedError } from '../utils/meetingGeneration';
-import { throwIfAborted } from '../utils/abortSignal';
 import {
     dateSubject, dropMeetingCloudJob, forgetLostDateReply, freezeMeetingSarPlan, generateDateReplyInCloud, readReplyBeforeTurn,
     resumeDateReplyInCloud, settlePreviousDateReply, viewMeeting, watchLateDateReplies,
@@ -454,7 +453,7 @@ const DateApp: React.FC = () => {
     // peek / send / reroll 共用的 LLM 调用（提示词构建统一在 utils/datePrompts.ts）
     const callLLM = async (messages: ApiMessage[], temperature: number, speaker: CharacterProfile, generation: MeetingGeneration): Promise<ReturnType<typeof extractDateActionChoices>> => {
         const { signal, purpose } = generation;
-        throwIfAborted(signal);
+        signal.throwIfAborted();
         const dialogueApi = resolveDialogueApi(apiConfig, speaker);
         const data = await generation.wait(safeFetchJson(`${dialogueApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
@@ -730,7 +729,7 @@ const DateApp: React.FC = () => {
         // Re-fetch messages. Since we saved the opening in handleEnterSession,
         // 'allMsgs' will now correctly contain: [History..., Opening, UserMsg]
         if (encounterIdRef.current === currentEncounterId) await loadDateMessages();
-        throwIfAborted(generation.signal);
+        generation.signal.throwIfAborted();
         const previousReply = await takePreviousReply(dateSubject('send', userMessageId), char, currentEncounterId, generation);
         if (previousReply !== null) return previousReply;
         // 上一份回复落地时可能推进了 SAR 回合，等完再取

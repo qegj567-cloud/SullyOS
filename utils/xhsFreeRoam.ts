@@ -23,7 +23,6 @@ import {
 } from './xhsMcpClient';
 import { DB } from './db';
 import { safeFetchJson, extractContent } from './safeApi';
-import { throwIfAborted } from './abortSignal';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import {
     collectOwnedPostsFromActivities,
@@ -438,7 +437,7 @@ const handleViewDetail = async (mcpUrl: string,
     canInteract: boolean,
     signal?: AbortSignal,
 ): Promise<void> => {
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     callbacks.onStatus(`${char.name}正在查看帖子「${noteTitle}」的详情...`);
 
     // Find xsecToken from context notes
@@ -525,7 +524,7 @@ const handleViewDetail = async (mcpUrl: string,
         // 等几秒让 xsec_token 冷却，避免触发反爬。
         callbacks.onStatus(`${char.name}正在思考回复...`);
         await new Promise(r => setTimeout(r, 5000));
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         callbacks.onStatus(`${char.name}正在回复评论...`);
         const replyResult = await XhsMcpClient.replyComment(
             mcpUrl, noteId, xsecToken || '',
@@ -554,7 +553,7 @@ const handleViewDetail = async (mcpUrl: string,
         // 同上: 避免 xsec_token 重复访问触发反爬
         callbacks.onStatus(`${char.name}正在构思评论...`);
         await new Promise(r => setTimeout(r, 5000));
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         callbacks.onStatus(`${char.name}正在评论帖子...`);
         const commentResult = await XhsMcpClient.comment(mcpUrl, noteId, reaction.wantToComment.comment, xsecToken);
 
@@ -633,7 +632,7 @@ export const XhsFreeRoamEngine = {
         }
 
         callbacks.onThinking(decision.thinking);
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
 
         // 5. Execute based on decision
         if (decision.action === 'idle') {

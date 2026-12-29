@@ -14,7 +14,6 @@ import GenerationStatus from '../components/os/GenerationStatus';
 import { buildMemoryText, canResumePersonaSim, getPersonaSimBeatIndex, hasCompletedPersonaSim, validatePersonaScriptResponse } from '../utils/personaSimLog';
 import { submitCloudGeneration } from '../utils/cloudGen/run';
 import { noticeTarget } from '../utils/noticeTarget';
-import { throwIfAborted } from '../utils/abortSignal';
 import type { GenerationTurn } from '../utils/generationRuns';
 import { fnv1a32Hex } from '../utils/memoryPalace/trace';
 import type { PersonaSimCloudContext } from '../utils/cloudGen/landers/personaSim';
@@ -112,7 +111,7 @@ export async function generatePersonaScript(opts: {
     const { char, apiConfig, mode, theme } = opts;
     const snapshotAt = Date.now();
     const messages = await buildPersonaScriptMessages(opts);
-    throwIfAborted(gen.signal);
+    gen.signal.throwIfAborted();
     // 本机请求和云端任务共用这一份
     const params = withReasoningEffort({ model: apiConfig.model, messages, temperature: 0.98, max_tokens: 24000 }, apiConfig);
     const meta = { appId: 'personasim', appName: '人格模拟', charId: char.id, charName: char.name, purpose: '生成人格模拟剧本' };

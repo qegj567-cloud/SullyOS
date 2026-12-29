@@ -1,4 +1,3 @@
-import { throwIfAborted } from './abortSignal';
 import type { APIConfig, Message, StoryTheaterArchive, StoryTheaterEntry } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { getCharNameById } from './charNameRegistry';
@@ -86,7 +85,7 @@ export async function generateStoryArchiveSummary(
             { role: 'user', content: `剧情：${title}\n${previousStoryDate ? '本批原文开始前最近的剧情时间标记：' + previousStoryDate + '。之后的故事时间按原文推进。\n' : ''}\n${transcript}` },
         ] }),
     }, 0, 180_000, { appId: 'date', appName: '见面', ...meta, purpose: forReview ? '提取剧情归档草稿' : '剧情事件盒总结' });
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     const response = parseStoryArchiveSummary(data);
     if (!forReview) checkStoryRecording(response, settings);
     return response;
