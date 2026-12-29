@@ -242,8 +242,11 @@ const bridgePost = async (
         }
 
         let data = await resp.json();
-        if (data.error) {
+        if (data?.error) {
             return { success: false, error: formatUnknownError(data.error, '小红书接口报错') };
+        }
+        if (endpoint === 'get-feed-detail' && !hasNoteDetail(data)) {
+            return { success: false, error: '小红书未返回笔记详情' };
         }
         const detectedPlatform = data?.platform || data?.data?.platform;
         if (detectedPlatform === 'xhs' || detectedPlatform === 'rednote') {
@@ -774,7 +777,11 @@ export const XhsMcpClient = {
         const args: Record<string, any> = { url: noteUrl };
         if (xsecToken) args.xsec_token = xsecToken;
         if (loadAllComments) { args.load_all_comments = true; args.click_more_replies = true; }
-        return mcpCallTool(serverUrl, 'get_note_detail', args, signal);
+        const result = await mcpCallTool(serverUrl, 'get_note_detail', args, signal);
+        if (result.success && !hasNoteDetail(result.data, true)) {
+            return { success: false, error: '小红书未返回笔记详情' };
+        }
+        return result;
     },
 
     publishNote: async (serverUrl: string, params: {
@@ -944,27 +951,26 @@ export const extractNotesFromMcpData = (data: any): any[] => {
     return [];
 };
 
-export const parseXhsCount = (value: unknown): number => {
+const readXhsCount = (value: unknown): number | undefined => {
     if (typeof value === 'number') {
-        return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+        return Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
     }
-    if (typeof value !== 'string') return 0;
+    if (typeof value !== 'string') return undefined;
+    const match = value.trim().match(/^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(万|億|亿|千|[kKmMwW])?\+?$/);
+    if (!match) return undefined;
 
-    const normalized = value.trim().replace(/[,\s+]/g, '');
-    if (!normalized) return 0;
-    const match = normalized.match(/^(-?\d+(?:\.\d+)?)(万|億|亿|千|[kKmMwW])?/);
-    if (!match) return 0;
-
-    const base = Number(match[1]);
-    if (!Number.isFinite(base) || base < 0) return 0;
+    const base = Number(match[1].replace(/,/g, ''));
     const unit = match[2]?.toLowerCase();
     const multiplier = unit === '万' || unit === 'w' ? 10_000
         : unit === '億' || unit === '亿' ? 100_000_000
         : unit === '千' || unit === 'k' ? 1_000
         : unit === 'm' ? 1_000_000
         : 1;
-    return Math.round(base * multiplier);
+    const count = Math.round(base * multiplier);
+    return Number.isFinite(count) ? count : undefined;
 };
+
+export const parseXhsCount = (value: unknown): number => readXhsCount(value) ?? 0;
 
 export interface NormalizedXhsComment {
     commentId: string;
@@ -1036,6 +1042,7 @@ export const normalizeNote = (n: any): {
     author: string;
     authorId: string;
     likes: number;
+    likesKnown: boolean;
     collects: number;
     commentCount: number;
     shareCount: number;
@@ -1048,15 +1055,17 @@ export const normalizeNote = (n: any): {
 } => {
     const card = n.noteCard || n.note_card || n.notecard;
     // 封面：cover 对象 / 字符串，或笔记图片列表首图（feed detail 返回 image_list）。
-    const coverObj = card?.cover || n.cover || n.image_list?.[0] || card?.image_list?.[0];
+    const coverObj = card?.cover || n.cover || n.coverUrl || n.image_list?.[0] || n.imageList?.[0]
+        || card?.image_list?.[0] || card?.imageList?.[0];
     const rawCoverUrl = typeof coverObj === 'string' ? coverObj
         : coverObj?.urlDefault || coverObj?.url_default || coverObj?.url || coverObj?.urlPre
-        || coverObj?.info_list?.[0]?.url || undefined;
-    const coverUrl = rawCoverUrl?.replace(/^http:\/\//, 'https://');
+        || coverObj?.info_list?.[0]?.url || coverObj?.infoList?.[0]?.url || undefined;
+    const coverUrl = typeof rawCoverUrl === 'string' ? rawCoverUrl.trim().replace(/^http:\/\//, 'https://') : undefined;
     // 点赞数：支持 interactInfo.likedCount (profile notes) 和 interact_info.liked_count (search results)
     const interact = n.interact_info || n.interactInfo
         || card?.interact_info || card?.interactInfo || {};
-    const likesRaw = n.likes ?? n.liked_count ?? interact.liked_count ?? interact.likedCount ?? 0;
+    const likes = n.likesKnown === false ? undefined
+        : readXhsCount(n.likes ?? n.liked_count ?? n.likedCount ?? interact.liked_count ?? interact.likedCount);
     const collectsRaw = n.collects ?? n.collected_count ?? interact.collected_count ?? interact.collectedCount ?? 0;
     const commentCountRaw = n.commentCount ?? n.comment_count ?? interact.comment_count ?? interact.commentCount ?? 0;
     const shareCountRaw = n.shareCount ?? n.share_count ?? interact.share_count ?? interact.shareCount ?? 0;
@@ -1068,11 +1077,12 @@ export const normalizeNote = (n: any): {
         shareUrl:n.shareUrl || n.share_url || card?.share_url});
     return {
         noteId,
-        title: n.title || n.display_title || n.displayTitle || card?.display_title || card?.displayTitle || '',
-        desc: (n.desc || n.description || n.content || card?.desc || card?.description || card?.title || '').slice(0, 500),
-        author: n.author || n.nickname || n.user?.nickname || n.user?.name || card?.user?.nickname || card?.user?.name || '',
-        authorId: n.authorId || n.author_id || n.user?.user_id || n.user?.userId || card?.user?.user_id || card?.user?.userId || '',
-        likes: parseXhsCount(likesRaw),
+        title: firstNoteText(n.title, n.display_title, n.displayTitle, card?.display_title, card?.displayTitle, card?.title),
+        desc: firstNoteText(n.desc, n.description, n.content, card?.desc, card?.description).slice(0, 500),
+        author: firstNoteText(n.author, n.author?.nickname, n.nickname, n.user?.nickname, n.user?.name, card?.user?.nickname, card?.user?.name),
+        authorId: firstNoteText(n.authorId, n.author_id, n.user?.user_id, n.user?.userId, card?.user?.user_id, card?.user?.userId),
+        likes: likes ?? 0,
+        likesKnown: likes !== undefined,
         collects: parseXhsCount(collectsRaw),
         commentCount: parseXhsCount(commentCountRaw),
         shareCount: parseXhsCount(shareCountRaw),
@@ -1082,12 +1092,45 @@ export const normalizeNote = (n: any): {
     };
 };
 
+const firstNoteText = (...fields: unknown[]): string =>
+    fields.find((value): value is string => typeof value === 'string' && value.trim().length > 0) || '';
+
+const detailNote = (payload: any) => {
+    const root = payload?.data !== undefined ? payload.data : payload;
+    // Local MCP tools may return the note body directly as text.
+    if (typeof root === 'string') return { desc: root };
+    if (root?.note !== undefined) return root.note || {};
+    return payload?.note ?? root ?? {};
+};
+
+type XhsDetailReadStatus = 'loaded' | 'title_only' | 'unavailable';
+
+const detailReadStatus = (payload: any, note: ReturnType<typeof normalizeNote>, hasComments = false, allowMcpText = true): XhsDetailReadStatus => {
+    if (!payload || [payload, payload.data].some(value => value?.success === false || value?.error
+        || (typeof value?.code === 'number' && value.code !== 0 && value.code !== 200))) return 'unavailable';
+    const root = payload.data !== undefined ? payload.data : payload;
+    if (typeof root === 'string') {
+        const text = root.trim();
+        if (!allowMcpText || !text || /^(?:https?:\/\/\S+|[a-f\d]{24}|ok|success|失败|成功|null|undefined)$/i.test(text)
+            || /^(?:error\b|failed\b|(?:note )?not found\b|(?:获取|读取|查询)?(?:小红书)?笔记(?:详情)?失败|<!doctype\b|<html\b)/i.test(text)) return 'unavailable';
+    }
+    if (note.desc || note.coverUrl) return 'loaded';
+    if (!note.title) return 'unavailable';
+    const namedAuthor = note.author && note.author.trim() !== '小红书用户';
+    return namedAuthor || note.authorId || note.likesKnown || note.collects || note.shareCount || note.commentCount || hasComments
+        ? 'loaded' : 'title_only';
+};
+
+const hasNoteDetail = (payload: any, allowMcpText = false): boolean =>
+    detailReadStatus(payload, normalizeNote(detailNote(payload)), false, allowMcpText) !== 'unavailable';
+
 export const normalizeXhsLiteDetail = (payload: any, commentLimit = 15): ReturnType<typeof normalizeNote> & {
     comments?: { author: string; content: string; likes: number; commentId?: string; userId?: string }[];
     commentReadStatus: XhsCommentReadStatus;
+    detailReadStatus: XhsDetailReadStatus;
 } => {
     const root = payload?.data && typeof payload.data === 'object' ? payload.data : payload || {};
-    const note = normalizeNote(root.note || payload?.note || payload || {});
+    const note = normalizeNote(detailNote(payload));
     const comments: { author: string; content: string; likes: number; commentId?: string; userId?: string }[] = [];
     const appendComments = (items: NormalizedXhsComment[]) => {
         for (const item of items) {
@@ -1122,7 +1165,8 @@ export const normalizeXhsLiteDetail = (payload: any, commentLimit = 15): ReturnT
                 ? 'empty'
                 : 'not_requested';
 
-    return comments.length
-        ? { ...note, comments, commentReadStatus }
-        : { ...note, commentReadStatus };
+    return {
+        ...note, commentReadStatus, detailReadStatus: detailReadStatus(payload, note, comments.length > 0),
+        ...(comments.length ? { comments } : {}),
+    };
 };

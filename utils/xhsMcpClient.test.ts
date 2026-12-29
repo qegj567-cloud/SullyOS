@@ -35,6 +35,16 @@ describe('XHS Lite response normalization', () => {
         });
     });
 
+    it.each([
+        [0, true, 0], ['0', true, 0], ['1.2万+', true, 12_000],
+        [undefined, false, 0], [null, false, 0], ['', false, 0], ['赞', false, 0],
+        ['0unknown', false, 0], [-5, false, 0], [Infinity, false, 0],
+    ])('distinguishes a reported count %j from an unknown count', (value, likesKnown, likes) => {
+        const detail = normalizeXhsLiteDetail({ data: { note: { title: '标题', interactInfo: { likedCount: value } } } });
+        expect(detail).toMatchObject({ likesKnown, likes });
+        expect(normalizeNote(detail)).toMatchObject({ likesKnown, likes });
+    });
+
     it('keeps user/user_info authors and nested sub_comments', () => {
         const payload = {
             data: {
@@ -84,6 +94,69 @@ describe('XHS Lite response normalization', () => {
                 userId: 'user-2',
             },
         ]);
+    });
+});
+
+describe('XHS note detail response validation', () => {
+    const id = 'a'.repeat(24);
+    const url = `https://www.xiaohongshu.com/explore/${id}`;
+    const bridge = 'https://bridge.test/api';
+
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it.each([
+        null, {}, { success: true }, { success: true, data: [] },
+        { data: { note: { note_id: id, url, title: '  ', user: {}, image_list: [] } } },
+        { data: { note: { note_id: id, content: {} }, comments: { list: [{ content: '评论' }] } } },
+        { code: -1, title: '接口错误' }, { data: '已处理' },
+        { success: true, data: { success: false, note: { title: '残留标题' } } },
+    ])('rejects an HTTP 200 without a usable note (%j)', async payload => {
+        const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(payload));
+        const result = await XhsMcpClient.getNoteDetail(bridge, url);
+        expect(result).toEqual({ success: false, error: '小红书未返回笔记详情' });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks each response when the same link is sent twice', async () => {
+        const fetch = vi.spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(Response.json({ success: true, data: { note: { note_id: id, title: '正文标题', liked_count: 77 } } }))
+            .mockResolvedValueOnce(Response.json({ success: false, msg: 'internal-error', data: { note: { title: '残留标题' } } }));
+        const first = await XhsMcpClient.getNoteDetail(bridge, url);
+        expect(first.success).toBe(true);
+        expect(normalizeXhsLiteDetail(first.data)).toMatchObject({ title: '正文标题', likes: 77, likesKnown: true });
+        expect(await XhsMcpClient.getNoteDetail(bridge, url)).toEqual({ success: false, error: '小红书未返回笔记详情' });
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        [{ title: '只有标题' }, { title: '只有标题', detailReadStatus: 'title_only' }],
+        [{ noteCard: { title: '分享标题', user: { nickname: '小红书用户' } } }, { desc: '', detailReadStatus: 'title_only' }],
+        [{ title: '图集', user: { nickname: '阿夏' } }, { author: '阿夏', detailReadStatus: 'loaded' }],
+        [{ title: '图集', interact_info: { liked_count: 0 } }, { likesKnown: true, likes: 0, detailReadStatus: 'loaded' }],
+        [{ data: { desc: '只有正文' } }, { desc: '只有正文', detailReadStatus: 'loaded' }],
+        [{ data: { note: { imageList: [{ urlDefault: 'https://image.test/cover' }] }, comments_error: { code: 'unavailable' } } },
+            { coverUrl: 'https://image.test/cover', commentReadStatus: 'unavailable', detailReadStatus: 'loaded' }],
+    ])('preserves partial but genuine note details', async (payload, expected) => {
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(payload));
+        const result = await XhsMcpClient.getNoteDetail(bridge, url);
+        expect(result.success).toBe(true);
+        expect(normalizeXhsLiteDetail(result.data)).toMatchObject(expected);
+    });
+
+    it('accepts local MCP note text and rejects MCP tool results containing only an id or an error', async () => {
+        const outputs = ['正文：下雨天去看展。', 'not found', JSON.stringify({ data: { note: { note_id: id } } })];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
+            const { method, id } = JSON.parse(String(init?.body));
+            const result = method === 'tools/call' ? { content: [{ type: 'text', text: outputs.shift() }] }
+                : method === 'tools/list' ? { tools: [{ name: 'get_note_detail' }] } : {};
+            return Response.json({ jsonrpc: '2.0', id, result }, { headers: { 'Mcp-Session-Id': 'local-test' } });
+        });
+        const read = () => XhsMcpClient.getNoteDetail('https://local.test/mcp', url);
+        const note = await read();
+        expect(note.success).toBe(true);
+        expect(normalizeXhsLiteDetail(note.data).desc).toContain('下雨天去看展。');
+        expect((await read()).success).toBe(false);
+        expect((await read()).success).toBe(false);
     });
 });
 

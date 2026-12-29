@@ -2459,8 +2459,13 @@ const XHSLite = (() => {
     const ck = parseCookies(cookieStr);
     const payload = { source_note_id: feedId, image_formats: IMG_FORMATS, extra: { need_body_topic: '1' }, xsec_source: xsecSource || 'pc_feed', xsec_token: xsecToken || '' };
     const r = await signedPost(apiBase, '/api/sns/web/v1/feed', payload, cookieStr, ck, { 'xy-direction': '13' });
-    const nc = r?.data?.items?.[0]?.note_card || {};
-    const note = { note_id: feedId, title: nc.title || '', content: nc.desc || '', desc: nc.desc || '', user: nc.user || {}, interact_info: nc.interact_info || {}, image_list: nc.image_list || [], xsec_token: xsecToken || '' };
+    const item = r?.data?.items?.[0];
+    const nc = item?.note_card || item?.noteCard;
+    const note = readXhsFeedNote(nc, feedId, xsecToken);
+    if (!note) {
+      return { success: false, msg: r?.success ? '小红书未返回笔记详情' : r?.msg || '小红书未返回笔记详情',
+        raw_error: r?.success ? undefined : r };
+    }
     const embeddedComments = findCommentArray(nc?.comments) || [];
     let comments = embeddedComments.map(normComment).filter((comment) => comment.content);
     let commentsStatus = comments.length ? 'loaded' : 'not_requested';
@@ -2737,6 +2742,28 @@ export async function handleTikHub(request) {
     ...corsHeaders(request.headers.get('Origin') || '*'),
     'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
   }});
+}
+
+/** Keep only returned note data. A requested ID alone cannot establish that the feed contained a note. */
+export function readXhsFeedNote(card, feedId, xsecToken) {
+  if (!card) return null;
+  const text = (...values) => values.find(value => typeof value === 'string' && value.trim()) || '';
+  const title = text(card.title, card.display_title, card.displayTitle);
+  const desc = text(card.desc, card.description, card.content);
+  const rawImages = card.image_list || card.imageList;
+  const images = Array.isArray(rawImages) ? rawImages : [];
+  const cover = card.cover || card.coverUrl;
+  const imageUrl = image => typeof image === 'string' ? image.trim() : text(
+    image?.url_default, image?.urlDefault, image?.url, image?.url_pre, image?.urlPre,
+    image?.info_list?.[0]?.url, image?.infoList?.[0]?.url,
+  );
+  if (!title && !desc && !imageUrl(cover) && !images.some(imageUrl)) return null;
+  const liked = card.liked_count ?? card.likedCount ?? card.likes;
+  return {
+    note_id: feedId, title, content: desc, desc, user: card.user || {},
+    interact_info: card.interact_info || card.interactInfo || {}, image_list: images,
+    ...(liked != null ? { liked_count: liked } : {}), ...(cover ? { cover } : {}), xsec_token: xsecToken || '',
+  };
 }
 
 // Companion ASR: fixed upstream, per-connection credentials, no storage and no content logging.

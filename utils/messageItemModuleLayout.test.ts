@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Message } from '../types';
 import MessageItem from '../components/chat/MessageItem';
+import { normalizeMessageContent } from './messageFormat';
 
 const activeTheme = {
     id: 'test-theme',
@@ -65,6 +66,37 @@ describe('MessageItem module layout', () => {
         expect(markup).toContain('xsec_source=pc_search');
         expect(markup).toContain('rel="noopener noreferrer"');
         expect(markup).toContain('长按此处复制链接');
+    });
+
+    it.each([
+        { label: '抓取失败', note: { likes: 0, likesKnown: false, detailStatus: 'unavailable' }, hint: '未读到笔记详情' },
+        { label: '普通链接分享', note: { likes: 0, likesKnown: false, detailStatus: 'not_requested' }, hint: '仅含分享信息' },
+        { label: '旧版只有标题的分享', note: { likes: 0, collects: 0, author: '', desc: '' }, hint: '仅含分享信息' },
+        { label: '详情有正文但没给赞数', note: { likes: 0, likesKnown: false, detailStatus: 'loaded', desc: '晚饭做法' } },
+        { label: '已确认零赞', note: { likes: 0, likesKnown: true, detailStatus: 'loaded' }, likes: 0, contextHint: '卡片里没有可读的正文' },
+        { label: '旧版有详情的分享', note: { likes: 77, author: '小桃' }, likes: 77 },
+        { label: '旧版有正文的零赞分享', note: { likes: 0, desc: '晚饭做法' }, likes: 0 },
+        { label: '旧版零赞推荐', role: 'assistant', note: { likes: 0 }, likes: 0 },
+    ] as const)('小红书卡片和角色上下文显示已知赞数 · $label', (example) => {
+        const msg: Message = {
+            ...htmlCard(), role: 'role' in example ? example.role : 'user', type: 'xhs_card',
+            content: '晚饭', metadata: { xhsNote: { noteId: 'a'.repeat(24), title: '晚饭', ...example.note } },
+        };
+        const markup = renderMessage(msg);
+        const context = normalizeMessageContent(msg, 'Char', '我');
+        expect(markup).toContain('点击查看原帖');
+        if ('likes' in example) {
+            expect(markup).toContain(`<span>${example.likes}</span>`);
+            expect(context).toContain(`${example.likes}赞`);
+        } else {
+            expect(markup).not.toContain('sully-chat-card-value');
+            expect(context).not.toMatch(/\d+赞/);
+        }
+        if ('hint' in example) expect(context).not.toContain('互动：');
+        if ('contextHint' in example) expect(context).toContain(example.contextHint);
+        for (const hint of ['未读到笔记详情', '仅含分享信息']) {
+            expect(markup.includes(hint)).toBe('hint' in example && example.hint === hint);
+        }
     });
     const moduleModes = [
         ['center', 'grouped'],
