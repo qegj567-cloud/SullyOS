@@ -39,7 +39,7 @@ export default async function handler(req: any, res: any) {
         }
 
         const rawBody = await readRawBody(req);
-        const model = String(req.headers['model'] || req.query?.model || 'transcribe-1-pro');
+        const model = String(req.headers['model'] || 'transcribe-1-pro');
         const headers: Record<string, string> = {
             Authorization: String(authHeader),
             model,

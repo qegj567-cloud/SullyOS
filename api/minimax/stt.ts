@@ -24,7 +24,7 @@ function readRawBody(req: any): Promise<Buffer> {
 export default async function handler(req: any, res: any) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-MiniMax-Region, X-MiniMax-API-Key, language');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-MiniMax-Region, language');
 
     if (req.method === 'OPTIONS') {
         return res.status(200).end();
@@ -35,14 +35,13 @@ export default async function handler(req: any, res: any) {
     }
 
     try {
-        const authHeader = req.headers['authorization'] || (req.headers['x-minimax-api-key'] ? `Bearer ${req.headers['x-minimax-api-key']}` : '');
+        const authHeader = req.headers['authorization'];
         if (!authHeader) {
             return res.status(401).json({ error: 'Missing Authorization header' });
         }
 
         const regionHeader = req.headers['x-minimax-region'];
-        const queryRegion = req.query?.region;
-        const baseUrl = getMinimaxBaseUrl(normalizeMinimaxRegion(regionHeader || queryRegion));
+        const baseUrl = getMinimaxBaseUrl(normalizeMinimaxRegion(regionHeader));
         const targetUrl = `${baseUrl}/v1/speech_to_text`;
 
         const rawBody = await readRawBody(req);
