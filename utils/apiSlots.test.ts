@@ -10,6 +10,7 @@ import {
   readCachedModelsForEndpoint,
   resolveAuxiliaryApi,
   resolveEffectiveSlot,
+  resolveMemoryApi,
   slotFromPreset,
   validateApiSlotDraft,
   writeCachedModelsForEndpoint,
@@ -47,6 +48,20 @@ const baseGlobalApi: APIConfig = {
 describe('apiSlots 预设引用、快照指纹与自动保存校验', () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  it('记忆任务取实际槽位的最大输出；独立预设清空后恢复任务自己的默认值', () => {
+    const global = { ...baseGlobalApi, maxTokens: 24000 };
+    const memory = { baseUrl: 'https://memory.test/v1', model: 'memory', apiKey: '' };
+    expect(resolveMemoryApi(null, global).maxTokens).toBe(24000);
+    expect(resolveMemoryApi(memory, global).maxTokens).toBeUndefined();
+    expect(resolveMemoryApi({ ...memory, maxTokens: 1 }, global).maxTokens).toBe(1);
+
+    const original = makePreset();
+    const bound = slotFromPreset(original);
+    const cleared = { ...original, config: { ...original.config, maxTokens: undefined } };
+    expect(resolveMemoryApi(bound, global, [cleared]).maxTokens).toBeUndefined();
+    expect(resolveMemoryApi(null, { ...global, ...bound }, [cleared]).maxTokens).toBeUndefined();
   });
 
   it('绑定预设后实时读取预设最新修改，哪怕内联快照仍是旧值', () => {

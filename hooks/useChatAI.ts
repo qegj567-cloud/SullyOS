@@ -1,6 +1,6 @@
 import { resolveDialogueApi } from '../utils/characterApi';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
-import { resolveAuxiliaryApi } from '../utils/apiSlots';
+import { resolveAuxiliaryApi, resolveMemoryApi } from '../utils/apiSlots';
 import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancellation';
 import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
@@ -2548,11 +2548,12 @@ export const useChatAI = ({
             // 使用全局配置（memoryPalaceConfig）。lightLLM 未配置时回退主 apiConfig；
             // embedding 因端点类型特殊（/embeddings），不做回退，必须显式配置。
             const mpEmb = memoryPalaceConfig?.embedding;
-            const resolvedMpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+            const resolvedMpLLM = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
             const mpLLM = {
                 baseUrl: resolvedMpLLM.baseUrl,
                 apiKey: resolvedMpLLM.apiKey || '',
                 model: resolvedMpLLM.model,
+                maxTokens: resolvedMpLLM.maxTokens,
                 ...(resolvedMpLLM.apiType ? { apiType: resolvedMpLLM.apiType } : {}),
                 ...(resolvedMpLLM.reasoningEffort ? { reasoningEffort: resolvedMpLLM.reasoningEffort } : {}),
             };

@@ -26,7 +26,7 @@ import type { RelatedMemoryRef, EventBoxHint } from './extraction';
 import { fetchRelatedMemoriesForExtraction, splitLogsToBullets, sampleSnippetsFromMessages } from './relatedMemories';
 import { bindMemoriesIntoEventBox } from './eventBox';
 import { maybeCompressEventBoxes } from './eventBoxCompression';
-import { withReasoningEffort } from '../reasoningEffort';
+import { withMemoryLlmParams } from './requestParams';
 
 function generateId(): string {
     return `mn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -149,7 +149,7 @@ date 字段填记忆对应的大概日期。`;
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({
+                body: JSON.stringify(withMemoryLlmParams({
                     model: llmConfig.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -161,7 +161,6 @@ date 字段填记忆对应的大概日期。`;
                     max_tokens: 12000,
                     stream: false,
                 }, llmConfig)),
-                __sullyFixedOutputLimit: true,
             },
             1,         // 失败只再试 1 次（整体 3 次 × 5min = 15min 太久）
             5 * 60_000, // 单次 5 分钟硬超时：第一批 142s 就过了，若超过 5min 基本是 provider 卡死，

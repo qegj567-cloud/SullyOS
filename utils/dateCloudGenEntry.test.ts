@@ -5,12 +5,14 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { DialogueApiConfig } from '../types';
 
 const mocks = vi.hoisted(() => ({
     toast: vi.fn(), fetch: vi.fn(async () => {}), submit: vi.fn(), track: vi.fn(), dirty: vi.fn(), cancelTask: vi.fn(async () => ({})),
     taskStatus: vi.fn(), drain: vi.fn(),
     session: null as any, rows: [] as any[], suspended: null as any, suspendDate: vi.fn(),
-    characters: [{ id: 'c', name: '测试角色', avatar: '' }], activeId: 'c',
+    characters: [{ id: 'c', name: '测试角色', avatar: '', dialogueApi: undefined as DialogueApiConfig | undefined }], activeId: 'c',
+    globalApi: { baseUrl: 'https://example.invalid', apiKey: 'k', model: 'm', stream: true, temperature: 0.7, maxTokens: undefined as number | undefined },
 }));
 vi.mock('../context/OSContext', async () => {
     const React = await import('react');
@@ -20,7 +22,7 @@ vi.mock('../context/OSContext', async () => {
             activeCharacterId, setActiveCharacterId, characters: mocks.characters,
             closeApp: vi.fn(), openApp: vi.fn(), addToast: mocks.toast, updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
             userProfile: { name: '用户' }, groups: [], characterGroups: [], virtualTime: { hours: 12, minutes: 0, day: 'Thu' },
-            apiConfig: { baseUrl: 'https://example.invalid', apiKey: 'k', model: 'm', stream: true, temperature: 0.7 },
+            apiConfig: mocks.globalApi,
             dateAutoStartCharId: null, consumeDateAutoStart: vi.fn(), suspendedDate: mocks.suspended, suspendDate: mocks.suspendDate,
             takeSuspendedDate: () => { const taken = mocks.suspended; mocks.suspended = null; return taken; },
         };
@@ -104,6 +106,8 @@ beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('sully-date-entry-guide-v1', 'seen');
     mocks.rows = []; mocks.session = null; mocks.suspended = null; mocks.activeId = 'c'; accepted = null;
+    mocks.globalApi.maxTokens = undefined;
+    mocks.characters[0].dialogueApi = undefined;
     mocks.taskStatus.mockReset().mockResolvedValue({ state: 'pending' });
     mocks.drain.mockReset().mockResolvedValue([]);
     mocks.submit.mockReset().mockImplementation(async (input: any) => { accepted = input; put('job', input.context); return { route: 'cloud', jobId: 'job' }; });
@@ -144,14 +148,23 @@ it('发送：交给云端的请求与本机同参，本机不再请求；落地�
     expect(getCloudGenJobById('job')).toBeNull();
 });
 
-it('没交上：照原来的路在本机生成，请求体与交云端的一致', async () => {
+it.each([
+    { globalLimit: undefined, roleLimit: undefined, expected: 8000 },
+    { globalLimit: 16000, roleLimit: undefined, expected: 16000 },
+    { globalLimit: 16000, roleLimit: 24001, expected: 24001 },
+])('云端与本机请求都按角色实际对话配置发出：全局 $globalLimit、角色 $roleLimit、实际 $expected', async ({ globalLimit, roleLimit, expected }) => {
+    mocks.globalApi.maxTokens = globalLimit;
+    mocks.characters[0].dialogueApi = { baseUrl: 'https://role.invalid', apiKey: 'rk', model: 'role-model', maxTokens: roleLimit };
     mocks.submit.mockImplementation(async (input: any) => { accepted = input; return { route: 'local', reason: 'feature-off' }; });
     await enter();
     let text = '';
     await act(async () => { text = await mocks.session.onSendMessage('你好'); });
     expect(text).toBe('本机生成的正文');
     const body = JSON.parse((mocks.fetch.mock.calls as any)[0][1].body);
-    expect(body).toEqual({ model: 'm', messages: accepted.messages, ...accepted.params });
+    expect(accepted.api.model).toBe('role-model');
+    expect(accepted.params.max_tokens).toBe(expected);
+    expect(body).toEqual({ model: 'role-model', messages: accepted.messages, ...accepted.params });
+    expect((mocks.fetch.mock.calls as any)[0][1].__sullyFixedOutputLimit).not.toBe(true);
     expect(outcomes()).toEqual([['见面生成结果', { 阶段: '回复', 结果: '成功' }]]);
 });
 
@@ -328,7 +341,7 @@ it('还没点那个条就另开一场：入口消失，在跑的不取消，回�
     leaveBehind();
     // 从聊天和另一个角色开见面：挂着的那场对不上，扔掉
     mocks.suspended = findRestorableDate(mocks.characters);
-    mocks.characters.push({ id: 'd', name: '另一位', avatar: '' });
+    mocks.characters.push({ id: 'd', name: '另一位', avatar: '', dialogueApi: undefined });
     mocks.activeId = 'd';
     await act(async () => root.render(React.createElement(DateApp)));
     await settle();

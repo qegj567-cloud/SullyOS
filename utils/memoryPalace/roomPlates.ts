@@ -33,7 +33,7 @@ import { getCloudGenFeatureSwitches } from '../cloudGen/settings';
 import type { ApiCallMeta } from '../apiCallLog';
 import type { PlateQueueItem } from './roomPlateCloud';
 import { safeFetchJson } from '../safeApi';
-import { withReasoningEffort } from '../reasoningEffort';
+import { withMemoryLlmParams } from './requestParams';
 import { describeOutputLimit } from '../outputLimit';
 import { isStillBusy } from '../requestFailure';
 import { throwIfAborted } from '../abortSignal';
@@ -107,14 +107,13 @@ async function callPlateLLM(
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
             },
-            body: JSON.stringify(withReasoningEffort({
+            body: JSON.stringify(withMemoryLlmParams({
                 model: llmConfig.model,
                 messages,
                 temperature: PLATE_LLM_TEMPERATURE,
                 max_tokens: PLATE_LLM_MAX_TOKENS,
                 stream: false,
             }, llmConfig)),
-            __sullyFixedOutputLimit: true,
         },
         2, PLATE_LLM_TIMEOUT_MS, plateApiMeta(charId, charName)
     );

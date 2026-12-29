@@ -108,7 +108,7 @@ import {
     recallForGroupMember,
     resolveGroupHistoryClock,
 } from '../utils/groupChat/requestPipeline';
-import { isRunnableLlmApi, resolveAuxiliaryApi, resolveGlobalMainApi } from '../utils/apiSlots';
+import { isRunnableLlmApi, resolveMemoryApi, resolveGlobalMainApi } from '../utils/apiSlots';
 import { dispatchMemberActions } from '../utils/groupChat/dispatch';
 import {
     GroupConfigError,
@@ -148,7 +148,7 @@ import {
 } from '../utils/groupChat/npc';
 import GroupNpcEditor from '../components/chat/GroupNpcEditor';
 import { safeFetchJson } from '../utils/safeApi';
-import { withReasoningEffort } from '../utils/reasoningEffort';
+import { withMemoryLlmParams } from '../utils/memoryPalace/requestParams';
 import { completeGroupChatWithMcp } from '../utils/groupChat/mcp';
 import { abortGroupRound, beginGroupRound, endGroupRound, getGroupRoundFailure, notifyGroupMessagesSaved, setGroupRoundFailure, stopGroupRound, subscribeGroupMessages, subscribeGroupRoundFailures } from '../utils/groupChat/roundRegistry';
 import { newGroupRoundLanding, readGroupWindow, settleGroupReroll, type GroupRoundLanding } from '../utils/groupChat/reroll';
@@ -1389,7 +1389,7 @@ const GroupChat: React.FC = () => {
     /** 群公共话题盒：每群只调用一次总结 API，不再按开启记忆宫殿的成员分别复制。 */
     const createNextGroupTopicBox = async (force: boolean = false): Promise<boolean> => {
         // 话题盒总结是辅助任务：走记忆副 API，没配时回退全局主 API（与私聊的记忆整理同一个解析函数）
-        const summaryApi = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+        const summaryApi = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
         if (!activeGroup) return false;
         const groupId = activeGroup.id;
         const key = topicArchiveKey(groupId);
@@ -1414,13 +1414,12 @@ const GroupChat: React.FC = () => {
             const data = await safeFetchJson(`${summaryApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${summaryApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify(withReasoningEffort({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }, summaryApi)),
+                body: JSON.stringify(withMemoryLlmParams({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }, summaryApi)),
                 signal: gen.signal,
-                __sullyFixedOutputLimit: true,
             }, 0, 0, { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' });
             const parsed = parseGroupTopicBox(readAssistantMessage(data.choices?.[0]?.message).content);
             // 被截断导致的解析失败直接说原因，重试没用
-            if (!parsed) throw new Error(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '模型返回的内容格式有误。请重新整理。');
+            if (!parsed) throw new Error(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : '模型返回的内容格式有误。请重新整理。');
             gen.commit();
 
             const box = makeGroupTopicBox(groupForArchive, batchPlan.messages, parsed.title, parsed.summary);

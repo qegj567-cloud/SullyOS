@@ -27,7 +27,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
 
 import type { APIConfig, CharacterAccommodationPolicy, DialogueApiConfig, MemoryPalaceWaterlineConfig, Message, StoryMemorySettings } from '../../types';
 import type { EmbeddingConfig, EventBox, MemoryNode, PersonalityStyle, RemoteVectorConfig, ScoredMemory } from './types';
-import { readStoredMainApi, resolveAuxiliaryApi } from '../apiSlots';
+import { readStoredMainApi, resolveMemoryApi } from '../apiSlots';
 import type { LlmApiType } from '../llmEndpoint';
 import { getOneShotTargetHighWaterMark } from './bufferCount';
 import {
@@ -155,7 +155,8 @@ export interface LightLLMConfig {
     apiType?: LlmApiType;
     presetId?: string;
     presetFp?: string;
-    /** 副 API 自己设的推理强度；回退到主 API 时没有（resolveAuxiliaryApi 已清掉） */
+    maxTokens?: number;
+    /** 副 API 自己设的推理强度；回退到主 API 时没有。 */
     reasoningEffort?: DialogueApiConfig['reasoningEffort'];
 }
 
@@ -169,7 +170,7 @@ export function resolveMemoryPalaceLlm(
     globalApi?: Partial<APIConfig> | null,
 ): APIConfig {
     const fallbackMain = (globalApi ?? readStoredMainApi() ?? { baseUrl: '', apiKey: '', model: '' }) as APIConfig;
-    return resolveAuxiliaryApi(lightLLM, fallbackMain);
+    return resolveMemoryApi(lightLLM, fallbackMain);
 }
 
 /**
