@@ -588,31 +588,6 @@
     color: #f3ece0;
 }
 
-.xmas-vigil__confirm-title {
-    margin: 0;
-    font-family: "Noto Serif SC", "Songti SC", serif;
-    font-size: 18px;
-    font-weight: 600;
-    color: #f7efe2;
-}
-
-.xmas-vigil__confirm-desc {
-    margin: 10px 0 0;
-    font-size: 13px;
-    line-height: 1.68;
-    color: #c6d3e6;
-}
-
-.xmas-vigil__confirm-actions {
-    margin-top: 18px;
-    display: flex;
-    gap: 10px;
-}
-
-.xmas-vigil__confirm-actions > button {
-    flex: 1;
-}
-
 @keyframes xmasFadeRise {
     from {
         opacity: 0;

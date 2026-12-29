@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { BIFANG_BASE, SIGNAL_ARCHIVE_REVISION as revision } from './bifangConfig';
 import { getPostOfficeBase, importPostOfficeLocal } from './postOffice';
 import { recoverSignalOwnership } from './signalRecovery';
+import { getMyAuthorship, importSignalLocal } from './signal';
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -20,13 +21,16 @@ it('skips new identities/custom backends and never creates an identity merely to
     expect(await recoverSignalOwnership()).toBe(false); expect(fetcher).not.toHaveBeenCalled();
 });
 it('deduplicates concurrent requests, sends only the identity, caches by identity, and preserves role attribution', async () => {
-    localStorage.setItem('vr_po_device', 'old-id'); localStorage.setItem('signal_my_authorship', '{"p":{"3":"角色"}}');
+    localStorage.setItem('vr_po_device', 'old-id');
+    importSignalLocal({ signal_my_authorship: '{"p":{"3":"角色"}}', signal_my_lines: '{"角色":["旧诗句"]}', signal_notice_ack: '1' });
     const fetcher = vi.fn(async () => Response.json({ ok: true, completed: true, revision })); vi.stubGlobal('fetch', fetcher);
     expect(await Promise.all([recoverSignalOwnership(), recoverSignalOwnership()])).toEqual([true, true]);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(JSON.parse((fetcher.mock.calls[0] as any)[1].body)).toEqual({ device: 'old-id' });
     expect(await recoverSignalOwnership()).toBe(true); expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem('signal_my_authorship')).toBe('{"p":{"3":"角色"}}');
+    expect(getMyAuthorship('p')).toEqual({ '3': '角色' });
+    expect(localStorage.getItem('signal_my_lines')).toBe('{"角色":["旧诗句"]}');
+    expect(localStorage.getItem('signal_notice_ack')).toBe('1');
     localStorage.setItem('vr_po_device', 'other-id'); await recoverSignalOwnership(); expect(fetcher).toHaveBeenCalledTimes(2);
 });
 it('does not mark failure complete and retries after its cooldown', async () => {

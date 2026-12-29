@@ -70,7 +70,6 @@ import { setLuckinSessionLocation } from '../utils/luckinLocation';
 import { LUCKIN_ACTIVATE_TRIGGER, LUCKIN_DEACTIVATE_TRIGGER } from '../utils/luckinToolBridge';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
 import McdMiniApp from '../components/mcd/McdMiniApp';
-import LuckinMiniApp from '../components/luckin/LuckinMiniApp';
 import LuckinLocationModal from '../components/luckin/LuckinLocationModal';
 import LuckinHelpModal from '../components/luckin/LuckinHelpModal';
 import { PRESET_THEMES, DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatConstants';
@@ -566,7 +565,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // 小程序快照 ref: MiniApp 状态变化时塞进来, useChatAI 在 build system prompt 时读取并注入
     const mcdMiniAppRef = useRef<import('../utils/mcdToolBridge').McdMiniAppSnapshot | undefined>(undefined);
-    const luckinMiniAppRef = useRef<import('../utils/luckinToolBridge').LuckinMiniAppSnapshot | undefined>(undefined);
     // 瑞幸聊天点单模式 (点"瑞一杯"激活: 角色直接调真实工具; 坐标不在这里, 见 utils/luckinLocation.ts)
     const luckinChatRef = useRef<import('../utils/luckinToolBridge').LuckinChatState | undefined>(undefined);
 
@@ -618,7 +616,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             : undefined,
         memoryPalaceConfig,
         mcdMiniAppRef,
-        luckinMiniAppRef,
         luckinChatRef,
         updateCharacter,
         updateUserProfile,
@@ -2137,7 +2134,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [showLuckinLoc, setShowLuckinLoc] = useState(false); // 瑞一杯定位选择弹窗
     const [showLuckinHelp, setShowLuckinHelp] = useState(false); // 瑞一杯使用说明
     const luckinActivated = luckinMode;
-    const [luckinAppOpen, setLuckinAppOpen] = useState(false); // 旧小程序壳, 现已不主动开
     const luckinConfiguredFlag = useMemo(() => isLuckinConfigured(), [showPanel, luckinActivated]);
 
     const activateLuckin = useCallback(() => {
@@ -2260,93 +2256,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 mcdCardKind: 'cart',
                 mcdCartItems: items,
                 mcdOrderContext: ctx,
-            },
-        } as any);
-        await reloadMessages(visibleCountRef.current);
-    }, [char, reloadMessages]);
-
-    // ─── 瑞幸 handlers (与麦当劳同构) ───
-    const handleLuckinSendCart = useCallback(async (items: import('../components/chat/LuckinCard').LuckinCartItem[]) => {
-        if (!char || !items.length) return;
-        const summary = items.map(i => `${i.name}×${i.qty}`).join('、');
-        const total = items.reduce((s, c) => {
-            const p = typeof c.price === 'string' ? parseFloat(c.price) : (typeof c.price === 'number' ? c.price : 0);
-            return s + (isFinite(p) ? p * c.qty : 0);
-        }, 0);
-        const totalStr = total > 0 ? ` 共¥${total.toFixed(2)}` : '';
-        const content = `想要下单：${summary}${totalStr}`;
-        await DB.saveMessage({
-            charId: char.id,
-            role: 'user',
-            type: 'luckin_card',
-            content,
-            metadata: { luckinCardKind: 'cart', luckinCartItems: items },
-        } as any);
-        await reloadMessages(visibleCountRef.current);
-    }, [char, reloadMessages]);
-
-    const handleLuckinCandidate = useCallback(async (item: import('../components/chat/LuckinCard').LuckinCartItem) => {
-        if (!char || !item) return;
-        const priceStr = (typeof item.price === 'number' || (typeof item.price === 'string' && item.price)) ? ` ¥${item.price}` : '';
-        const content = `「${item.name}」${priceStr}—— 这个怎么样？`;
-        await DB.saveMessage({
-            charId: char.id,
-            role: 'user',
-            type: 'luckin_card',
-            content,
-            metadata: { luckinCardKind: 'candidate', luckinCandidate: item },
-        } as any);
-        await reloadMessages(visibleCountRef.current);
-    }, [char, reloadMessages]);
-
-    const handleLuckinMiniAppSend = useCallback(async (text: string) => {
-        if (!char || !text.trim() || isTyping) return;
-        const trimmed = text.trim();
-        await DB.saveMessage({
-            charId: char.id,
-            role: 'user',
-            type: 'text',
-            content: trimmed,
-            metadata: { fromLuckinMiniApp: true },
-        } as any);
-        const recent = await DB.getRecentMessagesByCharId(char.id, 200);
-        setMessagesFromGen(recent);
-        triggerAI(recent);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [char, isTyping, triggerAI]);
-
-    const handleLuckinMiniAppStateChange = useCallback((state: import('../utils/luckinToolBridge').LuckinMiniAppSnapshot) => {
-        luckinMiniAppRef.current = state;
-    }, []);
-
-    const handleLuckinAppConfirm = useCallback(async (
-        cart: import('../components/luckin/LuckinMiniApp').CartLine[],
-        ctx: import('../components/luckin/LuckinMiniApp').OrderContext,
-    ) => {
-        if (!char || !cart.length) return;
-        const items: import('../components/chat/LuckinCard').LuckinCartItem[] = cart.map(l => ({
-            code: l.code,
-            name: l.name,
-            price: l.price,
-            qty: l.qty,
-            spec: l.spec,
-        }));
-        const summary = items.map(i => `${i.name}×${i.qty}`).join('、');
-        const total = items.reduce((s, c) => {
-            const p = typeof c.price === 'string' ? parseFloat(c.price) : (typeof c.price === 'number' ? c.price : 0);
-            return s + (isFinite(p) ? p * c.qty : 0);
-        }, 0);
-        const totalStr = total > 0 ? ` 共¥${total.toFixed(2)}` : '';
-        const content = `到店自提 (${ctx.storeName || ctx.deptId}) · ${summary}${totalStr}`;
-        await DB.saveMessage({
-            charId: char.id,
-            role: 'user',
-            type: 'luckin_card',
-            content,
-            metadata: {
-                luckinCardKind: 'cart',
-                luckinCartItems: items,
-                luckinOrderContext: ctx,
             },
         } as any);
         await reloadMessages(visibleCountRef.current);
@@ -3858,7 +3767,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         blocked: showPanel !== 'none' || modalType !== 'none'
             || selectionMode || collaborationOpen || memoryRepairOpen || profileOpen || favoritesPage === 'open' || searchPage === 'open'
             || showActiveMsg2Modal || showAwayMessageModal || showThinkingChainModal
-            || mcdAppOpen || luckinAppOpen || showForwardModal,
+            || mcdAppOpen || showForwardModal,
         generating: isTyping || instantChatPending,
         onGenerate: handleManualTrigger,
     });
@@ -4956,19 +4865,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onSendMessage={handleMcdMiniAppSend}
                 onStateChange={handleMcdMiniAppStateChange}
                 onConfirmOrder={handleMcdAppConfirm}
-            />
-
-            {/* 🦌 瑞幸小程序 - 与麦当劳同构 */}
-            <LuckinMiniApp
-                open={luckinAppOpen}
-                onClose={() => setLuckinAppOpen(false)}
-                char={char}
-                userProfile={userProfile}
-                messages={messages}
-                isTyping={isTyping}
-                onSendMessage={handleLuckinMiniAppSend}
-                onStateChange={handleLuckinMiniAppStateChange}
-                onConfirmOrder={handleLuckinAppConfirm}
             />
 
             {/* 🦌 瑞一杯定位选择 */}

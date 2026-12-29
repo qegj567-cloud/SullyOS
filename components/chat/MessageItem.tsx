@@ -1249,8 +1249,6 @@ interface MessageItemProps {
     onMcdSendCart?: (items: import('./McdCard').McdCartItem[]) => void;
     onMcdCandidate?: (item: import('./McdCard').McdCartItem) => void;
     /** 瑞幸菜单卡 (与麦当劳同构) */
-    onLuckinSendCart?: (items: import('./LuckinCard').LuckinCartItem[]) => void;
-    onLuckinCandidate?: (item: import('./LuckinCard').LuckinCartItem) => void;
     /** 用户点「收到的转账」卡 → 接收 / 退回 */
     onResolveTransfer?: (m: Message, action: 'accepted' | 'returned') => void;
     /** 用户点「生活记录」卡 → 确认 / 否决（角色代记的记录） */
@@ -1325,8 +1323,6 @@ const MessageItem = React.memo(({
     suppressEntranceAnimation = false,
     onMcdSendCart,
     onMcdCandidate,
-    onLuckinSendCart,
-    onLuckinCandidate,
     onResolveTransfer,
     onResolveLifeRecord,
     onOpenCollaborationFile,
@@ -2352,7 +2348,7 @@ const MessageItem = React.memo(({
                         </div>
                     </div>
                     <div className="px-3 py-2 text-[10px] text-slate-500 leading-snug min-h-[28px] sully-chat-card-desc">
-                        {summary || '在瑞幸小程序里查看完整内容'}
+                        {summary || m.content || '瑞幸点单记录'}
                     </div>
                     <div className="px-3 pb-2 text-[9px] text-blue-700/60 italic sully-chat-card-footer">
                         💳 已保存到瑞幸记录
@@ -2379,8 +2375,6 @@ const MessageItem = React.memo(({
                 result={meta.luckinToolResult}
                 error={meta.luckinToolError}
                 kind={kind || 'generic'}
-                onSendCart={onLuckinSendCart}
-                onCandidate={onLuckinCandidate}
                 cartItems={meta.luckinCartItems}
                 candidateItem={meta.luckinCandidate}
             />

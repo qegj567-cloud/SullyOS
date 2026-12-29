@@ -55,7 +55,7 @@ it.each([false, true])('综合档手动消化后，私聊第 50 轮即使跳过�
     const send = vi.spyOn(instant, 'sendInstantChatTurn').mockResolvedValue({ ok: true, uuid: 'digest-instant' });
     vi.spyOn(payload, 'buildChatRequestPayload').mockResolvedValue({
         systemPrompt: '', cleanedApiMessages: [], fullMessages: [{ role: 'user', content: input.content }],
-        flags: { promptBuildSkipped: true, bilingualActive: false, mcdActive: false, luckinActive: false,
+        flags: { promptBuildSkipped: true, bilingualActive: false, mcdActive: false,
             luckinChatActive: false, mcpChatActive: false, htmlActive: false, thinkingActive: false, sarModuleActive: false },
         volatileTailIndex: -1,
     });

@@ -44,7 +44,6 @@ it('邮局与诗集的请求出口不发请求，导入的身份原样保留', a
     await expect(PostOffice.fetchReplies()).rejects.toThrow();
     await expect(PostOffice.uploadLetters([{ pen: '小明', content: '你好' }])).rejects.toThrow();
     await expect(Signal.current()).rejects.toThrow();
-    await expect(Signal.lock()).rejects.toThrow();
     await expect(Signal.feed()).rejects.toThrow();
     expect(await recoverSignalOwnership()).toBe(false);
     expect(fetcher).not.toHaveBeenCalled();

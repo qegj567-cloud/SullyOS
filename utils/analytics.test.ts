@@ -44,13 +44,11 @@ describe('圣诞特别时光的统计边界', () => {
         ].sort());
     });
 
-    it('守夜只报模式和祈愿方式，不上传祈愿正文、笔迹或回音', () => {
+    it('守夜只报两种回放入口和明信片导出，不上传祈愿正文、笔迹或回音', () => {
         expect(calls('ChristmasVigilEvent.tsx')).toEqual([
-            "trackEvent('进入圣诞特别活动',{模式:online&&apiReady?'模型生成':'离线守夜'})",
             "trackEvent('进入圣诞特别活动',{模式:'重看记录'})",
             "trackEvent('进入圣诞特别活动',{模式:'直达守夜窗'})",
-            "trackEvent('完成圣诞特别活动守夜',{模式:bundle.source==='llm'?'模型记忆':'基础守夜',祈愿方式:payload.card.userPrayerText?'写字留痕':payload.card.userDrewFrost?'无言指痕':'静坐留白',})",
-            "trackEvent('圣诞守夜带着记录回私聊')", "trackEvent('导出圣诞守夜霜窗明信片')",
+            "trackEvent('导出圣诞守夜霜窗明信片')",
         ].sort());
     });
 });

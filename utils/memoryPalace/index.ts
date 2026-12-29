@@ -33,10 +33,7 @@ export type { PartialDateDraft } from './memoryDateEdit';
 // 集成
 export {
     analyzeLocalContext,
-    evaluateLocalRecallGate,
     renderLocalContextGuidance,
-    normalizeRecallPlan,
-    runLightRecallRouter,
 } from './recallRouter';
 export {
     DEFAULT_CHARACTER_ACCOMMODATION,
@@ -44,15 +41,7 @@ export {
 export type {
     ContextSignals,
     LocalContextAnalysis,
-    LocalRecallGateResult,
     RecallGateFeatures,
-    RecallPlan,
-    RecallQuery,
-    RecallQueryScope,
-    RecallQuerySource,
-    RecallRouterExecutionResult,
-    RecallRouterExecutionStatus,
-    RecallRouterTrace,
 } from './recallRouter';
 
 // 认知消化
