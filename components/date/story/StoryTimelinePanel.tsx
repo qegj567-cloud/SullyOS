@@ -8,6 +8,7 @@ import { setStoryFloorDate, storyFloorDate } from '../../../utils/storyFloorDate
 import { listStoryVectorMemories, storyVectorTimelineItems } from '../../../utils/storyTheaterVectorMemory';
 import type { MemoryNode } from '../../../utils/memoryPalace/types';
 import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
+import { useStoryTaskGuard } from '../../../hooks/useStoryTaskGuard';
 import { trackEvent } from '../../../utils/analytics';
 
 interface Props {
@@ -34,6 +35,7 @@ function branchTree(family: StoryTheaterEntry[]) {
 }
 
 export default function StoryTimelinePanel({ entry, entries, initialFloorId, onBack, onSwitch, onFork }: Props) {
+    const { ensureStoryFree, storyTaskDialog } = useStoryTaskGuard();
     const [messages, setMessages] = useState<Message[] | null>(null);
     const [floorNumber, setFloorNumber] = useState('');
     const [floorDate, setFloorDate] = useState('');
@@ -103,7 +105,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
         } finally { lock.current = false; setWorking(false); }
     }
     async function saveDate() {
-        if (lock.current || !selected) return;
+        if (lock.current || !selected || !await ensureStoryFree(entry.id, '标注剧情时间') || lock.current) return;
         lock.current = true;
         setWorking(true);
         setError('');
@@ -205,5 +207,6 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
             </section>
           </fieldset>
         </main>
+        {storyTaskDialog}
     </div>;
 }

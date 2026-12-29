@@ -634,7 +634,8 @@ export function parseExtractionResponse(data: any, input: ExtractionParseInput):
         throw new Error('模型返回了缺少事件正文或 room 的条目，本批未归档');
     }
 
-    if (fictional) for (const item of parsed) checkStoryRecording(item.content, input.storyMemory);
+    // 单独一条的纠正 / 摘便利贴指令没有正文，不查分类
+    if (fictional) for (const item of parsed) if ('content' in item) checkStoryRecording(item.content, input.storyMemory);
 
     // 被内容策略拦下时剩一个空数组，说明不了这批没有可记的
     if (parsed.length === 0 && (readFinishReason(data) === 'content_filter' || !/^\s*(?:```(?:json)?\s*)?\[\s*\]\s*(?:```)?\s*$/i.test(reply))) {

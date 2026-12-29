@@ -7,6 +7,7 @@ import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
 import { makeStoryTheaterId } from '../../../utils/storyTheater';
 import { STORY_TOPICS, storyEventParts } from '../../../utils/storyMemorySettings';
 import { confirmStoryArchiveReview, discardStoryArchiveReview, saveStoryArchiveReview } from '../../../utils/storyArchiveReview';
+import { useStoryTaskGuard } from '../../../hooks/useStoryTaskGuard';
 import { trackEvent } from '../../../utils/analytics';
 import { DB } from '../../../utils/db';
 
@@ -19,6 +20,7 @@ interface Props {
 export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
     const { memoryPalaceConfig, remoteVectorConfig, addToast } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog();
+    const { ensureStoryFree, storyTaskDialog } = useStoryTaskGuard();
     const [items, setItems] = useState<StoryArchiveReviewItem[]>(draft.items);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -67,6 +69,7 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
             if (action === 'discard' && !await requestConfirm({
                 title: '放弃这份归档草稿？', message: '已经修改的草稿会删除，原文仍为未归档，可再次提取。', confirmText: '放弃草稿', variant: 'danger',
             })) return;
+            if (action === 'confirm' && !await ensureStoryFree(entry.id, '归档')) return;
             if (action === 'back' && items === draft.items) { onClose(); return; }
             let next: StoryTheaterEntry;
             if (action === 'back') {
@@ -147,6 +150,6 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
                 {incompleteReason && <p role="status" className="mb-2 text-xs text-slate-600">{incompleteReason}</p>}
                 <button type="button" disabled={busy || !!incompleteReason} onClick={() => void finish('confirm')} className="w-full h-12 rounded-xl text-white bg-violet-700 text-sm font-semibold disabled:opacity-40">{busy ? '处理中…' : '确认归档（' + items.length + ' 条）'}</button>
             </div>
-        </footer>{confirmDialog}
+        </footer>{confirmDialog}{storyTaskDialog}
     </div>;
 }

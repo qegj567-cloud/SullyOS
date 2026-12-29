@@ -75,6 +75,10 @@ describe('虚构剧场未校对的自动向量归档', () => {
         expect(embed).not.toHaveBeenCalled();
         expect((await archive())?.archives).toHaveLength(1);
     });
+    it('模型单独返回一条纠正时照常归档', async () => {
+        fetchModel.mockResolvedValueOnce(reply(JSON.stringify([{ content: '归还玉佩', room: 'living_room' }, { correct: 'O0', note: '玉佩是假的' }])));
+        expect((await archive())?.archives[0].memoryNodeIds).toHaveLength(1);
+    });
     it('提取为空或 Embedding 报错不折叠原文', async () => {
         fetchModel.mockResolvedValueOnce(reply('[]'));
         await expect(archive()).rejects.toThrow('没有给出');

@@ -73,6 +73,7 @@ import { readCloudGenPending } from '../cloudGen/pending';
 import { CLOUD_WAIT_LABEL, hasPendingResult, isResultOnTheWay, MemoryWorkBusyError } from './cloudWork';
 import type { CloudExtraction } from './extractionCloud';
 import type { RelatedMemoryRef, PinnedMemoryRef } from './extraction';
+import { isProviderConsentDeclined } from '../providerConsent';
 import { fetchRelatedMemoriesForExtraction, sampleSnippetsFromMessages, splitMessagesToSpikes } from './relatedMemories';
 import { getReceiptIdsInRange } from './recallReceipts';
 import { vectorizeAndStore, checkModelConsistency, rebuildAllVectors, type VectorBatchCommit } from './vectorStore';
@@ -1905,6 +1906,8 @@ async function extractAndStoreMemories(
     /** 日常自动提取才给：允许把提取请求交给云端代跑。waterline / snapshotAt 是读缓冲区那一刻的水位和时间 */
     cloud?: { waterline: number; snapshotAt: number },
     storyMemory?: StoryMemorySettings,
+    /** 给了就只在这些记忆里找相关旧事 */
+    relatedIds?: ReadonlySet<string>,
 ): Promise<ExtractCoreResult> {
         // 5. 构建精简上下文：角色档案 + 用户档案 + 相关已有记忆
         let charContext = '';
@@ -1943,7 +1946,7 @@ async function extractAndStoreMemories(
                 snippets = sampleSnippetsFromMessages(toProcess, 5, 300);
                 strategy = 'fallback-3seg';
             }
-            relatedMemoryRefs = await fetchRelatedMemoriesForExtraction(snippets, charId, embeddingConfig);
+            relatedMemoryRefs = await fetchRelatedMemoriesForExtraction(snippets, charId, embeddingConfig, { onlyIds: relatedIds });
             if (relatedMemoryRefs.length > 0) {
                 console.log(`🏰 [Pipeline] 检索到 ${relatedMemoryRefs.length} 条相关记忆作为提取上下文（${strategy}，${snippets.length} 段 query）`);
             }
@@ -2049,7 +2052,8 @@ async function extractAndStoreMemories(
                 batchResults.push({ index: ci + 1, total: chunks.length, extracted: extractionResult.memories.length, ok: true });
             } catch (e: any) {
                 llmConfig.signal?.throwIfAborted();
-                if (storyCommit) throw new Error(`剧情记忆提取失败（第 ${ci + 1}/${chunks.length} 批）：${e?.message || e}`);
+                if (storyCommit) throw isProviderConsentDeclined(e) ? e
+                    : new Error(`剧情记忆提取失败（第 ${ci + 1}/${chunks.length} 批）：${e?.message || e}`, { cause: e });
                 // 有一批失败就整次作废的，和服务商一直忙的，都不再为后面的批次花钱：一起记为失败，下次重试
                 const halt = requireAllBatches || isStillBusy(e);
                 console.warn(`🏰 [Pipeline] batch ${ci + 1} 提取失败: ${e.message}（${halt ? '其余批次不再请求' : '继续下一批'}）`);
@@ -2153,9 +2157,9 @@ export async function storeExtractedMemories({ charId, memories, unpinNodes, mes
             await storyCommit(entries);
         }),
     }).catch(error => {
-        if (!storyCommit) throw error;
+        if (!storyCommit || isProviderConsentDeclined(error)) throw error;
         const stage = committingStory ? '本机归档未完成' : 'Embedding 向量化失败';
-        throw new Error(`${stage}：${error?.message || error}`);
+        throw new Error(`${stage}：${error?.message || error}`, { cause: error });
     });
     // 记忆已经入库，这一步再失败也不能往外抛：水位线不推进的话，同一批消息下次会重复入库
     await unpinAfterStore().catch(error => console.warn('📌 [Pipeline] 便利贴摘除失败（不影响已保存记忆）', error));
@@ -2900,6 +2904,11 @@ export async function storeStoryVectorArchive(
     batch: Message[], title: string, embedding: EmbeddingConfig, llm: LightLLMConfig, userName: string,
     onProgress: ((stage: string) => void) | undefined, dates: ReadonlyMap<number, string>, commit: VectorBatchCommit,
     storyMemory?: StoryMemorySettings,
+    /**
+     * 重新总结一批旧归档时给：它之前各批的记忆。相关旧事只在这里面找，免得参考到将被替换的旧条目和后面才发生的剧情；
+     * 这批第一次归档时对旧记忆的纠正已经写进去了，不再追加一遍。
+     */
+    earlierIds?: ReadonlySet<string>,
 ): Promise<void> {
     const charId = batch[0]?.charId;
     if (!charId?.startsWith('story-theater:') || batch.some(row => row.charId !== charId || row.groupId || row.metadata?.source !== 'story_theater')) {
@@ -2910,9 +2919,9 @@ export async function storeStoryVectorArchive(
     if (processingLocks.has(charId)) throw new Error('这个分支已有记忆整理任务，请稍后重试');
     processingLocks.add(charId);
     try {
-        const core = await extractAndStoreMemories(rows, charId, title, embedding, llm, userName, onProgress, true, true, dates, commit, undefined, storyMemory);
-        if (!core.stored) throw new Error('提取模型没有给出可保存的剧情事件，原文仍未归档');
-        await applyMemorySideEffects(charId, title, core.memories, core.crossTimeLinks, core.eventBoxHints, core.corrections, embedding, llm, userName);
+        const core = await extractAndStoreMemories(rows, charId, title, embedding, llm, userName, onProgress, true, true, dates, commit, undefined, storyMemory, earlierIds);
+        if (!core.stored) throw new Error('提取模型没有给出可保存的剧情事件，本批未保存');
+        await applyMemorySideEffects(charId, title, core.memories, core.crossTimeLinks, core.eventBoxHints, earlierIds ? [] : core.corrections, embedding, llm, userName);
     } finally {
         processingLocks.delete(charId);
     }

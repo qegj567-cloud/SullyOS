@@ -41,6 +41,8 @@ export interface FetchRelatedOptions {
     perQueryTopK?: number;
     /** 合并后最多返回多少条，默认 15 */
     maxTotal?: number;
+    /** 只在这些记忆里找。限定范围只在本机筛得准，所以给了它就不走远程检索 */
+    onlyIds?: ReadonlySet<string>;
 }
 
 /**
@@ -59,7 +61,7 @@ export async function fetchRelatedMemoriesForExtraction(
     opts: FetchRelatedOptions = {},
 ): Promise<RelatedMemoryRef[]> {
     const validSnippets = snippets.map(s => s.trim()).filter(s => s.length > 0);
-    if (validSnippets.length === 0) return [];
+    if (validSnippets.length === 0 || opts.onlyIds?.size === 0) return [];
 
     // 防御性 cap：即便调用方传入一大堆 snippet（比如 bullets 路径 80+），也不要全跑
     // 否则 embedding/vectorSearch/内存都会炸。均匀抽样降到 MAX 条。
@@ -100,7 +102,7 @@ export async function fetchRelatedMemoriesForExtraction(
         // concurrency 4 的 Promise.all（每个 query 是独立 HTTP 无法合并）。
         //
         const remoteCfg = getLocalRemoteConfig();
-        let usingRemote = await canSearchRemote(remoteCfg, charId);
+        let usingRemote = !opts.onlyIds && await canSearchRemote(remoteCfg, charId);
 
         // 本地快路径的 state（remote 中途熔断时复用，避免重复加载）
         let localVectors: any[] | null = null;
@@ -109,7 +111,8 @@ export async function fetchRelatedMemoriesForExtraction(
         async function ensureLocalIndex(): Promise<boolean> {
             if (localVectors && localNodeMap) return localVectors.length > 0;
             const { MemoryVectorDB, MemoryNodeDB } = await import('./db');
-            localVectors = await MemoryVectorDB.getAllByCharId(charId);
+            localVectors = (await MemoryVectorDB.getAllByCharId(charId))
+                .filter(vector => !opts.onlyIds || opts.onlyIds.has(vector.memoryId));
             if (localVectors.length === 0) {
                 localNodeMap = new Map();
                 return false;

@@ -286,7 +286,7 @@ describe('unpacking latest story archive and rewinding floors', () => {
   });
 
   // Cannot unpack box 1 while box 2 is behind it.
-  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('最新的事件盒');
+  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('最新的一批归档');
 
   const unpacked = await unpackLatestStoryArchive(entry.id, 'box-2');
   expect(unpacked.restoredCount).toBe(3); // box-2's 2 rows + the orphan row after box 1
@@ -312,11 +312,11 @@ describe('unpacking latest story archive and rewinding floors', () => {
     { id: 'vec-1', strategy: 'vector', fromMessageId: messages[1].id + 1, toMessageId: messages[1].id + 2, messageCount: 2, createdAt: 30 },
    ],
   });
-  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('独立向量归档');
-  await expect(truncateStoryTheaterFrom(entry.id, { archiveId: 'box' })).rejects.toThrow('独立向量归档');
+  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('最新的一批归档');
+  await expect(truncateStoryTheaterFrom(entry.id, { archiveId: 'box' })).rejects.toThrow('最新的一批归档');
  });
 
- it('blocks unpacking if a vector orphan floor sits after the summary floors', async () => {
+ it('unpacking also restores orphan vector floors after the box, leaving no archived gap', async () => {
   await DB.saveMessage({
    charId: storyTheaterThreadId(entry.id),
    role: 'assistant',
@@ -324,7 +324,9 @@ describe('unpacking latest story archive and rewinding floors', () => {
    content: '末尾向量孤儿',
    metadata: { source: 'story_theater', theaterId: entry.id, theaterArchived: true, theaterArchiveStrategy: 'vector' },
   });
-  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('向量记录');
+  expect((await unpackLatestStoryArchive(entry.id, 'box')).restoredCount).toBe(3);
+  const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
+  expect(rows.some(row => row.metadata?.theaterArchived || row.metadata?.theaterArchiveStrategy)).toBe(false);
  });
 
  it('restores trailing summary orphan floors without removing existing boxes', async () => {
@@ -426,12 +428,12 @@ describe('unpacking latest story archive and rewinding floors', () => {
   expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(messages[0].id)!)).toMatchObject({
    kind: 'locked_archived',
    title: '事件盒 1',
-   shortcut: 'archives',
+   inArchives: true,
   });
   expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(b2u)!)).toEqual({
-   kind: 'latest_summary_box',
+   kind: 'latest_archive',
    archive: twoBoxEntry.archives[1],
-   boxNumber: 2,
+   label: '事件盒 2',
    restorableFloorCount: 1,
    tailFloorCount: 3,
   });
@@ -472,8 +474,8 @@ describe('unpacking latest story archive and rewinding floors', () => {
 
   await vi.waitFor(() => expect(releaseSummary).toBeTypeOf('function'));
   // Cross-panel unpack or truncate on the same story is blocked while summary generation is in flight.
-  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('正在整理事件盒');
-  await expect(truncateStoryTheaterFrom(entry.id, { fromMessageId: id3 })).rejects.toThrow('正在整理事件盒');
+  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('正在归档剧情');
+  await expect(truncateStoryTheaterFrom(entry.id, { fromMessageId: id3 })).rejects.toThrow('正在归档剧情');
 
   releaseSummary();
   const committed = await archiveTask;
