@@ -63,7 +63,6 @@ public class AmsgUnifiedPushPlugin extends Plugin {
         String distributor = UnifiedPush.getAckDistributor(getContext());
         JSObject result = new JSObject();
         result.put("native", true);
-        result.put("bridgeVersion", 2);
         SharedPreferences prefs = AmsgUnifiedPushService.preferences(getContext());
         result.put("registrationRevision", prefs.getString(AmsgUnifiedPushService.KEY_REVISION, ""));
         result.put("acknowledgedRegistration", prefs.getString(AmsgUnifiedPushService.KEY_ACK_REVISION, ""));
@@ -127,12 +126,6 @@ public class AmsgUnifiedPushPlugin extends Plugin {
         UnifiedPush.unregister(getContext(), INSTANCE_DEFAULT);
         AmsgUnifiedPushService.clearSubscription(getContext());
         call.resolve();
-    }
-
-    @PluginMethod
-    public void drainPendingPushes(PluginCall call) {
-        // Legacy name retained; bridge v2 never clears unread messages in bulk.
-        peekPendingPushes(call);
     }
 
     @PluginMethod

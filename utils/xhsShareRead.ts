@@ -43,7 +43,7 @@ export async function readSharedXhsNote(link: ShareLink, shareTitle: string, ser
         note: { ...base, title: shareTitle || title || '', detailStatus: 'unavailable' as const },
         error: reportXhsFailure(stage, failure, start),
     });
-    const signal = AbortSignal.timeout?.(60_000);
+    const signal = AbortSignal.timeout(60_000);
     try {
         const result = await XhsMcpClient.getNoteDetail(serverUrl, link.url, link.xsecToken, {
             loadAllComments: stage !== '测试笔记', diagnose: true, testSession,

@@ -13,9 +13,8 @@ import { APP_ICON_LABEL_GAP_REM, APP_ICON_SIZE_REM } from '../../utils/appIconMe
 interface AppIconProps {
   app: AppConfig;
   onClick: (id: AppID) => void;
-  size?: 'sm' | 'md' | 'lg';
-  hideLabel?: boolean;
-  variant?: 'default' | 'minimal' | 'dock';
+  size?: 'sm' | 'md';
+  variant?: 'default' | 'dock';
   contentColorOverride?: string;
   /** 自定义 App 的包图标（可能是空串）。传了就不用内置图标，没有可用的图时显示名字首字。 */
   customAppIcon?: string;
@@ -49,7 +48,7 @@ export type IconAppearance = ReturnType<typeof iconAppearance>;
 export function AppIconLabel({ name, appearance, size = 'md', contentColor, className = '' }: {
   name: string;
   appearance: Pick<IconAppearance, 'isNook' | 'isPaperDesktop'>;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md';
   contentColor: string;
   className?: string;
 }) {
@@ -60,11 +59,11 @@ export function AppIconLabel({ name, appearance, size = 'md', contentColor, clas
 }
 
 /** 图标方块的边长，和桌面上 App 组件下面名字的位置同一个来源（utils/appIconMetrics.ts）。 */
-const iconBoxStyle = (size: 'sm' | 'md' | 'lg'): React.CSSProperties => ({ width: `${APP_ICON_SIZE_REM[size]}rem`, height: `${APP_ICON_SIZE_REM[size]}rem` });
+const iconBoxStyle = (size: 'sm' | 'md'): React.CSSProperties => ({ width: `${APP_ICON_SIZE_REM[size]}rem`, height: `${APP_ICON_SIZE_REM[size]}rem` });
 const ICON_BUTTON_STYLE: React.CSSProperties = { WebkitTapHighlightColor: 'transparent', gap: `${APP_ICON_LABEL_GAP_REM}rem` };
 
 // 网格和底栏由桌面统一读外观。图标本身不订阅整个 OS，消息、时钟等变化就不会唤醒每个图标。
-export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = false, variant = 'default', contentColorOverride, customAppIcon, customIcon, appearance, inactive }: AppIconProps & {
+export const AppIconView = React.memo(({ app, onClick, size = 'md', variant = 'default', contentColorOverride, customAppIcon, customIcon, appearance, inactive }: AppIconProps & {
   customIcon?: string;
   appearance: IconAppearance;
   inactive?: boolean;
@@ -113,9 +112,7 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
               </div>
             )}
         </div>
-        {!hideLabel && (
-          <AppIconLabel name={app.name} appearance={appearance} size={size} contentColor={contentColor} className={variant === 'dock' ? 'hidden' : 'block'} />
-        )}
+        <AppIconLabel name={app.name} appearance={appearance} size={size} contentColor={contentColor} className={variant === 'dock' ? 'hidden' : 'block'} />
       </button>
     );
   }
@@ -171,9 +168,7 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
         )}
       </div>
       
-      {!hideLabel && (
-        <AppIconLabel name={app.name} appearance={appearance} size={size} contentColor={contentColor} className={variant === 'dock' ? 'hidden' : 'block'} />
-      )}
+      <AppIconLabel name={app.name} appearance={appearance} size={size} contentColor={contentColor} className={variant === 'dock' ? 'hidden' : 'block'} />
     </button>
   );
 });

@@ -68,7 +68,7 @@ beforeEach(async () => {
         id: 'playback-char', name: '甲',
         phoneState: { records: [], simLogs: [{
             id: 'saved-sim', mode: 'daily', theme: '雨天', title: script.title,
-            summary: script.summary, timestamp: 1, beatsCount: script.beats.length, script,
+            summary: script.summary, timestamp: 1, script,
             playback: { beatIndex: 0, status: 'ready' },
         }] },
     } as unknown as CharacterProfile;

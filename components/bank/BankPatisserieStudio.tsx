@@ -37,7 +37,7 @@ import { CafeDrinkGlass } from './CafeDrinkGlass';
 import { CafeStirBar } from './CafeStirBar';
 import {
     AtelierPartStrip,
-    CAKE_COLOR_CHANNELS,
+    CAKE_FALLBACK_COLORS,
     CAKE_PRESET_STYLES,
     CAKE_SLOT_LABELS,
     buildCakePresetLayers,
@@ -373,9 +373,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
             const meta = CATEGORY_META.find((c) => c.key === activeCategory)!;
             const layerSnapshot: Record<string, string | null> = {};
             for (const slot of currentCatSpec.slots) {
-                const pid = currentSelection[slot.key];
-                const found = pid ? slot.items.find((it) => it.id === pid) : null;
-                layerSnapshot[slot.key] = found && !found.src.startsWith('data:') ? found.id : pid || null;
+                layerSnapshot[slot.key] = currentSelection[slot.key] || null;
             }
 
             const normalizedCraft =
@@ -402,10 +400,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
             const dishStats = evaluateCreationStats(newCreation, currentCatSpec);
             let listed = false;
             await onUpdateShop((prev) => {
-                const prevStudio = prev.patisserieStudio || {
-                    layoutMode: 'editorial',
-                    savedCreations: [],
-                };
+                const prevStudio = prev.patisserieStudio!;
                 if (prevStudio.savedCreations.length >= cafeRank(prev).capacity) return prev;
                 const known = prevStudio.discoveredStamps || [];
                 const found = dishStats.stamps.filter((id) => !known.includes(id));
@@ -415,7 +410,6 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                 const nextList = [newCreation, ...prevStudio.savedCreations];
                 return {
                     ...prev,
-                    appeal: (prev.appeal || 100) + 8,
                     actionPoints: prev.actionPoints + earned * 50,
                     patisserieStudio: {
                         ...prevStudio,
@@ -568,8 +562,8 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
         CATEGORY_META.find((m) => m.key === activeCategory)!.defaultPrice +
         Object.values(currentSelection).filter(Boolean).length * 2;
 
-    const activeCakeColorChannel =
-        activeCategory === 'cake' && activeSlot ? CAKE_COLOR_CHANNELS[activeSlot.key] : undefined;
+    const activeCakeFallbackColor =
+        activeCategory === 'cake' && activeSlot ? CAKE_FALLBACK_COLORS[activeSlot.key] : undefined;
     const activePart = activeSlot?.items.find(part => part.id === currentSelection[activeSlot.key]);
 
     const workbench = (
@@ -778,12 +772,12 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                             </div>
 
                         </div>
-                        {activeCakeColorChannel && activeSlot && activePart && activePart.id !== 'cake_s00_p00' && (
+                        {activeCakeFallbackColor && activeSlot && activePart && activePart.id !== 'cake_s00_p00' && (
                             <CakePartColors key={activePart.id}
                                 part={activePart}
                                 label={CAKE_SLOT_LABELS[activeSlot.key] || activeSlot.label}
                                 value={cakeColors[activePart.id]}
-                                fallback={activeCakeColorChannel[1]}
+                                fallback={activeCakeFallbackColor}
                                 onChange={color => setCakeColors(prev => {
                                     const next = { ...prev };
                                     if (color) next[activePart.id] = color;

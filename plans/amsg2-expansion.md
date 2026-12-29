@@ -454,7 +454,7 @@
 | 手账 `utils/handbookOrchestrator.ts:130` | 桌面入口已隐藏 |
 | 各处连接测试按钮 | 秒回；但见下文「待修」里 API 测试只测直连的问题 |
 
-死代码，评估时跳过：`utils/handbookGenerator.ts:464`、`:717`，`utils/pixelHomeDecoration.ts:95`，`utils/avatarTouch.ts:483`，`utils/companionStartup.ts:297`，`utils/scheduleGenerator.ts:435`，`utils/memoryPalace/groupExtraction.ts:136`，`utils/memoryPalace/recallRouter.ts:506`，`apps/pixelHome/memoryDiveEngine.ts:310`，`utils/homeCompanionPolicy.ts:17` 与 `utils/homeEmotionLoader.ts:14` 的 LLM 分支。
+死代码，评估时跳过：`utils/memoryPalace/recallRouter.ts:537`，`utils/homeCompanionPolicy.ts:19` 与 `utils/homeEmotionLoader.ts:18` 的 LLM 分支。
 
 ---
 

@@ -7,7 +7,7 @@ import type { StaticManifest } from '../worker/staticCache';
 import { workerBundleOptions } from './worker-bundle-options.mjs';
 
 const resourceFile = (path: string) => /\.(?:html|js|css|json|webmanifest|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|wasm|task|glb|gltf|vrm|moc3|mp3|ogg|wav|bcmap)$/i.test(path)
-  && !/^(?:sw-keep-alive\.js|sullyos-update\.json|amsg-|instant-worker)/.test(path);
+  && !/^(?:sw-keep-alive\.js|sullyos-update\.json|amsg-)/.test(path);
 
 export interface Release { buildId: string; appVersion: string }
 

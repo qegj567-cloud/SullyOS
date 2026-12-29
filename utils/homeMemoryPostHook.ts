@@ -2,7 +2,7 @@ import type {CharacterProfile, APIConfig} from '../types';
 import {DB} from './db';
 import {resolveMemoryApi} from './apiSlots';
 import {homeRecords} from './homeRecords';
-import {homeSegmentMessages as homeTurnMessages} from './homeContextSegments';
+import {homeSegmentMessages} from './homeContextSegments';
 import {processNewMessagesWithAutoArchive} from './memoryPalace/autoArchive';
 import {incrementDigestRound,runCognitiveDigestion} from './memoryPalace/digestion';
 import type {EmbeddingConfig} from './memoryPalace/types';
@@ -26,8 +26,8 @@ export function processHomeMemoryAfterSave(before:CharacterProfile|undefined,aft
 function processHomeRecordMemory(charId:string,previous:HomeRecord[],records:HomeRecord[],config:{embedding?:EmbeddingConfig;lightLLM?:LightLLMConfig},api:APIConfig,userName:string):Promise<void>{
  const oldIds=new Set(previous.map(r=>r.id));
  const replies=records.filter(r=>!oldIds.has(r.id)&&r.kind==='message'&&r.actor==='character'&&r.source==='model'&&(!r.actorId||r.actorId===charId));
- const oldTurns=new Set(homeTurnMessages(charId,previous).map(r=>r.metadata.homeTurnId));
- const turns=homeTurnMessages(charId,records).filter(r=>!oldTurns.has(r.metadata.homeTurnId));
+ const oldTurns=new Set(homeSegmentMessages(charId,previous).map(r=>r.metadata.homeTurnId));
+ const turns=homeSegmentMessages(charId,records).filter(r=>!oldTurns.has(r.metadata.homeTurnId));
  const keys=[...turns.map(r=>'turn:'+r.metadata.homeTurnId),...replies.map(r=>'reply:'+r.id)].map(k=>charId+':'+k);
  if(!keys.length||keys.every(k=>seen.has(k)))return Promise.resolve();
  const freshReplies=replies.filter(r=>!seen.has(charId+':reply:'+r.id));

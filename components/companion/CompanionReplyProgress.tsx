@@ -1,7 +1,7 @@
 import React, { useSyncExternalStore } from 'react';
 import type { CompanionDebugStore, CompanionDebugTurn, CompanionPhase } from '../../utils/companion/debug';
 
-export const companionReplyLabel = (phase?: CompanionPhase) => phase === 'quick' ? 'a · 接话' : phase === 'full' ? 'a′ · 完整回复' : '';
+const companionReplyLabel = (phase: CompanionPhase) => phase === 'quick' ? 'a · 接话' : 'a′ · 完整回复';
 
 function phaseStatus(turn: CompanionDebugTurn, phase: CompanionPhase) {
   const stages = turn.stages, delivery = turn.delivery[phase];

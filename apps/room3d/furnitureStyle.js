@@ -6,8 +6,8 @@ export function applyRetroFurniture(material,lightUniforms) {
  material.metalness = 0;
  material.toneMapped = false;
  material.onBeforeCompile = shader => {
-  if(lightUniforms)Object.assign(shader.uniforms,lightUniforms);
-  shader.fragmentShader=(lightUniforms?'uniform vec3 roomShadeTint;\nuniform vec3 roomSunTint;\nuniform float roomBrightness;\nuniform float roomSunContrast;\n':'const vec3 roomShadeTint=vec3(.88,.92,1.);\nconst vec3 roomSunTint=vec3(1.,.97,.92);\nconst float roomBrightness=1.;\nconst float roomSunContrast=0.;\n')+shader.fragmentShader;
+  Object.assign(shader.uniforms,lightUniforms);
+  shader.fragmentShader='uniform vec3 roomShadeTint;\nuniform vec3 roomSunTint;\nuniform float roomBrightness;\nuniform float roomSunContrast;\n'+shader.fragmentShader;
   shader.fragmentShader = shader.fragmentShader.replace(
    'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',
    `
@@ -33,5 +33,5 @@ export function applyRetroFurniture(material,lightUniforms) {
    vec3 outgoingLight = mix(diffuseColor.rgb * (shade + daylight * 0.3) * shadowTint * roomBrightness, vec3(1.0, 0.96, 0.83), reflection) + totalEmissiveRadiance;
    `);
  };
- material.customProgramCacheKey = () => 'retro-furniture-time-v5-'+!!lightUniforms;
+ material.customProgramCacheKey = () => 'retro-furniture-time-v5';
 }

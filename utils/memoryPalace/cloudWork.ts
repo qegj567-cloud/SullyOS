@@ -6,7 +6,7 @@
  * （cloudGen/pending，按用途和角色各一份）就返回，没处理成的留着，下一次整理开始前先处理它，模型的钱不用再付一次。
  */
 
-import { sleep, throwIfAborted } from '../abortSignal';
+import { sleep } from '../abortSignal';
 import { clearCloudGenPending, listCloudGenPendingChars, readCloudGenPending, writeCloudGenPending, type PendingSlot } from '../cloudGen/pending';
 import { trackMemoryResultUnused } from '../cloudGen/analytics';
 import {
@@ -236,7 +236,7 @@ export async function takeCloudResult<T>(
     };
     try {
         for (;;) {
-            throwIfAborted(signal);
+            signal?.throwIfAborted();
             throwIfRevoked(jobIds);
             const held = heldResult();
             if (held) {

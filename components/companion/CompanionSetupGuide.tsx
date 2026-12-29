@@ -95,7 +95,7 @@ export function CompanionSetupGuide({ service, char, api, canListen, navigate, s
     })}
     <button className="companion-link" onClick={() => navigate('voice', voice)}>配置语音平台 ↗</button>
     <button className="companion-link" disabled={!char} onClick={() => navigate('character')}>配置当前角色音色 ↗</button>
-    {voice === 'fishaudio' ? <FishVoiceTest api={draft} characters={char ? [char] : []} begin={begin}/> :
+    {voice === 'fishaudio' ? <FishVoiceTest api={draft} char={char} begin={begin}/> :
       <CompanionApiTest label="试听角色语音" description="用当前角色音色合成一句话。" config={draft} disabled={!char || !canSynthesizeSpeech(char, draft)} begin={begin}
         run={(signal, progress) => testCompanionVoice(draft, char!, signal, progress)}/>}
   </div>;

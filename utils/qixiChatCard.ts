@@ -27,6 +27,7 @@ export interface QixiEventChatCard {
     userName: string;
     timestamp: number;
     openingChat: string[];
+    /** 用户开场时选的态度。界面暂未展示，活动结束后无法补录，所以随卡片保存。 */
     entryAttitude?: string;
     scenes: QixiChatCardScene[];
     bridgeNodes: QixiChatCardBridgeNode[];

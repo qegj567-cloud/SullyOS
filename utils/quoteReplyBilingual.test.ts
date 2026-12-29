@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ChatPrompts } from './chatPrompts';
-import { cleanApiMessages } from './chatRequestPayload';
+import { cleanApiMessages } from './promptMessageCleanup';
 
 const BILINGUAL_CHAR_MSG = 'Bonjour, ça va ?\n%%BILINGUAL%%\n你好，最近怎么样？';
 const USER_REPLY = '我想问你昨天说的那件事';

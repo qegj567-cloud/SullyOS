@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getUserHolidayReminder, getCachedUserHolidayReminder, hasChosenHolidayIntro, hasHolidaySettingsRequest, requestHolidaySettings, consumeHolidaySettings, insertUserHolidayInProfile, loadHolidayCalendar, parseHolidayCalendar, renderUserHoliday, type UserHolidayConfig } from './userHolidays';
+import { getUserHolidayReminder, getCachedUserHolidayReminder, insertUserHolidayInProfile, loadHolidayCalendar, parseHolidayCalendar, renderUserHoliday, type UserHolidayConfig } from './userHolidays';
 import { buildToolConfig, parseToolConfig } from './amsgToolPack';
 import { defaultRealtimeConfig, RealtimeContextManager } from './realtimeContext';
 import { buildUserHolidayBlock } from '../worker/amsg/src/realtimeWorld';
@@ -114,7 +114,6 @@ describe('用户所在地节假日', () => {
         expect(JSON.stringify((await DatePrompts.buildPeekPayload({ ...dateInput, char: { ...char, dateTimeAwarenessEnabled: false } })).messages)).not.toContain(expected);
         expect((await ContextBuilder.buildCharacterContext({ scene: 'chat.private', char, user, timeOptions: { skipTimeAwareness: true } })).coreContext).not.toContain('公共假期');
         localStorage.setItem('os_realtime_config', JSON.stringify({ userHolidays: { ...china, enabled: false, introChoice: 'declined' } }));
-        expect(hasChosenHolidayIntro()).toBe(true);
         expect(getCachedUserHolidayReminder('小桃')).toBe('');
         expect((await ContextBuilder.buildCharacterContext({ scene: 'chat.private', char, user })).coreContext).not.toContain('公共假期');
     });
@@ -122,14 +121,5 @@ describe('用户所在地节假日', () => {
         const prompt = '角色\n### 互动对象 (User)\n- 名字: 小桃\n记忆';
         expect(insertUserHolidayInProfile(prompt, '小桃所在地今天补班。')).toContain('### 互动对象 (User)\n- 小桃所在地今天补班。\n- 名字');
         expect(insertUserHolidayInProfile(prompt, '')).toBe(prompt);
-    });
-    it('去填写标记允许 StrictMode 连读两次，提交 effect 后才消费', () => {
-        const store = new Map<string, string>();
-        vi.stubGlobal('sessionStorage', { getItem: (key: string) => store.get(key) || null, setItem: (key: string, value: string) => store.set(key, value), removeItem: (key: string) => store.delete(key) });
-        requestHolidaySettings();
-        expect(hasHolidaySettingsRequest()).toBe(true);
-        expect(hasHolidaySettingsRequest()).toBe(true);
-        expect(consumeHolidaySettings()).toBe(true);
-        expect(hasHolidaySettingsRequest()).toBe(false);
     });
 });

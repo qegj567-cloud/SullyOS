@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB } from './db';
 import { restoreVoiceMessageBlobs } from './voiceMessageBackup';
 import {
@@ -28,14 +28,18 @@ beforeEach(async () => {
     await Promise.all(prior.map(item => DB.deleteAsset(voiceFavoriteAudioAssetId(item.id))));
     await DB.deleteAsset(VOICE_FAVORITES_INDEX_ASSET_ID);
 });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('voice favorites repository', () => {
     it('uses a stable id and keeps metadata newest-first without loading audio', async () => {
         expect(makeVoiceFavoriteId('chat', base.sourceKey)).toBe(makeVoiceFavoriteId('chat', base.sourceKey));
         expect(makeVoiceFavoriteId('chat', base.sourceKey)).not.toBe(makeVoiceFavoriteId('call', base.sourceKey));
 
-        await saveVoiceFavorite({ ...base, favoritedAt: 10, blob: new Blob(['a'], { type: 'audio/mpeg' }) });
-        await saveVoiceFavorite({ ...base, source: 'date', sourceKey: 'date-1', favoritedAt: 20, blob: new Blob(['b'], { type: 'audio/ogg' }) });
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1000);
+        await saveVoiceFavorite({ ...base, blob: new Blob(['a'], { type: 'audio/mpeg' }) });
+        vi.setSystemTime(2000);
+        await saveVoiceFavorite({ ...base, source: 'date', sourceKey: 'date-1', blob: new Blob(['b'], { type: 'audio/ogg' }) });
 
         const items = await listVoiceFavorites();
         expect(items.map(item => item.source)).toEqual(['date', 'chat']);
@@ -60,7 +64,7 @@ describe('voice favorites repository', () => {
     });
 
     it('upserts one source item and removes its separate audio asset', async () => {
-        await saveVoiceFavorite({ ...base, favoritedAt: 10, blob: new Blob(['old']) });
+        await saveVoiceFavorite({ ...base, blob: new Blob(['old']) });
         const updated = await saveVoiceFavorite({ ...base, originalText: '更新', blob: new Blob(['new']) });
 
         expect((await listVoiceFavorites())).toHaveLength(1);

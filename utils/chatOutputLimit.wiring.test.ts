@@ -32,6 +32,10 @@ describe('私聊：达到输出上限没写出正文', () => {
         expect(formatUnknownError(createOutputLimitError({ maxTokens: 2000 }), '')).toContain(OUTPUT_LIMIT_MARKER);
     });
 
+    it('没弹窗、请求拦截器也没记过的失败，把原始错误记进「查看报错」', () => {
+        expect(src).toMatch(/showError\('聊天回复失败', errMsg, effectiveApi\);\s*\} else if \(!readFailureAdvice\(e\)\) \{[^}]*logShownInPlace\('\[Chat\] 私聊回复失败', e\);/);
+    });
+
     it('聊天里那句短的：有原因、指向「查看报错」，不重复完整说明，自检仍认得出是输出上限', () => {
         const note = outputLimitChatNote();
         expect(note).toContain(OUTPUT_LIMIT_MARKER);

@@ -30,13 +30,11 @@ import DateSettings from '../components/date/DateSettings';
 import DateEntryScreen from '../components/date/DateEntryScreen';
 import ObserveHUD from '../components/date/ObserveHUD';
 import { dateSessionOptions, withDateExperience } from '../utils/dateExperience';
-import { clearDateResumeAttempt } from '../utils/dateSessionRecovery';
 import { BookOpen, Sparkle, CaretLeft, GearSix } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { trimHistoryThrough } from '../utils/dateSessionHistory';
 import { trackEvent } from '../utils/analytics';
 import { MeetingGeneration, MeetingStoppedError } from '../utils/meetingGeneration';
-import { throwIfAborted } from '../utils/abortSignal';
 import {
     dateSubject, dropMeetingCloudJob, forgetLostDateReply, freezeMeetingSarPlan, generateDateReplyInCloud, readReplyBeforeTurn,
     resumeDateReplyInCloud, settlePreviousDateReply, viewMeeting, watchLateDateReplies,
@@ -56,7 +54,6 @@ import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled } from '../utils/amsgG
 import { armDateLeaveReminder, startLocalDateLeaveTimer } from '../utils/dateLeaveReminder';
 import { syncCloudAwayTaskFromRecent } from '../utils/awayMessage';
 import StoryTheater from '../components/date/story/StoryTheater';
-import { dateLaunch } from '../utils/dateLaunch';
 import { getLocalDateKey } from '../utils/localDate';
 import { materializeVisionDescriptions } from '../utils/visionApi';
 import { shareOrDownloadFile } from '../utils/shareExport';
@@ -106,7 +103,7 @@ const DateApp: React.FC = () => {
     // 用本地 state（而非 context）承载：DateApp 切走即卸载，标记随之消失，不会泄漏到
     // 之后从桌面直接打开的见面会话里。
     const [cameFromChat, setCameFromChat] = useState(resumed?.cameFromChat ?? false);
-    const [meetSurface, setMeetSurface] = useState<'companion' | 'story'>(() => dateLaunch.peek()?.surface ?? 'companion');
+    const [meetSurface, setMeetSurface] = useState<'companion' | 'story'>('companion');
 
     // 记忆宫殿（与聊天侧共用同一套上下文：同 charId、同高水位线）
     // 见面流也需要在 AI 回复后跑一次缓冲区检查 + 自动归档，否则只有"读"没有"写"。
@@ -128,24 +125,6 @@ const DateApp: React.FC = () => {
     const [mode, setMode] = useState<'select' | 'entry' | 'peek' | 'session' | 'settings' | 'history'>(resumed ? 'session' : 'select');
     // Track previous mode for Settings back navigation
     const [previousMode, setPreviousMode] = useState<'select' | 'peek'>('select');
-
-    // 全局更新弹窗等入口可直接落到「剧情」。peek 让首次渲染就显示目标页，
-    // subscribe 则覆盖 DateApp 已经打开的情况；应用后立即消费，绝不污染下次普通打开。
-    useEffect(() => {
-        const applyLaunchIntent = (intent: { surface: 'companion' | 'story' }) => {
-            leaveCurrentEncounter();
-            historyRequestRef.current++;
-            setHistoryBusy(false);
-            setCameFromChat(false);
-            setMode('select');
-            setMeetSurface(intent.surface);
-            dateLaunch.consume();
-        };
-
-        const initialIntent = dateLaunch.peek();
-        if (initialIntent) applyLaunchIntent(initialIntent);
-        return dateLaunch.subscribe(applyLaunchIntent);
-    }, []);
 
     // 选择页分页（6 个角色一页，横向翻页）
     const SELECT_PAGE_SIZE = 6;
@@ -454,7 +433,7 @@ const DateApp: React.FC = () => {
     // peek / send / reroll 共用的 LLM 调用（提示词构建统一在 utils/datePrompts.ts）
     const callLLM = async (messages: ApiMessage[], temperature: number, speaker: CharacterProfile, generation: MeetingGeneration): Promise<ReturnType<typeof extractDateActionChoices>> => {
         const { signal, purpose } = generation;
-        throwIfAborted(signal);
+        signal.throwIfAborted();
         const dialogueApi = resolveDialogueApi(apiConfig, speaker);
         const data = await generation.wait(safeFetchJson(`${dialogueApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
@@ -531,7 +510,6 @@ const DateApp: React.FC = () => {
         leaveCurrentEncounter();
         dropMeetingCloudJob(c.id);
         setExperience(dateSessionOptions(c.dateStyleConfig));
-        clearDateResumeAttempt();
         setActiveCharacterId(c.id);
         encounterIdRef.current = crypto.randomUUID();
         setDateMessages([]);
@@ -725,7 +703,7 @@ const DateApp: React.FC = () => {
         // Re-fetch messages. Since we saved the opening in handleEnterSession,
         // 'allMsgs' will now correctly contain: [History..., Opening, UserMsg]
         if (encounterIdRef.current === currentEncounterId) await loadDateMessages();
-        throwIfAborted(generation.signal);
+        generation.signal.throwIfAborted();
         const previousReply = await takePreviousReply(dateSubject('send', userMessageId), char, currentEncounterId, generation);
         if (previousReply !== null) return previousReply;
         // 上一份回复落地时可能推进了 SAR 回合，等完再取
@@ -1008,7 +986,6 @@ const DateApp: React.FC = () => {
         leaveCurrentEncounter();
         // 菜单离开 / 返回同样算走开；云端已备好，本地从此刻开始等。
         if (char) void startLocalDateLeaveTimer(leaveDeps(char));
-        clearDateResumeAttempt();
         // 来自聊天：退出见面回聊天
         if (cameFromChat) { returnToChat(); return; }
         setMode('select');
@@ -1057,7 +1034,7 @@ const DateApp: React.FC = () => {
         } else if (intent.entryId === 'settings') setMode('settings');
         else {
             // Opening a shortcut must not discard savedDateState or generate an opening.
-            clearDateResumeAttempt(); dropMeetingCloudJob(target.id); encounterIdRef.current = crypto.randomUUID();
+            dropMeetingCloudJob(target.id); encounterIdRef.current = crypto.randomUUID();
             setExperience(dateSessionOptions(target.dateStyleConfig));
             setDateMessages([]); setPeekStatus(''); setHasSavedOpening(false); setMode('entry');
         }
@@ -1517,7 +1494,6 @@ const DateApp: React.FC = () => {
                     onEditMessage={(msg) => { setEditTargetMsg(msg); setEditContent(msg.content); setIsEditModalOpen(true); }}
                     onDeleteMessage={handleDeleteMessage}
                     onDeleteMessages={handleDeleteMessages}
-                    onSettings={() => {}} // Removed parent state change, DateSession handles it internally now
                     onLoadMoreHistory={handleLoadMoreDateHistory}
                     historyLoading={dateHistoryLoading}
                     historyError={dateHistoryError}

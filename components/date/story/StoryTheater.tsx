@@ -30,6 +30,9 @@ import { StoryAppearanceButton, StoryTheaterThemeProvider } from './StoryTheater
 import { deleteStoryTheaterData } from '../../../utils/storyTheaterDeletion';
 import { getStoryBranchFamily } from '../../../utils/storyTheaterBranches';
 import { prepareStoryArchiveReview } from '../../../utils/storyArchiveReview';
+import { useStoryTaskGuard } from '../../../hooks/useStoryTaskGuard';
+import { stopGeneration } from '../../../utils/generationRuns';
+import { holdStoryEditing, runStoryTask } from '../../../utils/storyTasks';
 import { trackEvent } from '../../../utils/analytics';
 import StoryTimelinePanel from './StoryTimelinePanel';
 import StoryReviewPanel from './StoryReviewPanel';
@@ -70,6 +73,11 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     }, []);
 
     useEffect(() => { void reload(); }, [reload]);
+
+    // 设置页、面具箱和从设置页打开的预设都算编辑中，期间不自动归档
+    const editingId = activeEntry && (view === 'editor' || view === 'masks' || view === 'preset') ? activeEntry.id : '';
+    useEffect(() => editingId ? holdStoryEditing(editingId) : undefined, [editingId]);
+    const { ensureStoryFree, storyTaskDialog } = useStoryTaskGuard();
 
     const activeEntryRef = useRef(activeEntry);
     activeEntryRef.current = activeEntry;
@@ -167,7 +175,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     }, [activeEntry, addToast]);
 
     const confirmDeleteEntry = useCallback(async () => {
-        if (!deletingEntry || deletingStory) return;
+        if (!deletingEntry || deletingStory || !await ensureStoryFree(deletingEntry.id, '删除剧情')) return;
         setDeletingStory(true);
         try {
             const result = await deleteStoryTheaterData(deletingEntry, remoteVectorConfig);
@@ -187,10 +195,9 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         } finally {
             setDeletingStory(false);
         }
-    }, [activeEntry?.id, addToast, deletingEntry, deletingStory, deleteLabel, deletingLine, remoteVectorConfig]);
+    }, [activeEntry?.id, addToast, deletingEntry, deletingStory, deleteLabel, deletingLine, ensureStoryFree, remoteVectorConfig]);
 
     const selectMask = useCallback((selection: StoryTheaterMaskSelection) => {
-        if (maskLocked) return;
         setActiveEntry(current => {
             if (!current || current.writesToCharacterMemory) return current;
             const characterIds = selection.type === 'character'
@@ -215,7 +222,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                 updatedAt: Date.now(),
             };
         });
-    }, [characters, maskLocked]);
+    }, [characters]);
 
     const openEntryEditor = useCallback(async (entry: StoryTheaterEntry) => {
         const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
@@ -265,7 +272,6 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         onSave={saveMask}
         onDelete={deleteMask}
         onBack={() => setView('editor')}
-        locked={maskLocked}
     />;
 
     if (view === 'editor' && activeEntry) return <StoryTheaterEditor onArchived={reflectEntry} key={`${activeEntry.id}:${activeEntry.updatedAt}`}
@@ -278,7 +284,9 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         modeLocked={!!activeEntry.branch || getStoryBranchFamily(activeEntry, entries).length > 1}
         onCancel={() => setView(entries.some(item => item.id === activeEntry.id) ? 'session' : 'list')}
         onSave={saveEntry}
-        onManualArchive={async (draft, signal) => {
+        onManualArchive={(draft, signal) => runStoryTask(draft.id, {
+            kind: 'archive', label: '总结剧情', signal, inEditor: true, stop: () => { stopGeneration(`story-archive:manual:${draft.id}`); },
+        }, async () => {
             if (draft.archiveReviewEnabled || draft.pendingArchiveReview) {
                 const saved = await saveStoryTheaterPreservingArchives(normalizeStoryTheater(draft));
                 // Keep the editor mounted and busy until extraction finishes.
@@ -294,14 +302,15 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
             }
             reflectEntry(await archiveStoryManually(normalizeStoryTheater(draft), apiConfig, signal));
             addToast('本段剧情已总结为事件盒，原文仍保留', 'success');
-        }}
+        })}
         onImportPreset={importPreset}
         onEditPreset={(preset, draft) => { setActiveEntry(draft); setEditingPreset(preset); setView('preset'); }}
         onOpenMaskBox={draft => { if (maskLocked || draft.writesToCharacterMemory) return; setActiveEntry(draft); setView('masks'); }}
     />;
 
     if (view === 'vectors' && activeEntry) return <StoryVectorMemoryPanel entry={activeEntry} onBack={() => setView('session')} />;
-    if (view === 'archives' && activeEntry) return <StoryArchivePanel entry={activeEntry} masks={masks} onBack={() => setView('session')} onUpdated={reflectEntry} />;
+    if (view === 'archives' && activeEntry) return <StoryArchivePanel entry={activeEntry} masks={masks}
+        userName={resolveStoryTheaterMask(activeEntry.mask, userProfile, characters, masks).name} onBack={() => setView('session')} onUpdated={reflectEntry} />;
 
     if ((view === 'session' || view === 'review') && activeEntry) {
         const preset = presets.find(item => item.id === activeEntry.presetId) || BUILTIN_NIGHT_SCREENING_PRESET;
@@ -394,6 +403,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                 addToast('已另存合并副本，可在剧情设置中选用', 'success');
             }}
         />}
+        {storyTaskDialog}
         {deletingEntry && <div className='fixed inset-0 z-[95] flex items-end justify-center overflow-y-auto overscroll-contain bg-slate-950/35' onClick={() => !deletingStory && setDeletingEntry(null)} role='presentation'>
             <div className='story-safe-sheet max-h-full w-full overflow-y-auto overscroll-contain sm:max-w-sm rounded-t-[28px] bg-stone-100 px-5 pt-5 shadow-2xl' onClick={event => event.stopPropagation()} role='dialog' aria-modal='true' aria-labelledby='delete-story-title'>
                 <div className='flex items-start gap-4'><div className='min-w-0 flex-1'><div className='text-[9px] uppercase tracking-[.2em] font-bold text-rose-500'>删除确认</div><h2 id='delete-story-title' className='mt-1 text-lg font-semibold'>{deleteLabel}？</h2></div><button disabled={deletingStory} onClick={() => setDeletingEntry(null)} className='w-9 relative before:absolute before:-inset-0.5 h-9 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-slate-400 disabled:opacity-30' aria-label='关闭删除确认'><X size={16} /></button></div>

@@ -124,7 +124,7 @@ describe('按构建分写的文字', () => {
 
     it('安装包里没有把环境说成浏览器的文字，iOS 包不提安卓；豁免表没有多余的条目', () => {
         const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.tsx'], { encoding: 'utf8' }).trim().split('\n')
-            .filter(file => !/\.test\.tsx?$|^(?:worker|scripts|server|test|art|api|netlify|cloudflare|prototypes|ios|android)\//.test(file));
+            .filter(file => !/\.test\.tsx?$|^(?:worker|scripts|server|test|art|api|cloudflare|prototypes|ios|android)\//.test(file));
         expect(files.length).toBeGreaterThan(1500);
         const used = new Set<number>();
         const leaks = files.flatMap(file => {

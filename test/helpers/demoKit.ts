@@ -118,7 +118,7 @@ const POSITIONAL: Array<[file: string, call: RegExp]> = [
     ['apps/GameApp.tsx', /fetchGameAPI\([^\n]*?'([^'\n]+)'\)/g],
     ['apps/CheckPhone.tsx', /callLLM\([^\n]*?, '([^'\n]+)'(?:, gen\.signal)?\)/g],
     ['apps/StudyApp.tsx', /requestChat\('([^'\n]+)'/g],
-    ['apps/CheckPhone.tsx', /^\s+(?:chat|contacts|call|order|delivery|social): '([^'\n]+)',$/gm],
+    ['apps/CheckPhone.tsx', /^\s+(?:contacts|call|order|delivery|social): '([^'\n]+)',$/gm],
     ['apps/CheckPhone.tsx', /\)\[type\] \|\| '([^'\n]+)'/g],
     ['apps/CheckPhone.tsx', /`(生成虚构应用·)\$/g],
     ['apps/DateApp.tsx', /(?:startTurn|new MeetingGeneration)\(([^\n]*'[^\n]*)/g],
@@ -136,6 +136,7 @@ const PASSED_BY_VARIABLE: Record<string, string> = {
     'utils/awayMessage.ts': '调用 runLocalProactiveTurn 时写 `purpose:` 字面量',
     'utils/customApps/hostData.ts': '名字来自第三方包，同文件按「自定义 App · 」拼好；判断写入内容用 writeJudge.ts 的常量',
     'utils/lifeAiParser.ts': '调用 callLifeAiCompletion 时写 `purpose:` 字面量',
+    'utils/like520/prompts.ts': '同文件调用 callLike520LLM 时写 `purpose:` 字面量',
     'utils/demoModel.ts': '演示通道自己',
 };
 /** 不发模型请求、只是记录或分类时用到 purpose 的文件。 */

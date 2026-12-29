@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type { APIConfig, CharacterProfile } from '../../types';
 import { canSynthesizeSpeech } from '../../utils/ttsRouter';
 import { normalizeFishReferenceId, resolveFishModel } from '../../utils/fishAudioTts';
@@ -6,19 +6,13 @@ import { testCompanionVoice } from '../../utils/companion/apiTests';
 import { CompanionApiTest, type BeginCompanionTest } from './CompanionApiTest';
 
 /** A real Fish request using this form's credentials, without changing the active engine. */
-export function FishVoiceTest({ api, characters, begin = () => {} }: {
-  api: APIConfig; characters: CharacterProfile[]; begin?: BeginCompanionTest;
+export function FishVoiceTest({ api, char, begin }: {
+  api: APIConfig; char?: CharacterProfile; begin: BeginCompanionTest;
 }) {
-  const [selectedId, setSelectedId] = useState('');
-  const char = characters.find(item => item.id === selectedId)
-    ?? characters.find(item => item.voiceProfile?.fishReferenceId) ?? characters[0];
   const fishApi: APIConfig = { ...api, ttsProvider: 'fishaudio' };
   const reference = normalizeFishReferenceId(char?.voiceProfile?.fishReferenceId);
   const model = resolveFishModel(char, api);
   return <div className="companion-fish-test">
-    {characters.length > 1 && <label>试听角色<select aria-label="鱼声试听角色" value={char?.id || ''} onChange={event => setSelectedId(event.target.value)}>
-      {characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>}
     <p>鱼声模型：{model} · 音色：{reference || '尚未配置 Reference ID'}</p>
     <CompanionApiTest label="测试鱼声并试听" config={{ apiKey: api.fishAudioApiKey, model, reference, charId: char?.id, speed: char?.voiceProfile?.speed }}
       description="使用当前填写的鱼声 Key 和角色音色，发送固定短句并播放；不读旧音频缓存、不保存配置或切换引擎，可能产生少量语音用量。"

@@ -167,14 +167,14 @@ async function isTransparent(file: Blob): Promise<boolean> {
 }
 
 /** 选图后先裁剪再交出成品。element 要一直挂着，见 useImagePicker。 */
-export function useCropPicker(place: CropPlace, onDone: (blob: Blob) => unknown, { skipTransparent, onError, ...options }: CropOptions & {
+export function useCropPicker(place: CropPlace, onDone: (blob: Blob) => unknown, { skipTransparent, ...options }: CropOptions & {
     /** 透明图不裁，直接交出原文件 */
-    skipTransparent?: boolean; onError?: (message: string) => void;
+    skipTransparent?: boolean;
 } = {}) {
     const [file, setFile] = useState<File | null>(null);
     const picker = useImagePicker(place, async next => {
         if (skipTransparent && await isTransparent(next)) await onDone(next); else setFile(next);
-    }, { onError });
+    });
     return {
         open: picker.open,
         reading: picker.reading,

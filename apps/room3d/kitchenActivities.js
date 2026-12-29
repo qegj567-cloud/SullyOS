@@ -45,7 +45,7 @@ export function planKitchenAction(home,room,catalog,itemId,start,headWidth=1.5,n
   if(!sink||!findWalkPath(map,sink.target,source.target))return {reason:'盘子到水槽之间没有可走的通道'};
  }
  const dependencies=[...new Set([source.id,source.parentId,sink?.id,sink?.parentId].filter(Boolean))];
- return {kind,itemId,roomId:room.id,source,sink,dependencies,layoutFingerprint:kitchenFingerprint(room,room.items.map(i=>i.id)),fingerprint:kitchenFingerprint(room,dependencies)};
+ return {kind,itemId,roomId:room.id,source,sink,dependencies,layoutFingerprint:kitchenFingerprint(room,room.items.map(i=>i.id))};
 }
 
 // Legacy round hands move rigidly; the new skeleton uses its own FK arm poses.

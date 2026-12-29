@@ -1,6 +1,6 @@
 import React,{useEffect,useState,type CSSProperties} from 'react';
 import {SARCaianDialogue} from '../../apps/vrWorld/SARClubEvent';
-import {SARAivenDialogue} from '../../apps/vrWorld/SARAivenDialogue';
+import {SARDialogueWindow} from '../../apps/vrWorld/SARDialogueWindow';
 import './portrait-layout-editor.css';
 
 type Person='caian'|'aiven';
@@ -38,7 +38,7 @@ export default function PortraitLayoutEditor(){
     const text=JSON.stringify(layout,null,2);
     return <main className={`sar-layout-editor ${expanded?'is-expanded':''}`}>
         <section className="sar-layout-preview" style={style} aria-label="双人对话预览">
-            {speaker==='caian'?<SARCaianDialogue onClose={()=>location.assign('/prototypes/sar-art/index.html')} onComplete={()=>setSpeaker('aiven')}/>:<SARAivenDialogue onClose={()=>setSpeaker('caian')} onOpen={()=>setSpeaker('caian')}/>}
+            {speaker==='caian'?<SARCaianDialogue onClose={()=>location.assign('/prototypes/sar-art/index.html')} onComplete={()=>setSpeaker('aiven')}/>:<SARDialogueWindow npc="aiven" label="与艾文交谈" stepKey="start" expression="normal" text="这里的水很安静。你可以先钓一会儿。" onClose={()=>setSpeaker('caian')}/>}
         </section>
         <aside className="sar-layout-tools" aria-label="立绘位置编辑器">
             <button type="button" className="sar-layout-handle" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded}>

@@ -18,7 +18,7 @@ it('novel view renders both speakers as prose without avatars and preserves text
     const markup = renderToStaticMarkup(React.createElement(DateSession, {
         char:{id:'c',name:'角色',avatar:'/private-avatar.png',dateAppearance:{preset:'novel'},dateReadingShowAvatars:true},
         userProfile:{name:'用户'},messages,encounterId:'e',peekStatus:'',
-        onSendMessage:async()=>'',onReroll:async()=>'',onExit:()=>{},onEditMessage:()=>{},onDeleteMessage:()=>{},onDeleteMessages:async()=>{},onSettings:()=>{},
+        onSendMessage:async()=>'',onReroll:async()=>'',onExit:()=>{},onEditMessage:()=>{},onDeleteMessage:()=>{},onDeleteMessages:async()=>{},
     } as any));
     const host=document.createElement('div');host.innerHTML=markup;
     expect(host.querySelector('[data-reading-preset="novel"]')).toBeTruthy();
@@ -53,7 +53,7 @@ it('reading shows previous encounters, prepends without jumping to the bottom, a
     const props = {
         char:{id:'c',name:'角色',avatar:'',dateAppearance:{preset:'novel'}},userProfile:{name:'用户'},
         encounterId:'new',peekStatus:'',onSendMessage:async()=>'',onReroll:async()=>'',onExit:()=>{},
-        onEditMessage:()=>{},onDeleteMessage:()=>{},onDeleteMessages:async()=>{},onSettings:()=>{},
+        onEditMessage:()=>{},onDeleteMessage:()=>{},onDeleteMessages:async()=>{},
         onLoadMoreHistory:loadOlder, historyReachedEnd:false,
     };
     const height = vi.spyOn(HTMLElement.prototype,'scrollHeight','get').mockImplementation(function(this:HTMLElement){return this.querySelectorAll('[data-date-message-id]').length*100;});

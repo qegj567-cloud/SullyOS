@@ -14,7 +14,7 @@
 // about which workers go through this pipeline.
 
 import { build } from 'esbuild';
-import { existsSync, statSync, copyFileSync } from 'fs';
+import { existsSync, statSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { workerBundleBanner, workerBundleOptions } from './worker-bundle-options.mjs';
@@ -22,7 +22,7 @@ import { workerBundleBanner, workerBundleOptions } from './worker-bundle-options
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
 
-// Each entry can override entry/outWorker/outPublic paths so we can bundle:
+// Each entry can override entry/outPublic paths so we can bundle:
 //   - per-worker dirs (worker/<name>/src/index.ts → worker/<name>/worker.bundle.js + public/<outName>)
 //   - flat single-file workers (worker/<name>.ts → public/<name>.js only — no worker.bundle.js sibling)
 const WORKERS = [
@@ -41,7 +41,6 @@ const WORKERS = [
     name: 'post-office',
     skipPublicOut: true,
   },
-  { name: 'bifang', skipPublicOut: true },
   // amsg = 主动消息 2.0 的单用户 worker（amsg-server/cloudflare, D1 + Cron Trigger）。
   // public/ 副本给设置页「复制 Worker 代码」按钮 fetch。amsg-server 2.6.0-next.2 起
   // 全 Web Crypto，免 nodejs_compat flag。
@@ -61,7 +60,7 @@ for (const w of WORKERS) {
 
   let outWorker = null;
   if (!w.skipWorkerOut) {
-    outWorker = resolve(root, w.outWorker || `worker/${w.name}/worker.bundle.js`);
+    outWorker = resolve(root, `worker/${w.name}/worker.bundle.js`);
     outputs.push(outWorker);
   }
   let outPublic = null;
@@ -81,30 +80,8 @@ for (const w of WORKERS) {
   const sizeRef = outWorker || outPublic;
   const sizeKb = (statSync(sizeRef).size / 1024).toFixed(1);
   const dest = [
-    outWorker && (w.outWorker || `worker/${w.name}/worker.bundle.js`),
+    outWorker && `worker/${w.name}/worker.bundle.js`,
     outPublic && (w.outPublic || `public/${w.outName}`),
   ].filter(Boolean).join(' + ');
   console.log(`✓ ${w.name.padEnd(16)} ${sizeKb} KB  → ${dest}`);
-}
-
-// 原样复制到 public/ 的单文件脚本（不过 esbuild）。
-//
-// 为什么不打包：这些文件没有 import，是自包含单文件，而 Deno Playground 原生吃
-// TypeScript。过一遍 esbuild 只会剥掉类型、还可能顺手把注释吃了 —— 而这类脚本
-// 恰恰要用户读着注释改配置（比如 amsg 代理里的 UPSTREAM 那一行），注释没了就废了。
-const VERBATIM_COPIES = [
-  // amsg 的 Deno 门面：给 Cloudflare worker 换一个国内能直连的地址。
-  // 设置页「复制 Deno 代理代码」按钮 fetch 这份。
-  { from: 'worker/amsg/deno-proxy.ts', to: 'public/amsg-deno-proxy.ts' },
-];
-
-for (const { from, to } of VERBATIM_COPIES) {
-  const src = resolve(root, from);
-  if (!existsSync(src)) {
-    console.error(`ERROR: verbatim copy source not found: ${from}`);
-    process.exit(1);
-  }
-  copyFileSync(src, resolve(root, to));
-  const sizeKb = (statSync(src).size / 1024).toFixed(1);
-  console.log(`✓ ${from.split('/').pop().padEnd(16)} ${sizeKb} KB  → ${to} (原样复制)`);
 }

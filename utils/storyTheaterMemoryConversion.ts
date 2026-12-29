@@ -1,4 +1,3 @@
-import { throwIfAborted } from './abortSignal';
 import type { CharacterProfile, StoryMemoryReceipt, StoryTheaterEntry } from '../types';
 import { openDB } from './db';
 import { getLocalDateKey } from './localDate';
@@ -76,13 +75,13 @@ async function verifyCreationNotes(tx: IDBTransaction, entry: StoryTheaterEntry,
  * message mirrors, neural links, time parsing, or changes to the chat watermark. */
 export async function saveStoryCreationNotes(entry: StoryTheaterEntry, recipient: CharacterProfile,
     notes: CreationNote[], embedding: EmbeddingConfig, remote?: RemoteVectorConfig, signal?: AbortSignal): Promise<StoryTheaterEntry> {
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     if (!notes.length || new Set(notes.map(n => n.source.id)).size !== notes.length ||
         notes.some(n => !n.note.trim() || n.note.length > 400)) throw new Error('请为选中的每份档案填写 1–400 字摘记，来源不可重复');
     if (!embedding?.baseUrl?.trim() || !embedding.model?.trim() || !embedding.apiKey?.trim()) throw new Error('请先配置 Embedding API');
     const db = await openDB();
     await verifyCreationNotes(db.transaction(storySourceStores, 'readonly'), entry, recipient, notes);
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     const now = Date.now();
     const nodes = notes.map((draft): MemoryNode => ({
         id: makeStoryTheaterId(), charId: recipient.id, content: creationNoteText(entry, draft),
@@ -97,7 +96,7 @@ export async function saveStoryCreationNotes(entry: StoryTheaterEntry, recipient
     await vectorizeAndStore(nodes, signal ? { ...embedding, signal } : embedding, remote, { skipDedup: true, commit: async entries => {
         await runMemoryTransaction([...storySourceStores, 'memory_vectors'], async tx => {
             const fresh = await verifyCreationNotes(tx, entry, recipient, notes);
-            throwIfAborted(signal);
+            signal?.throwIfAborted();
             const archives = fresh.archives.slice();
             for (const [index, { node, vector }] of entries.entries()) {
                 const { source } = notes[index];

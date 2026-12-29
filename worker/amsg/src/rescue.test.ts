@@ -126,7 +126,7 @@ describe('救援模式', () => {
   });
 
   it('开启 → 推送 → 口令错误记账 → 导出还原全部数据 → 关闭 → 再开是新的一段', async () => {
-    const { env, externalRequests, firePack, toolPack, bigValue, userId, instantPack } = await setup();
+    const { env, d1, externalRequests, firePack, toolPack, bigValue, userId, instantPack } = await setup();
     env.AMSG_RESCUE_TOKEN = rescueToken;
 
     // 打开救援页就算「发现开关」：开一段新留痕，并推给登记过的设备。
@@ -161,20 +161,23 @@ describe('救援模式', () => {
     expect(manifestRes.headers.get('Access-Control-Allow-Origin')).toBeNull();
     const manifest: any = (await manifestRes.json()).data;
     const csItems = manifest.items.filter((item: any) => item.source === 'client_state');
-    expect(csItems.map((item: any) => `${item.namespace}/${item.key}`).sort())
-      .toEqual(['amsg:char:c1/fire_pack', 'amsg:char:c1/tool_pack', 'amsg:char:c2/fire_pack', 'amsg:instant-input/turn-1']);
-    expect(csItems.find((item: any) => item.namespace === 'amsg:char:c2').chunked).toBe(true);
 
     const read = async (id: string) => {
       const res = await rescueCall('item', rescueToken, { id });
       expect(res.status).toBe(200);
       return (await res.json() as any).data;
     };
-    const byKey = Object.fromEntries(await Promise.all(csItems.map(async (item: any) => [`${item.namespace}/${item.key}`, await read(item.id)])));
+    const byKey = Object.fromEntries((await Promise.all(csItems.map((item: any) => read(item.id))))
+      .map((data: any) => [`${data.namespace}/${data.key}`, data]));
+    expect(Object.keys(byKey).sort())
+      .toEqual(['amsg:char:c1/fire_pack', 'amsg:char:c1/tool_pack', 'amsg:char:c2/fire_pack', 'amsg:instant-input/turn-1']);
+    expect(csItems).toHaveLength(4);
     // gzip 包装过的 fire_pack 要解开成原对象。
     expect(byKey['amsg:char:c1/fire_pack']).toMatchObject({ status: 'decrypted', format: 'json', value: firePack, userId });
     expect(byKey['amsg:char:c1/tool_pack'].value).toEqual(toolPack);
     // 分块存的大值要拼回完整原文。
+    const bigRow: any = await d1.prepare("SELECT value FROM client_state WHERE namespace = 'amsg:char:c2'").first();
+    expect(bigRow.value).toContain('amsg-chunked');
     expect(byKey['amsg:char:c2/fire_pack'].value).toEqual(JSON.parse(bigValue));
     // 嵌套压缩的那层也要解开、拆成片段的模板要拼回，不然最完整的即时对话快照在文件里是乱码。
     expect(byKey['amsg:instant-input/turn-1'].value).toEqual({ v: 1, charId: 'c1', packedFirePack: instantPack });

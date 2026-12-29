@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DB } from '../db';
+import { DB, openDB } from '../db';
 import { getWorldProgress, mergeRelationshipEdits, rerollWorldCharBeat, retryWorldChapter, runWorldEpisode } from './engine';
 import { SIM_CHAPTER_CLOCKS } from './chapters';
 import { getGenerationState, runGeneration, stopGeneration } from '../generationRuns';
@@ -28,7 +28,7 @@ const deps = (world: WorldProfile) => ({
     world, characters: chars, apiConfig: { baseUrl: 'https://test.invalid', model: 'test' } as any,
     userProfile: { name: '小明' } as any, groups: [], trigger: 'observe' as const,
 });
-const directive = (id: string, charId: string) => ({ id, charId, impulseText: '想辞职', text: `心声${id}`, createdRound: 0 });
+const directive = (id: string, charId: string) => ({ id, charId, impulseText: '想辞职', text: `心声${id}` });
 const seed = (id: string, charId: string, status: 'pending' | 'armed') =>
     ({ id, charId, charName: charId, text: `秘密${id}`, hideFrom: [], round: 0, storyTime: '之前', status });
 
@@ -252,7 +252,7 @@ describe('用户在等的一轮', () => {
     it('没写成的总结可以单独补写，不推进剧情', async () => {
         const w = mkWorld('chapter-only', { memberIds: ['a'], storyClock: SIM_CHAPTER_CLOCKS });
         await DB.saveWorld(w);
-        await DB.saveWorldEpisode({ id: 'last', worldId: w.id, round: SIM_CHAPTER_CLOCKS, storyTime: '', trigger: 'observe', beats: [], summary: '', createdAt: 1 });
+        (await openDB()).transaction('world_episodes', 'readwrite').objectStore('world_episodes').put({ id: 'last', worldId: w.id, round: SIM_CHAPTER_CLOCKS, storyTime: '', trigger: 'observe', beats: [], summary: '', createdAt: 1 } satisfies WorldEpisode);
         answer(async () => reply(JSON.stringify({ synopsis: '第一卷梗概' })));
         expect(await retryWorldChapter(deps(w))).toEqual({ ok: true });
         const saved = (await DB.getWorld(w.id))!;

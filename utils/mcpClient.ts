@@ -20,7 +20,6 @@ import {
     callMcpToolCore,
     createMcpSessionState,
     discoverMcpToolsCore,
-    normalizeMcpToolArguments,
     MCP_REQUEST_TIMEOUT_MS,
     type McpFireServer,
     type McpSessionState,
@@ -30,7 +29,6 @@ import {
 import { isWorkerReachableUrl } from './amsgToolPack';
 import { IS_PACKAGED_APP } from './iosPackage';
 
-export { MCP_REQUEST_TIMEOUT_MS, normalizeMcpToolArguments };
 export type { McpToolResult };
 
 export interface McpToolDef {

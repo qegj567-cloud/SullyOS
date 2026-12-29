@@ -33,8 +33,6 @@ export interface SARModuleSurfaceMeta {
     phase: 'active';
     /** 界面按此外显；上下文/总结把它作为明确标注的历史引文读取，绝不当成真实语义。 */
     surface: string;
-    canonicalField: 'content';
-    surfaceField: 'metadata.sarModuleSurface.surface';
 }
 
 export interface SARModuleEventMeta {
@@ -148,18 +146,6 @@ export const consumeSARChatSurfaceChunk = (
     return { surface, nextIndex: surface === undefined ? index : index + 1 };
 };
 
-export const alignSARChatSurfaceChunks = (
-    canonicalChunks: string[],
-    surfaceChunks: string[],
-): Array<string | undefined> => {
-    let index = 0;
-    return canonicalChunks.map(canonical => {
-        const consumed = consumeSARChatSurfaceChunk(canonical, surfaceChunks, index);
-        index = consumed.nextIndex;
-        return consumed.surface;
-    });
-};
-
 const tag = (raw: string, name: string): string | undefined => {
     const match = raw.match(new RegExp(`<${name}>\\s*([\\s\\S]*?)\\s*</${name}>`, 'i'));
     const value = match?.[1]?.trim();
@@ -189,7 +175,7 @@ export interface SARModuleRoundPiece {
     surface?: string;
 }
 
-export interface SARModuleRoundsParse extends SARModuleParsedReply {
+export interface SARModuleRoundsParse extends Omit<SARModuleParsedReply, 'enveloped'> {
     pieces: SARModuleRoundPiece[];
 }
 
@@ -225,18 +211,14 @@ export const parseSARModuleReplyRounds = (
 ): SARModuleRoundsParse => {
     const texts = rounds.filter((round) => round.trim().length > 0);
     if (!plan.requiresEnvelope) {
-        return { canonical: texts.join('\n'), enveloped: false, pieces: [] };
+        return { canonical: texts.join('\n'), pieces: [] };
     }
 
     const rawPieces: SARModuleRoundPiece[] = [];
-    let enveloped = false;
     let userSurface: string | undefined;
     for (const text of texts) {
         const parsed = parseSARModuleReply(repairSAREnvelope(text), plan);
-        if (parsed.enveloped) {
-            enveloped = true;
-            if (parsed.userSurface) userSurface = parsed.userSurface;
-        }
+        if (parsed.enveloped && parsed.userSurface) userSurface = parsed.userSurface;
         const canonical = stripSAREnvelopeTags(parsed.canonical);
         if (!canonical) continue;
         const surface = parsed.enveloped && parsed.assistantSurface
@@ -264,7 +246,6 @@ export const parseSARModuleReplyRounds = (
         canonical: pieces.map((p) => p.canonical).join('\n'),
         ...(assistantSurface ? { assistantSurface } : {}),
         ...(userSurface ? { userSurface } : {}),
-        enveloped,
         pieces,
     };
 };
@@ -283,7 +264,5 @@ export const createSARModuleSurfaceMeta = (
         target: state.target,
         phase: 'active',
         surface: clean,
-        canonicalField: 'content',
-        surfaceField: 'metadata.sarModuleSurface.surface',
     };
 };

@@ -4,11 +4,11 @@
  * 角色们和用户一起玩模拟人生游戏，作为"玩家"操控游戏里的NPC小人
  */
 
-import { LifeSimState, SimFamily, SimNPC, SimAction, CharacterProfile, UserProfile, SimSeason, CharNarrative, SimEventType, SimStoryAttachmentDraft } from '../types';
+import { LifeSimState, SimNPC, SimAction, UserProfile, SimSeason, CharNarrative, SimEventType, SimStoryAttachmentDraft } from '../types';
 // Character context is assembled by ContextBuilder at the request boundary.
 import {
     getFamilyMembers, getIndependentNPCs, getMoodLabel, getFamilyAtmosphere,
-    SEASON_INFO, TIME_INFO, WEATHER_INFO, getProfessionInfo, getChaosLabel, getRelLabel
+    SEASON_INFO, TIME_INFO, WEATHER_INFO, getChaosLabel, getRelLabel
 } from './lifeSimEngine';
 
 // ── 季节戏剧提示 ────────────────────────────────────────────
@@ -192,7 +192,6 @@ export interface CharDecision {
         emotionalTone: 'vengeful' | 'romantic' | 'scheming' | 'chaotic' | 'peaceful' | 'amused' | 'anxious';
     };
     reactionToUser?: string;
-    immediateResultHint?: string;
 }
 
 /** 将LLM输出的扁平/嵌套JSON统一规范化为CharDecision格式 */
@@ -238,7 +237,6 @@ export function normalizeCharDecision(raw: any): CharDecision {
         action,
         narrative,
         reactionToUser: raw.reactionToUser || raw.reaction || undefined,
-        immediateResultHint: raw.immediateResultHint || raw.result || undefined,
     };
 }
 
@@ -495,21 +493,18 @@ ${buildAvailableResources(state)}
 }
 
 export function buildCharTurnSystemPrompt(
-    char: CharacterProfile,
     user: UserProfile,
     recentChatHistory: string,
     state: LifeSimState,
     actionLog: SimAction[]
 ): string {
-    // 1. 角色核心上下文
-
-    // 2. 季节/天气信息
+    // 1. 季节/天气信息
     const season = state.season ?? 'spring';
     const si = SEASON_INFO[season];
     const ti = TIME_INFO[state.timeOfDay ?? 'morning'];
     const wi = WEATHER_INFO[state.weather ?? 'sunny'];
 
-    // 3. 游戏设定
+    // 2. 游戏设定
     const dramaSetup = `
 === 你正在和${user.name}一起玩一款叫【模拟人生】的游戏 ===
 
@@ -535,24 +530,24 @@ ${getSeasonDramaHint(season)}
 - 用你自己的说话风格，像朋友一起打游戏时的聊天
 `;
 
-    // 4. 世界环境
+    // 3. 世界环境
     const worldContextSection = `\n${serializeWorldContext(state)}\n`;
 
-    // 5. 戏剧局势 + 游戏状态
+    // 4. 戏剧局势 + 游戏状态
     const gameStateSection = `\n${serializeGameState(state)}\n`;
 
-    // 6. 操作记录
+    // 5. 操作记录
     const logSection = `\n=== 最近操作记录 ===\n${serializeActionLog(actionLog, 10)}\n`;
 
-    // 7. 聊天记录
+    // 6. 聊天记录
     const chatSection = recentChatHistory
         ? `\n=== 你和${user.name}最近的聊天（游戏外的对话）===\n${recentChatHistory}\n`
         : '';
 
-    // 8. 可用资源
+    // 7. 可用资源
     const availableResources = buildAvailableResources(state);
 
-    // 9. 输出格式（简化版，提高LLM成功率）
+    // 8. 输出格式（简化版，提高LLM成功率）
     const outputFormat = `
 === 你的回合 ===
 

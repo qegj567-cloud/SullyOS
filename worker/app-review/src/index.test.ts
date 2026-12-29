@@ -922,7 +922,7 @@ describe('敏感内容标签', () => {
         expect(res.status).toBe(200);
         expect(value).toEqual({
             fingerprint, appId: 'demo.app', name: '小工具', version: '1.0.0', authorId: AUTHOR,
-            previousContentFlags: [], contentFlags: ['adult', 'gore'], postUrl: null, clearedPostUrl: null,
+            contentFlags:['adult', 'gore'], postUrl: null, clearedPostUrl: null,
         });
         expect((await f.list()).value).toEqual({ v: 1, reviewed: [], restricted: { [fingerprint]: ['adult', 'gore'] }, revoked: {} });
         expect((await f.catalog()).value.restrictedApps.map(app => app.contentFlags)).toEqual([['adult', 'gore']]);
@@ -965,7 +965,7 @@ describe('敏感内容标签', () => {
         const maturePost = `${POST}/333333333333333333`;
         await f.admin('/admin/set-post', { fingerprint, postUrl: maturePost });
         expect((await f.setFlags(fingerprint, ['adult', 'sensitive'])).value).toEqual(expect.objectContaining({
-            previousContentFlags: ['adult'], contentFlags: ['adult', 'sensitive'], postUrl: maturePost, clearedPostUrl: null,
+            contentFlags:['adult', 'sensitive'], postUrl: maturePost, clearedPostUrl: null,
         }));
         expect(postOf()).toBe(maturePost);
 

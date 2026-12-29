@@ -1,11 +1,10 @@
-import type { ApiPreset, Message, VisionApiConfig } from '../types';
+import type { Message, VisionApiConfig } from '../types';
 import { DB } from './db';
 import { getApiCallAmbientContext, type ApiCallMeta } from './apiCallLog';
 import { extractContent, safeFetchJson, type SafeFetchInit } from './safeApi';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
-import { resolveEffectiveSlot, slotFromPreset } from './apiSlots';
+import { resolveEffectiveSlot } from './apiSlots';
 import { isBlobRef } from './blobRef';
-import { throwIfAborted } from './abortSignal';
 import { isStillBusy } from './requestFailure';
 import { withReasoningEffort } from './reasoningEffort';
 
@@ -30,21 +29,6 @@ const canDescribeImage = (value: unknown): value is string =>
   typeof value === 'string' && (/^(data:image\/|https?:\/\/)/i.test(value) || isBlobRef(value));
 
 const inFlightDescriptions = new Map<string, Promise<string>>();
-
-/** 把一份通用模型预设绑定到独立识图配置（保留 presetId 引用，随预设更新自动联动，不携带与识图无关的采样温度）。 */
-export const visionApiConfigFromPreset = (preset: ApiPreset, enabled = true): VisionApiConfig => {
-  const slot = slotFromPreset(preset);
-  return {
-    enabled,
-    ...(slot.apiType ? { apiType: slot.apiType } : {}),
-    baseUrl: slot.baseUrl,
-    apiKey: slot.apiKey,
-    model: slot.model,
-    reasoningEffort: slot.reasoningEffort,
-    presetId: slot.presetId,
-    presetFp: slot.presetFp,
-  };
-};
 
 const isLocalVisionEndpoint = (url: string): boolean => {
   try {
@@ -190,12 +174,12 @@ export async function materializeVisionDescriptions(
   // 服务商一直忙时，后面每一张都要再白试几次：有一张重试用尽仍是忙，本轮就不再识图，留到下一轮
   let busy: unknown;
   const describe = async (imageUrl: string, describeMeta = meta): Promise<string> => {
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     if (busy) throw busy;
     try {
       return await describeImageWithVisionApi(imageUrl, config, describeMeta, signal && { signal });
     } catch (error) {
-      throwIfAborted(signal);
+      signal?.throwIfAborted();
       if (isStillBusy(error)) busy = error;
       throw error;
     }
@@ -209,7 +193,7 @@ export async function materializeVisionDescriptions(
         await DB.updateMessageMetadata(message.id, prev => ({ ...prev, visionDescription: description }));
         prepared.push({ ...message, metadata: { ...message.metadata, visionDescription: description } });
       } catch (error) {
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         if (error !== busy) console.warn('[vision] 表情识图失败，本轮按名称发送', error);
         prepared.push(message);
       }

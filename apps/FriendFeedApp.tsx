@@ -2,7 +2,7 @@ import {FRIEND_POST_TEXT_LIMIT, FRIEND_COMMENT_TEXT_LIMIT} from '../utils/friend
 import {friendPostMediaCount} from '../utils/friendFeedImages';
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {trackBibiEntry, trackBibiFeature} from '../utils/octoberAnalytics';
-import {CaretRight, ChatCircle, CircleNotch, ArrowClockwise, GearSix, Plus} from '@phosphor-icons/react';
+import {CaretRight, ChatCircle, CircleNotch, ArrowClockwise} from '@phosphor-icons/react';
 import BackButton from '../components/os/BackButton';
 import {useConfirmDialog} from '../hooks/useConfirmDialog';
 import FriendFeedImagePicker from './FriendFeedImagePicker';
@@ -59,7 +59,7 @@ type Panel = {kind: 'post'; circleId: string}
     | {kind:'weibo-detail';post:FriendFeedSource} | {kind:'weibo-home'}
     | {kind:'cover';ownerId:string}
     | {kind:'edit-comment';postId:string;commentId:string;original:string;authorName:string}
-    | {kind: 'comment'; postId: string; replyTarget?:FriendReplyTarget} | {kind:'share';postId:string} | {kind:'detail';postId:string;focusComment?:{id:string};expanded?:ReadonlySet<string>} | {kind: 'settings'; section?: PreferenceSection} | {kind:'inbox'} | {kind:'api'} | {kind: 'weibo'} | {kind:'sources'} | {kind:'following'} | {kind:'relations'};
+    | {kind: 'comment'; postId: string; replyTarget?:FriendReplyTarget} | {kind:'share';postId:string} | {kind:'detail';postId:string;focusComment?:{id:string};expanded?:ReadonlySet<string>} | {kind: 'settings'; section?: PreferenceSection} | {kind:'inbox'} | {kind:'api'} | {kind:'sources'} | {kind:'following'} | {kind:'relations'};
 
 const collapsedThreads: ReadonlySet<string> = new Set();
 type ReadingPosition = {top: number; anchors: {id: string; offset: number}[]};
@@ -143,7 +143,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
     const settingsPageTitle = panel?.kind === 'settings' ? (preferenceSection ? preferenceTitles[preferenceSection] : '哔哔设置')
         : panel?.kind === 'api' ? '哔哔 API 设置' : panel?.kind === 'sources' ? '微博与真实内容'
         : panel?.kind === 'weibo-detail' ? '微博详情' : panel?.kind === 'weibo-home' ? '微博首页'
-        : panel?.kind === 'weibo' ? '微博连接' : panel?.kind === 'relations' ? '关注与身份关系' : panel?.kind === 'cover' ? '主页封面' : '';
+        : panel?.kind === 'relations' ? '关注与身份关系' : panel?.kind === 'cover' ? '主页封面' : '';
     const savedSettings = resolveFriendFeedSettings(feed.settings);
     const settings = preferenceSection ? settingsDraft : savedSettings;
     const weiboProfile = connectedWeiboProfile(savedSettings, weiboFollowing.connection?.uid);
@@ -160,7 +160,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
     const [sourceFilter,setSourceFilter]=useState<'all'|'weibo'|'local'>('all');
     useEffect(()=>{setSourceFilter(settings.hideRealPosts?'local':'all');},[settings.hideRealPosts]);
     const [error, setError] = useState(''), [busy, setBusy] = useState(false);
-    const alive = useRef(true), saving = useRef(false), loadVersion = useRef(0), actionButton = useRef<HTMLButtonElement>(null);
+    const alive = useRef(true), saving = useRef(false), loadVersion = useRef(0);
     const scroller = useRef<HTMLDivElement>(null);
     const lastTitleTap = useRef<number>();
     const scrollDetailToTop = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -274,14 +274,13 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
         if (showSetup && !panel) {setShowSetup(false); setError('');}
         else if((panel?.kind==='comment'||panel?.kind==='share')&&returnToPost){setPanel({kind:'detail',postId:returnToPost});setReturnToPost('');setError('');}
         else if(panel?.kind==='detail'&&returnToInbox){setPanel({kind:'inbox'});setReturnToInbox(false);setError('');}
-        else if (panel) {setPanel(undefined); setError(''); actionButton.current?.focus();}
+        else if (panel) {setPanel(undefined); setError('');}
         else if(profileReturnPost){setPanel({kind:'detail',postId:profileReturnPost});setProfileId(detailOriginProfile.current);setProfileReturnPost('');}
         else if(profileId&&profileFromFollowing){setProfileId(accountProfile('user',followingUserAccount));setPanel({kind:'following'});setProfileFromFollowing(false);}
         else if(profileId)setProfileId('');else (onBack || closeApp)();};
     useLocalBackHandler(() => {back(); return true;}, embedded ? 75 : 30, embedded || !!panel || !!profileId || showSetup);
-    const open = (requested: Panel) => {
-        const next:Panel=requested.kind==='weibo'||requested.kind==='settings'&&requested.section==='content'?{kind:'sources'}:requested;
-        if(!weiboInPackage&&['sources','weibo','weibo-home','weibo-detail'].includes(next.kind))return;
+    const open = (next: Panel) => {
+        if(!weiboInPackage&&['sources','weibo-home','weibo-detail'].includes(next.kind))return;
         if(next.kind==='sources'&&panel?.kind==='sources'){scroller.current?.querySelector('.friend-feed-weibo-connection')?.scrollIntoView?.({block:'start'});return;}
         if(next.kind==='sources')setWeiboBindingOwner(profileOwner==='user'||characters.some(c=>c.id===profileOwner)?profileOwner:'user');
         if(next.kind==='post'&&profileOwner==='user')setSpeakingAccount(profileAccount);
@@ -349,7 +348,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                 void runReplies(panel.postId, triggerId);
             }
             else if (panel.kind === 'edit-comment') await editFriendComment(panel.postId, panel.commentId, body, panel.original);
-            if (alive.current) {if (!restorePage()) setPanel(panel.kind==='comment'&&returnToPost?{kind:'detail',postId:returnToPost}:undefined); setReturnToPost('');setBody(''); actionButton.current?.focus();}
+            if (alive.current) {if (!restorePage()) setPanel(panel.kind==='comment'&&returnToPost?{kind:'detail',postId:returnToPost}:undefined); setReturnToPost('');setBody('');}
         } catch (e) {if (alive.current) setError(e instanceof Error ? e.message : '保存失败，请重试');}
         finally {saving.current = false; if (alive.current) setBusy(false);}
     };
@@ -378,17 +377,14 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
         finally{saving.current=false;if(alive.current)setBusy(false);}
     };
     return <FriendFeedDirectoryProvider><section className={`friend-feed${embedded ? ' friend-feed-embedded' : ''}`} aria-label="哔哔"
-        data-pet-scene={panel?.kind==='detail'?'在读一条动态':profileId?'在浏览个人主页':'在翻阅生活圈'} data-layout={settings.layout} data-cover={settings.showCover} data-theme={theme}
+        data-layout={settings.layout} data-cover={settings.showCover} data-theme={theme}
         style={{'--ff-body-size': `${settings.fontSize}px`} as React.CSSProperties}>
         {social&&!panel ? <SocialHeader notifications={inboxButton} theme={theme} profileId={profileId} profileName={profileName} count={profilePosts.length}
             onBack={back} onProfile={navigateProfile} onSettings={()=>open({kind:'settings'})}/> : !panel ? <ClassicHeader backLabel={profileId || showSetup ? '返回上一级' : undefined} notifications={inboxButton} theme={theme as 'island'|'moments'|'insta'|'journal'} onBack={back} onSettings={()=>open({kind:'settings'})} onProfile={()=>navigateProfile('user')} onHome={()=>navigateProfile('')}/> : <header className={`friend-feed-header${settingsPageTitle?' ff-preferences-header':''}`}>
             <BackButton aria-label="返回上一级" onClick={back}/>
             {/* 二级页标题统一写页面名，不带副标题 */}
             <div>{panel.kind==='detail'?<h1><button type="button" className="ff-detail-title" aria-label="动态，回到评论区顶部" title="双击回到顶部" onClick={scrollDetailToTop}>动态</button></h1>:<h1>{settingsPageTitle||(panel.kind==='inbox'?'互动提醒':panel.kind==='following'?'我的关注':panel.kind==='share'?'分享给角色':panel.kind==='comment'?'写评论':panel.kind==='edit-comment'?'编辑评论':'发动态')}</h1>}</div>
-            <div className="friend-feed-header-actions">{panel.kind!=='inbox'&&inboxButton}{!panel && loaded && <>
-                <button type="button" aria-label="哔哔设置" onClick={() => open({kind: 'settings'})}><GearSix size={21}/></button>
-                <button ref={actionButton} type="button" aria-label="发布新动态" disabled={!circle} onClick={() => circle&&open({kind: 'post',circleId:circle.id})}><Plus size={21}/></button>
-            </>}</div>
+            <div className="friend-feed-header-actions">{panel.kind!=='inbox'&&inboxButton}</div>
         </header>}
         <div className="friend-feed-scroll" ref={scroller} tabIndex={0} aria-label="哔哔内容">
             {(pullDistance>0||!panel&&!profileId&&!refreshTarget&&(refreshStatus||homeGen.running))&&<div className="ff-pull-status" role="status" style={pullDistance?{height:pullDistance}:undefined}>
@@ -400,7 +396,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
             {!loaded && !error && <p className="friend-feed-loading" role="status"><CircleNotch className="friend-feed-spinner"/>正在读取哔哔…</p>}
             {loaded&&!panel&&(showSetup||!feed.setupSeen)&&<FriendFeedSetup characters={characters} api={apiConfig} appApi={appApi} settings={settings} busy={busy}
                 onApi={()=>open({kind:'api'})} onCharacters={()=>openApp(AppID.Character)}
-                onPreferences={section=>{open({kind:'settings',section});setSettingsSection(section);}} onWeibo={weiboInPackage?()=>open({kind:'weibo'}):undefined} onDone={()=>void finishSetup()}/>}
+                onPreferences={section=>{open({kind:'settings',section});setSettingsSection(section);}} onWeibo={weiboInPackage?()=>open({kind:'sources'}):undefined} onDone={()=>void finishSetup()}/>}
             {panel?.kind==='inbox'?<FriendFeedInbox feed={feed} onOpen={(postId,commentId)=>open({kind:'detail',postId,focusComment:{id:commentId}})} onReadAll={ids=>{void markFriendInboxRead(ids).catch(e=>setError(e instanceof Error?e.message:'标记已读失败'));}}/>
             : panel?.kind==='detail'?<FriendFeedPostDetail expanded={panel.expanded ?? collapsedThreads} onExpand={setThreadExpanded} onReadVisible={readVisibleComments} key={panel.postId} focusComment={panel.focusComment} post={shownPost(panel.postId)} characters={displayCharacters} user={displayUser}
                 onProfile={(id,accountId)=>{if(openRealProfile(id))return;setProfileReturnPost(panel.postId);setProfileId(accountProfile(id,accountId));setPanel(undefined);}} onComment={()=>open({kind:'comment',postId:panel.postId})}
@@ -413,7 +409,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
             : panel?.kind==='share'?<FriendFeedSharePanel key={panel.postId} post={feed.posts.find(p=>p.id===panel.postId)} characters={characters} groups={characterGroups} imagesEnabled={settings.shareImagesEnabled} onBack={back}
                 onBusy={value=>{saving.current=value;setBusy(value);}}/>
             : panel?.kind==='relations'?<FriendFeedRelations feed={feed} characters={characters} groups={characterGroups} user={userProfile} initialOwner={relationsOwner} onOwnerChange={setRelationsOwner} onProfile={id=>{rememberPage();profileFromPanel.current=true;setPanel(undefined);setProfileId(id);}}/>
-            : panel?.kind==='following'?<FriendFeedFollowing feed={feed} user={displayUser} accountId={followingUserAccount} onManage={()=>open({kind:'relations'})} characters={characters} groups={characterGroups} weibo={weiboFollowing} onConnect={()=>open({kind:'weibo'})}
+            : panel?.kind==='following'?<FriendFeedFollowing feed={feed} user={displayUser} accountId={followingUserAccount} onManage={()=>open({kind:'relations'})} characters={characters} groups={characterGroups} weibo={weiboFollowing} onConnect={()=>open({kind:'sources'})}
                 onProfile={id=>{if(openRealProfile(id))return;setPanel(undefined);setProfileId(id);setProfileFromFollowing(true);}}/>
             : panel?.kind==='weibo-home'&&circle?<FriendFeedWeiboHome circleId={circle.id} mode={settings.weiboHomeMode} theme={theme} user={displayUser} cache={weiboHomeCache} scroller={scroller}
                 hiddenIds={(feed.hiddenSources||[]).filter(key=>key.startsWith(circle.id+':')).map(key=>key.split(':').at(-1)!)}
@@ -421,20 +417,20 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
             : panel?.kind==='weibo-detail'?<FriendFeedWeiboBrowser key={panel.post.externalId} post={panel.post} theme={theme} user={displayUser} onConnect={()=>open({kind:'sources'})}/>
             : panel?.kind==='sources'&&circle ? <div className="friend-feed-form ff-settings-page" aria-label="微博与真实内容设置">
                 <FriendFeedWeiboConnection circleId={circle.id} onTimeline={()=>{panelHistory.current=[];setPanel(undefined);setProfileId('');setPostFilter('all');}}/>
-                <FriendFeedWeiboTimeline feed={feed} circleId={circle.id} onConnect={()=>open({kind:'weibo'})} showConnectionLink={false}/>
+                <FriendFeedWeiboTimeline feed={feed} circleId={circle.id}/>
                 <div className="ff-settings-menu">
                     <button type="button" onClick={()=>open({kind:'weibo-home'})}><span>打开微博首页</span><CaretRight size={16}/></button>
                     <button type="button" onClick={()=>open({kind:'following'})}><span>查看微博关注名单与主页</span><CaretRight size={16}/></button>
                 </div>
                 <section className="ff-settings-section"><h2>主页绑定</h2><p>额外同步指定账号发布的微博。首页关注流无需逐个绑定。</p>
                     <label className="ff-setting-field">绑定对象<select aria-label="微博主页绑定对象" value={weiboBindingOwner} onChange={e=>setWeiboBindingOwner(e.target.value)}><option value="user">我的主页</option>{characters.filter(c=>circle.memberIds.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-                    <FriendFeedProfileControls key={weiboBindingOwner} feed={feed} ownerId={weiboBindingOwner} circleId={circle.id} characters={characters} groups={characterGroups} onConnect={()=>open({kind:'weibo'})}/>
+                    <FriendFeedProfileControls key={weiboBindingOwner} feed={feed} ownerId={weiboBindingOwner} circleId={circle.id} characters={characters} groups={characterGroups} onConnect={()=>open({kind:'sources'})}/>
                 </section>
                 <section className="ff-settings-section"><h2>真实内容与阅读权限</h2><FriendFeedPreferences section="content" value={settings} onChange={next=>void saveRealContent(next)} disabled={busy} embedded={embedded}/><p className="ff-setting-status">开关修改后立即保存。</p></section>
 </div>
             : panel?.kind === 'cover' ? <FriendFeedCoverEditor key={panel.ownerId} ownerId={panel.ownerId} value={settings.coverImages?.[panel.ownerId]} onBack={back} onSaved={back} onBusy={value=>{saving.current=value;setBusy(value);}}/>
-            : panel?.kind === 'api' ? <FriendFeedApi onSaved={back} onBack={back}/>
-            : panel?.kind === 'weibo' ? <div className="friend-feed-form ff-settings-page"><FriendFeedWeiboConnection circleId={circle?.id} onTimeline={()=>{setPanel(undefined);setProfileId('');setPostFilter('all');}}/></div> : panel ? <form className={`friend-feed-form${panel.kind==='settings'?' ff-settings-page':''}`} onSubmit={submit}>
+            : panel?.kind === 'api' ? <FriendFeedApi/>
+            : panel ? <form className={`friend-feed-form${panel.kind==='settings'?' ff-settings-page':''}`} onSubmit={submit}>
                 {panel.kind === 'settings' ? preferenceSection
                     ? <FriendFeedPreferences section={preferenceSection} value={settingsDraft} onChange={setSettingsDraft} disabled={busy} embedded={embedded} characters={characters} groups={characterGroups}/>
                     : <FriendFeedSettingsMenu disabled={busy} onPreferences={section=>open({kind:'settings',section})}
@@ -485,7 +481,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                 {!!posts.length && posts.length <= limit && <p className="friend-feed-end"><span aria-hidden="true">✿</span> 今天的日常，都在这里啦</p>}
             </> : null}
         </div>
-        {social&&!panel&&loaded&&circle&&<SocialBottomNav theme={theme} profileId={profileOwner==='user'?'user':profileId} canPost={true} onProfile={navigateProfile}
+        {social&&!panel&&loaded&&circle&&<SocialBottomNav theme={theme} profileId={profileOwner==='user'?'user':profileId} onProfile={navigateProfile}
             onCircle={()=>open({kind:'settings'})} onSources={weiboInPackage?()=>open({kind:'sources'}):undefined} onCompose={()=>open({kind:'post',circleId:circle.id})}/>}
         {confirmDialog}
     </section></FriendFeedDirectoryProvider>;

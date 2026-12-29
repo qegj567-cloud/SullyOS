@@ -29,7 +29,7 @@ const mount = async (messages: any[], snapshotRef: React.MutableRefObject<DateSt
     const props = {
         char: { id: 'c', name: '角色', avatar: '' }, userProfile: { name: '用户' }, encounterId: 'e', peekStatus: '',
         onSendMessage: async () => '', onReroll: async () => '', onExit: () => {}, onEditMessage: () => {},
-        onDeleteMessage: () => {}, onDeleteMessages: async () => {}, onSettings: () => {},
+        onDeleteMessage: () => {}, onDeleteMessages: async () => {},
         initialState, snapshotRef, ...extra,
     };
     await act(async () => root.render(React.createElement(DateSession, { ...props, messages } as any)));
@@ -39,7 +39,7 @@ const mount = async (messages: any[], snapshotRef: React.MutableRefObject<DateSt
 const restoredAtSecondLine = (): DateState => ({
     dialogueQueue: [{ text: '第三句。' } as any],
     dialogueBatch: [{ text: '第一句。' }, { text: '第二句。' }, { text: '第三句。' }] as any,
-    currentText: '第二句。', isNovelMode: false, timestamp: 1, peekStatus: '',
+    currentText: '第二句。', isNovelMode: false,
     lastAssistantContent: OLD_REPLY,
 });
 
@@ -61,7 +61,7 @@ it('离开期间到了新回复 → 读回来时接着播新的那批', async ()
 
 // ── 页面重开后还原的场次：台词从上一条回复拼回来，等的那一轮落定后接着播 ──
 
-const LOOK: DateState = { dialogueQueue: [], dialogueBatch: [], currentText: '', currentSpriteKey: 'happy', isNovelMode: false, timestamp: 1, peekStatus: '' };
+const LOOK: DateState = { dialogueQueue: [], dialogueBatch: [], currentText: '', currentSpriteKey: 'happy', isNovelMode: false };
 const userRow = (id: number) => ({ ...row(id, '你好'), role: 'user' });
 const mountRestored = async (pendingTurn: Promise<unknown>, restoredTurn: 'send' | 'reroll', messages: any[], handlers: Record<string, unknown> = {}) => {
     const snapshotRef = { current: null as DateState | null };
@@ -70,7 +70,7 @@ const mountRestored = async (pendingTurn: Promise<unknown>, restoredTurn: 'send'
         char, userProfile: { name: '用户' }, encounterId: 'e', peekStatus: '', snapshotRef, pendingTurn, restoredTurn,
         initialState: rebuildDateState(LOOK, row(1, OLD_REPLY) as any, char), onStopGeneration: () => true,
         onSendMessage: vi.fn(async () => ''), onReroll: vi.fn(async () => ''), onExit: () => {}, onEditMessage: () => {},
-        onDeleteMessage: () => {}, onDeleteMessages: async () => {}, onSettings: () => {}, ...handlers,
+        onDeleteMessage: () => {}, onDeleteMessages: async () => {}, ...handlers,
     };
     const render = (next: any[], extra: object = {}) => act(async () => root.render(React.createElement(DateSession, { ...base, ...extra, messages: next } as any)));
     await render(messages);

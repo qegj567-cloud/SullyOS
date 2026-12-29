@@ -19,7 +19,6 @@ import {
 } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useGeneration } from '../../hooks/useGeneration';
-import { throwIfAborted } from '../../utils/abortSignal';
 import GenerationStatus from './GenerationStatus';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import { AppID, type AvatarTouchRegion, type CompanionStartupSettings, type CompanionTouchReaction, type CompanionTouchSettings, type DailySchedule } from '../../types';
@@ -159,8 +158,6 @@ interface DayPeriod {
   label: string;
   /** 顶部天光颜色（渐变入夜色底）。 */
   skyGlow: string;
-  /** 氛围主色：粒子、点缀发光用。 */
-  tint: string;
 }
 
 const DAY_PERIODS: DayPeriod[] = [
@@ -168,37 +165,31 @@ const DAY_PERIODS: DayPeriod[] = [
     key: 'dawn',
     label: '夜半独处',
     skyGlow: 'rgba(96,104,182,0.34)',
-    tint: '#8d9bea',
   },
   {
     key: 'morning',
     label: '清晨',
     skyGlow: 'rgba(255,196,138,0.4)',
-    tint: '#ffcf9b',
   },
   {
     key: 'day',
     label: '午后',
     skyGlow: 'rgba(168,214,255,0.36)',
-    tint: '#b4dcff',
   },
   {
     key: 'dusk',
     label: '黄昏',
     skyGlow: 'rgba(255,158,120,0.4)',
-    tint: '#ffb08d',
   },
   {
     key: 'evening',
     label: '夜晚',
     skyGlow: 'rgba(178,150,255,0.38)',
-    tint: '#c6adff',
   },
   {
     key: 'night',
     label: '深夜',
     skyGlow: 'rgba(112,118,196,0.34)',
-    tint: '#96a2f2',
   },
 ];
 
@@ -240,7 +231,8 @@ const STARTUP_FACE_LABELS: Record<string, string> = {
 /** 编排好还没存进预设的动作，按角色放在模块里：离开桌面再回来、重新打开设置时放回草稿。 */
 const directedDrafts = new Map<string, { line: string; translation: string; voiceLanguage: string; text: string; cues: AvatarPerformanceCue[] }>();
 
-const compactCompanionHudText = (value: string | undefined, fallback: string, limit = 54): string => {
+const compactCompanionHudText = (value: string | undefined, fallback: string): string => {
+  const limit = 54;
   const clean = (value || '')
     .replace(/\[[^\]]*\]/g, '')
     .replace(/<[^>]+>/g, '')
@@ -252,7 +244,8 @@ const compactCompanionHudText = (value: string | undefined, fallback: string, li
 
 // ── 打字机：台词逐字浮现（按真实流逝时间推进；用 interval 而不是 rAF，
 // 页面暂时不合成帧（后台/锁屏）也能走完，回到前台不会卡在半截）──
-const useTypewriter = (text: string, charsPerSecond = 24): { shown: string; done: boolean } => {
+const useTypewriter = (text: string): { shown: string; done: boolean } => {
+  const charsPerSecond = 24;
   const [count, setCount] = useState(1);
   useEffect(() => {
     if (text.length <= 1) return;
@@ -263,7 +256,7 @@ const useTypewriter = (text: string, charsPerSecond = 24): { shown: string; done
       if (chars >= text.length) window.clearInterval(timer);
     }, 42);
     return () => window.clearInterval(timer);
-  }, [text, charsPerSecond]);
+  }, [text]);
   return { shown: text.slice(0, count), done: count >= text.length };
 };
 
@@ -655,7 +648,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
 
   // Keep these as hex because stage/chrome effects append an alpha suffix.
   const uiTint = palette.accent;
-  // 氛围色（粒子/地面辉光）：预设场景用场景色，否则时段色。
+  // 氛围色（粒子/地面辉光）：预设场景用场景色，否则按背景或主题的色相。
   const ambientTint = palette.ambient;
 
   const clearStageCurtainTimers = () => {
@@ -1762,7 +1755,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           : activeCompanionSource === 'date' ? 'expression' : 'full',
         signal: gen.signal,
       });
-      throwIfAborted(gen.signal);
+      gen.signal.throwIfAborted();
 
       // 台词到手先存成预设，语音随后逐条并入：语音合成要几分钟，中途离开或刷新都不丢已完成的部分。
       const now = Date.now();
@@ -1774,7 +1767,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           reactions,
           voiceLanguage: touchVoiceLanguage,
           voiceEnabled: touchGenerateVoice,
-          voiceGeneratedCount: 0,
           generatedAt: now,
         }, touchPresetName, { now, id: presetId });
         presetName = saved.preset.name;
@@ -1817,7 +1809,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         voiceFailures = voiceResult.failures.length;
       }
 
-      throwIfAborted(gen.signal);
+      gen.signal.throwIfAborted();
       trackEvent('生成桌面触碰反馈', {
         形象: activeCompanionSource === 'upload'
           ? '图片 / GIF'
@@ -1969,12 +1961,11 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       settleAfter(text.length);
     }, 420);
   };
-  const thinking = motionState === 'thinking';
   const displayLineText = normalizeCompanionDialogue(line?.text || '', character?.name || '');
   const independentChrome = frameStyle === 'otome' || frameStyle === 'cat' || frameStyle === 'magazine' || frameStyle === 'archive' || frameStyle === 'idol';
   const dialogVisible = (independentChrome
-    ? line?.kind === 'touch' || (thinking && Boolean(lastHit))
-    : Boolean(line) || thinking)
+    ? line?.kind === 'touch'
+    : Boolean(line))
     && !editing && !touchSettingsOpen && !appStarOpen && !wardrobeOpen;
 
   if (!character) {
@@ -2095,14 +2086,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           to { opacity:1; }
         }
         @keyframes companion-cursor { 0%,100% { opacity:.85; } 50% { opacity:.1; } }
-        @keyframes companion-thinking-dot {
-          0%,80%,100% { opacity:.25; transform:translateY(0); }
-          40% { opacity:1; transform:translateY(-3px); }
-        }
-        @keyframes companion-clock-in {
-          from { opacity:0; transform:translateY(-6px); }
-          to { opacity:1; transform:translateY(0); }
-        }
         @keyframes companion-hud-in {
           from { opacity:0; transform:translateY(-10px) scale(.98); }
           to { opacity:1; transform:translateY(0) scale(1); }
@@ -2191,66 +2174,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         .companion-dock-primary:active .companion-dock-primary-frame { transform:translateY(2px) scale(.97); }
 
         /* Night magazine: a high-contrast editorial cover, not a reskinned game HUD. */
-        [data-companion-frame='magazine']::before {
-          content:'SULLY / NIGHT ISSUE 01';
-          position:absolute; left:10px; top:31%; z-index:22; pointer-events:none;
-          color:rgba(247,241,232,.78); font-size:7px; font-weight:800; letter-spacing:.28em;
-          writing-mode:vertical-rl; border-left:2px solid #ee655d; padding-left:5px;
-          text-shadow:0 1px 8px rgba(0,0,0,.35);
-        }
-        [data-companion-frame='magazine']::after {
-          content:'COVER STORY · AUG 2026';
-          position:absolute; right:12px; bottom:6.45rem; z-index:22; pointer-events:none;
-          color:#171519; background:#f3eee5; border-left:5px solid #ee655d;
-          padding:4px 7px; font-size:6px; font-weight:900; letter-spacing:.16em;
-        }
-        [data-companion-frame='magazine'] .companion-context-frame {
-          color:#171519 !important; background:rgba(244,239,230,.94) !important;
-          border:0 !important; border-top:3px solid #171519 !important; border-bottom:1px solid rgba(23,21,25,.72) !important;
-          border-radius:0 !important; clip-path:none !important; box-shadow:8px 8px 0 rgba(238,101,93,.82) !important;
-        }
-        [data-companion-frame='magazine'] .companion-context-frame button,
-        [data-companion-frame='magazine'] .companion-context-frame span { color:#171519 !important; }
-        [data-companion-frame='magazine'] .companion-context-frame header { border-bottom:1px solid rgba(23,21,25,.24); }
-        [data-companion-frame='magazine'] .companion-avatar-frame { border-radius:0 !important; clip-path:none !important; border:2px solid #171519 !important; }
-        [data-companion-frame='magazine'] .companion-hud-gear { border-radius:0; border:1px solid #171519 !important; background:#ee655d !important; color:#171519 !important; }
-        [data-companion-frame='magazine'] .companion-hud-grid { border-color:rgba(23,21,25,.3) !important; }
-        [data-companion-frame='magazine'] .companion-hud-grid button { border-color:rgba(23,21,25,.22) !important; }
-        [data-companion-frame='magazine'] .companion-hud-grid button > span:first-child { color:#c53e39 !important; }
-        [data-companion-frame='magazine'] .companion-side-rail {
-          color:#171519 !important; background:rgba(244,239,230,.94); border-left:4px solid #ee655d; border-right:1px solid #171519;
-          padding-left:3px; box-shadow:7px 8px 0 rgba(23,21,25,.18);
-        }
-        [data-companion-frame='magazine'] .companion-rail-frame-art,
-        [data-companion-frame='magazine'] .companion-side-rail > span[aria-hidden] { display:none; }
-        [data-companion-frame='magazine'] .companion-rail-shape,
-        [data-companion-frame='magazine'] .companion-dock-shape { transform:none !important; border-radius:0 !important; background:#f6f1e8 !important; border-color:#171519 !important; }
-        [data-companion-frame='magazine'] .companion-rail-shape-inner { border-radius:0 !important; border-color:rgba(23,21,25,.24) !important; }
-        [data-companion-frame='magazine'] .companion-rail-icon,
-        [data-companion-frame='magazine'] .companion-dock-icon { transform:none !important; color:#171519 !important; }
-        [data-companion-frame='magazine'] .companion-rail-button > span:last-child,
-        [data-companion-frame='magazine'] .companion-dock-item,
-        [data-companion-frame='magazine'] .companion-bottom-dock button { color:#171519 !important; }
-        [data-companion-frame='magazine'] .companion-dock-surface {
-          background:rgba(244,239,230,.96) !important; border:0 !important; border-top:3px solid #171519 !important;
-          border-radius:0 !important; clip-path:none !important; box-shadow:0 -5px 0 rgba(238,101,93,.88);
-        }
-        [data-companion-frame='magazine'] .companion-dock-primary-frame {
-          width:4.25rem !important; height:3.35rem !important; border:2px solid #171519 !important; border-radius:0 !important;
-          background:#f6f1e8 !important; box-shadow:6px 6px 0 #ee655d; transform:translateY(-4px);
-        }
-        [data-companion-frame='magazine'] .companion-dock-primary-outline {
-          inset:4px !important; border:1px solid rgba(23,21,25,.34) !important; border-radius:0 !important;
-        }
-        [data-companion-frame='magazine'] .companion-dock-primary-core {
-          width:3rem !important; height:2.15rem !important; border:0 !important; border-radius:0 !important;
-          color:#f6f1e8 !important; background:#171519 !important;
-        }
-        [data-companion-frame='magazine'] .companion-dock-primary-mark { display:none; }
-        [data-companion-frame='magazine'] .companion-dock-primary-label {
-          color:#171519 !important; font-weight:900; letter-spacing:.08em !important; transform:translateY(-1px);
-        }
-        [data-companion-frame='magazine'] .companion-dock-primary:active .companion-dock-primary-frame { transform:translate(2px,-2px) scale(.98); box-shadow:3px 3px 0 #ee655d; }
         [data-companion-frame='magazine'] .companion-dialogue-backdrop {
           background:rgba(246,241,232,.97) !important; border:2px solid #171519 !important; border-radius:0 !important;
           clip-path:none !important; box-shadow:7px 7px 0 rgba(238,101,93,.82) !important;
@@ -2260,60 +2183,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         [data-companion-frame='magazine'] .companion-dialogue-label { color:#fff !important; background:#171519 !important; border-radius:0 !important; clip-path:none !important; }
 
         /* Archive: warm ink, chapter tabs and faceted collection framing. */
-        [data-companion-frame='archive']::before {
-          content:'ARCHIVE / 001'; position:absolute; left:12px; top:30%; z-index:22; pointer-events:none;
-          color:#d6b879; border-top:1px solid rgba(214,184,121,.8); border-bottom:1px solid rgba(214,184,121,.45);
-          padding:5px 0; font-family:Georgia,serif; font-size:7px; letter-spacing:.22em;
-        }
-        [data-companion-frame='archive'] .companion-context-frame {
-          background:linear-gradient(145deg,rgba(28,20,22,.95),rgba(63,43,40,.96)) !important;
-          border:1px solid #c7a566 !important; outline:1px solid rgba(199,165,102,.28); outline-offset:-5px;
-          clip-path:polygon(0 14px,14px 0,calc(100% - 28px) 0,100% 28px,100% 100%,20px 100%,0 calc(100% - 20px)) !important;
-          box-shadow:0 14px 38px rgba(17,10,12,.62) !important; font-family:Georgia,'Noto Serif SC',serif;
-        }
-        [data-companion-frame='archive'] .companion-avatar-frame { border-color:#d6b879 !important; clip-path:polygon(50% 0,100% 22%,92% 88%,50% 100%,8% 88%,0 22%) !important; }
-        [data-companion-frame='archive'] .companion-hud-gear { border-color:#c7a566 !important; border-radius:50%; background:rgba(199,165,102,.12) !important; color:#e5cc99 !important; }
-        [data-companion-frame='archive'] .companion-side-rail {
-          background:linear-gradient(180deg,rgba(31,21,23,.96),rgba(69,45,40,.92));
-          border:1px solid rgba(199,165,102,.72); clip-path:polygon(0 16px,16px 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%);
-          box-shadow:0 14px 34px rgba(17,10,12,.48); font-family:Georgia,'Noto Serif SC',serif;
-        }
-        [data-companion-frame='archive'] .companion-rail-frame-art path { stroke:#d6b879 !important; }
-        [data-companion-frame='archive'] .companion-rail-shape,
-        [data-companion-frame='archive'] .companion-dock-shape {
-          transform:none !important; border-radius:0 !important; background:rgba(77,50,43,.82) !important; border-color:#c7a566 !important;
-          clip-path:polygon(50% 0,100% 24%,88% 100%,12% 100%,0 24%);
-        }
-        [data-companion-frame='archive'] .companion-rail-shape-inner { display:none; }
-        [data-companion-frame='archive'] .companion-rail-icon,
-        [data-companion-frame='archive'] .companion-dock-icon { transform:none !important; color:#ead6ac !important; }
-        [data-companion-frame='archive'] .companion-dock-surface {
-          background:linear-gradient(180deg,rgba(42,28,29,.97),rgba(72,47,41,.98)) !important;
-          border-color:#c7a566 !important; clip-path:polygon(0 18px,18px 0,34% 0,40% 10px,60% 10px,66% 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%) !important;
-          box-shadow:inset 0 0 0 4px rgba(199,165,102,.12);
-        }
-        [data-companion-frame='archive'] .companion-dock-primary-frame {
-          width:4.1rem !important; height:4.35rem !important; border:0 !important; border-radius:0 !important;
-          background:#c7a566 !important; clip-path:polygon(50% 0,91% 18%,100% 70%,50% 100%,0 70%,9% 18%);
-          transform:translateY(-5px); box-shadow:none !important;
-        }
-        [data-companion-frame='archive'] .companion-dock-primary-outline {
-          inset:3px !important; border:0 !important; border-radius:0 !important; background:#2b1d1e;
-          clip-path:polygon(50% 0,91% 18%,100% 70%,50% 100%,0 70%,9% 18%);
-        }
-        [data-companion-frame='archive'] .companion-dock-primary-core {
-          width:2.75rem !important; height:2.9rem !important; border:1px solid rgba(215,185,124,.62) !important;
-          border-radius:0 !important; color:#ead6ac !important; background:linear-gradient(180deg,#5a3b34,#332224) !important;
-          clip-path:polygon(50% 0,88% 20%,100% 72%,50% 100%,0 72%,12% 20%);
-          font-family:Georgia,'Noto Serif SC',serif;
-        }
-        [data-companion-frame='archive'] .companion-dock-primary-mark {
-          left:50% !important; right:auto !important; top:4px !important; transform:translateX(-50%); color:#d6b879 !important; font-size:5px !important;
-        }
-        [data-companion-frame='archive'] .companion-dock-primary-label {
-          color:#e0c58e !important; font-family:Georgia,'Noto Serif SC',serif; letter-spacing:.16em !important; transform:translateY(-4px);
-        }
-        [data-companion-frame='archive'] .companion-dock-primary:active .companion-dock-primary-frame { transform:translateY(-2px) scale(.97); }
         [data-companion-frame='archive'] .companion-dialogue-backdrop {
           background:linear-gradient(145deg,rgba(35,23,25,.97),rgba(70,46,40,.98)) !important; border-color:#c7a566 !important;
           clip-path:polygon(0 16px,16px 0,calc(100% - 32px) 0,100% 32px,100% 100%,20px 100%,0 calc(100% - 20px)) !important;
@@ -2321,56 +2190,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         [data-companion-frame='archive'] .companion-dialogue-label { background:#8b6840 !important; clip-path:polygon(0 8px,8px 0,100% 0,100% 100%,0 100%) !important; font-family:Georgia,'Noto Serif SC',serif; }
 
         /* Idol live: floating glass capsules and soft circular controls. */
-        [data-companion-frame='idol']::before {
-          content:'ON STAGE'; position:absolute; left:12px; top:30%; z-index:22; pointer-events:none;
-          color:white; background:#ff8fa7; border-radius:999px; padding:4px 8px;
-          font-size:7px; font-weight:800; letter-spacing:.2em; box-shadow:0 6px 16px rgba(40,25,60,.24);
-        }
-        [data-companion-frame='idol'] .companion-context-frame {
-          background:linear-gradient(145deg,rgba(27,39,72,.82),rgba(60,79,137,.72)) !important;
-          border:1px solid rgba(255,255,255,.44) !important; border-radius:1.6rem !important; clip-path:none !important;
-          box-shadow:0 16px 42px rgba(20,27,55,.35),inset 0 1px 0 rgba(255,255,255,.35) !important; backdrop-filter:blur(16px);
-        }
-        [data-companion-frame='idol'] .companion-avatar-frame { border-radius:50% !important; clip-path:none !important; border:2px solid #ff9db0 !important; }
-        [data-companion-frame='idol'] .companion-hud-gear { border-radius:50%; border-color:rgba(255,255,255,.42) !important; background:rgba(255,143,167,.24) !important; }
-        [data-companion-frame='idol'] .companion-side-rail {
-          background:linear-gradient(180deg,rgba(31,46,84,.72),rgba(50,68,119,.64)); border:1px solid rgba(255,255,255,.34);
-          border-radius:2rem; box-shadow:0 18px 40px rgba(22,30,62,.35); backdrop-filter:blur(14px);
-        }
-        [data-companion-frame='idol'] .companion-rail-frame-art,
-        [data-companion-frame='idol'] .companion-side-rail > span[aria-hidden] { display:none; }
-        [data-companion-frame='idol'] .companion-rail-shape,
-        [data-companion-frame='idol'] .companion-dock-shape {
-          transform:none !important; border-radius:50% !important; background:rgba(255,255,255,.1) !important; border-color:rgba(255,255,255,.42) !important;
-          box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
-        }
-        [data-companion-frame='idol'] .companion-rail-shape-inner { border-radius:50% !important; border-color:rgba(255,143,167,.48) !important; }
-        [data-companion-frame='idol'] .companion-rail-icon,
-        [data-companion-frame='idol'] .companion-dock-icon { transform:none !important; color:#fff !important; }
-        [data-companion-frame='idol'] .companion-dock-surface {
-          background:linear-gradient(180deg,rgba(27,40,76,.76),rgba(52,70,123,.78)) !important;
-          border-color:rgba(255,255,255,.36) !important; border-radius:2.25rem !important; clip-path:none !important;
-          box-shadow:0 18px 42px rgba(19,27,58,.38),inset 0 1px 0 rgba(255,255,255,.3); backdrop-filter:blur(16px);
-        }
-        [data-companion-frame='idol'] .companion-dock-primary-frame {
-          width:4.55rem !important; height:3.7rem !important; border:1px solid rgba(255,255,255,.5) !important; border-radius:1.65rem !important;
-          background:linear-gradient(145deg,rgba(255,255,255,.2),rgba(255,143,167,.2)) !important;
-          box-shadow:0 8px 22px rgba(16,24,54,.38),inset 0 1px 0 rgba(255,255,255,.45) !important; transform:translateY(-3px);
-        }
-        [data-companion-frame='idol'] .companion-dock-primary-outline {
-          inset:4px !important; border:1px solid rgba(255,159,179,.68) !important; border-radius:1.35rem !important;
-        }
-        [data-companion-frame='idol'] .companion-dock-primary-core {
-          width:3rem !important; height:3rem !important; border:1px solid rgba(255,255,255,.58) !important; border-radius:50% !important;
-          color:white !important; background:linear-gradient(145deg,#ff9bb1,#de6f98) !important;
-          box-shadow:0 6px 16px rgba(255,104,145,.24),inset 0 1px 0 rgba(255,255,255,.45);
-        }
-        [data-companion-frame='idol'] .companion-dock-primary-mark {
-          right:-8px !important; top:-5px !important; border:1px solid rgba(255,255,255,.7); border-radius:999px;
-          background:#fff; color:#d85f87 !important; padding:2px 3px; font-size:4px !important; font-weight:900; letter-spacing:.08em;
-        }
-        [data-companion-frame='idol'] .companion-dock-primary-label { color:#ffafbf !important; transform:translateY(-2px); }
-        [data-companion-frame='idol'] .companion-dock-primary:active .companion-dock-primary-frame { transform:translateY(0) scale(.97); box-shadow:0 3px 10px rgba(16,24,54,.28) !important; }
         [data-companion-frame='idol'] .companion-dialogue-backdrop {
           background:linear-gradient(145deg,rgba(29,43,82,.9),rgba(58,76,132,.9)) !important;
           border-color:rgba(255,255,255,.4) !important; border-radius:1.5rem !important; clip-path:none !important;
@@ -2812,7 +2631,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           data-testid="companion-touch-settings"
         >
           <section
-            className="max-h-[88vh] w-full overflow-y-auto rounded-t-[2rem] border-t border-white/20 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-5 pt-3 text-white [color-scheme:dark] shadow-[0_-24px_60px_rgba(0,0,0,.5)] backdrop-blur-2xl"
+            className="max-h-[min(88vh,calc(100%-var(--safe-top,0px)))] w-full overflow-y-auto rounded-t-[2rem] border-t border-white/20 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-5 pt-3 text-white [color-scheme:dark] shadow-[0_-24px_60px_rgba(0,0,0,.5)] backdrop-blur-2xl"
             style={{ background: `linear-gradient(165deg, ${palette.panelTop}f7, ${palette.panelBottom}fc)`, animation: 'companion-drawer-up 260ms ease-out both', paddingBottom: 'max(1.25rem, calc(var(--safe-bottom, 0px) + 1rem))' }}
             onClick={event => event.stopPropagation()}
           >
@@ -3433,28 +3252,16 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               {line?.label && <span className="text-[10px] font-normal text-white/75">· {line.label}</span>}
             </div>
 
-            {thinking && !line ? (
-              <div className="flex items-center gap-1.5 py-1.5 pl-1">
-                {[0, 1, 2].map(index => (
-                  <span
-                    key={index}
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ background: uiTint, animation: `companion-thinking-dot 1.1s ease-in-out ${index * 0.18}s infinite` }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <CompanionDialogueContent
-                key={line?.touchNonce ?? displayLineText}
-                text={displayLineText}
-                translation={line?.translation}
-                uiTint={uiTint}
-                pending={line?.touchNonce !== lastHit?.nonce}
-                onNext={line?.kind === 'touch' && lastHit && !thinking
-                  ? () => respondToTouch({ ...lastHit, nonce: Date.now() + Math.random() }, true)
-                  : undefined}
-              />
-            )}
+            <CompanionDialogueContent
+              key={line?.touchNonce ?? displayLineText}
+              text={displayLineText}
+              translation={line?.translation}
+              uiTint={uiTint}
+              pending={line?.touchNonce !== lastHit?.nonce}
+              onNext={line?.kind === 'touch' && lastHit
+                ? () => respondToTouch({ ...lastHit, nonce: Date.now() + Math.random() }, true)
+                : undefined}
+            />
           </div>
         </div>
       )}
@@ -3572,7 +3379,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           {character.videoAvatar && editingPanel === 'character' && compositionEditorCollapsed && (
             <div
               className="pointer-events-none absolute left-[max(1rem,var(--safe-left,0px))] z-40 border-l px-3 py-2 text-left backdrop-blur-md"
-              style={{ top: 'max(2.4rem, calc(var(--safe-top, 0px) + .8rem))', right: compositionEditorCollapsed ? 'calc(3rem + var(--safe-right, 0px))' : 'min(84vw, calc(22rem + var(--safe-right, 0px)))', borderColor: `${uiTint}90`, background: `${palette.panelBottom}a8`, transition: 'right 200ms ease' }}
+              style={{ top: 'max(2.4rem, calc(var(--safe-top, 0px) + .8rem))', right: 'calc(3rem + var(--safe-right, 0px))', borderColor: `${uiTint}90`, background: `${palette.panelBottom}a8` }}
             >
               <span className="text-xs leading-relaxed text-white/78">拖动角色 · 双指缩放 · 虚线框为可视区</span>
             </div>

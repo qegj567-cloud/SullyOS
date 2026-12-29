@@ -6,13 +6,13 @@ import {ROOM_HALF} from './dimensions.js';
 export function createInteriorBackdrop(){
  const root=new THREE.Group();root.name='interior-backdrop';
  function clear(){root.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(!o.userData.borrowedMaterial)o.material.dispose();}});root.clear();}
- function update(room,walls,floor){
+ function update(room,floor){
   clear();
   function plane(w,h,x,y,z,rx,ry,color){
    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}));
    mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,0);mesh.receiveShadow=true;mesh.raycast=()=>{};root.add(mesh);return mesh;
   }
-  if(floor)root.add(floor);else plane(80,80,0,.149,0,-Math.PI/2,0,room.floor||'#dfc7ad');
+  root.add(floor);
   // Leave the original wall rectangle open, including its windows and doors.
   const x=ROOM_HALF.x,z=ROOM_HALF.z,top=4.85,reach=40;
   function extend(back,sign,edge){

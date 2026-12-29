@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArrowClockwise, ArrowLeft, DownloadSimple, SpinnerGap } from '@phosphor-icons/react';
-import type { StoryTheaterEntry, StoryTheaterMask } from '../../../types';
+import type { StoryTheaterArchive, StoryTheaterEntry, StoryTheaterMask } from '../../../types';
 import { useOS } from '../../../context/OSContext';
 import { creationNoteText, saveStoryCreationNotes, storySources } from '../../../utils/storyTheaterMemoryConversion';
 import { storyReceipt, storyArchiveRecipientIds } from '../../../utils/storySummaryBoxes';
@@ -10,24 +10,33 @@ import { listStoryVectorMemories } from '../../../utils/storyTheaterVectorMemory
 import type { MemoryNode } from '../../../utils/memoryPalace/types';
 import { shareOrDownloadBlob } from '../../../utils/shareExport';
 import { StoryAppearanceButton } from './StoryTheaterTheme';
-import { buildUnpackStoryArchiveConfirmMessage, getLatestUnpackableStoryArchive, regenerateStoryArchiveSummary, unpackLatestStoryArchive } from '../../../utils/storyTheaterArchive';
+import {
+    buildRegenerateStoryArchivesConfirmMessage, buildUnpackStoryArchiveConfirmMessage, canRegenerateStoryArchive, getLatestUnpackableStoryArchive,
+    regenerateStoryArchiveSummary, regenerateStoryVectorArchive, resolveStoryVectorApis, unpackLatestStoryArchive,
+} from '../../../utils/storyTheaterArchive';
 import { trackEvent } from '../../../utils/analytics';
+import { isProviderConsentDeclined } from '../../../utils/providerConsent';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
 import { useGeneration } from '../../../hooks/useGeneration';
 import GenerationStatus from '../../os/GenerationStatus';
+import { useStoryTaskGuard } from '../../../hooks/useStoryTaskGuard';
+import { runStoryTask } from '../../../utils/storyTasks';
 import SearchField from '../../os/SearchField';
 import { DB } from '../../../utils/db';
 import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 
 interface Props {
     entry: StoryTheaterEntry;
+    /** 用户在本剧情中的身份名 */
+    userName: string;
     masks?: StoryTheaterMask[];
     onBack: () => void;
     onUpdated: (entry: StoryTheaterEntry) => void;
 }
-export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated }: Props) {
+export default function StoryArchivePanel({ entry, userName, masks = [], onBack, onUpdated }: Props) {
     const { characters, apiConfig, memoryPalaceConfig, remoteVectorConfig, addToast } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const { ensureStoryFree, storyTaskDialog } = useStoryTaskGuard();
     const actors = characters.filter(char => entry.characterIds.includes(char.id));
     const [charId, setCharId] = useState('');
     const [selected, setSelected] = useState<string[]>([]);
@@ -37,15 +46,14 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
     const writing = page === 'notes';
     const [search, setSearch] = useState('');
     const [vectors, setVectors] = useState<MemoryNode[]>([]);
-    const generation = useGeneration(`story-archive:${entry.id}`, { onSettled: outcome => {
-        if (outcome !== 'done') return;
-        // 任务可能由上次打开的页面发起，回来后从存档刷新结果。
+    const generation = useGeneration(`story-archive:${entry.id}`, { onSettled: () => {
+        // 任务可能由上次打开的页面发起；多批重新总结中途停止或失败时，前面完成的也已保存。一律从存档刷新。
         void DB.getStoryTheaters().then(rows => {
             const saved = rows.find(row => row.id === entry.id);
             if (saved) onUpdated(saved);
         }).catch(error => console.warn('[StoryTheater] 剧情档案刷新失败', error));
     } });
-    const [retryBox, setRetryBox] = useState<string | null>(null);
+    const [retryIds, setRetryIds] = useState<string[]>([]);
     const [unpacking, setBusy] = useState(false), [status, setStatus] = useState(''), [error, setError] = useState('');
     const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
     const [unpackingId, setUnpackingId] = useState<string | null>(null);
@@ -58,13 +66,16 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
         void listStoryVectorMemories(entry.id).then(rows => { if (current) setVectors(rows); })
             .catch(() => { if (current) setError('暂时读不到本分支的向量档案，请重新打开。'); });
         return () => { current = false; };
-    }, [entry.id, hasVectors]);
+    }, [entry.id, entry.archives, hasVectors]);
     const boxes = useMemo(() => storySources(entry, vectors), [entry, vectors]);
     const latestUnpackable = useMemo(() => getLatestUnpackableStoryArchive(entry), [entry]);
-    const latestSummary = useMemo(() => boxes.filter(row => row.strategy === 'summary').at(-1), [boxes]);
     const char = actors.find(c => c.id === charId && c.memoryPalaceEnabled);
     const visible = boxes.filter(row => (row.label + ' ' + (row.summary || '')).toLowerCase().includes(search.trim().toLowerCase()));
-    const chosen = boxes.filter(row => selected.includes(row.id) && row.summary?.trim());
+    const picked = boxes.filter(row => selected.includes(row.id));
+    const chosen = picked.filter(row => row.summary?.trim());
+    const rewritable = entry.archives.filter(archive => canRegenerateStoryArchive(archive) && selected.includes(archive.id));
+    // 内容为空的批次仍可勾选来重新总结
+    const selectable = (row: typeof boxes[number]) => !!row.summary?.trim() || !row.reviewItemId;
     const eligible = chosen.filter(row => !storyReceipt(row, charId, 'creationNote'));
     const drafts = eligible.map(source => ({ source, note: notes[source.id] || '' }));
     const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
@@ -73,7 +84,7 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
         if (previous) setSelected(Object.keys(previous.dates));
         setResume(previous);
         generation.dismiss();
-        setRetryBox(null);
+        setRetryIds([]);
         setError('');
         setStatus('');
         setPage('conversion');
@@ -85,49 +96,76 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
         if(!target)return;
         const batch=entry.archives.find(archive=>archive.id===target.batchId);
         if(!batch)return;
-        const boxNumber=target.label.slice(4);
+        const kind=target.strategy==='vector'?'独立向量':'事件盒';
         const ok=await requestConfirm({
-            title:target.reviewItemId?'拆开这一批事件盒？':`拆开事件盒 ${boxNumber}？`,
+            title:target.reviewItemId?'拆开这一批事件盒？':`拆开${target.label}？`,
             message:buildUnpackStoryArchiveConfirmMessage(entry,batch,actors),
             confirmText:'拆开还原',
             variant:'warning',
         });
-        if(!ok||running.current)return;
-        running.current=true;setBusy(true);setUnpackingId(id);setError('');setStatus('正在拆开事件盒并还原正文…');
+        if(!ok||!await ensureStoryFree(entry.id,'拆开归档')||running.current)return;
+        running.current=true;setBusy(true);setUnpackingId(id);setError('');setStatus('正在拆开归档并还原正文…');
         try{
             const result=await unpackLatestStoryArchive(entry.id,target.batchId);
             onUpdated(result.entry);
             setSelected(current=>current.filter(x=>!boxes.some(box=>box.id===x&&box.batchId===target.batchId)));
-            setStatus(`${target.reviewItemId?'这一批事件盒':`事件盒 ${boxNumber}`}已拆开，${result.restoredCount} 层原文已恢复为普通正文。`);
-            trackEvent('拆开剧情事件盒',{入口:'事件盒页',结果:'成功'});
-            addToast('事件盒已拆开，原文已恢复为普通楼层','success');
+            setStatus(`${target.reviewItemId?'这一批事件盒':target.label}已拆开，${result.restoredCount} 层原文已恢复为普通正文。`);
+            trackEvent('拆开剧情事件盒',{入口:'事件盒页',类型:kind,结果:'成功'});
+            addToast('归档已拆开，原文已恢复为普通楼层','success');
         }catch(e:any){
-            trackEvent('拆开剧情事件盒',{入口:'事件盒页',结果:'失败'});
-            setError(e?.message||'拆开事件盒失败，原数据已保留');
+            trackEvent('拆开剧情事件盒',{入口:'事件盒页',类型:kind,结果:'失败'});
+            setError(e?.message||'拆开归档失败，原数据已保留');
             setStatus('');
         }finally{running.current=false;setBusy(false);setUnpackingId(null);}
     };
-    const regenerate=async(id:string, confirmed=false)=>{
+    /** 逐批重新总结，每批成功就保存；中途失败或停止时，已完成的保留，其余不变。 */
+    const regenerate=async(ids:string[], confirmed=false)=>{
         if(running.current||generation.running)return;
-        const target=boxes.find(b=>b.id===id);
-        if (!target || target.strategy !== 'summary' || target.reviewItemId) return;
-        if(target.summary?.trim() && !confirmed){
+        const targets=entry.archives.filter(archive=>ids.includes(archive.id)&&canRegenerateStoryArchive(archive));
+        if(!targets.length)return;
+        const labelOf=(id:string)=>boxes.find(box=>box.batchId===id)?.label||'归档';
+        const replacing=targets.some(archive=>archive.strategy==='vector'||archive.summary?.trim());
+        if(replacing&&!confirmed){
             const ok=await requestConfirm({
-                title:`重新总结事件盒 ${target.label.slice(4)}？`,
-                message:'将从该事件盒的原文重新提炼摘要，成功后会替换当前摘要并消耗一次 API 调用（失败时保留原内容）。',
+                title:targets.length>1?`重新总结选中的 ${targets.length} 批？`:`重新总结${labelOf(targets[0].id)}？`,
+                message:buildRegenerateStoryArchivesConfirmMessage(targets),
                 confirmText:'重新总结',
                 variant:'warning',
             });
             if(!ok||running.current)return;
         }
-        setRegeneratingId(id); setRetryBox(id); setError(''); setStatus('');
-        const updated = await generation.run('正在从这个事件盒的原文重新总结', gen =>
-            regenerateStoryArchiveSummary(entry.id, id, apiConfig, gen.signal));
+        if(!await ensureStoryFree(entry.id,'重新总结'))return;
+        const kind=(archive:StoryTheaterArchive)=>archive.strategy==='vector'?'独立向量':'事件盒';
+        setRetryIds(targets.map(archive=>archive.id)); setError(''); setStatus('');
+        let completed=0;
+        // 停止时正在保存的那一批会写完，所以每批完成后和整轮结束时都要核对一次
+        const reportPartial=()=>{if(completed)setStatus(`已重新总结 ${completed} 批${completed<targets.length?'，其余未变更':''}。`);};
+        const done=await generation.run('正在从原文重新总结',gen=>runStoryTask(entry.id,{kind:'regenerate',label:'重新总结归档',signal:gen.signal,stop:generation.stop},async()=>{
+            for(const [index,archive] of targets.entries()){
+                gen.signal.throwIfAborted();
+                if(targets.length>1)gen.progress(`正在重新总结（${index+1} / ${targets.length}）`);
+                setRegeneratingId(archive.id);
+                try{
+                    const updated=archive.strategy==='vector'
+                        ?await regenerateStoryVectorArchive(entry.id,archive.id,{...resolveStoryVectorApis(memoryPalaceConfig,apiConfig),userName},gen.signal)
+                        :await regenerateStoryArchiveSummary(entry.id,archive.id,apiConfig,gen.signal);
+                    trackEvent('重新总结剧情归档',{类型:kind(archive),结果:'成功'});
+                    onUpdated(updated);
+                }catch(error){
+                    if(!gen.signal.aborted&&!isProviderConsentDeclined(error))trackEvent('重新总结剧情归档',{类型:kind(archive),结果:'失败'});
+                    throw error;
+                }
+                setSelected(current=>current.filter(id=>id!==archive.id));
+                setRetryIds(current=>current.filter(id=>id!==archive.id));
+                completed++;
+                if(gen.signal.aborted)reportPartial();
+            }
+            return true;
+        }));
         setRegeneratingId(null);
-        if (!updated) return;
-        onUpdated(updated);
-        setStatus('事件盒已重新总结，续写将使用新摘要。');
-        addToast('事件盒已重新总结', 'success');
+        if(!done){reportPartial();return;}
+        setStatus(targets.length>1?`${targets.length} 批归档已重新总结，续写将使用新内容。`:`${labelOf(targets[0].id)}已重新总结，续写将使用新内容。`);
+        addToast('归档已重新总结','success');
     };
 
     const save = async () => {
@@ -138,7 +176,7 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
             confirmText: '确认保存纪念', variant: 'warning',
         });
         if (!ok || running.current) return;
-        setRetryBox(null); setError(''); setStatus('');
+        setRetryIds([]); setError(''); setStatus('');
         const updated = await generation.run('正在保存创作纪念', async gen => {
             try {
                 const result = await saveStoryCreationNotes(entry, char, drafts, memoryPalaceConfig.embedding, remoteVectorConfig, gen.signal);
@@ -187,7 +225,7 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
                 <StoryAppearanceButton />
             </div>
             <GenerationStatus generation={generation} layout="inline" className="mx-5 mb-2"
-                onRetry={writing ? () => void save() : retryBox ? () => void regenerate(retryBox, true) : undefined} />
+                onRetry={writing ? () => void save() : retryIds.length ? () => void regenerate(retryIds, true) : undefined} />
             {error && <p role="alert" className="px-5 pb-3 text-xs text-rose-700">{error}</p>}
             {status && <p role="status" className="flex gap-2 px-5 pb-3 text-xs text-violet-700">{busy && <SpinnerGap className="animate-spin" />}{status}</p>}
         </header>
@@ -219,23 +257,23 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
                         <SearchField aria-label="搜索剧情档案" placeholder="搜人物、线索、剧情日期" value={search}
                             onChange={setSearch} inputClassName="rounded-xl border border-slate-200 bg-white p-3 text-sm" />
                         <div className="flex items-center justify-between">
-                            <span>找到 {visible.length} 份 · 已选 {chosen.length} 份</span>
-                            <button disabled={busy} onClick={() => setSelected(selected.length ? [] : visible.filter(b => b.summary?.trim()).map(b => b.id))}
+                            <span>找到 {visible.length} 份 · 已选 {picked.length} 份</span>
+                            <button disabled={busy} onClick={() => setSelected(selected.length ? [] : visible.filter(selectable).map(b => b.id))}
                                 className="min-h-10 text-violet-700">{selected.length ? '取消全选' : '全选'}</button>
                         </div>
                         {visible.map(box => {
-                            const latest = box === latestSummary;
-                            const unpackable = latest && latestUnpackable?.archive.id === box.batchId;
+                            // 校对拆成的多条共用一段原文，只在最后一条上给出操作
+                            const unpackable = latestUnpackable?.id === box.batchId && box === boxes.at(-1);
                             const recipients = storyArchiveRecipientIds(box);
                             return <section key={box.id} className="space-y-2 border-t border-slate-200 pt-3">
                                 <label className="flex min-h-10 items-center gap-2">
-                                    <input type="checkbox" className="h-5 w-5 accent-violet-700" disabled={busy || !box.summary?.trim()}
+                                    <input type="checkbox" className="h-5 w-5 accent-violet-700" disabled={busy || !selectable(box)}
                                         aria-label={'选择' + box.label} checked={selected.includes(box.id)} onChange={() => toggle(box.id)} />
                                     <strong className="text-sm">{box.label}</strong><span>{box.messageCount} 层原文</span>
                                 </label>
                                 {box.summary ? <details className="ml-7"><summary className="cursor-pointer break-words text-violet-700">{box.summary.slice(0, 56)}{box.summary.length > 56 && '…'}</summary>
                                     <p className="whitespace-pre-wrap break-words py-2">{box.summary}</p></details> :
-                                    <p>{box.strategy === 'vector' ? '没有能核对来源的向量条目。' : '暂无摘要，可从原文重新总结。'}</p>}
+                                    <p>{box.strategy === 'vector' ? '该批没有可显示的条目，可从原文重新总结。' : '暂无摘要，可从原文重新总结。'}</p>}
                                 {recipients.map(id => {
                                     const name = actors.find(actor => actor.id === id)?.name || '原角色';
                                     const memory = storyReceipt(box, id, 'memory');
@@ -246,16 +284,15 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
                                     </div>;
                                 })}
                                 <div className="ml-7 flex flex-wrap gap-2">
-                                    {box.strategy === 'summary' && !box.reviewItemId && <button disabled={busy} onClick={() => void regenerate(box.id)}
+                                    {!box.reviewItemId && <button disabled={busy} onClick={() => void regenerate([box.id])}
                                         aria-label={'重新总结' + box.label} className="inline-flex min-h-11 items-center gap-2 text-violet-700">
                                         <ArrowClockwise size={15} />{regeneratingId === box.id ? '正在重新总结…' : '重新总结'}
                                     </button>}
                                     {unpackable && <button disabled={busy} onClick={() => void unpack(box.id)}
                                         aria-label={box.reviewItemId ? '拆开本批事件盒' : '拆开' + box.label} className="inline-flex min-h-11 items-center gap-2">
-                                        <Archive size={15} />{unpackingId === box.id ? '正在拆开…' : box.reviewItemId ? '拆开本批事件盒' : '拆开事件盒'}
+                                        <Archive size={15} />{unpackingId === box.id ? '正在拆开…' : box.reviewItemId ? '拆开本批事件盒' : box.strategy === 'vector' ? '拆开该批归档' : '拆开事件盒'}
                                     </button>}
                                 </div>
-                                {latest && boxes.at(-1)?.strategy === 'vector' && <p>其后还有一批独立向量归档，无法拆开中间的事件盒。</p>}
                             </section>;
                         })}
                     </>}
@@ -267,6 +304,8 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
                 className="min-h-11 flex-1 rounded-xl bg-violet-700 text-white disabled:opacity-30">核对并保存 {drafts.length} 条纪念</button> : <>
                 <button disabled={busy || !chosen.length} onClick={() => void exportSelected()} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 text-violet-700 disabled:opacity-30">
                     <DownloadSimple size={17} />导出选中</button>
+                <button disabled={busy || !rewritable.length} onClick={() => void regenerate(rewritable.map(archive => archive.id))}
+                    className="min-h-11 flex-1 rounded-xl border border-slate-300 disabled:opacity-30">重新总结</button>
                 {!entry.writesToCharacterMemory && <>
                     <button disabled={busy || !chosen.length}
                         onClick={() => { generation.dismiss(); setPage('notes'); setError(''); setStatus(''); trackEvent('预览剧情创作纪念'); }}
@@ -278,5 +317,6 @@ export default function StoryArchivePanel({ entry, masks = [], onBack, onUpdated
             </>}
         </footer>}
         {confirmDialog}
+        {storyTaskDialog}
     </div>;
 }

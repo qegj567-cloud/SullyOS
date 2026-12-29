@@ -10,7 +10,7 @@ import {
     finish, places, prediction, rewrite, scene,
     type Choice, type Place, type Rewrite, type ShopContext,
 } from '../../components/events/christmas/window/stalls';
-import { blank, inspect, joinStamp, partnerLead, renderKey, replay } from '../../components/events/christmas/window/ink';
+import { appendReplay, blank, inspect, joinStamp, partnerLead, renderKey } from '../../components/events/christmas/window/ink';
 import { readDateBook, newDraft, saveDateBook, type DateBook } from './dateBook';
 import { DB, openSpaceDB } from '../db';
 import { saveUserSpaces } from '../userSpaces';
@@ -218,10 +218,10 @@ function archiveFixture(){
     const otherLane=laneOf(role,{...player,name:'另一位访客'});
     const peer=initial(otherLane,'quiet');
     const first=joinStamp(partnerLead(blank()));
-    const last=replay(first,'all');
+    const last=appendReplay([],first,'all',0);
     const previous=firstVisit(begin(),'shop');
     const altered=revisit(ring(previous),'shop','swap');
-    const current:Trip={...firstVisit(altered,'portrait'),first,second:replay(first,'partner'),
+    const current:Trip={...firstVisit(altered,'portrait'),first,second:appendReplay([],first,'partner',0),
         gift:'一截彩带',decor:[0,3],offered:true,unwrapped:true,returnGift:'一枚指环糖',
         attempted:[1,2,3,4],failed:[2],online:true,stopped:true,scripts:{1:{sample:'试营业'}}};
     const final:Trip={...ring(current),last,windowState:inspect(last,first),stage:'zero',together:'keep'};

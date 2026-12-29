@@ -31,10 +31,3 @@ export function deleteLinkedSecretNotes(store: IDBObjectStore, message: Message)
         };
     }
 }
-
-export function deleteSecretNotesForIds(store: IDBObjectStore, ids: number[]): void {
-    for (const id of ids) {
-        const get = store.get(id);
-        get.onsuccess = () => {if (get.result) deleteLinkedSecretNotes(store, get.result);};
-    }
-}

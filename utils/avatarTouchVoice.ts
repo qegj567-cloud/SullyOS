@@ -7,14 +7,12 @@ import type {
 import { synthesizeSpeechDetailed } from './ttsRouter';
 import type { AvatarTouchReactionPack, AvatarTouchZone } from './avatarTouch';
 import {
-  deleteCompanionVoiceBlob,
   getCompanionVoiceBlob,
   makeCompanionVoiceAssetId,
   saveCompanionVoiceBlob,
 } from './companionVoiceAssets';
 
 export interface AvatarTouchVoiceGenerationResult {
-  reactions: AvatarTouchReactionPack;
   generated: number;
   total: number;
   failures: Array<{ zone: AvatarTouchZone; reactionId: string; message: string }>;
@@ -54,28 +52,6 @@ export const generateCompanionStartupVoice = async (options: {
   }
 };
 
-export const collectAvatarTouchVoiceAssetIds = (
-  reactions?: AvatarTouchReactionPack | null,
-): Set<string> => {
-  const ids = new Set<string>();
-  Object.values(reactions || {}).forEach(items => {
-    items?.forEach(item => {
-      if (item.voiceAssetId) ids.add(item.voiceAssetId);
-    });
-  });
-  return ids;
-};
-
-export const cleanupAvatarTouchVoiceAssets = async (
-  previous?: AvatarTouchReactionPack | null,
-  keepIds: Set<string> = new Set(),
-): Promise<void> => {
-  const staleIds = [...collectAvatarTouchVoiceAssetIds(previous)].filter(id => !keepIds.has(id));
-  await Promise.all(staleIds.map(id => deleteCompanionVoiceBlob(id).catch(error => {
-    console.warn('[companion] stale touch voice cleanup skipped:', error);
-  })));
-};
-
 export const generateAvatarTouchVoicePack = async (options: {
   reactions: AvatarTouchReactionPack;
   character: CharacterProfile;
@@ -87,7 +63,6 @@ export const generateAvatarTouchVoicePack = async (options: {
   /** 停止后不再开始下一条；已经发出的那条合成完照常保存。 */
   signal?: AbortSignal;
 }): Promise<AvatarTouchVoiceGenerationResult> => {
-  const cloned: AvatarTouchReactionPack = {};
   const packAssetId = makeCompanionVoiceAssetId('touch', options.character.id);
   const tasks: Array<{
     zone: AvatarTouchZone;
@@ -97,11 +72,8 @@ export const generateAvatarTouchVoicePack = async (options: {
 
   (Object.entries(options.reactions) as Array<[AvatarTouchZone, CompanionTouchReaction[] | undefined]>)
     .forEach(([zone, items]) => {
-      if (!items?.length) return;
-      cloned[zone] = items.map((reaction, index) => {
-        const next = { ...reaction };
-        tasks.push({ zone, index, reaction: next });
-        return next;
+      items?.forEach((reaction, index) => {
+        tasks.push({ zone, index, reaction: { ...reaction } });
       });
     });
 
@@ -132,10 +104,6 @@ export const generateAvatarTouchVoicePack = async (options: {
         generated += 1;
         options.onVoice?.(task.zone, { ...task.reaction });
       } catch (error) {
-        delete task.reaction.voiceAssetId;
-        delete task.reaction.voiceMimeType;
-        delete task.reaction.voiceText;
-        delete task.reaction.voiceLanguage;
         failures.push({
           zone: task.zone,
           reactionId: task.reaction.id,
@@ -155,7 +123,6 @@ export const generateAvatarTouchVoicePack = async (options: {
   ));
 
   return {
-    reactions: cloned,
     generated,
     total: tasks.length,
     failures,

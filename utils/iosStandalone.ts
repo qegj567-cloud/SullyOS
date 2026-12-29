@@ -140,7 +140,9 @@ export const readOverlaySafeInsets = (): SafeInsets => {
 
 export type StatusBarMode = 'standard' | 'compact' | 'hidden';
 
-// 三档状态栏模式。没有新字段的旧存档继续读取 hideStatusBar；两者都没写过时沿用平台默认。
+// 三档状态栏模式。没有新字段的旧存档继续读取 hideStatusBar；两者都没写过时沿用平台默认：
+// iOS 全屏应用的系统状态栏（真实时间/电量）删不掉，默认隐藏 SullyOS 这条避免双显。
+// 必须用 ?? 而非 ||：显式 false（用户主动要显示）不能被平台默认 true 盖掉。
 // compact 会保留 SullyOS 时间/电量，但把它们放入顶部安全区，不再在安全区下方额外占一行。
 export const resolveStatusBarMode = (
     statusBarMode?: StatusBarMode,
@@ -152,15 +154,6 @@ export const resolveStatusBarMode = (
     }
     return (legacyHideStatusBar ?? platformDefaultHidden) ? 'hidden' : 'standard';
 };
-
-// 顶部时钟/电量条是否隐藏：外观「隐藏顶部时间栏」开关显式设过就听用户的；没设过(undefined)按平台默认——
-// iOS 全屏 PWA 系统状态栏(真实时间/电量)删不掉，默认隐藏 SullyOS 这条避免双显。
-// 必须用 ?? 而非 ||：显式 false（用户主动要显示）不能被平台默认 true 盖掉。
-// 只决定时钟/电量条；错误指示器、系统调试终端等与本开关无关，始终独立显示。
-export const isStatusBarHidden = (
-    hideStatusBar?: boolean,
-    platformDefaultHidden: boolean = isIOSStandaloneWebApp(),
-): boolean => hideStatusBar ?? platformDefaultHidden;
 
 const isTextEntryElement = (target: EventTarget | null): target is HTMLElement => {
     if (!(target instanceof HTMLElement)) return false;
@@ -216,6 +209,7 @@ const setRootLength = (key: string, value: string) => {
 const movesWithShell = (field: Element) => isAndroidDevice() && field.matches('.sully-chat-inputbar .sully-chat-textarea');
 
 let revealFrame = 0;
+let revealedHeight = 0;
 /** 可见范围变矮后，正在输入的框可能被挤到滚动区外面：等新高度排好版，再滚回可见范围。 */
 const revealFocusedField = () => {
     cancelAnimationFrame(revealFrame);
@@ -226,12 +220,16 @@ const revealFocusedField = () => {
     });
 };
 
+/** 双指放大时可视区按放大后的画面算，会比屏幕小，不是页面变矮；放大期间保持原来的布局，恢复后浏览器会再报一次尺寸。 */
+const isPinchZoomed = () => Math.abs((window.visualViewport?.scale ?? 1) - 1) > 0.01;
+
 /**
  * 整页被顶上去多少，页面就往下让多少（index.html 用它定位 body 和原生弹窗）。
  * 上顶不到八十几像素时 Safari 不理会 scrollTo，或者几十毫秒后又写回原来的位置（iOS 26.4 模拟器），
  * 只靠拉回顶部，页面顶上会缺一条、键盘上方会空一条。
  */
 const followVisibleTop = () => {
+    if (isPinchZoomed()) return;
     const viewport = window.visualViewport;
     // 写回之后 window.scrollY 也跟着变，但 fixed 元素仍差着整整 pageTop，不能再减
     setRootLength('--visible-page-top', `${isSoftKeyboardOpen() && viewport ? Math.max(0, Math.round(viewport.pageTop || 0)) : 0}px`);
@@ -239,7 +237,7 @@ const followVisibleTop = () => {
 
 /** keepBaseline：由键盘事件触发、窗口尺寸还没跟上时用，不把键盘上方那一截当成整屏高度记下来。 */
 const setViewportVars = (keepBaseline = false) => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || isPinchZoomed()) return;
     const shouldStabilizeHeight = isIOSStandaloneWebApp();
     // 转屏时宽高若不在同一次事件里更新，会读到「横屏的宽配竖屏的高」。这个高度记成基线，
     // 横屏就一直被判成弹着键盘，所以 iPhone 上的高度不超过这个宽度下的整屏高度。
@@ -323,7 +321,9 @@ const setViewportVars = (keepBaseline = false) => {
     const followWindow = nativeAndroidDvh && !invalidViewport && viewportOffsetTop === 0 && viewportHeight === innerHeight
         && fullAppHeight === innerHeight;
     const appHeight = followWindow ? '100dvh' : `${fullAppHeight}px`;
-    if (keyboardOpen && document.documentElement.style.getPropertyValue('--app-height') !== appHeight) revealFocusedField();
+    // 比较像素高度：安卓安装包里 --app-height 一直写着 100dvh，看不出变化
+    if (keyboardOpen && fullAppHeight !== revealedHeight) revealFocusedField();
+    revealedHeight = keyboardOpen ? fullAppHeight : 0;
     setRootLength('--app-height', appHeight);
     // 根页面只占可见高度；body 的额外 home 安全区仍可供外壳绘制，但不得撑出根滚动条。
     // 使用经过脏值保护的高度，不能把动画期 visualViewport 的 80px 直接拿来裁根页面。
@@ -336,8 +336,6 @@ const setViewportVars = (keepBaseline = false) => {
         : (shouldStabilizeHeight && baseline > minUsableHeight ? baseline : innerHeight);
     setRootLength('--visual-viewport-height', followWindow ? '100dvh' : `${usableViewportHeight}px`);
     followVisibleTop();
-    // 键盘避让统一由「app 高度跟随可视区」处理，置 0，避免各 App 再叠一层 padding。
-    setRootLength('--keyboard-inset', '0px');
     setRootLength('--standalone-safe-area-bottom', `${bottomSafeInset}px`);
     setRootLength('--standalone-safe-area-top', `${topSafeInset}px`);
     setRootLength('--standalone-safe-area-left', `${shouldStabilizeHeight ? sideInset('left') : 0}px`);

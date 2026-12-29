@@ -6,7 +6,7 @@
  */
 import { DEFAULT_PROXY_WORKER, isLegacyProxyWorkerUrl } from './proxyWorker';
 import { repoName } from './githubClient';
-import { sameAddress, stripUrlSecrets } from './urlSecrets';
+import { addressText, sameAddress, stripUrlSecrets } from './urlSecrets';
 import { isBifangBase } from './vrWorld/bifangConfig';
 
 type Reader = Pick<Storage, 'getItem'>;
@@ -29,7 +29,7 @@ const cloudBackupPlaces = (config: any): string[] => [
     config?.githubOwner || config?.githubToken ? `https://github.com/${config.githubOwner ? `${config.githubOwner}/${repoName(config)}`.toLowerCase() : ''}` : '',
 ];
 const GROUPS: readonly BackendGroup[] = [
-    { addresses: { sully_proxy_worker_url: [], sully_proxy_worker_url_v1: [] } }, // 联网代理：微博、小红书、音乐的 cookie，各服务的密钥
+    { addresses: { sully_proxy_worker_url_v1: [] } }, // 联网代理：微博、小红书、音乐的 cookie，各服务的密钥
     { addresses: { sullyos_custom_app_proxy_v1: ['url'] } }, // 自定义 App 的联网代理：代管的联网密钥
     { addresses: { 'qqBridge:wsUrl': [] }, secrets: ['qqBridge:token'] }, // QQ 桥接：令牌和聊天内容
     { addresses: { vr_po_base: [] }, secrets: ['vr_po_admin_token'] }, // 邮局：设备身份、信件、管理员口令
@@ -50,7 +50,7 @@ export const addressKeyOf = (secretKey: string): string | undefined =>
 const parse = (value: unknown): any => { try { return JSON.parse(String(value)); } catch { return undefined; } }; // 读不出来的没有地址可比
 const at = (path: readonly string[], value: unknown): unknown => path.length ? path.reduce((node, field) => node?.[field], parse(value)) : value;
 const placesOf = (path: BackendGroup['addresses'][string], value: unknown): unknown[] => typeof path === 'function' ? path(parse(value)) : [at(path, value)];
-const plain = (address: unknown) => typeof address === 'string' ? stripUrlSecrets(address).trim().replace(/\/+$/, '') : '';
+const plain = (address: unknown) => stripUrlSecrets(addressText(address)).trim().replace(/\/+$/, '');
 
 /** 应用自带的官方地址，不是谁的私人服务器，换成它不用问。 */
 const isOfficial = (url: string): boolean => {

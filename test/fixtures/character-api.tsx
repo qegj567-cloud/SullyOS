@@ -38,7 +38,7 @@ function Preview() {
         model: `demo-model-${g + 1}-${i + 1}`, stream: false, temperature: 0.85,
       }, group);
     });
-    os.setAvailableModels(['default-model', 'default-model-long-name-for-mobile-layout-review']);
+    os.saveModels?.(['default-model', 'default-model-long-name-for-mobile-layout-review']);
     requestSettingsFocus('api');
   };
   const seedLarge = () => {

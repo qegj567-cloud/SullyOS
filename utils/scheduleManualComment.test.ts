@@ -31,6 +31,7 @@ vi.mock('../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({ request
 vi.mock('../components/schedule/SystemAlarmDialog', () => ({ default: () => null }));
 
 import ScheduleApp from '../apps/ScheduleApp';
+import { ContractActivityProvider } from '../components/schedule/ContractActivityFooter';
 import { dismissGeneration } from './generationRuns';
 let host: HTMLDivElement, root: Root, fetcher: ReturnType<typeof vi.fn>;
 const status = () => document.querySelector('[role=status]')?.textContent;
@@ -52,7 +53,7 @@ const fill = async (label: string, value: string) => {
         field.dispatchEvent(new Event('input', { bubbles: true }));
     });
 };
-const mount = async () => { await act(async () => root.render(React.createElement(ScheduleApp))); await act(async()=>host.querySelector<HTMLButtonElement>('.tc-chooser-row')?.click()); };
+const mount = async () => { await act(async () => root.render(React.createElement(ContractActivityProvider, null, React.createElement(ScheduleApp)))); await act(async()=>host.querySelector<HTMLButtonElement>('.tc-chooser-row')?.click()); };
 const response = () => new Response(JSON.stringify({ choices: [{ message: { content: '<thinking>private</thinking>新的留言' } }] }));
 const event: Anniversary = { id: 'event', title: '纪念日测试', date: '2099-11-27', charId: 'role' };
 const task: Task = { id: 'todo', title: '读书', supervisorId: 'role', tone: 'strict', deadline: '2099-12-21', isCompleted: false, createdAt: 42 };

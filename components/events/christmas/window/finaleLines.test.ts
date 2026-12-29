@@ -4,7 +4,7 @@ import { companion, stroke } from './ink';
 import { initial, type Trip } from './trip';
 
 const t:Trip={...initial('pv'),round:3,stage:'end',ending:'minute',talk:{step:'snack',thought:'alone'}};
-const local=(patch:Partial<Trip>,special=false)=>finaleLines({...t,...patch},'同伴','一二三四五六七八',special);
+const local=(patch:Partial<Trip>)=>finaleLines({...t,...patch},'同伴','一二三四五六七八');
 
 describe('读完信后的窗画字幕',()=>{
     it('四个结局都有自己的开场，祝福短到能留在同一幅画上',()=>{
@@ -28,8 +28,8 @@ describe('读完信后的窗画字幕',()=>{
         expect(local({first:companion(mine,'纸飞机')})[0]).toContain('笔迹');
     });
     it('愿意和婉拒有各自的祝福，自由回答留在本地且不照抄',()=>{
-        const own=local({talk:{step:'snack',answer:'我想自己待着，不约了'}},true);
-        expect(own[2]).toBe(local({talk:{step:'snack',invitation:'no'}},true)[2]);
+        const own=local({talk:{step:'snack',answer:'我想自己待着，不约了'}});
+        expect(own[2]).toBe(local({talk:{step:'snack',invitation:'no'}})[2]);
         expect(own.join('')).not.toMatch(/明天|不约/);
         expect(local({talk:{step:'snack',thought:'holiday'}})[1]).not.toMatch(/寂寞|孤独/);
         expect(finaleLines(t,'同伴','特别特别特别长的玩家名字')[2]).not.toContain('特别');

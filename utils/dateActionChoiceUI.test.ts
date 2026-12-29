@@ -18,7 +18,7 @@ it.each(['', '  \n  '])('空白草稿 %j 使用合并按钮续写；失败可重
     try {
         await act(async () => root.render(React.createElement(DateSession, {
             char: { id: 'continue', name: '角色', dateAppearance: { preset: 'paper' } }, userProfile: { name: '用户' }, messages: [], peekStatus: '',
-            initialState: { draftInput: draft, isNovelMode: true }, onSendMessage: send, onReroll: vi.fn(), onExit: vi.fn(), onSettings: vi.fn(),
+            initialState: { draftInput: draft, isNovelMode: true }, onSendMessage: send, onReroll: vi.fn(), onExit: vi.fn(),
         } as any)));
         expect(host.querySelector('[aria-label="继续当前见面"]')).toBeNull();
         await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="展示输入框"]')!.click());
@@ -43,7 +43,7 @@ it.each(['direct', 'opening', 'resume'] as const)('%s 进入时输入框折叠�
     let root = createRoot(host);
     const props = { char: { id: 'guide', name: '角色', dateAppearance: { preset: 'paper' } }, userProfile: { name: '用户' }, messages: [],
         peekStatus: mode === 'opening' ? '角色正在读书。' : '', initialState: mode === 'resume' ? { draftInput: '保留草稿。', isNovelMode: true } : undefined,
-        onSendMessage: vi.fn(), onReroll: vi.fn(), onExit: vi.fn(), onSettings: vi.fn() } as any;
+        onSendMessage: vi.fn(), onReroll: vi.fn(), onExit: vi.fn() } as any;
     try {
         await act(async () => root.render(React.createElement(DateSession, props)));
         expect(host.querySelector('[aria-label="见面输入"]')).toBeNull();
@@ -68,7 +68,7 @@ it('点选只追加到草稿，补充后按发送；原有草稿不被覆盖', a
     try {
         await act(async () => root.render(React.createElement(DateSession, { char: { id: 'c', name: '角色', dateAppearance: { preset: 'paper' }, dateActionChoicesEnabled: true }, userProfile: { name: '用户' },
             messages: [{ id: 1, charId: 'c', role: 'assistant', type: 'text', content: '[happy] "茶好了。"', timestamp: 1, metadata: { dateActionChoices: choices } }], peekStatus: '',
-            initialState: { draftInput: '我先坐下。', isNovelMode: true }, onSendMessage: send, onReroll: vi.fn(), onExit: vi.fn(), onSettings: vi.fn(),
+            initialState: { draftInput: '我先坐下。', isNovelMode: true }, onSendMessage: send, onReroll: vi.fn(), onExit: vi.fn(),
         } as any)));
         expect(host.querySelector('[aria-label="行动建议"]')).toBeNull();
         await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === '查看行动建议')!.click());

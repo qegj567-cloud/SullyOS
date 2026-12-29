@@ -1,13 +1,10 @@
 import React from 'react';
-import { CharacterProfile, ApiPreset, APIConfig, CharacterBuff } from '../../types';
+import { CharacterProfile, CharacterBuff } from '../../types';
 import { useOS } from '../../context/OSContext';
-import { isScheduleFeatureOn } from '../../utils/scheduleGenerator';
 import ApiSlotEditor from '../settings/ApiSlotEditor';
 
 interface EmotionSettingsPanelProps {
     char: CharacterProfile;
-    apiPresets?: ApiPreset[];
-    addApiPreset?: (name: string, config: APIConfig, group?: string) => void;
     onSave?: (config: { enabled: boolean }) => void;
     onClearBuffs: () => void;
 }
@@ -29,7 +26,6 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
 }) => {
     const { apiConfig, updateApiConfig } = useOS();
     const buffs: CharacterBuff[] = char.activeBuffs || [];
-    const scheduleOn = isScheduleFeatureOn(char);
 
     return (
         <div className="space-y-4 pt-4 border-t border-slate-100 sully-chat-dialog-section">
@@ -37,18 +33,12 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
                 <div className="text-xs font-bold text-slate-700 mb-1 sully-chat-dialog-section-title">🎭 情绪 / 意识流 API</div>
             </div>
 
-            {!scheduleOn && (
-                <div className="text-xs leading-relaxed text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-lg px-3 py-2 sully-chat-dialog-callout">
-                    尚未选择日程风格。选择「生活系」或「意识系」后，情绪/意识流会自动启用。
-                </div>
-            )}
-
             <ApiSlotEditor
                 slotName="情绪副API"
                 value={apiConfig.emotionApi}
                 onCommit={(next) => {
                     updateApiConfig({ emotionApi: next });
-                    onSave?.({ enabled: isScheduleFeatureOn(char) });
+                    onSave?.({ enabled: true });
                 }}
                 followButtonLabel="清空并回退主 API"
                 globalScopeNotice="全局共用 · 修改后对所有角色的情绪与意识流评估生效"
@@ -81,11 +71,11 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
                         ))}
                     </div>
                 </div>
-            ) : scheduleOn ? (
+            ) : (
                 <div className="text-xs text-slate-500 text-center py-2 sully-chat-dialog-note">
                     暂无情绪状态 — 发几条消息后会自动生成
                 </div>
-            ) : null}
+            )}
         </div>
     );
 };

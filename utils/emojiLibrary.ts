@@ -159,14 +159,12 @@ export async function importSticker(
     group: EmojiCategory,
     newGroup: boolean,
     known: ReadonlyMap<string, { url: string; hash: string }>,
-    exclusiveCharacterId?: string,
-    workshop?: { project: Blob; pose: string; sully: boolean }
+    workshop?: { project: Blob; pose: string }
 ) {
-    // Workshop saves without a recipient are for the user's own pet. Re-check
+    // Workshop saves are for the user's own pet. Re-check
     // the folder inside the write transaction in case another tab shared it.
-    const personalWorkshop = !!workshop && !exclusiveCharacterId;
     const privateError = '表情分组已更改，请重新加入我的表情';
-    if (personalWorkshop && !isPrivateStickerGroup(group)) throw new Error(privateError);
+    if (workshop && !isPrivateStickerGroup(group)) throw new Error(privateError);
     let image: Blob | undefined;
     if (item.url === undefined) {
         const blob = await item.read();
@@ -179,7 +177,7 @@ export async function importSticker(
     return withSharedAssetLock('shared', async () => {
         const token = image ? (await putImageBlobDeduped(image)).token : item.url!;
         const source = workshop && image ? {
-            chibiSource: {version: 1 as const, projectRef: (await putImageBlobDeduped(workshop.project)).token, pose: workshop.pose, sully: workshop.sully}
+            chibiSource: {version: 1 as const, projectRef: (await putImageBlobDeduped(workshop.project)).token, pose: workshop.pose}
         } : {};
         const db = await openDB();
         return new Promise<{ name: string; duplicate: boolean }>((resolve, reject) => {
@@ -195,7 +193,7 @@ export async function importSticker(
                 request.onsuccess = () => {
                     const old = request.result as Emoji | undefined;
                     if (old) {
-                        if ((exclusiveCharacterId || personalWorkshop) && old.categoryId !== group.id) {
+                        if (workshop && old.categoryId !== group.id) {
                             findName(suffix + 1);
                             return;
                         }
@@ -228,13 +226,12 @@ export async function importSticker(
                     };
                 };
             };
-            if (exclusiveCharacterId || personalWorkshop) {
+            if (workshop) {
                 const lookup = cats.get(group.id);
                 lookup.onsuccess = () => {
                     const target: EmojiCategory = lookup.result || group;
-                    if (personalWorkshop ? !isPrivateStickerGroup(target) || (!lookup.result && !newGroup)
-                        : target.personalOnly || target.allowedCharacterIds?.length !== 1 || target.allowedCharacterIds[0] !== exclusiveCharacterId) {
-                        message = personalWorkshop ? privateError : '分组可用角色已变化，请检查专属表情分组';
+                    if (!isPrivateStickerGroup(target) || (!lookup.result && !newGroup)) {
+                        message = privateError;
                         tx.abort();
                     } else findName(1);
                 };

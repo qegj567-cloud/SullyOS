@@ -5,10 +5,10 @@ import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import JSZip from 'jszip';
-import { handleRequest, type Database, type Env, type PackageBucket, type Statement } from './index';
-import { readCustomAppPackage } from '../../../utils/customApps/package';
-import { packCustomApp } from '../../../utils/customApps/packageExport';
-import { parseCustomAppReviewList } from '../../../utils/customApps/review';
+import { canonicalPackage } from './canonical';
+import type { Database, Env, PackageBucket, Statement } from './common';
+import { handleRequest, stagePackage } from './index';
+import { customAppFingerprint, parseCustomAppReviewList } from '../../../utils/customApps/review';
 
 // 仓库里的 @types/node 还没有 node:sqlite，只声明用到的部分
 interface SQLiteDatabase {
@@ -97,7 +97,7 @@ export function rawEntries(zip: Uint8Array): Array<[name: string, text: string]>
 }
 
 /** 审核 Worker 收到这个 zip 之后存下、转发、发布的那一份。 */
-export const packedOf = async (zip: Uint8Array<ArrayBuffer>) => packCustomApp(await readCustomAppPackage(new Blob([zip])));
+export const packedOf = async (zip: Uint8Array<ArrayBuffer>) => (await canonicalPackage(zip)).packed;
 
 const databases: SQLiteDatabase[] = [];
 afterEach(() => { databases.splice(0).forEach(db => db.close()); vi.restoreAllMocks(); });
@@ -180,10 +180,12 @@ export function fixture(options: { token?: string; migrations?: number } = {}) {
     const stage = async (screenshotUrls: string[] = [], authorId: unknown = AUTHOR) => {
         const id = (0xf000 + ++messages).toString(16).padStart(32, '0');
         const bytesOf = async (res: Response) => new Uint8Array(await res.arrayBuffer());
-        const files = [await packedOf(await bytesOf(attachment())), ...await Promise.all(screenshotUrls.map(url => bytesOf(served.get(url)!())))];
+        const canonical = await canonicalPackage(await bytesOf(attachment()));
+        const files = [canonical.packed, ...await Promise.all(screenshotUrls.map(url => bytesOf(served.get(url)!())))];
         db.prepare(`INSERT INTO uploads (id, view_key, author_discord_id, kind, screenshots, files, created_at) VALUES (?, ?, ?, 'package', ?, ?, ?)`)
             .run(id, `view-${id}`, authorId, screenshotUrls.length, JSON.stringify(await Promise.all(files.map(hashOf))), Date.now());
-        for (const [index, bytes] of files.entries()) objects.set(`uploads/${id}/${index ? `shot-${index}` : 'package'}`, bytes);
+        await stagePackage(env, id, { ...canonical, fingerprint: await customAppFingerprint(canonical.pkg) });
+        for (const [index, bytes] of files.slice(1).entries()) objects.set(`uploads/${id}/shot-${index + 1}`, bytes);
         return id;
     };
     /** 送审再通过。authorId、notes、截图这些记在送审记录上，其余交给通过接口。 */

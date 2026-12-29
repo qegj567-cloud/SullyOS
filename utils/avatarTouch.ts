@@ -10,8 +10,6 @@ import { ContextBuilder } from './context';
 import { DB } from './db';
 import { ChatPrompts } from './chatPrompts';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
-import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
-import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { parseCallAssistantMessage, stripCallTextFormatting } from './callReplyFormat';
 import {
   DEFAULT_AVATAR_PERFORMANCE,
@@ -42,16 +40,16 @@ export interface AvatarTouchRequest {
 
 export interface AvatarTouchHit extends AvatarTouchRequest {
   zone: AvatarTouchZone;
-  /** Precise visual target; zone remains the backward-compatible reaction bucket. */
-  part?: AvatarTouchPart;
-  source: 'live2d-custom-region' | 'live2d-hit-area' | 'live2d-mesh' | 'live2d-bounds' | 'vrm-raycast' | 'portrait-bounds';
+  /** Precise visual target; zone is the reaction bucket. */
+  part: AvatarTouchPart;
+  source: 'live2d-custom-region' | 'live2d-hit-area' | 'live2d-mesh' | 'vrm-raycast' | 'portrait-bounds';
   rawAreas: string[];
 }
 
 export interface AvatarTouchRecord {
   id: string;
   zone: AvatarTouchZone;
-  part?: AvatarTouchPart;
+  part: AvatarTouchPart;
   rawAreas: string[];
   timestamp: number;
 }
@@ -85,16 +83,6 @@ const ZONE_LABELS: Record<AvatarTouchZone, string> = {
 
 export const avatarTouchZoneLabel = (zone: AvatarTouchZone): string => ZONE_LABELS[zone];
 
-const TOAST_ZONE_LABELS: Record<AvatarTouchZone, string> = {
-  head: '头发',
-  face: '脸颊',
-  hand: '手',
-  body: '肩膀',
-  other: '身边',
-};
-
-export const avatarTouchZoneToastLabel = (zone: AvatarTouchZone): string => TOAST_ZONE_LABELS[zone];
-
 const TOUCH_PART_LABELS: Record<AvatarTouchPart, string> = {
   hair: '头发',
   head: '头顶',
@@ -111,8 +99,8 @@ const TOUCH_PART_LABELS: Record<AvatarTouchPart, string> = {
 export const avatarTouchPartLabel = (part: AvatarTouchPart): string => TOUCH_PART_LABELS[part];
 
 export const avatarTouchTargetLabel = (
-  hit: Pick<AvatarTouchHit, 'zone' | 'part'>,
-): string => hit.part ? avatarTouchPartLabel(hit.part) : avatarTouchZoneToastLabel(hit.zone);
+  hit: Pick<AvatarTouchHit, 'part'>,
+): string => avatarTouchPartLabel(hit.part);
 
 export const normalizeCompanionDialogue = (raw: string, characterName = ''): string => {
   const escapedName = characterName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -137,7 +125,7 @@ export const createAvatarTouchRecord = (
 ): AvatarTouchRecord => ({
   id: `${timestamp}-${Math.random().toString(36).slice(2, 8)}`,
   zone: hit.zone,
-  ...(hit.part ? { part: hit.part } : {}),
+  part: hit.part,
   rawAreas: hit.rawAreas.slice(0, 8),
   timestamp,
 });
@@ -258,42 +246,6 @@ export const buildImmediateTouchPerformance = (zone: AvatarTouchZone): AvatarPer
   return { ...DEFAULT_AVATAR_PERFORMANCE, gesture: 'tilt', intensity: 0.5 };
 };
 
-export const buildAvatarTouchSystemPrompt = (
-  coreContext: string,
-  characterName: string,
-  userName: string,
-  hit: Pick<AvatarTouchHit, 'zone' | 'part' | 'rawAreas'>,
-  modelActions: AvatarTouchModelAction[] = [],
-): string => {
-  const actionList = modelActions.length
-    ? modelActions.slice(0, 60).map(formatAvatarTouchModelAction).join('\n')
-    : '（当前没有模型专属动作）';
-  return `${coreContext}
-
-### 桌面 Live2D 动作优先级
-- 表情只是叠加层，不是完整演出；必须同时给出肉眼可见的手势或身体反应。
-- 白名单中存在语义匹配的 [motion] 时优先选用；不能拿一个表情动作代替匹配的身体动作。
-- 物理触碰反馈的 intensity 通常应在 0.68-1.0；只有角色刻意压住反应时才使用更低数值。
-- 让头部 XYZ 与身体 XYZ 都参与：触碰值得回应时，应从 nod/shake/tilt/explain/wave/shy/lean-in/lean-back 中选，不要只给 idle/talk。
-
-### 当前面对面的触碰互动
-${userName}刚刚轻轻触碰了${characterName}的「${avatarTouchTargetLabel(hit)}」。
-模型命中区原名：${hit.rawAreas.length ? hit.rawAreas.join('、') : '自动识别区域'}。
-
-这是一次真实、低频的面对面互动。请直接以${characterName}本人回应：
-- 必须结合完整人设、你们的关系、近期对话与记忆，不要写成通用触摸玩偶台词。
-- 可以喜欢、害羞、意外、躲开、拒绝或生气；边界与亲密程度必须符合角色本人。
-- 只说自然的一至三句短台词，不要解释系统、模型、命中区或提示词。
-- 台词前先输出一条隐藏演出指令，格式：
-  [[AVATAR: emotion=happy; gesture=tilt; gaze=viewer; intensity=0.7]]
-- emotion 可用 neutral/happy/sad/angry/fearful/disgusted/surprised/calm/relaxed。
-- gesture 可用 idle/talk/nod/shake/tilt/explain/wave/shy/lean-in/lean-back。
-- 可按需附加 face=wink,blush 或 model_action=下列白名单ID；不合适就省略，禁止编造。
-
-模型专属动作白名单：
-${actionList}`;
-};
-
 const sanitizePerformanceActions = (
   performance: AvatarPerformanceDirection,
   allowedActionIds: Set<string>,
@@ -301,11 +253,9 @@ const sanitizePerformanceActions = (
   const modelAction = performance.modelAction && allowedActionIds.has(performance.modelAction)
     ? performance.modelAction
     : undefined;
-  const modelActions = performance.modelActions?.filter(id => allowedActionIds.has(id)).slice(0, 2);
   return {
     ...performance,
     ...(modelAction ? { modelAction } : {}),
-    ...(modelActions?.length ? { modelActions } : {}),
     ...(!modelAction ? { modelAction: undefined } : {}),
   };
 };
@@ -325,92 +275,6 @@ export const parseAvatarTouchReply = (
       new Set(allowedModelActions.map(action => action.id)),
     ),
   };
-};
-
-export const requestAvatarTouchReply = async (options: {
-  character: CharacterProfile;
-  user: UserProfile;
-  apiConfig: APIConfig;
-  hit: AvatarTouchHit;
-  modelActions?: AvatarTouchModelAction[];
-}): Promise<AvatarTouchReply> => {
-
-  const {
-    character,
-    user,
-    apiConfig,
-    hit,
-    modelActions = [],
-  } = options;
-  const baseUrl = apiConfig.baseUrl?.replace(/\/+$/, '');
-  if (!baseUrl) throw new Error('请先在设置中配置主聊天 API');
-
-  const [allMessages, emojis] = await Promise.all([
-    loadCharacterContextMessages(character),
-    DB.getEmojis().catch(() => []),
-  ]);
-  const recentMessages = allMessages
-    .filter(message => message.role === 'user' || message.role === 'assistant');
-  const eventText = `[面对面触碰互动] ${user.name || '用户'}轻轻触碰了你的${avatarTouchTargetLabel(hit)}。`;
-
-  await injectMemoryPalace(
-    character,
-    allMessages,
-    eventText,
-    user.name,
-  );
-  const lastInteractionTs = recentMessages[recentMessages.length - 1]?.timestamp;
-  const characterContextInput = { char: character, user, includeDetailedMemories: true, timeOptions: {
-      lastInteractionTs,
-      worldbookMessages: [
-        ...recentMessages.map(message => ({ role: message.role, content: message.content })),
-        { role: 'user', content: eventText },
-      ],
-    } };
-
-  // 历史图片按私聊同一预算收口，图多的角色不收会把请求体撑到几十上百 MB（iOS 直接杀网页进程）。
-  const apiMessages = await fitChatImagesToBudget(ChatPrompts.buildMessageHistory(
-    recentMessages,
-    recentMessages.length,
-    character,
-    user,
-    emojis,
-  ).apiMessages);
-  const systemPrompt = buildAvatarTouchSystemPrompt(
-    '',
-    character.name,
-    user.name || '用户',
-    hit,
-    modelActions,
-  );
-  const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiConfig.apiKey || 'sk-none'}`,
-    },
-    body: JSON.stringify({
-      model: apiConfig.model,
-      messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'offline.companion' }, [
-        { role: 'system', content: systemPrompt },
-        ...apiMessages,
-        { role: 'user', content: eventText },
-      ])),
-      temperature: 0.9,
-      max_tokens: MIN_FIXED_OUTPUT_TOKENS,
-      stream: false,
-    }),
-    __sullyFixedOutputLimit: true,
-  }, 1, 45_000, {
-    appName: '触感陪伴',
-    charId: character.id,
-    charName: character.name,
-    purpose: '角色触碰回应',
-  });
-  const reply = parseAvatarTouchReply(data?.choices?.[0]?.message, modelActions)
-    || parseAvatarTouchReply({ content: extractContent(data) }, modelActions);
-  if (!reply) throw new Error('主模型未返回可显示的触碰回应');
-  return reply;
 };
 
 export const buildAvatarTouchReactionPackPrompt = (
@@ -713,15 +577,7 @@ export const parseAvatarTouchReactionPackPartial = (
   return pack;
 };
 
-export const parseAvatarTouchReactionPack = (
-  raw: unknown,
-  zones: AvatarTouchZone[],
-  allowedModelActions: AvatarTouchModelAction[] = [],
-  voiceLanguage = '',
-): AvatarTouchReactionPack | null => {
-  const pack = parseAvatarTouchReactionPackPartial(raw, zones, allowedModelActions, voiceLanguage);
-  return zones.every(zone => pack[zone]?.length) ? pack : null;
-};
+const REACTIONS_PER_ZONE = 4;
 
 export const requestAvatarTouchReactionPack = async (options: {
   character: CharacterProfile;
@@ -729,7 +585,6 @@ export const requestAvatarTouchReactionPack = async (options: {
   apiConfig: APIConfig;
   zones: AvatarTouchZone[];
   modelActions?: AvatarTouchModelAction[];
-  reactionsPerZone?: number;
   voiceLanguage?: string;
   outputMode?: AvatarTouchPackOutputMode;
   signal?: AbortSignal;
@@ -741,7 +596,6 @@ export const requestAvatarTouchReactionPack = async (options: {
     apiConfig,
     zones,
     modelActions = [],
-    reactionsPerZone = 4,
     voiceLanguage = '',
     outputMode = 'full',
   } = options;
@@ -758,12 +612,9 @@ export const requestAvatarTouchReactionPack = async (options: {
     .filter(message => message.role === 'user' || message.role === 'assistant');
   const eventText = `[桌面触摸设置] ${user.name || '用户'}选择了一次性生成${selectedZones.map(avatarTouchZoneLabel).join('、')}的反馈包。`;
   const lastInteractionTs = recentMessages[recentMessages.length - 1]?.timestamp;
-  const characterContextInput = { char: character, user, includeDetailedMemories: true, timeOptions: {
+  // 反馈包不跑召回；清掉共享角色对象上别处留下的召回。
+  const characterContextInput = { char: { ...character, memoryPalaceInjection: '' }, user, includeDetailedMemories: true, timeOptions: {
       lastInteractionTs,
-      worldbookMessages: [
-        ...recentMessages.map(message => ({ role: message.role, content: message.content })),
-        { role: 'user', content: eventText },
-      ],
     } };
 
   // 历史图片按私聊同一预算收口，图多的角色不收会把请求体撑到几十上百 MB（iOS 直接杀网页进程）。
@@ -774,14 +625,13 @@ export const requestAvatarTouchReactionPack = async (options: {
     user,
     emojis,
   ).apiMessages);
-  const boundedReactionCount = Math.max(3, Math.min(6, reactionsPerZone));
   const systemPrompt = buildAvatarTouchReactionPackPrompt(
     '',
     character.name,
     user.name || '用户',
     selectedZones,
     modelActions,
-    boundedReactionCount,
+    REACTIONS_PER_ZONE,
     voiceLanguage,
     outputMode,
   );
@@ -818,13 +668,13 @@ export const requestAvatarTouchReactionPack = async (options: {
     purpose: '一次性生成桌面触摸反馈包（不重试）',
   });
   const pack = parseAvatarTouchReactionPackPartial(data, selectedZones, modelActions, voiceLanguage);
-  const incompleteZones = selectedZones.filter(zone => (pack[zone]?.length || 0) < boundedReactionCount);
+  const incompleteZones = selectedZones.filter(zone => (pack[zone]?.length || 0) < REACTIONS_PER_ZONE);
   if (incompleteZones.length) {
     const details = incompleteZones
-      .map(zone => `${avatarTouchZoneLabel(zone)} ${(pack[zone]?.length || 0)}/${boundedReactionCount}`)
+      .map(zone => `${avatarTouchZoneLabel(zone)} ${(pack[zone]?.length || 0)}/${REACTIONS_PER_ZONE}`)
       .join('、');
     throw new Error(`模型回复不完整：${details}。本次未保存，请重试`);
   }
-  selectedZones.forEach(zone => { pack[zone] = pack[zone]!.slice(0, boundedReactionCount); });
+  selectedZones.forEach(zone => { pack[zone] = pack[zone]!.slice(0, REACTIONS_PER_ZONE); });
   return pack;
 };

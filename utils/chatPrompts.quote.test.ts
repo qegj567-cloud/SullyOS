@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ChatPrompts } from './chatPrompts';
-import { cleanApiMessages } from './chatRequestPayload';
+import { cleanApiMessages } from './promptMessageCleanup';
 
 // 锁住「翻译模式下引用回复, 角色只看到引用、看不到用户实际回复」的修复。
 //

@@ -124,7 +124,6 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     const [searchQuery, setSearchQuery] = useState('');
     const [searchTab, setSearchTab] = useState<SearchTab>('all');
     const [owner, setOwner] = useState('');
-    const [searchHydrating, setSearchHydrating] = useState(false);
     const [page, setPage] = useState(0);
     const [loading, setLoading] = useState(true);
     const [resolving, setResolving] = useState(false);
@@ -226,31 +225,6 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         });
         return () => { cancelled = true; };
     }, [activeTab, page, visibleItems.map(item => item.id).join('|')]);
-
-    useEffect(() => {
-        if (!searchActive) {
-            setSearchHydrating(false);
-            return;
-        }
-        const unresolvedLegacyItems = chatItems.filter(item => !item.snapshot && !resolvedItems[item.id]);
-        if (!unresolvedLegacyItems.length) {
-            setSearchHydrating(false);
-            return;
-        }
-        let cancelled = false;
-        setSearchHydrating(true);
-        Promise.all(unresolvedLegacyItems.map(resolveContentFavorite)).then(results => {
-            if (cancelled) return;
-            setResolvedItems(previous => {
-                const next = { ...previous };
-                results.forEach(result => { next[result.favorite.id] = result; });
-                return next;
-            });
-        }).finally(() => {
-            if (!cancelled) setSearchHydrating(false);
-        });
-        return () => { cancelled = true; };
-    }, [searchActive, chatItems]);
 
     const stopPlayback = useCallback(() => {
         audioRef.current?.pause();
@@ -375,7 +349,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                             {plainChatText(message.content) || '（无文字内容）'}
                         </p>
                     ) : missing ? (
-                        <p className="mt-2 text-[12px] text-rose-700">旧版收藏没有可恢复的内容</p>
+                        <p className="mt-2 text-[12px] text-rose-700">此收藏没有可恢复的内容</p>
                     ) : (
                         <p className="mt-2 text-[12px] text-slate-600">正在读取原消息…</p>
                     )}
@@ -493,7 +467,6 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         <div className="favorites-root" style={hidden ? { visibility: 'hidden' } : undefined}>
             <style>{`
                 .favorites-root { position: fixed; inset: 0; padding: 0 var(--safe-right, 0px) 0 var(--safe-left, 0px); z-index: 1650; overflow: hidden; color: #172033; background: #f4f1eb; font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", sans-serif; animation: favoritesEnter .22s ease-out both; }
-                :where(html[data-sully-short] body.ios-keyboard-open) .favorites-root { max-height: var(--visual-viewport-height, 100dvh); }
                 .favorites-shell { height: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; }
                 .favorites-list { scrollbar-width: none; }
                 .favorites-list::-webkit-scrollbar { display: none; }
@@ -547,7 +520,6 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                                 setSearchQuery(value);
                             }} aria-label="搜索聊天和语音收藏" placeholder="搜索聊天、语音原文或译文"
                                 inputClassName="w-full h-10 rounded-xl border border-slate-900/10 bg-white/80 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-300 focus:bg-white" />
-                            {searchHydrating && <p className="mt-1.5 px-1 text-xs text-slate-600">正在补读旧版收藏…</p>}
                         </div>
                     )}
                     <div className="grid grid-cols-3 gap-1.5 mt-2 rounded-2xl bg-slate-900/5 p-1" role="tablist" aria-label="收藏分类">
@@ -572,8 +544,6 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                 <main className="favorites-list flex-1 min-h-0 overflow-x-hidden overflow-y-auto">
                     {loading ? (
                         <div className="h-full grid place-items-center text-sm text-slate-600">正在整理收藏…</div>
-                    ) : searchActive && searchHydrating && visibleItems.length === 0 ? (
-                        <div className="h-full min-h-64 grid place-items-center text-center px-8 text-sm text-slate-600">正在补读旧版收藏…</div>
                     ) : visibleItems.length === 0 ? (
                         <div className="h-full min-h-64 grid place-items-center text-center px-8">
                             <div>

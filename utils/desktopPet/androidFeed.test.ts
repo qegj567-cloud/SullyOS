@@ -66,7 +66,7 @@ it('退到桌面后投喂，回执丢失只补发结果，重复通知不再扣�
 
 it.each([
     [{...food,expiresAt:Date.now()-1000},'操作已失效'],
-    [{...food,price:999},'点心已变，请重新选择'],
+    [{...food,price:999,expiresAt:Number.MAX_SAFE_INTEGER},'点心已变，请重新选择'],
 ])('过期或变价时不扣币，回传固定提示',async(cmd,error)=>{
     const before=await stored();
     bridge.claim.mockResolvedValueOnce(cmd);

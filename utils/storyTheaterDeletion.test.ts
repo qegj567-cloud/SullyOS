@@ -74,7 +74,7 @@ describe('删除整个剧情', () => {
             metadata: { source: 'story_theater', theaterId: story.id, theaterMirrorIds: { [ACTOR_ID]: chat } } });
         messageIds.push(chat, legacy, central);
 
-        expect((await deleteStoryTheaterData(story)).deletedMessageCount).toBe(1);
+        await deleteStoryTheaterData(story);
         expect(await DB.getMessageById(central)).toBeNull();
         expect((await DB.getMessageById(chat))?.content).toBe('日常私聊');
         expect((await DB.getMessageById(legacy))?.content).toBe('角色侧原文');
@@ -99,7 +99,7 @@ describe('删除整个剧情', () => {
 
         const result = await deleteStoryTheaterData(entryA);
 
-        expect(result).toEqual({ deletedMessageCount: 2, deletedVectorCount: 1, remoteVectorDeleteFailures: 0 });
+        expect(result).toEqual({ remoteVectorDeleteFailures: 0 });
         expect((await DB.getStoryTheaters()).map(item => item.id)).not.toContain(entryA.id);
         expect((await DB.getStoryTheaters()).map(item => item.id)).toContain(entryB.id);
         expect(await DB.getMessagesByCharId(storyTheaterThreadId(entryA.id), true)).toHaveLength(0);

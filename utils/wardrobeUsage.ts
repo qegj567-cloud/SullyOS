@@ -20,11 +20,10 @@ const psyche = (v: any) => ({styleId:v.styleId,customCss:css(v.customCss || ''),
 
 /** Resolve local asset representations only. Never download an author's remote images
  * just to add a badge. Cache reads for the selected character and visible cards. */
-export function createWardrobeUsageReader(theme: OSTheme, char: CharacterProfile | undefined, activeBubble: ChatTheme, icons: Record<string,string>, normalizeAsset?: (value:string)=>Promise<string>, collaborationAppearance?:CollaborationAppearance): WardrobeUsageReader {
+export function createWardrobeUsageReader(theme: OSTheme, char: CharacterProfile | undefined, activeBubble: ChatTheme, icons: Record<string,string>, collaborationAppearance?:CollaborationAppearance): WardrobeUsageReader {
  const strings = new Map<string,Promise<string>>();
  const normalizeString = (value:string):Promise<string> => {
   if (!strings.has(value)) strings.set(value,(async()=>{
-   if(normalizeAsset)return normalizeAsset(value);
    if(value.startsWith('blobref:'))return resolveRefToDataUrl(value);
    if(value.startsWith('blob:') || /^\/(?!\/)[^\s"\'<> {}]+$/.test(value)) {
     const response=await fetch(value);if(!response.ok)throw Error('Local asset unavailable');

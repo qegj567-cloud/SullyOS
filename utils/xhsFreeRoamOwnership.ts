@@ -41,35 +41,6 @@ export const extractPublishedNoteId = (result: any): string => {
     );
 };
 
-/** 从本地活动历史恢复已经确认属于当前角色的笔记。 */
-export const collectPersistedOwnedNotes = (
-    activities: XhsActivityRecord[],
-    author: string,
-): PersistedOwnedXhsNote[] => {
-    const seen = new Set<string>();
-    const notes: PersistedOwnedXhsNote[] = [];
-
-    for (const activity of activities) {
-        if (activity.actionType !== 'post' || activity.result !== 'success') continue;
-        const noteId = firstNonEmptyString(activity.content.noteId);
-        if (!noteId || seen.has(noteId)) continue;
-        seen.add(noteId);
-        notes.push({
-            noteId,
-            title: activity.content.title || '无标题',
-            desc: activity.content.body || '',
-            author,
-            authorId: '',
-            likes: 0,
-            collects: 0,
-            commentCount: 0,
-            shareCount: 0,
-        });
-    }
-
-    return notes;
-};
-
 /** 将旧版活动记录中已经保存过 note_id 的帖子迁移到独立角色主页。 */
 export const collectOwnedPostsFromActivities = (
     activities: XhsActivityRecord[],
@@ -114,7 +85,6 @@ export const ownedPostToNote = (post: XhsOwnedPost, author: string): PersistedOw
 export const mergeOwnedNotes = (
     localNotes: any[],
     profileNotes: any[],
-    includeUnknownProfileNotes = true,
 ): any[] => {
     const merged = new Map<string, any>();
     for (const note of localNotes) {
@@ -123,8 +93,7 @@ export const mergeOwnedNotes = (
     }
     for (const note of profileNotes) {
         const noteId = firstNonEmptyString(note?.noteId, note?.note_id, note?.id);
-        if (!noteId) continue;
-        if (!includeUnknownProfileNotes && !merged.has(noteId)) continue;
+        if (!merged.has(noteId)) continue;
         merged.set(noteId, { ...(merged.get(noteId) || {}), ...note, noteId });
     }
     return [...merged.values()];

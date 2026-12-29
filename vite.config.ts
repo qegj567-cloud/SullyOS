@@ -6,11 +6,11 @@ import { bakeVoiceMiddleware } from './server/bake-voice-middleware';
 import { staticCachePlugin } from './scripts/static-cache-build';
 import { homeResourcePacksPlugin } from './scripts/home-resource-packs.mjs';
 import { startupRecoveryPlugin } from './scripts/startup-recovery-plugin';
+import { browserCompatPlugin } from './scripts/browser-compat-plugin';
 import { customAppSandboxPlugin } from './scripts/custom-app-sandbox-plugin';
 import { pageBuildMetadataPlugin } from './scripts/build-metadata';
 import { APP_VERSION_TAG } from './utils/appVersion';
 import { CANARY_BASE, CANARY_HOST, releaseUpdateVersion } from './utils/releaseChannel';
-import { tikhubMiddleware } from './server/tikhub-middleware';
 import { installDoubaoAsrRelay } from './server/doubao-asr-middleware';
 
 // MiniMax 国服 / 海外是两套域名，前端每个请求都带 X-MiniMax-Region 头说明走哪边。
@@ -107,6 +107,7 @@ const buildConfig = (mode: string, env: Record<string, string>): UserConfig => (
       configurePreviewServer(server) { installDoubaoAsrRelay(server.httpServer as HttpServer); },
     },
     homeResourcePacksPlugin(),
+    browserCompatPlugin(),
     startupRecoveryPlugin(appBuildId, releaseChannel, CANARY_HOST),
     pageBuildMetadataPlugin({ buildId: appBuildId, branch: gitInfo.branch, commit: gitInfo.commit, time: buildTime }),
     react(),
@@ -116,7 +117,6 @@ const buildConfig = (mode: string, env: Record<string, string>): UserConfig => (
       name: 'bake-voice-middleware',
       configureServer(server) {
         server.middlewares.use('/api/minimax/bake-voice', bakeVoiceMiddleware);
-        server.middlewares.use('/api/friend-feed/tikhub', tikhubMiddleware);
       },
     },
   ],

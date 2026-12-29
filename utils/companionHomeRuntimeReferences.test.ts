@@ -9,7 +9,6 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).toContain('requestAvatarTouchReactionPack');
     expect(source).toContain('avatarTouchTargetLabel(hit)');
     expect(source).toContain('reactions[cursor % reactions.length]');
-    expect(source).not.toContain('requestAvatarTouchReply');
     expect(source).not.toContain('DB.saveMessage');
   });
   it('makes one touch-pack model attempt without retry or an artificial 60s cutoff', () => {
@@ -116,7 +115,6 @@ describe('CompanionHome touch request boundaries', () => {
     const source = readFileSync(path.resolve(__dirname, '../components/os/CompanionHome.tsx'), 'utf8');
     const appearanceSource = readFileSync(path.resolve(__dirname, '../apps/Appearance.tsx'), 'utf8');
     const frameSource = readFileSync(path.resolve(__dirname, '../components/os/companionFrameStyles.ts'), 'utf8');
-    const layoutSource = readFileSync(path.resolve(__dirname, '../components/os/companionLayoutStyles.ts'), 'utf8');
     const backupSource = readFileSync(path.resolve(__dirname, './desktopSkinBackup.ts'), 'utf8');
 
     expect(source).toContain('data-companion-frame={frameStyle}');
@@ -148,9 +146,6 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).toContain('companion-dock-primary-frame');
     expect(source).toContain('companion-dock-primary-core');
     expect(source).toContain('companion-dock-primary-glyph');
-    expect(source).toContain("[data-companion-frame='magazine'] .companion-dock-primary-frame");
-    expect(source).toContain("[data-companion-frame='archive'] .companion-dock-primary-frame");
-    expect(source).toContain("[data-companion-frame='idol'] .companion-dock-primary-frame");
     expect(source).toContain('aria-label="打开全部功能"');
     for (const id of ['tech', 'otome', 'cat', 'magazine', 'archive', 'idol']) {
       expect(frameSource).toContain(`id: '${id}'`);
@@ -159,8 +154,6 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).not.toContain('top-[31%] h-[48vw]');
     expect(appearanceSource).not.toContain('data-testid="companion-frame-style-picker"');
     for (const id of ['mobilegame', 'storycard', 'editorial']) expect(frameSource).not.toContain(`id: '${id}'`);
-    expect(layoutSource).toContain("id: 'stage'");
-    for (const id of ['focus', 'mini']) expect(layoutSource).not.toContain(`id: '${id}'`);
     expect(backupSource).toContain("'companion_frame_style_v1'");
     expect(backupSource).toContain("'companion_layout_v1'");
   });
@@ -403,7 +396,6 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).toContain('精调仅修改当前句，不会清空动作编排');
     expect(source).toContain('data-testid="companion-generate-startup-performance"');
     expect(source).toContain('data-testid="companion-save-startup"');
-    expect(source).not.toContain('requestCompanionStartupDraft');
     expect(source).not.toContain('data-testid="companion-generate-startup"');
     expect(source).toContain('中文原文（界面显示）');
     expect(source).toContain('语音译文（实际朗读）');
@@ -482,7 +474,6 @@ describe('CompanionHome touch request boundaries', () => {
     expect(companionDirectorSource).toContain('充分调动头部 XYZ、身体 XYZ 和手臂');
     expect(source).toContain('kind: action.kind');
     expect(source).toContain('tags: action.tags');
-    expect(startupSource).toContain('不要替桌面主题说话');
     expect(tamagotchiSource).not.toContain('POKE_FALLBACK');
   });
 });

@@ -756,7 +756,7 @@ export default function DesktopPetApp() {
                         <button aria-label="关闭更多" type="button" onClick={closeMore}><X size={19}/></button>
                     </div>
                     {hasAndroidPet() && <AndroidPetControl char={released && char ? onStage(char) : undefined}
-                        members={active} state={state} size={scalePx} loading={!!loadingLook}/>}
+                        members={active} state={state} size={scalePx}/>}
                     {char?.chibiStudio?.vectorPet?.project && <>
                         <div className="pet-tide-row">桌宠形象<span><b>{char.name}</b></span></div>
                         <div className="pet-tide-segments" role="group" aria-label="桌宠形象">

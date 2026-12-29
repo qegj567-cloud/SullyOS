@@ -5,7 +5,7 @@ import {expect,it,vi} from 'vitest';
 import type {UserProfile} from '../../types';
 import {DB} from '../db';
 import {emptyPets,PET_STATE_KEY} from './state';
-import {readPets} from './store';
+import {readPets} from './petSubscription';
 import {localReaction} from './localReactions';
 import {selfPetCharacter} from './self';
 import VoiceWorkshop from '../../components/desktopPet/VoiceWorkshop';

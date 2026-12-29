@@ -112,7 +112,7 @@ HealthKit 不需要单独申请，在 App ID 上打开 HealthKit 能力即可。
 
 ### 读取范围
 
-只读四类：睡眠、步数、活动消耗、体能训练，基本替代手环截图识别。`Info.plist` 只有 `NSHealthShareUsageDescription`，没有写入的说明；entitlements 只有 `com.apple.developer.healthkit`，不要临床记录。`UIRequiredDeviceCapabilities` 不加 `healthkit`，免得不支持的设备装不了整个应用。
+只读四类：睡眠、步数、活动消耗、体能训练，基本替代手环截图识别。`Info.plist` 除读取说明 `NSHealthShareUsageDescription` 外，还要有写入说明 `NSHealthUpdateUsageDescription`：应用不写入，系统也不会显示它，但开了 HealthKit 能力，缺这条苹果会拒收上传的包；entitlements 只有 `com.apple.developer.healthkit`，不要临床记录。`UIRequiredDeviceCapabilities` 不加 `healthkit`，免得不支持的设备装不了整个应用。
 
 系统不告诉 App 读取权限是否被拒，被拒只表现为没有数据。所以界面不写「已授权」，没有数据时给一句中性的说明，指向「健康」App 的「个人资料 › 隐私 › App」。系统设置里也能改，但路径随系统版本变，健康 App 里这条是苹果支持文档一直在用的。用户还可以只允许最近一段时间的数据，App 同样分辨不出来。
 

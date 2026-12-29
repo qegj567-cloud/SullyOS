@@ -396,7 +396,7 @@ describe('private chat input controls', () => {
         const show = (hideBuffs = false, id = 'first') => act(() => root.render(React.createElement(ChatHeader, {
             activeCharacter: { id, name: '小雪', description: '雪团子', chatShowRemark: true, avatar: '', activeBuffs },
             selectionMode: false, selectedCount: 0, onCancelSelection: vi.fn(),
-            isTyping: false, isSummarizing: false, lastTokenUsage: 1234, hideBuffs,
+            lastTokenUsage:1234, hideBuffs,
             onClose: vi.fn(), onTriggerAI: vi.fn(), onShowCharsPanel: switchChat,
         })));
         show();
@@ -440,7 +440,7 @@ describe('private chat input controls', () => {
             act(() => root.render(React.createElement(ChatHeader, {
                 activeCharacter: { id: 'test', name: 'Test', avatar: '', activeBuffs },
                 selectionMode: false, selectedCount: 0, onCancelSelection: vi.fn(),
-                isTyping: false, isSummarizing: false, lastTokenUsage: null,
+                lastTokenUsage:null,
                 onClose: vi.fn(), onTriggerAI: vi.fn(), onShowCharsPanel: vi.fn(),
             })));
             const list = container.querySelector<HTMLElement>('.sully-chat-buffs > div')!;
@@ -465,7 +465,7 @@ describe('private chat input controls', () => {
         const headerProps: React.ComponentProps<typeof ChatHeader> = {
             activeCharacter: { id: 'test', name: 'Test', avatar: '' },
             selectionMode: false, selectedCount: 0, onCancelSelection: vi.fn(),
-            isTyping: false, isSummarizing: false, lastTokenUsage: null,
+            lastTokenUsage:null,
             onClose: vi.fn(), onTriggerAI: vi.fn(), onShowCharsPanel: vi.fn(),
         };
         for (const headerAlign of ['left', 'center'] as const) {

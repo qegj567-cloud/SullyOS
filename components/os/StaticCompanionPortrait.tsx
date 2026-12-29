@@ -12,8 +12,6 @@ interface StaticCompanionPortraitProps {
   value?: string;
   characterName: string;
   spriteConfig?: { scale: number; x: number; y: number };
-  /** Accepted for callers that track expressions; the image must not be keyed/remounted by it. */
-  expressionKey?: string;
   touchEnabled?: boolean;
   onAvatarTouch?: (hit: AvatarTouchHit) => void;
   surfaceLabel?: string;

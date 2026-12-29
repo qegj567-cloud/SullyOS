@@ -146,12 +146,8 @@ export function ackStoppedReplyReceipts(
     if (changed) writeStore(receipts);
 }
 
-/** 清理指定角色（或全部）的本地停止回执（删角色 / 重置时调用）。 */
-export function clearStoppedReplyReceipts(charId?: string): void {
-    if (!charId) {
-        writeStore({});
-        return;
-    }
+/** 清理指定角色的本地停止回执（删角色时调用）。 */
+export function clearStoppedReplyReceipts(charId: string): void {
     const receipts = read();
     let changed = false;
     for (const [uuid, receipt] of Object.entries(receipts)) {

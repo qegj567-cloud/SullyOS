@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 28, 2026
+Last updated: December 29, 2026
 
 This document is an English translation of the Chinese-language Privacy Policy (隐私政策). In the event of any discrepancy between the two versions, the Chinese version prevails to the extent permitted by applicable law.
 
@@ -46,7 +46,7 @@ You decide whether to enable each of the services listed in this section, and ea
   - **Access keys:** When a custom app needs you to provide an access key for a service, SullyOS collects it from you and stores it on your device. The key is sent only to the host that the custom app has registered for it and is not made available to the custom app.
   - **Available to characters:** A custom app may register, in its installation package, shortcuts that characters can initiate; only reviewed custom apps may directly write a piece of status text, whose content is decided by the custom app and may include data you have authorized it to read or content it has retrieved over the network. After you turn on "供角色使用" (Available to Characters) for a character or group chat in the App Manager, the name of the custom app, the names, descriptions and parameter names of its shortcuts, and the status text it has written are sent, as part of the prompt, to the chat endpoint you have configured with every generation in that chat; if you have enabled Proactive Messages, this content is also uploaded with the cloud snapshot to your self-hosted Proactive Messages backend, which sends it to that chat endpoint. This switch is off by default; you can turn it off at any time and can also clear the status text in the App Manager. Content a character fills in when initiating a shortcut is first kept in the chat message and is handed to the custom app only after you tap "打开" (Open) on the message card.
 - **Memory retrieval and remote vector stores:** After you configure an embedding or rerank endpoint or a remote vector database (such as Supabase), the client sends it memory text snippets or the corresponding vector data.
-- **Text-to-speech and speech recognition:** After you enable voice read-aloud or in-call speech recognition, the client sends the text to be synthesized or microphone recordings to the relevant speech provider.
+- **Text-to-speech and speech recognition:** After you enable voice read-aloud or in-call speech recognition, the client sends the text to be synthesized or microphone recordings to the relevant speech provider. When you manually refresh the list of text-to-speech models, the client queries the selected provider directly for available models and does not send chat content, voice selections or recordings. The public model catalogs of Fish Audio and MiniMax require no key; if ElevenLabs requires authentication, the ElevenLabs key you have configured is used.
 - **Web search and note syncing:** After you enable web search or the Notion or Feishu (飞书, Lark) integration, the client sends search keywords, or the diary and note content you designate for reading, writing or syncing.
 - **Food and drink ordering:** After you enable the McDonald's or Luckin Coffee ordering integration, the client sends order queries and order requests to the developer open platform of the relevant brand.
 - **Custom tools and local bridges:** When you connect to an MCP tool server or local bridge program you have added yourself, the client sends tool call parameters and authentication credentials to the address you entered.
@@ -93,7 +93,7 @@ The data collected by usage analytics is limited to:
 - The page paths visited (with URL query parameters and fragments removed) and the referring domain.
 - Predefined feature interaction events and fixed enumerated properties (for example, that a feature was turned on, or which category of error cause an operation falls under).
 - An overview of configuration and scale at app launch, including the options selected for appearance and feature switches and the statistical range into which the amount of local data falls (such as a range for the number of memories or for storage used).
-- App version, screen size, system language, and browser and operating system type.
+- App version and build date, screen size, system language, browser and operating system type, and the version range of the browser engine (not the full version number).
 - The country or region inferred from the truncated IP address (accurate only to the level of country or region, such as mainland China, Hong Kong (China) or Japan).
 - Page load performance timings for the web version.
 

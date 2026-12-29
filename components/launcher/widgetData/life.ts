@@ -90,7 +90,7 @@ function useWidgetRead<T>(key: string | null, read: () => Promise<T>, events: re
 }
 
 /**
- * 今天（设备日期）花了多少、日预算多少。今天的支出从流水自己算：存钱罐里的 todaySpent 只在打开存钱罐时按天重置，不准。
+ * 今天（设备日期）花了多少、日预算多少。今天的支出从流水现算。
  * 流水表没有按日期的索引，只能整表读。
  */
 export function useBankToday(staticPreview: boolean): WidgetBankToday | undefined {
@@ -143,7 +143,7 @@ export function useHotNews(staticPreview: boolean, count: number): WidgetHotNews
     return staticPreview ? preview : value;
 }
 
-export type WidgetListening = Pick<CharCurrentListening, 'songName' | 'artists' | 'vibe'>;
+type WidgetListening = Pick<CharCurrentListening, 'songName' | 'artists' | 'vibe'>;
 
 /**
  * 角色此刻在听的歌（computeCurrentListening，纯计算不联网），要角色今天（角色时区）的完整日程。
@@ -196,7 +196,7 @@ export function useLatestRoomNote(charId: string | undefined, staticPreview: boo
     return staticPreview ? preview : value;
 }
 
-export interface WidgetGalleryPhoto { url: string; review: string }
+interface WidgetGalleryPhoto { url: string; review: string }
 
 /**
  * 角色相册里这一小时的那张（挑法见 hourlyPickIndex）。只把挑中的那条留在 state 里。

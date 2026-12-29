@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DB } from '../db';
+import { DB, openDB } from '../db';
 import { applyRelationshipDeltas, buildOwnWorldHistory, rollbackWorldBeat, rerollWorldCharBeat } from './engine';
 import { applyBeatToThreads } from './threads';
 import type { WorldProfile, WorldEpisode, WorldCharBeat } from '../../types';
@@ -18,6 +18,7 @@ const world = (id: string): WorldProfile => ({ id, name: '镇', worldview: '', m
     storyClock: 1, memberIds: ['a', 'b'], npcs: [], houses: [], relationships: [{ fromId: 'a', toId: 'b', value: 100, label: '旧标签' }], createdAt: 0, updatedAt: 0 });
 const episode = (id: string): WorldEpisode => ({ id: id + '-ep', worldId: id, round: 1, storyTime: '第1天中午', trigger: 'observe', createdAt: 1,
     summary: '旧梗概', beats: [beat()], relationshipsBefore: [{ fromId: 'a', toId: 'b', value: 98, label: '朋友' }] });
+const saveEpisode = async (ep: WorldEpisode) => { (await openDB()).transaction('world_episodes', 'readwrite').objectStore('world_episodes').put(ep); };
 
 describe('家园重演', () => {
     it.each([0, 1, 3])('重演保留私信和群聊位置，新消息数量 %s，支持连续重演', async (count) => {
@@ -29,7 +30,7 @@ describe('家园重演', () => {
         applyBeatToThreads(w, a, members, 1, ep.storyTime);
         applyBeatToThreads(w, b, members, 1, ep.storyTime);
         const replies = w.threads!.map(t => t.messages[t.messages.length - 1]);
-        await DB.saveWorld(w); await DB.saveWorldEpisode(ep);
+        await DB.saveWorld(w); await saveEpisode(ep);
         for (let attempt = 0; attempt < 2; attempt++) {
             const lines = Array.from({ length: count }, (_, i) => `新消息-${attempt}-${i}`);
             vi.mocked(safeFetchJson).mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ narrative: '新剧情', location: '家', mood: '开心', phone: { dms: [{ to: '乙', lines }], group: lines } }) } }] });
@@ -70,7 +71,7 @@ describe('家园重演', () => {
     });
     it('原子替换已注入卡片的正文和 metadata，保留 ID 和时间', async () => {
         const w = world('atomic'), ep = episode(w.id);
-        await DB.saveWorld(w); await DB.saveWorldEpisode(ep);
+        await DB.saveWorld(w); await saveEpisode(ep);
         await DB.saveMessage({ charId: 'a', role: 'assistant', type: 'world_card', content: '旧正文', metadata: { worldId: w.id, round: 1, storyTime: ep.storyTime } as any });
         const old = (await DB.getMessagesByCharId('a', true)).find(m => (m.metadata as any)?.worldId === w.id)!;
         await DB.replaceWorldBeat({ ...w, relationships: [] }, { ...ep, beats: [beat('新剧情')] }, 'a', {
@@ -81,7 +82,7 @@ describe('家园重演', () => {
     });
     it('并发关系编辑使整次提交回滚，保留原剧情与卡片', async () => {
         const w = world('conflict'), ep = episode(w.id);
-        await DB.saveWorld(w); await DB.saveWorldEpisode(ep);
+        await DB.saveWorld(w); await saveEpisode(ep);
         await DB.updateWorld(w.id, { relationships: [] });
         await expect(DB.replaceWorldBeat(w, { ...ep, beats: [beat('新剧情')] }, 'a', { content: '新正文', metadata: {}, insertIfMissing: true }, w, ep)).rejects.toThrow();
         expect((await DB.getWorldEpisodes(w.id))[0].beats[0].narrative).toBe('旧剧情');
@@ -95,7 +96,7 @@ describe('家园重演', () => {
             ep.failedCharIds = ['a'];
             w.relationships = ep.relationshipsBefore!.map(r => ({ ...r }));
         }
-        await DB.saveWorld(w); await DB.saveWorldEpisode(ep);
+        await DB.saveWorld(w); await saveEpisode(ep);
         vi.mocked(safeFetchJson).mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ narrative: '新剧情', location: '家', mood: '开心', phone: { dms: [{ to: '乙', lines: ['新私信'] }] }, secrets: [{ text: '新伏笔' }], relationships: [{ with: '乙', delta: -3, relabel: '新标签' }] }) } }] });
         const result = await rerollWorldCharBeat({ world: { ...w, relationships: [] }, characters: members as any, apiConfig: { baseUrl: 'https://test.invalid', model: 'test' } as any, userProfile: { name: '我' } as any, groups: [], trigger: 'observe', episodeId: ep.id, charId: 'a' });
         expect(result.ok).toBe(true);

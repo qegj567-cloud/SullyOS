@@ -223,7 +223,7 @@ describe('utf8Length', () => {
 describe('私聊里的「打开」按钮', () => {
   const summary = (extra: Partial<CustomAppSummary> = {}): CustomAppSummary => ({
     id: 'test.cards', name: '小明的卡片', version: '1', author: '小明', description: '', icon: '', iconCustomized: false,
-    source: 'file', disabled: false, installedAt: 1, updatedAt: 1, storageQuotaBytes: STORAGE_DEFAULT_QUOTA_BYTES,
+    source: 'file', disabled: false, installedAt: 1, storageQuotaBytes: STORAGE_DEFAULT_QUOTA_BYTES,
     permissions: ['write'], requiredPermissions: [], modelPurposes: [],
     writePurposes: [
       { id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user', openButton: true },

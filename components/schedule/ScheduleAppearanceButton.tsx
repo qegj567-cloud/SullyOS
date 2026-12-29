@@ -165,7 +165,7 @@ const SchedulePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             onClick={event => event.stopPropagation()}
         >
             <div
-                className="w-full max-w-[620px] max-h-[88vh] short-kb:max-h-full overflow-y-auto rounded-t-[28px] bg-[#fbfafc] text-slate-800 shadow-2xl"
+                className="w-full max-w-[620px] max-h-[88vh] overflow-y-auto rounded-t-[28px] bg-[#fbfafc] text-slate-800 shadow-2xl"
                 style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
                 onMouseDown={event => event.stopPropagation()}
             >
@@ -396,14 +396,12 @@ export const ScheduleAppearanceHost: React.FC = () => {
     );
 };
 
-const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+const ScheduleAppearanceButton: React.FC = () => {
     const { activeApp } = useOS();
     return (
         <button
             type="button"
-            className={`sully-schedule-settings grid place-items-center rounded-full border transition-all active:scale-90 ${
-                compact ? 'w-7 h-7' : 'w-8 h-8'
-            }`}
+            className="sully-schedule-settings grid place-items-center rounded-full border transition-all active:scale-90 w-7 h-7"
             style={{
                 color: 'var(--schedule-text)',
                 background: 'color-mix(in srgb, var(--schedule-text) 10%, transparent)',
@@ -422,7 +420,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
             title="日程卡片设置"
         >
             {/* 图标和透明点按区域放同一格，按钮是网格布局，分两格会把图标顶偏 */}
-            <GearSix size={compact ? 13 : 15} weight="bold" className="[grid-area:1/1]" />
+            <GearSix size={13} weight="bold" className="[grid-area:1/1]" />
             {tapArea('[grid-area:1/1] -mx-5 w-10 min-w-10')}
         </button>
     );

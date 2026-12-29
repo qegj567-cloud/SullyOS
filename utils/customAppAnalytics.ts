@@ -507,6 +507,16 @@ export function trackCustomAppCatalogOpened(load: CustomAppCatalogLoad): void {
     trackEvent('应用管理打开浏览', { 结果: CATALOG_LOAD[load] });
 }
 
+const MARKET_BLOCK_ACTION = { block: '屏蔽', unblock: '取消屏蔽' } as const;
+const MARKET_BLOCK_ENTRY = { press: '长按', detail: '详情页', list: '已屏蔽列表' } as const;
+
+/** 在应用市场屏蔽或取消屏蔽一个 App，存好（或存失败）后报一次。确认框里取消的不报；不带是哪个 App、屏蔽了几个。 */
+export function trackCustomAppMarketBlock(action: keyof typeof MARKET_BLOCK_ACTION, entry: keyof typeof MARKET_BLOCK_ENTRY, saved: boolean): void {
+    const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+    if (!has(MARKET_BLOCK_ACTION, action) || !has(MARKET_BLOCK_ENTRY, entry)) return;
+    trackEvent('应用市场屏蔽 App', { 操作: MARKET_BLOCK_ACTION[action], 入口: MARKET_BLOCK_ENTRY[entry], 结果: saved ? '成功' : '保存失败' });
+}
+
 const SHARE_METHOD = { link: '复制链接', file: '导出文件' } as const;
 const SHARE_RESULT = { done: '成功', cancelled: '取消', failed: '失败' } as const;
 

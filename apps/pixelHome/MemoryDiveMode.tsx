@@ -16,11 +16,10 @@ import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
 import type { PixelHomeState, PixelAsset } from './types';
 import type {
   DiveSession, DiveDialogue, DiveChoice, DiveBuffValues,
-  DiveResult, RoomExploreState, RoomScript, DiveScriptChoice,
+  DiveResult, RoomScript, DiveScriptChoice,
 } from './memoryDiveTypes';
 import { BUFF_META } from './memoryDiveTypes';
 import { ROOM_META, roomDisplayName } from './roomTemplates';
-import { ContextBuilder } from '../../utils/context';
 import { resolveAuxiliaryApi } from '../../utils/apiSlots';
 import {
   planRoomVisit,
@@ -59,14 +58,6 @@ const WALK_STEP_MS = 180;
 const TRANSITION_HALF_MS = 400;
 const BEATS_PER_ROOM = 3;
 
-type PlaybackStep =
-  | 'intro'
-  | 'beat-talk'
-  | 'beat-reaction'
-  | 'room-close'
-  | 'room-transition'
-  | 'done';
-
 const MemoryDiveMode: React.FC<Props> = ({
   charId, charName, charProfile, userProfile, charSprite, playerSprite,
   userName, homeState, assets, apiConfig, remoteVectorConfig, onExit,
@@ -98,7 +89,6 @@ const MemoryDiveMode: React.FC<Props> = ({
   const sessionRef = useRef<DiveSession | null>(null);
   const scriptRef = useRef<RoomScript | null>(null);
   const beatIdxRef = useRef(0);
-  const playbackStepRef = useRef<PlaybackStep>('intro');
   const initializedRef = useRef(false);
   const stepTimerRef = useRef<number | null>(null);
   const moveTimerRef = useRef<number | null>(null);
@@ -131,38 +121,21 @@ const MemoryDiveMode: React.FC<Props> = ({
     initializedRef.current = true;
 
     const initialRoom: MemoryRoom = 'living_room';
-    const roomStates = new Map<MemoryRoom, RoomExploreState>();
-    for (const room of Object.keys(ROOM_META) as MemoryRoom[]) {
-      roomStates.set(room, {
-        roomId: room,
-        visitedSlots: new Set(),
-        hasLockedContent: room === 'attic',
-        unlocked: false,
-      });
-    }
     const charPos = roomCharPos(initialRoom);
     const uPos = userPos(charPos.x, charPos.y);
 
     setSession({
-      charId, charName, mode: 'guided',
       phase: 'intro',
       currentRoom: initialRoom,
       playerPos: uPos,
       charPos,
       dialogues: [],
-      roomStates,
       buffValues: createInitialBuffs(),
       visitedRooms: [initialRoom],
-      isLoading: false,
-      startedAt: Date.now(),
     });
 
-    // 开场只保留叙事 / 角色台词，不要开场选项（改成自动衔接剧本加载）
-    const intro = generateIntroDialogues(charName, 'guided')
-      .filter(d => d.speaker !== 'user_choice' || !d.choices);
-    playbackStepRef.current = 'intro';
-    enqueueDialogues(intro);
-  }, [charId, charName]);
+    enqueueDialogues(generateIntroDialogues(charName));
+  }, [charName]);
 
   // session ref 同步
   useEffect(() => { sessionRef.current = session; }, [session]);
@@ -738,8 +711,7 @@ const MemoryDiveMode: React.FC<Props> = ({
     transitionState === 'idle';
 
   // 对话框是否应当显示——选项 / 加载 / 转场时隐藏；有当前对话或队列非空时显示
-  const isLoadingDialogueState = session.isLoading || isLoadingScript;
-  const dialogueVisible = !choicesVisible && !isLoadingDialogueState &&
+  const dialogueVisible = !choicesVisible && !isLoadingScript &&
     (!!currentDialogue || dialogueQueue.length > 0);
 
   return (
@@ -800,7 +772,6 @@ const MemoryDiveMode: React.FC<Props> = ({
             <MemoryDiveDialogue
               current={currentDialogue}
               queueRemaining={dialogueQueue.length}
-              choicesPending={!!pendingChoices && pendingChoices.length > 0}
               charName={charName}
               charAvatar={charProfile.avatar}
               disabled={charWalking || transitionState !== 'idle'}
@@ -822,7 +793,7 @@ const MemoryDiveMode: React.FC<Props> = ({
       <MemoryDiveAmbient
         roomName={roomDisplayName(session.currentRoom, userName)}
         memoryFragments={roomMemoryTexts}
-        isLoading={isLoadingDialogueState}
+        isLoading={isLoadingScript}
         loadingText={loadingText}
         loadError={loadError}
         onRetry={handleRetryLoad}

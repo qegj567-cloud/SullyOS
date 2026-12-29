@@ -34,10 +34,10 @@ interface RecordItem {
 interface Props {
   onBack: () => void;
   onOpenPlayer: () => void;
-  onOpenSearch?: () => void;
-  onOpenSettings?: () => void;
-  onOpenLocal?: () => void;
-  onVisitChar?: (charId: string) => void;
+  onOpenSearch: () => void;
+  onOpenSettings: () => void;
+  onOpenLocal: () => void;
+  onVisitChar: (charId: string) => void;
 }
 
 const LocalLibraryEntry: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
@@ -341,8 +341,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
     trackEvent('退出网易云登录');
   }, [setCfg]);
 
-  // 未登录 → 默认展示「一起写的歌」本地专辑、本地音乐入口和网易云登录入口；
-  // 两者都没有 → 直接进登录面板。
+  // 未登录 → 默认展示「一起写的歌」本地专辑、本地音乐入口和网易云登录入口。
   // ⚠️ 所有 hooks 必须在这个 early-return **之前** 声明完。
   if (profileLoading) return (
     <div className="sully-side-inset flex flex-col h-full">
@@ -351,11 +350,10 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
     </div>
   );
   if (!cfg.cookie || !profile) {
-    const hasLocalEntries = localAlbumSongs.length > 0 || !!onOpenLocal;
-    if (!hasLocalEntries || showNeteaseLogin) {
+    if (showNeteaseLogin) {
       return (
         <NeteaseLoginPanel
-          onBack={hasLocalEntries ? () => setShowNeteaseLogin(false) : onBack}
+          onBack={() => setShowNeteaseLogin(false)}
           onLoggedIn={async (cookie) => {
             if (cookie === cfgRef.current.cookie) retryAccount();
             if (!await setCfg({ ...cfgRef.current, cookie })) return;
@@ -387,7 +385,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
               onRemove={(s) => void handleRemoveLocalSong(s)}
             />
           )}
-          {onOpenLocal && <div className={localAlbumSongs.length > 0 ? 'mt-3' : ''}><LocalLibraryEntry onOpen={onOpenLocal} /></div>}
+          <div className={localAlbumSongs.length > 0 ? 'mt-3' : ''}><LocalLibraryEntry onOpen={onOpenLocal} /></div>
           {/* 登录入口卡 */}
           <button
             onClick={() => setShowNeteaseLogin(true)}
@@ -435,26 +433,22 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
         onBack={onBack}
         right={
           <div className="flex items-center gap-2">
-            {onOpenSearch && (
-              <button
-                onClick={onOpenSearch}
-                className="relative before:absolute before:-inset-y-1.5 before:-left-2 before:-right-1 before:content-[''] p-1.5 rounded-full transition-all"
-                style={{ color: C.primary }}
-                title="搜索"
-              >
-                <MagnifyingGlass size={16} weight="bold" />
-              </button>
-            )}
-            {onOpenSettings && (
-              <button
-                onClick={onOpenSettings}
-                className="relative before:absolute before:-inset-y-1.5 before:-left-1 before:-right-2 before:content-[''] p-1.5 rounded-full transition-all"
-                style={{ color: C.primary }}
-                title="设置"
-              >
-                <Gear size={16} weight="bold" />
-              </button>
-            )}
+            <button
+              onClick={onOpenSearch}
+              className="relative before:absolute before:-inset-y-1.5 before:-left-2 before:-right-1 before:content-[''] p-1.5 rounded-full transition-all"
+              style={{ color: C.primary }}
+              title="搜索"
+            >
+              <MagnifyingGlass size={16} weight="bold" />
+            </button>
+            <button
+              onClick={onOpenSettings}
+              className="relative before:absolute before:-inset-y-1.5 before:-left-1 before:-right-2 before:content-[''] p-1.5 rounded-full transition-all"
+              style={{ color: C.primary }}
+              title="设置"
+            >
+              <Gear size={16} weight="bold" />
+            </button>
           </div>
         }
       />
@@ -578,7 +572,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
         </div>
 
         {/* 拜访 · 其他人的音乐角落 */}
-        {onVisitChar && characters.length > 0 && (
+        {characters.length > 0 && (
           <div className="mx-4 mt-4">
             <div className="flex items-center gap-2 mb-2 px-1">
               <Sparkle size={6} color={C.lavender} delay={0.4} />
@@ -676,7 +670,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
 
         {tab === 'playlist' && (
           <div className="px-3 mt-3 space-y-2">
-            {onOpenLocal && <LocalLibraryEntry onOpen={onOpenLocal} />}
+            <LocalLibraryEntry onOpen={onOpenLocal} />
             {localAlbumSongs.length > 0 && (
               <LocalAlbumCard
                 songs={localAlbumSongs}

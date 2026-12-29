@@ -12,7 +12,6 @@ export interface ChristmasEventChatCard {
     charAvatar?: string;
     userName: string;
     timestamp: number;
-    relationFrame?: string;
     keepsakeLabels: string[];
     /** 早期守夜没有挑选旧物，回放和私聊都保留这份留白。 */
     keptLabel?: string;
@@ -62,7 +61,6 @@ export const tryParseChristmasEventChatCard = (raw: unknown): ChristmasEventChat
         charAvatar: compact(value.charAvatar, 2_000_000) || undefined,
         userName: compact(value.userName, 80) || '我',
         timestamp: Number.isFinite(value.timestamp) ? Number(value.timestamp) : Date.now(),
-        relationFrame: compact(value.relationFrame, 40) || undefined,
         keepsakeLabels,
         keptLabel: selectedLabel(value.keptLabel, keepsakeLabels),
         endingTitle: typeof value.endingTitle === 'string' ? compact(value.endingTitle, 60) || undefined : undefined,

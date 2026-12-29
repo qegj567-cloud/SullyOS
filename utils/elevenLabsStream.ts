@@ -5,8 +5,9 @@ import { DB } from './db';
 import { hashTtsParams } from './ttsCache';
 import { getProxyWorkerUrl } from './proxyWorker';
 import { isStaticWebDeployment } from './staticWebDeployment';
-import { friendlyElevenLabsError, buildElevenLabsRequestBody, normalizeElevenLabsVoiceId, resolveElevenLabsApiKey, resolveElevenLabsModel } from './elevenLabsTts';
+import { elevenLabsError, buildElevenLabsRequestBody, normalizeElevenLabsVoiceId, resolveElevenLabsApiKey, resolveElevenLabsModel } from './elevenLabsTts';
 import { isElevenLabsV4Model } from './elevenLabsModels';
+import { measureSpeech } from './sessionOutcomeAnalytics';
 import { decodeVoiceBase64, pcmToWav, readVoiceJsonStream, splitSpeechText, throwIfVoiceAborted, VOICE_SAMPLE_RATE, type VoiceCue } from './voiceStream';
 
 export interface StreamedVoice {
@@ -129,8 +130,7 @@ async function generate(parts: RequestPart[], config: APIConfig, options: VoiceS
   const cues: VoiceCue[] = [];
   const requestIds: string[] = [];
   let byteCount = 0;
-  for (const part of parts) {
-    throwIfVoiceAborted(options.signal);
+  const requestPart = async (part: RequestPart) => {
     const body = { ...part.body };
     // v3 does not support request stitching. Model choice is never changed automatically.
     if (isElevenLabsV4Model(config.elevenLabsModel) && requestIds.length) body.previous_request_ids = requestIds.slice(-3);
@@ -142,7 +142,7 @@ async function generate(parts: RequestPart[], config: APIConfig, options: VoiceS
       headers: { 'Content-Type': 'application/json', 'xi-api-key': apiKey, Accept: 'application/json' },
       body: JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(friendlyElevenLabsError(response.status, await response.text()));
+    if (!response.ok) throw elevenLabsError(response.status, await response.text());
     const requestId = response.headers.get('request-id');
     await readVoiceJsonStream(response, frame => {
       // HTTP alignment accompanies each audio chunk; offset it by preceding PCM duration.
@@ -155,9 +155,15 @@ async function generate(parts: RequestPart[], config: APIConfig, options: VoiceS
       }
     }, options.signal);
     if (requestId) requestIds.push(requestId);
-  }
-  throwIfVoiceAborted(options.signal);
-  if (!byteCount) throw new Error('ElevenLabs 返回了空音频');
+  };
+  await measureSpeech('elevenlabs', async () => {
+    for (const part of parts) {
+      throwIfVoiceAborted(options.signal);
+      await requestPart(part);
+    }
+    throwIfVoiceAborted(options.signal);
+    if (!byteCount) throw new Error('ElevenLabs 返回了空音频');
+  }, options.signal);
   const result = { blob: pcmToWav(chunks), cues, duration: byteCount / (VOICE_SAMPLE_RATE * 2) };
   if (!options.messageLookup) await DB.cacheTtsIfMissing(cacheKey, { ...result, createdAt: Date.now() }).catch(() => {});
   return result;

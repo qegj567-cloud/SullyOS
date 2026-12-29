@@ -12,7 +12,7 @@ try{
  const bodyGeometry=()=>page.evaluate(()=>{const bodies=[];window.__visitor.root.traverse(o=>{if(o.name==='chibi-body')bodies.push(Array.from(o.geometry.attributes.position.array));});return bodies;});
  await page.evaluate(()=>window.__visitor.animate(1,'idle'));const restBodies=await bodyGeometry();
  await click('panel','[data-panel="chibi"]');await click('chibi-sit','[data-seat="left"]');await page.evaluate(()=>window.advanceTime(1000));
- await page.evaluate(()=>window.__visitor.animate(1,'sit'));
+ await page.evaluate(()=>window.__visitor.animate(1,'idle','seated'));
  let state=await inspect();assert.equal(state.chibiMotion,'idle');assert.equal(state.chibiSeat.itemId,sofa.id);assert.ok(Math.abs(state.chibiPosition[1]-(sofa.y+.63))<1e-6);
  let extended=0;const seatedBodies=await bodyGeometry();for(let m=0;m<restBodies.length;m++)for(let i=0;i<restBodies[m].length;i+=3){const rest=restBodies[m],sit=seatedBodies[m];assert.ok(Math.abs(rest[i]-sit[i])<1e-6);assert.ok(Math.abs(rest[i+1]-sit[i+1])<1e-6);if(rest[i+1]>.105)assert.ok(Math.abs(rest[i+2]-sit[i+2])<1e-6,'torso must not become an extended pedestal');else if(sit[i+2]>rest[i+2]+.01)extended++;}assert.ok(extended>0,'tiny toes should extend');
  assert.deepEqual(await handGeometry(),restHands);

@@ -1,5 +1,4 @@
 import type { CharacterProfile, Message, StoryMemoryReceipt, StoryTheaterEntry } from '../types';
-import { throwIfAborted } from './abortSignal';
 import { scheduleCharacterSafetySnapshot } from './characterSafetySnapshots';
 import { openDB } from './db';
 import { getLocalDayRange, parseLocalDateKey } from './localDate';
@@ -91,7 +90,7 @@ class CommittedConversion extends Error {
 /** Each selected source is committed separately, together with its neural fragments and receipt. */
 export async function convertStoryArchiveToMemory(options: ConversionOptions) {
     const { entry, source, recipient, date, mode = 'real', llm, embedding, remote, signal } = options;
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     const timestamp = storyMemoryDate(date);
     const key = JSON.stringify([entry.id, source.id, recipient.id]);
     if (running.has(key)) throw new Error('这份档案正在为此角色转化，请稍候');
@@ -104,10 +103,10 @@ export async function convertStoryArchiveToMemory(options: ConversionOptions) {
         if (recipient.memoryPalaceEnabled && (!embedding?.baseUrl?.trim() || !embedding.model?.trim() || !embedding.apiKey?.trim())) {
             throw new Error('该角色已开启记忆宫殿，请先配置 Embedding API');
         }
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         const { memories } = await extractMemoriesFromBuffer(extractionMessages(source, recipient.id, timestamp),
             recipient.id, recipient.name, { ...llm, signal, requireCompleteExtraction: true }, extractionContext(options), options.userName, [], []);
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         if (!memories.length || memories.some(node => !node.content?.trim())) {
             throw new Error('没有提取出该角色的可用记忆，这份档案未转化，可重新选择或重试');
         }
@@ -133,7 +132,7 @@ export async function convertStoryArchiveToMemory(options: ConversionOptions) {
                 memoryIds: saved.map(node => node.id), skipped: nodes.length - saved.length, ...(mode === 'real' ? { asRealPast: true } : {}) };
             await runMemoryTransaction([...storySourceStores, 'memory_vectors'], async tx => {
                 const fresh = await readConversion(tx, options);
-                throwIfAborted(signal);
+                signal?.throwIfAborted();
                 if (fresh.receipt) throw new CommittedConversion(fresh.entry, fresh.receipt);
                 for (const { node, vector } of entries) {
                     tx.objectStore('memory_nodes').add(node);

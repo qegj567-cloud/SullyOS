@@ -30,7 +30,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
   const [scriptName, setScriptName] = useState(initialScriptName);
   const [found, setFound] = useState<ExistingAmsgBackend[] | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [discoveryOpen, setDiscoveryOpen] = useState(intent === 'redeploy' || part === 'token');
+  const [discoveryOpen, setDiscoveryOpen] = useState(false);
   const [discoveryError, setDiscoveryError] = useState('');
   const [automaticDiscovery, setAutomaticDiscovery] = useState(false);
   const [focusTarget, setFocusTarget] = useState<'discovery' | 'results' | 'code' | null>(null);
@@ -132,12 +132,11 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
           {automaticDiscovery && <p className="amsg-caption">检测到已有部署，已切换到查找，并填入刚才填写的 Token。</p>}
           <label>Cloudflare API Token<ApiSecretInput value={token} disabled={busy} onApply={next => { setToken(next); setFound(null); setWarnings([]); }} placeholder="粘贴 Cloudflare API Token" className={`${FIELD_CLASS} text-left font-normal`} /></label>
           <label>Worker 名称<ApiInput value={scriptName} disabled={busy} onChange={e => { setScriptName(e.target.value); setFound(null); setWarnings([]); }} /></label>
-          <details className="amsg-disclosure amsg-details"><summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><p className="amsg-caption">Token 经当前网络代理查询 Cloudflare。</p></details>
+          <details className="amsg-disclosure amsg-details"><summary>数据去向<AmsgIcon className="amsg-details-chevron ml-auto" /></summary><p className="amsg-caption">Token 经当前网络代理查询 Cloudflare。</p></details>
           <button type="button" className={MODAL_SECONDARY_BUTTON_CLASS} disabled={busy || !token.trim()} onClick={() => void find(token, scriptName)}>{busy ? '正在查找…' : '查找已有后台'}</button>
           {found && <div role="status" className="amsg-discovery-results">
-            <h4>{found.length ? `找到 ${found.length} 个已有后台` : '未找到可确认的后台'}</h4>
-            {found.map(item => <div key={item.account.id}><strong>{item.account.name} · {item.scriptName}</strong>{item.urls.length ? item.urls.map(url => <p key={url} className="break-all">{url}</p>) : <p>已找到部署，访问地址请从原设备的连接码获取。</p>}</div>)}
-            <p>{found.length ? '接下来：在原设备复制连接码，或恢复包含后端连接的个人备份。Cloudflare 不返回已保存的密钥，Token 本身不能恢复原用户身份。' : '请确认 Token 的账号范围、Worker 名称和读取权限。未找到并不代表原后台已删除。'}</p>
+            <h4>未找到可确认的后台</h4>
+            <p>请确认 Token 的账号范围、Worker 名称和读取权限。未找到并不代表原后台已删除。</p>
           </div>}
         </div>
         </>}
@@ -171,7 +170,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
         }}>复制连接码</button><button type="button" className="amsg-text-button" onClick={() => setExportCode('')}>隐藏连接码</button></>}
     </div>}
     {mode === 'receive' && <div className={`amsg-transfer-form ${CARD_CLASS} py-5`}>
-      {((part !== 'token' && !found?.length && intent === 'connect') || recovering) && <div ref={codeForm} className="amsg-transfer-form">
+      {((!found?.length && intent === 'connect') || recovering) && <div ref={codeForm} className="amsg-transfer-form">
       {part !== 'code' && <h3>连接原有后台</h3>}
       <p>在原设备的「后台管理 › 换机与迁移」生成连接码，并粘贴到此处。</p>
       <ApiTextarea aria-label="粘贴连接码" placeholder="SULLY-AMSG2:…" value={code} rows={3} disabled={busy} onChange={e => { setCode(e.target.value); setPreview(null); setError(''); }} />
@@ -191,10 +190,10 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
       {/* 重新部署的子页本身就有标题，查找区直接摊开，不再套一层折叠。 */}
       {!recovering && part !== 'code' && (intent === 'redeploy' ? <div ref={discovery as React.RefObject<HTMLDivElement>} className="amsg-discovery-page">
         {discoveryBody}
-      </div> : <details ref={discovery as React.RefObject<HTMLDetailsElement>} className="amsg-disclosure amsg-details" open={discoveryOpen} onToggle={event => setDiscoveryOpen(event.currentTarget.open)}><summary>{automaticDiscovery || part === 'token' ? '查找已有部署' : '仅有 Cloudflare Token？查找已有部署'}<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+      </div> : <details ref={discovery as React.RefObject<HTMLDetailsElement>} className="amsg-disclosure amsg-details" open={discoveryOpen} onToggle={event => setDiscoveryOpen(event.currentTarget.open)}><summary>仅有 Cloudflare Token？查找已有部署<AmsgIcon className="amsg-details-chevron ml-auto" /></summary>
         {discoveryBody}
       </details>)}
-      {part === 'all' && intent === 'connect' && (!found?.length || recovering) && <details className="amsg-disclosure amsg-details"><summary>原设备不在身边，或已导入备份<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><p>个人备份导出时需勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。如未包含，可在原设备复制连接码。仅凭 Token 和地址无法恢复旧密钥；没有连接码、原设备或带连接的备份时，可选择重新部署。</p>{onRestoreBackup && <button type="button" className={MODAL_SECONDARY_BUTTON_CLASS} disabled={busy} onClick={onRestoreBackup}>从备份恢复</button>}<p>「迁入独立用户」会保留目的地的后台连接，不接续来源任务。</p></details>}
+      {part === 'all' && intent === 'connect' && (!found?.length || recovering) && <details className="amsg-disclosure amsg-details"><summary>原设备不在身边，或已导入备份<AmsgIcon className="amsg-details-chevron ml-auto" /></summary><p>个人备份导出时需勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。如未包含，可在原设备复制连接码。仅凭 Token 和地址无法恢复旧密钥；没有连接码、原设备或带连接的备份时，可选择重新部署。</p>{onRestoreBackup && <button type="button" className={MODAL_SECONDARY_BUTTON_CLASS} disabled={busy} onClick={onRestoreBackup}>从备份恢复</button>}<p>「迁入独立用户」会保留目的地的后台连接，不接续来源任务。</p></details>}
     </div>}
     {error && <p role="alert" className="amsg-form-error">{error}</p>}
     {notice && <p role="status" className="amsg-form-notice">{notice}</p>}

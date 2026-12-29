@@ -8,7 +8,6 @@ export default function ThinkingTranslationSettings({ value, dialogueApi, preset
     dialogueApi: DialogueApiConfig;
     presets?: ApiPreset[];
     onChange: (api: DialogueApiConfig | undefined) => void;
-    onAddPreset?: (name: string, api: DialogueApiConfig) => void;
 }) {
     return (
         <section className="thinking-translation-settings sully-chat-dialog-section">

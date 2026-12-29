@@ -12,12 +12,10 @@ const CHIBI_ART={
     aiven:aivenChibi,
 };
 const loadedPortraits=new Map<string,string>();
-// 这四张同名素材更新过透明背景，用素材提交号避开浏览器里的旧白底图。
-const refreshedPortraits=new Set(['Enduring Pain','avoidant','normal2','warm'].map(name=>`SAR/Caian/${name}.png`));
 /** Same original canvas and base scale as visitor chibis; never trim NPCs independently. */
-export function SARNpcChibi({who,className=''}:{who:SARDialogueSpeaker;className?:string}){
+export function SARNpcChibi({who}:{who:SARDialogueSpeaker}){
     const art=CHIBI_ART[who];
-    return <span className={`sar-npc-chibi ${className}`} style={{aspectRatio:'1'}}>
+    return <span className="sar-npc-chibi" style={{aspectRatio:'1'}}>
         <HolidayChibi actorId={`sar-npc-${who}`} img={art} name={`${SAR_NPC_NAMES[who]} Q 版形象`}
             style={{width:'100%',left:0,top:0}}/>
     </span>;
@@ -29,8 +27,7 @@ function PortraitLayer({ path, visible, who, onReady, onFailed }: {
     path: string; visible: boolean; who: SARDialogueSpeaker;
     onReady: (path: string) => void; onFailed: (path: string) => void;
 }) {
-    const local = import.meta.env.BASE_URL + 'sar-portraits/' + path.slice(4).replace(/\.png$/, '.webp')
-        + (refreshedPortraits.has(path) ? '?v=01edb974' : '');
+    const local = import.meta.env.BASE_URL + 'sar-portraits/' + path.slice(4).replace(/\.png$/, '.webp');
     const [src, setSrc] = useState<string | null>(() => loadedPortraits.get(path) || local);
     const fail = () => {
         loadedPortraits.delete(path);

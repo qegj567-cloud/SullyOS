@@ -25,7 +25,7 @@ describe('凌晨读取角色当天的凌晨安排', () => {
         const out = buildScheduleInjection({
             slots: [{ startTime: '00:00', activity: '值夜班' }, ...schedule.slots],
             flowNarrative: { ...schedule.flowNarrative, preDawn: '值班室很安静。' },
-        }, undefined, at(2, 53), { includeFullDay: true });
+        }, at(2, 53), { includeFullDay: true });
         expect(out).toContain('当前时段：00:00 你正在值夜班');
         expect(out).toContain('之后安排：07:00 晨跑');
         expect(out).toContain('值班室很安静。');
@@ -34,7 +34,7 @@ describe('凌晨读取角色当天的凌晨安排', () => {
     });
 
     it('旧日程没有凌晨独白，不借今天早晨或晚上的想法', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(2, 53));
+        const out = buildScheduleInjection(schedule, at(2, 53));
         expect(out).not.toContain('夜里安静下来了');
         expect(out).not.toContain('清晨的空气很好');
         expect(out).not.toContain('心中盘旋');
@@ -44,14 +44,14 @@ describe('凌晨读取角色当天的凌晨安排', () => {
         const out = buildScheduleInjection({
             ...schedule,
             slots: [{ startTime: '01:30', activity: '练琴', innerThought: '把音量调低点。' }, ...schedule.slots],
-        }, undefined, at(2, 53));
+        }, at(2, 53));
         expect(out).toContain('你正在练琴');
         expect(out).toContain('把音量调低点。');
         expect(out).not.toContain('夜里安静下来了');
     });
 
     it('凌晨的措辞是夜里的说法，不带「稍后先」那种白天感', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(3, 40));
+        const out = buildScheduleInjection(schedule, at(3, 40));
         expect(out).toContain('夜深了');
         expect(out).not.toContain('稍后先');
         // 最早那件事还是要说清楚，只是换个语气
@@ -60,21 +60,21 @@ describe('凌晨读取角色当天的凌晨安排', () => {
     });
 
     it('过了 5 点还没到第一条 → 回到原来的白天措辞与「早」档独白', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(6));
+        const out = buildScheduleInjection(schedule, at(6));
         expect(out).toContain('今天还没开始活动，稍后先晨跑（07:00）');
         expect(out).toContain('清晨的空气很好');
         expect(out).not.toContain('夜深了');
     });
 
     it('白天正落在某条日程上时一切照旧', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(14));
+        const out = buildScheduleInjection(schedule, at(14));
         expect(out).toContain('当前时段：13:00 你正在写稿');
         expect(out).toContain('之后安排：22:00 看剧');
         expect(out).toContain('稿子卡在第三段');
     });
 
     it('ChatApp 主请求可注入完整日程，并用一个简单标签教角色调整计划', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(14), {
+        const out = buildScheduleInjection(schedule, at(14), {
             includeFullDay: true,
             includeChangeInstruction: true,
         });
@@ -91,7 +91,7 @@ describe('凌晨读取角色当天的凌晨安排', () => {
 // 挂在「有下一条」上，于是最需要「我今晚不睡了」这个出口的时候恰恰不教。
 describe('夜里最后一条日程之后仍然教改日程', () => {
     it('已经落在最后一条上时，示例时段退回当前这一条', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(23, 30), {
+        const out = buildScheduleInjection(schedule, at(23, 30), {
             includeFullDay: true,
             includeChangeInstruction: true,
         });
@@ -100,7 +100,7 @@ describe('夜里最后一条日程之后仍然教改日程', () => {
     });
 
     it('说明里点破「表跟实际对不上就改」，别让角色把日程当成必须履行的命令', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(23, 30), {
+        const out = buildScheduleInjection(schedule, at(23, 30), {
             includeChangeInstruction: true,
         });
         expect(out).toContain('不是必须履行的命令');
@@ -114,7 +114,7 @@ describe('includeClock=false 时日程不报钟点', () => {
     const noClock = { includeFullDay: true, includeChangeInstruction: true, includeClock: false };
 
     it('当前时段与之后安排都只剩活动本身', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(14), noClock);
+        const out = buildScheduleInjection(schedule, at(14), noClock);
         expect(out).toContain('当前时段：你正在写稿');
         expect(out).toContain('之后安排：看剧');
         expect(out).not.toContain('13:00');
@@ -122,19 +122,19 @@ describe('includeClock=false 时日程不报钟点', () => {
     });
 
     it('完整日程表保留顺序但不带时刻', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(14), noClock);
+        const out = buildScheduleInjection(schedule, at(14), noClock);
         expect(out).toContain('- 晨跑');
         expect(out).toContain('- 写稿');
         expect(out).not.toContain('07:00');
     });
 
     it('不教改日程——那条指令拿时段当定位符，角色看不到时刻就写不出来', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(14), noClock);
+        const out = buildScheduleInjection(schedule, at(14), noClock);
         expect(out).not.toContain('CHANGE_SCHEDULE');
     });
 
     it('凌晨那句同样不带钟点', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(3), noClock);
+        const out = buildScheduleInjection(schedule, at(3), noClock);
         expect(out).toContain('夜深了');
         expect(out).toContain('晨跑');
         expect(out).not.toContain('07:00');
@@ -167,20 +167,20 @@ describe('日程不是给对方列的待办', () => {
     const SCOPE = '不是给对方列的待办';
 
     it('完整日程那份带上分寸句', () => {
-        const out = buildScheduleInjection(withUserPlan, undefined, at(14), { includeFullDay: true });
+        const out = buildScheduleInjection(withUserPlan, at(14), { includeFullDay: true });
         expect(out).toContain('小明说他今天也想看书'); // 内容照给，管的是怎么读它
         expect(out).toContain(SCOPE);
         expect(out).toContain('不用追着问进展');
     });
 
     it('没有意识流独白时也带 —— 那句「不是台词」管的不是这件事', () => {
-        const out = buildScheduleInjection(withUserPlan, undefined, at(14), { includeFullDay: true });
+        const out = buildScheduleInjection(withUserPlan, at(14), { includeFullDay: true });
         expect(out).not.toContain('不是台词'); // 这份没有独白，footnote 本就不出现
         expect(out).toContain(SCOPE);
     });
 
     it('主动消息到点那份（不列完整日程）同样带', () => {
-        const out = buildScheduleInjection(withUserPlan, '脑子里还转着那段稿子。', at(14), {
+        const out = buildScheduleInjection({ ...withUserPlan, flowNarrative: { afternoon: '脑子里还转着那段稿子。' } }, at(14), {
             includeChangeInstruction: true,
         });
         expect(out).toContain('不是台词');  // 有独白，footnote 在
@@ -188,7 +188,7 @@ describe('日程不是给对方列的待办', () => {
     });
 
     it('分寸句在块尾，排在改期教学之后', () => {
-        const out = buildScheduleInjection(withUserPlan, undefined, at(14), {
+        const out = buildScheduleInjection(withUserPlan, at(14), {
             includeFullDay: true,
             includeChangeInstruction: true,
         });

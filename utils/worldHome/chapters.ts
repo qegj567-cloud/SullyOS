@@ -18,7 +18,6 @@ import { safeFetchJson, extractContent } from '../safeApi';
 import { extractJson, SEGMENTS_PER_DAY } from './prompts';
 
 /** 一天四段（早/中/晚/凌晨，见 prompts.SEGMENTS_PER_DAY），20 天结一卷。 */
-export { SEGMENTS_PER_DAY };
 export const SIM_CHAPTER_DAYS = 20;
 export const SIM_CHAPTER_CLOCKS = SIM_CHAPTER_DAYS * SEGMENTS_PER_DAY; // 80
 
@@ -160,9 +159,6 @@ export async function summarizeChapter(args: {
     }, 2, 0, { appName: '家园', purpose: `结卷总结 · ${world.name} 第${index}卷` });
     const parsed = parseChapterSummary(extractContent(data), members);
     if (!parsed.synopsis) throw new Error('模型没有返回正文。请重试。');
-    // 每个角色这一卷「最后一天」的 beat：取窗口内 round 最大的那条 episode 里各自的 beat
-    const lastEp = episodes.slice().sort((a, b) => b.round - a.round)[0];
-    const lastDayBeats = lastEp?.beats || [];
     return {
         id: genId('wc'),
         worldId: world.id,
@@ -175,7 +171,6 @@ export async function summarizeChapter(args: {
         relationshipEval: parsed.relationshipEval,
         atmosphere: parsed.atmosphere,
         perspectives: parsed.perspectives,
-        lastDayBeats,
         createdAt: Date.now(),
     };
 }

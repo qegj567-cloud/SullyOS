@@ -108,17 +108,15 @@ export function outputLimitMessageFixed(maxTokens?: number): string {
 
 export interface OutputLimitError extends Error {
     __sullyOutputLimit: true;
-    finishReason?: string;
     maxTokens?: number;
     /** 这次的上限写死在功能里（调用方声明的），消息是短版文案。 */
     fixedLimit?: true;
 }
 
-export function createOutputLimitError(options: { finishReason?: string; maxTokens?: number; message?: string; fixed?: boolean } = {}): OutputLimitError {
-    const { finishReason, maxTokens, fixed } = options;
+export function createOutputLimitError(options: { maxTokens?: number; message?: string; fixed?: boolean } = {}): OutputLimitError {
+    const { maxTokens, fixed } = options;
     return Object.assign(new Error(options.message ?? (fixed ? outputLimitMessageFixed(maxTokens) : outputLimitMessage())), {
         __sullyOutputLimit: true as const,
-        ...(finishReason ? { finishReason } : {}),
         ...(Number.isFinite(maxTokens) ? { maxTokens } : {}),
         ...(fixed ? { fixedLimit: true as const } : {}),
     });

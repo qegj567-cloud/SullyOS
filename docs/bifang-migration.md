@@ -25,6 +25,6 @@
 
 `utils/vrWorld/bifangConfig.ts` 为唯一公共地址与归档版本来源。默认和精确匹配的旧官方根路径 `/po` 自动切换，自定义域名或自定义路径不动；从旧备份恢复地址后也按同一规则读取。新库不复制旧管理员密钥，新生成的 `ADMIN_TOKEN` / `PO_IP_SALT` 保存在本机被 Git 忽略的 `worker/bifang/.dev.vars`，生产环境以 Worker Secret 保存。
 
-后端先建库、导入、部署、核验，再发布前端地址切换。正常构建通过 `pnpm build:workers` 同时产出 `worker/bifang/worker.bundle.js`。后续单独部署用 `pnpm dlx wrangler@4.122.0 deploy --config worker/bifang/wrangler.toml`，不要把本目录配置用于旧后端。
+后端先建库、导入、部署、核验，再发布前端地址切换。后续单独部署用 `pnpm dlx wrangler@4.122.0 deploy --config worker/bifang/wrangler.toml`，由 wrangler 直接从源码打包，不要把本目录配置用于旧后端。
 
 回归覆盖真实 SQLite 上的核实/幂等/并发/失败重试、伪造归属拒绝、旧活动写闸、公开字段不泄露身份，以及前端地址迁移、备份旧地址、自建后端、身份切换竞态和缓存行为。

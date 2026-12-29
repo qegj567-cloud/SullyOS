@@ -165,7 +165,7 @@ it('separates preference pages and returns through sources and connection withou
 it('does not report a successful sync when no Weibo sources are enabled',async()=>{
     const circleId=await saveFriendCircle({name:'空来源',description:'',memberIds:m.chars.map(c=>c.id)});
     const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-    const host=await render(React.createElement(FriendFeedWeiboTimeline,{feed:await readFriendFeed(),circleId,onConnect:()=>{}}));
+    const host=await render(React.createElement(FriendFeedWeiboTimeline,{feed:await readFriendFeed(),circleId}));
     await click(host,'同步最新动态');
     expect(host.textContent).toContain('尚未开启微博来源');
     expect(host.textContent).not.toContain('同步完成');
@@ -322,7 +322,7 @@ it('continues syncing followed posts when a personal source fails',async()=>{
     const circle=await saveFriendCircle({name:'圈',description:'',memberIds:m.chars.map(c=>c.id)});
     await saveWeiboBinding('user','123456');await mutateFriendFeed(f=>{f.weiboStreams=[{circleId:circle,enabled:true,generation:'partial',since:Date.now(),cursor:'0'}];});
     const fetcher=vi.fn(async(_url,options)=>JSON.parse(options.body).action==='posts'?Response.json({error:'本人来源测试失败'},{status:502}):Response.json({session,posts:[{platform:'weibo',accountId:'654321',externalId:'111111',url:'https://weibo.com/654321/111111',author:'关注的人',text:'其他来源仍然成功',publishedAt:Date.now(),fetchedAt:Date.now(),truncated:false}],nextCursor:null}));vi.stubGlobal('fetch',fetcher);
-    const host=await render(React.createElement(FriendFeedWeiboTimeline,{feed:await readFriendFeed(),circleId:circle,onConnect:()=>{}}));await click(host,'同步最新动态');
+    const host=await render(React.createElement(FriendFeedWeiboTimeline,{feed:await readFriendFeed(),circleId:circle}));await click(host,'同步最新动态');
     expect(host.textContent).toContain('本人来源测试失败');expect(host.textContent).toContain('新增 1 条');expect((await readFriendFeed()).posts[0].text).toBe('其他来源仍然成功');
 });
 it('filters real and local posts visually without changing either model context or source permissions',async()=>{
@@ -763,7 +763,7 @@ it.each(['weibo','twitter'] as const)('keeps %s media, profiles, source settings
 });
 it('always starts immediate replies and retains their saved comment when the API fails', async () => {
     vi.mocked(runImmediateFriendReplies).mockRejectedValue(new Error('评论已保存，接话失败，可重试'));
-    await saveFriendFeedSettings({...defaultFriendFeedSettings(), replyMode: 'immediate'});
+    await saveFriendFeedSettings(defaultFriendFeedSettings());
     const circleId = await saveFriendCircle({name: '客厅', description: '', memberIds: [m.chars[0].id]});
     await publishFriendPost(circleId, '小雨', '咖啡好了');
     const host = await render(React.createElement(FriendFeedApp));

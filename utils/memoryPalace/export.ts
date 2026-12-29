@@ -159,8 +159,6 @@ export interface ImportResult {
     vectors: number;
     /** 并入目标角色门牌的条目数（受各门牌容量上限约束，同文本去重） */
     roomPlateEntries: number;
-    /** 文件里带了向量但本次因模型不符等原因未启用语义检索时的提示（保留字段，当前恒空） */
-    warning?: string;
 }
 
 function genNodeId(): string {

@@ -75,11 +75,11 @@ describe('剧情正常记忆归档原文入口', () => {
         expect(source).toContain("summary:not([data-story-archive-summary])");
         expect(source).toContain('runStoryAutoArchive(entry.id');
         expect(source).not.toContain('archives: [...entry.archives');
-        expect(source).toContain("trackEvent('拆开剧情事件盒', { 入口: '剧情页', 结果: '成功' })");
+        expect(source).toContain("trackEvent('拆开剧情事件盒', { 入口: '剧情页', 类型: archive.strategy === 'vector' ? '独立向量' : '事件盒', 结果: '成功' })");
         expect(source).toContain("trackEvent('删除剧情后续楼层', { 起点: '普通楼层', 结果: '成功' })");
-        expect(source).toContain("trackEvent('删除剧情后续楼层', { 起点: '事件盒', 结果: '成功' })");
-        expect(source).toContain('拆开事件盒 {menuActionState.boxNumber}');
-        expect(source).toContain('删除事件盒 {menuActionState.boxNumber} 及之后全部');
+        expect(source).toContain("trackEvent('删除剧情后续楼层', { 起点: archive.strategy === 'vector' ? '独立向量' : '事件盒', 结果: '成功' })");
+        expect(source).toContain('拆开{menuActionState.label}');
+        expect(source).toContain('删除{menuActionState.label}及之后全部');
         expect(source).toContain('删除此楼层及之后全部');
     });
 });

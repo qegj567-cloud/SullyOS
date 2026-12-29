@@ -7,7 +7,7 @@ import type { CloudGenJobRecord } from './cloudGen/types';
 
 const state: DateState = {
     dialogueQueue: [{ text: '队列里的台词' }] as any, dialogueBatch: [{ text: '整批台词' }] as any, currentText: '画面上这一句',
-    currentSpriteKey: 'happy', activeSkinSetId: 'skin', isNovelMode: true, timestamp: 1, peekStatus: '开场白',
+    currentSpriteKey: 'happy', activeSkinSetId: 'skin', isNovelMode: true,
     observation: { place: '观测内容' } as any, lastAssistantContent: '上一条回复', draftInput: '没发出去的草稿',
 };
 const experience = { style: 'plain', tone: 'daily_warm', digDeeper: false, sceneSeed: '雨夜玄关', extra: '角色补充' } as any;
@@ -28,7 +28,7 @@ describe('快照', () => {
             experience: { style: 'plain', tone: 'daily_warm', digDeeper: false, sceneSeed: '雨夜玄关' },
         });
         const json = JSON.stringify(scene);
-        for (const text of ['台词', '画面上这一句', '开场白', '观测内容', '上一条回复', '草稿', '角色补充']) expect(json).not.toContain(text);
+        for (const text of ['台词', '画面上这一句', '观测内容', '上一条回复', '草稿', '角色补充']) expect(json).not.toContain(text);
     });
 
     it('本场设定过长就不留快照，不截短', () => {

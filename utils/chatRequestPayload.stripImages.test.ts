@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ChatPrompts } from './chatPrompts';
-import { flattenImageContentParts } from './chatRequestPayload';
+import { flattenImageContentParts } from './promptMessageCleanup';
 
 // 锁住「彼方/家园等独立 API 场景把历史图片压平成纯文本」的修复。
 //

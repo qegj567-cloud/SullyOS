@@ -13,11 +13,11 @@ describe('kitchen work routes and lifecycle',()=>{
   expect(plan.reason).toBeUndefined();expect(plan.source.path.length).toBeGreaterThan(0);
   if(plan.kind==='wash'){expect(plan.sink.id).toBe(get('show_kitchen_counter').id);expect(plan.sink.path.length).toBeGreaterThan(0);}
  });
- it('requires a present sink in the same room and detects changed dependencies',()=>{
+ it('requires a present sink in the same room and detects a changed layout',()=>{
   const {h,r,get}=setup(),item=get('kitchen_ref_prep'),p=planKitchenAction(h,r,catalog,item.id,[0,2.9]);
   h.rooms.push({...r,id:'other',x:1,items:[{...get('show_kitchen_counter'),id:'other-sink'}]});
   get('show_kitchen_counter').stored=true;
-  expect(kitchenFingerprint(r,p.dependencies)).not.toBe(p.fingerprint);
+  expect(kitchenFingerprint(r,r.items.map(i=>i.id))).not.toBe(p.layoutFingerprint);
   expect(kitchenActions(r,catalog,item.id)[0].reason).toContain('同一个房间');
   expect(kitchenActions(r,catalog,get('suite_plant_large').id)).toEqual([]);
  });

@@ -1,4 +1,4 @@
-# Chibi acrylic stand experiment
+# Chibi figure experiment
 
 Sully `back1_99` keeps its authored curl as a compact crown detail: the liner uses a thinner rim and a compressed exposed contour with the opening above the scalp. This is scoped to the asset ID; other back-hair liners retain their original tuck. The editor offers the four Sully hair layers separately, without a whole-hairstyle shortcut.
 
@@ -8,13 +8,7 @@ Sully `back1_99` keeps its authored curl as a compact crown detail: the liner us
 
 Current preview: `/chibi-experiment.html`, using the port printed by `pnpm dev`. Independent from the app; no entry or database writes.
 
-`AcrylicStand.tsx` uses the original composited 2D chibi without projection or facial repositioning. It trims transparent margins, builds a softly rounded outer acrylic silhouette from horizontal alpha spans, sandwiches the print between two beveled clear sheets, and seats a clear tab in a lavender acrylic base. Thin transparent surfaces preserve print sharpness; the base uses transmission. The same print is visible reversed from behind. Rotation and original-image comparison remain available.
-
-The earlier FBX/body/hair trials remain as unused experimental source for comparison. They are not imported by the active preview (the Parts type import is erased). No new dependencies or version bump.
-
-Finish pass: each sheet now has 0.075 model-unit depth plus rounded 0.009 bevels, with separate clear face and tinted polished edge materials. The base has a beveled 0.165-deep body, a real through-slot, thin perimeter highlights, a subtle KANATA top mark, and a soft radial contact shadow.
-
-Current active mode: returned to FBX 3D with two zero-thickness hair sheets. Both halves use the same elliptical ring parameterization and share side-edge positions; front combines ear/front hair, rear combines both back layers. Projected UVs retain the source art's front-view registration. No hair extrusion or separate solid hair shell. The acrylic stand remains in AcrylicStand.tsx as an unused alternative. Alpha gaps in individual artwork can still expose the dyed scalp.
+Current active mode: returned to FBX 3D with two zero-thickness hair sheets. Both halves use the same elliptical ring parameterization and share side-edge positions; front combines ear/front hair, rear combines both back layers. Projected UVs retain the source art's front-view registration. No hair extrusion or separate solid hair shell. Alpha gaps in individual artwork can still expose the dyed scalp.
 
 Latest correction: removed all hair-colored scalp materials from the FBX, so the underlying head is skin-colored throughout. Added a bare-body comparison. Hair uses unchanged source-canvas Y registration; a level orthographic preview avoids length exaggeration from front hair sitting nearer a tilted camera.
 

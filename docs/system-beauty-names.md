@@ -19,7 +19,7 @@
 |---|---|
 | `SYSTEM_SELECTOR_GROUPS` | 分组清单，每条是单个类名。桌面组件的 `.sully-widget*` 取自 `utils/launcherWidgetCss.ts` |
 | `describeSystemClass(className)` | 查中文说明，带不带点都可以，没登记的返回 `undefined` |
-| `SYSTEM_SCOPE_REGEX`、`SYSTEM_SCOPE_HINT` | 选择器必须以清单里的完整类名开头，后面可以接属性、伪类和后代；接反斜杠或非 ASCII 字符不算。它只管开头，校验系统样式用 `utils/systemCustomCss.ts` 的 `compileSystemCss` |
+| `SYSTEM_SCOPE_REGEX` | 选择器必须以清单里的完整类名开头，后面可以接属性、伪类和后代；接反斜杠或非 ASCII 字符不算。它只管开头，校验系统样式用 `utils/systemCustomCss.ts` 的 `compileSystemCss` |
 
 作用域按完整名字匹配，不按前缀。`sully-statusbar-hidden` 和 `sully-statusbar-compact` 是挂在 `<html>` 上的状态类，按前缀放行的话，以它们开头的选择器会选中整个页面。`.sully-phone-shell` 和 `.sully-shell-content` 包着所有应用，出于同样的原因不登记。
 

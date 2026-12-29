@@ -68,8 +68,7 @@ const JournalPageEditor: React.FC<Props> = ({
         switch (page.type) {
             case 'user_diary':     return { kicker: 'MY · DIARY',     title: '我 的 一 天' };
             case 'character_life': return { kicker: 'CO · LIFESTREAM', title: char ? `${char.name} · 的 今 天` : '小生活' };
-            case 'user_note':      return { kicker: 'NOTE',           title: '便 笺' };
-            case 'free':           return { kicker: 'FREE',           title: '便 签' };
+            default:               return { kicker: 'NOTE',           title: '便 笺' };
         }
     })();
 

@@ -16,14 +16,12 @@
  * 与 independentUserRemap 的 canMigrateLocalKey）。
  */
 
-import { sleep, throwIfAborted } from '../abortSignal';
+import { sleep } from '../abortSignal';
 import { cloudApiCallLogId, settleCloudApiCall } from '../apiCallLog';
 import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_TOTAL_TIMEOUT_MS, cloudGenDateReplyKey, cloudGenJobKey, cloudGenSerializeKey, isCloudGenPurpose, isWaitedInPlaceCloudGenPurpose } from '../amsgCloudGenJob';
 import { heldLockNames, runExclusive } from '../webLock';
 import { trackCloudGenOutcome, type CloudGenSettleDetail } from './analytics';
 import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_PURPOSE_META, type CloudGenJobRecord, type CloudGenPurpose } from './types';
-
-export { CLOUD_GEN_JOBS_KEY, isCloudGenStorageKey } from './types';
 
 /** running 超过这么久，前台巡查就去问一次云端任务状态。只管巡查多久问一次，能不能重新发起看问到的结果。 */
 export const CLOUD_GEN_STALE_MS = 20 * 60_000;
@@ -446,13 +444,13 @@ export const askCloudGenSlot = async (
   if (listOpen().length === 0) return null;
   // 读不到配置时不下结论，照问；那一步同样会按问不到算
   await endUnreachableCloudGenJobs().catch((error) => console.warn(`${HEADER} 读不到主动消息 2.0 的配置`, error));
-  throwIfAborted(signal);
+  signal?.throwIfAborted();
   const open = listOpen();
   const stop = () => { for (const { jobId } of open) void cancelCloudGenJob(jobId); };
   signal?.addEventListener('abort', stop, { once: true });
   const unsubscribe = subscribeCloudGenJobs(() => { if (open.some(({ jobId }) => getCloudGenJobById(jobId)?.saving)) onSaving?.(); });
   try { await consultCloud(open); } finally { unsubscribe(); signal?.removeEventListener('abort', stop); }
-  throwIfAborted(signal);
+  signal?.throwIfAborted();
   const now = open.map((r) => getCloudGenJobById(r.jobId));
   const found = now.find((r) => r?.status === 'running') ?? now.find((r) => r?.status === 'landed') ?? null;
   // 后台整理每轮触发都来问一次，在跑就让路，报出来只是同一份反复计数

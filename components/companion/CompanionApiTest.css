@@ -9,8 +9,6 @@
 .companion-api-test pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;font:inherit;user-select:text;margin:8px 0 0;color:#30263b}
 .companion-test-time{color:#64586d;font-size:11px;font-variant-numeric:tabular-nums}
 .companion-fish-test{margin-top:12px;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
-.companion-fish-test label{display:flex;gap:10px;align-items:center}
-.companion-fish-test select{min-width:0;max-width:100%;padding:7px;border:1px solid #c7bacf;border-radius:6px;background:#fff;color:#30263b;color-scheme:light}
 .companion-fish-test .companion-setup-actions{display:flex;flex-wrap:wrap;gap:9px}
 .companion-fish-test button{border:1px solid #80436f;border-radius:8px;background:#80436f;color:#fff;padding:9px 12px;min-height:40px;font-size:12px}
 

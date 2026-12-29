@@ -36,7 +36,7 @@ export default function ChatVoiceInput({ config, ...actions }: Omit<VoiceDialogP
     return <ChatVoiceDialog {...actions} listen={listen} />;
 }
 
-export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
+function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
     const [label, setLabel] = useState('按住说话');
     const [draft, setDraft] = useState('');
     const [error, setError] = useState('');
@@ -98,6 +98,7 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
         };
         try {
             const session = await listen({
+                ended: () => take.current !== current ? 'cancelled' : current.released ? 'finished' : undefined,
                 onListening() { capturing = true; if (take.current === current && !current.released) setLabel('松开发送'); },
                 onTranscribing(active) { if (active && take.current === current) setLabel('正在转文字…'); },
                 onRecording(blob) { current.recording = blob; },

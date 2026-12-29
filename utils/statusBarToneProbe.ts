@@ -187,12 +187,12 @@ const imageSourceKind = (url: string): ImageSource => {
 };
 
 /**
- * 用画布取图片顶部一条（默认上 8%）的平均色，只算状态栏底下那块。
+ * 用画布取图片顶部一条（上 8%）的平均色，只算状态栏底下那块。
  * 内置墙纸查表；data:/blob:/同源图片直接取样；用户填的第三方地址带 crossOrigin 再请求一次，
  * 对方不给跨域头、画布被污染、加载失败都返回 unknown。
  * shortcut: 按图片本身的顶边取样，没换算 cover 裁切和缩放平铺后屏幕上实际露出的那段；墙纸被裁得厉害时可能判偏，真遇到再按元素尺寸换算。
  */
-export const sampleImageTopTone = (url: string, topFraction = 0.08): Promise<StatusBarTone> => {
+export const sampleImageTopTone = (url: string): Promise<StatusBarTone> => {
     const builtin = BUILTIN_IMAGE_TONES.get(url);
     if (builtin) return Promise.resolve(builtin);
     if (typeof document === 'undefined') return Promise.resolve('unknown');
@@ -206,7 +206,7 @@ export const sampleImageTopTone = (url: string, topFraction = 0.08): Promise<Sta
             try {
                 const width = 32;
                 const height = Math.max(1, Math.round((width * img.naturalHeight) / Math.max(1, img.naturalWidth)));
-                const rows = Math.max(1, Math.ceil(height * topFraction));
+                const rows = Math.max(1, Math.ceil(height * 0.08));
                 const canvas = document.createElement('canvas');
                 canvas.width = width;
                 canvas.height = height;

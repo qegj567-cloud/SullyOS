@@ -195,7 +195,7 @@ it('角色名片：从装扮页的名片制作器出发', async () => {
         const [open, setOpen] = React.useState(true);
         const round = usePickReopen(AppID.Chat, origin => origin.characterId === 'c1', () => setOpen(true));
         return open ? React.createElement(ElementPickOrigin.Provider, { key: round, value: { appId: AppID.Chat, characterId: 'c1', close: () => setOpen(false), onError: addToast } },
-            React.createElement(DecorationDraftEditor, { preset: makeWorkshopPreset('profile'), origin: { kind: 'self' }, theme: {} as any, sources: [], maker: 'profile', onOpenWorkshop: () => {}, onClose: () => {}, onSaved: () => {} })) : null;
+            React.createElement(DecorationDraftEditor, { preset: makeWorkshopPreset('profile'), origin: { kind: 'self' }, theme: {} as any, sources: [], maker: 'profile', onClose: () => {}, onSaved: () => {} })) : null;
     };
     await render(React.createElement(Chat));
     await type(area()!, '.chat-profile-sheet{}');

@@ -1,7 +1,8 @@
 // 送审记录：先建记录、再发审核消息、最后填回消息 ID；重试认得出上一次；以作者更晚交的为准。
 import { describe, expect, it, vi } from 'vitest';
+import JSZip from 'jszip';
 import { pruneSubmissions } from './index';
-import { ATTACHMENT, AUTHOR, REVIEWER, JPEG, MIGRATIONS, fixture, hashOf, migrate, pngShot, zipOf } from './testFixture';
+import { ATTACHMENT, AUTHOR, REVIEWER, JPEG, MIGRATIONS, fixture, hashOf, migrate, packedOf, pngShot, zipOf } from './testFixture';
 
 const OTHER = '111222333444555666';
 type Json = Record<string, any>;
@@ -90,9 +91,9 @@ describe('先建记录，再发审核消息', () => {
         expect([changed.res.status, changed.value.code]).toEqual([409, 'upload_changed']);
         expect(f.db.prepare('SELECT id, notes FROM submissions').all().map(row => ({ ...(row as Json) }))).toEqual([{ id, notes: '修了闪退' }]);
 
-        // 离开送审页再回来，同一份内容重新打包又传了一遍（字节不同、指纹相同）：还是那条，审核人看的也还是第一次那组文件
-        const repacked = await zipOf(undefined, {}, undefined, '重新打包');
-        expect(repacked).not.toEqual(zip);
+        // 离开送审页再回来，同一份内容换个压法又传了一遍（规范包的字节不同、指纹相同）：还是那条，审核人看的也还是第一次那组文件
+        const repacked = await (await JSZip.loadAsync(zip)).generateAsync({ type: 'uint8array', compression: 'DEFLATE' }) as Bytes;
+        expect(await packedOf(repacked)).not.toEqual(await packedOf(zip));
         const again = (await submit({ uploadId: await upload(repacked), notes: '修了闪退' })).value as Json;
         expect(again.submission).toMatchObject({ id, uploadId, repeat: true });
         expect(again.upload.view).toBe((await submit({ uploadId, notes: '修了闪退' }) as Json).value.upload.view);
@@ -204,7 +205,7 @@ describe('处理结果', () => {
         const sent = await f.sendZip(await zipOf());
         const [[key, stored]] = [...f.objects];
         f.objects.set(key, new TextEncoder().encode('broken') as Bytes);
-        expect((await f.pass(sent.id)).res.status).toBe(422);
+        expect((await f.pass(sent.id)).res.status).toBe(409);
         f.objects.set(key, stored);
         vi.spyOn(f.env.DB, 'batch').mockRejectedValueOnce(new Error('D1_ERROR'));
         expect((await f.pass(sent.id)).res.status).toBe(500);

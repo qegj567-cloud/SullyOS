@@ -85,7 +85,8 @@ describe('iOS 包', () => {
   it('在 iOS 包里换队列、收到存储同步后，存着的队列里网易云歌原位保留', async () => {
     const localSong: Song = { id: -7, name: '本地一', artists: '', album: '', albumPic: '', duration: 10, fee: 0, local: true, localFileId: 7 };
     const imported: Song = { id: -8, name: '本地二', artists: '', album: '', albumPic: '', duration: 10, fee: 0, local: true, localFileId: 8 };
-    const original = JSON.stringify({ queue: [neteaseSong, localSong], idx: 0 });
+    const removed: Song = { id: -9, name: '本地三', artists: '', album: '', albumPic: '', duration: 10, fee: 0, local: true, localFileId: 9 };
+    const original = JSON.stringify({ queue: [neteaseSong, localSong, removed], idx: 0 });
     localStorage.setItem('sully_music_state_v1', original);
     const host = document.createElement('div');
     const root = createRoot(host);
@@ -93,12 +94,15 @@ describe('iOS 包', () => {
     function Observer() { music = useMusic(); return null; }
     try {
       await act(async () => root.render(createElement(MusicProvider, { children: createElement(Observer) })));
-      expect(music.queue.map(s => s.id)).toEqual([localSong.id]);
+      expect(music.queue.map(s => s.id)).toEqual([localSong.id, removed.id]);
       // lsMirror 自愈 / 跨标签页同步会派发 storage 事件，读进来再写回不能改掉存着的那份。
       await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'sully_music_state_v1' })); });
       expect(JSON.parse(localStorage.getItem('sully_music_state_v1')!)).toEqual(JSON.parse(original));
-      await act(async () => { music.setQueue([...music.queue, imported]); });
-      expect(JSON.parse(localStorage.getItem('sully_music_state_v1')!)).toEqual({ queue: [neteaseSong, localSong, imported], idx: 0 });
+      // 没在放歌时改队列，仍指向存着的那首网易云歌
+      await act(async () => { music.forgetLocalFile(removed.localFileId!); });
+      expect(JSON.parse(localStorage.getItem('sully_music_state_v1')!)).toEqual({ queue: [neteaseSong, localSong], idx: 0 });
+      await act(async () => { await music.playSong(imported); });
+      expect(JSON.parse(localStorage.getItem('sully_music_state_v1')!)).toEqual({ queue: [neteaseSong, localSong, imported], idx: 2 });
     } finally {
       await act(async () => root.unmount());
     }

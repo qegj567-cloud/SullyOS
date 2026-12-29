@@ -6,7 +6,6 @@ import { collectStoryRelatedMessageIds } from './storyTheaterMirrors';
 import {
     archiveStoryManually,
     buildUnpackStoryArchiveConfirmMessage,
-    commitStoryArchiveBatch,
     describeStoryMessageFloorActions,
     generateStoryArchiveSummary,
     isStoryMessageArchived,
@@ -217,7 +216,6 @@ it('manual archive rolls back message flags and the box together when commit fai
 
 describe('atomic automatic archive commit (regression guard)', () => {
  it('appends to the latest persisted archives instead of overwriting an earlier box from a stale caller snapshot', async () => {
-  const staleSnapshot = structuredClone(entry);
   const id3 = await addPending('user', '第一批新推进');
   const id4 = await addPending('assistant', '第一批新正文');
   const id5 = await addPending('user', '第二批新推进');
@@ -226,11 +224,11 @@ describe('atomic automatic archive commit (regression guard)', () => {
   const firstBatch = allRows.filter(row => row.id === id3 || row.id === id4);
   const secondBatch = allRows.filter(row => row.id === id5 || row.id === id6);
 
-  await commitStoryArchiveBatch({ entryId: staleSnapshot.id, strategy: 'summary', batch: firstBatch, summary: '第二只盒子' });
-  // Simulate second archiveIfNeeded() in the same send() turn still holding staleSnapshot in closure.
-  const secondResult = await commitStoryArchiveBatch({ entryId: staleSnapshot.id, strategy: 'summary', batch: secondBatch, summary: '第三只盒子' });
+  await runStoryAutoArchive(entry.id, async () => ({ strategy: 'summary', batch: firstBatch, summary: '第二只盒子' }));
+  // Second archiveIfNeeded() in the same send() turn.
+  const secondResult = await runStoryAutoArchive(entry.id, async () => ({ strategy: 'summary', batch: secondBatch, summary: '第三只盒子' }));
 
-  expect(secondResult.archives.map(item => item.summary)).toEqual(['旧摘要里只有思考过程', '第二只盒子', '第三只盒子']);
+  expect(secondResult!.archives.map(item => item.summary)).toEqual(['旧摘要里只有思考过程', '第二只盒子', '第三只盒子']);
   expect((await fresh()).archives).toHaveLength(3);
   const finalRows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
   expect(finalRows.every(row => row.metadata?.theaterArchived === true)).toBe(true);
@@ -247,7 +245,7 @@ describe('atomic automatic archive commit (regression guard)', () => {
    return request;
   });
   try {
-   await expect(commitStoryArchiveBatch({ entryId: entry.id, strategy: 'summary', batch, summary: '不会落盘' })).rejects.toThrow();
+   await expect(runStoryAutoArchive(entry.id, async () => ({ strategy: 'summary', batch, summary: '不会落盘' }))).rejects.toThrow();
   } finally {
    spy.mockRestore();
   }
@@ -257,6 +255,24 @@ describe('atomic automatic archive commit (regression guard)', () => {
 });
 
 describe('unpacking latest story archive and rewinding floors', () => {
+ it('逐条校对的事件盒不能覆盖重做，整批拆开时能看到两类回执的接收者', async () => {
+  const batch = entry.archives[0];
+  const memory = batch.memoryConversions!.actor;
+  const reviewed = { ...batch, memoryConversions: undefined, reviewItems: [
+   { id: 'first', content: '车站等雨。', storyDate: '', memoryConversions: { actor: memory } },
+   { id: 'second', content: '一起回家。', storyDate: '', creationNotes: {
+    author: { ...memory, creationNote: true as const, destination: 'palace' as const, memoryIds: ['note'] },
+   } },
+  ] };
+  await DB.saveStoryTheater({ ...entry, archives: [reviewed] });
+  await expect(regenerate()).rejects.toThrow('已逐条校对');
+  expect(fetchMock).not.toHaveBeenCalled();
+  const notice = buildUnpackStoryArchiveConfirmMessage(entry, reviewed, [{ id: 'actor', name: '阿泽' }, { id: 'author', name: '小雨' }]);
+  expect(notice).toContain('2 个校对后的事件盒');
+  expect(notice).toContain('阿泽、小雨');
+  expect((await unpackLatestStoryArchive(entry.id, reviewed.id)).restoredCount).toBe(2);
+  expect((await fresh()).archives).toEqual([]);
+ });
  it('unpacks the latest summary box, restores message flags while keeping custom metadata, and rejects regenerating the removed box', async () => {
   const orphanId = await DB.saveMessage({
    charId: storyTheaterThreadId(entry.id),
@@ -288,7 +304,7 @@ describe('unpacking latest story archive and rewinding floors', () => {
   });
 
   // Cannot unpack box 1 while box 2 is behind it.
-  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('最新的事件盒');
+  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('最新的一批归档');
 
   const unpacked = await unpackLatestStoryArchive(entry.id, 'box-2');
   expect(unpacked.restoredCount).toBe(3); // box-2's 2 rows + the orphan row after box 1
@@ -314,11 +330,11 @@ describe('unpacking latest story archive and rewinding floors', () => {
     { id: 'vec-1', strategy: 'vector', fromMessageId: messages[1].id + 1, toMessageId: messages[1].id + 2, messageCount: 2, createdAt: 30 },
    ],
   });
-  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('独立向量归档');
-  await expect(truncateStoryTheaterFrom(entry.id, { archiveId: 'box' })).rejects.toThrow('独立向量归档');
+  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('最新的一批归档');
+  await expect(truncateStoryTheaterFrom(entry.id, { archiveId: 'box' })).rejects.toThrow('最新的一批归档');
  });
 
- it('blocks unpacking if a vector orphan floor sits after the summary floors', async () => {
+ it('unpacking also restores orphan vector floors after the box, leaving no archived gap', async () => {
   await DB.saveMessage({
    charId: storyTheaterThreadId(entry.id),
    role: 'assistant',
@@ -326,7 +342,9 @@ describe('unpacking latest story archive and rewinding floors', () => {
    content: '末尾向量孤儿',
    metadata: { source: 'story_theater', theaterId: entry.id, theaterArchived: true, theaterArchiveStrategy: 'vector' },
   });
-  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('向量记录');
+  expect((await unpackLatestStoryArchive(entry.id, 'box')).restoredCount).toBe(3);
+  const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
+  expect(rows.some(row => row.metadata?.theaterArchived || row.metadata?.theaterArchiveStrategy)).toBe(false);
  });
 
  it('restores trailing summary orphan floors without removing existing boxes', async () => {
@@ -428,12 +446,12 @@ describe('unpacking latest story archive and rewinding floors', () => {
   expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(messages[0].id)!)).toMatchObject({
    kind: 'locked_archived',
    title: '事件盒 1',
-   shortcut: 'archives',
+   inArchives: true,
   });
   expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(b2u)!)).toEqual({
-   kind: 'latest_summary_box',
+   kind: 'latest_archive',
    archive: twoBoxEntry.archives[1],
-   boxNumber: 2,
+   label: '事件盒 2',
    restorableFloorCount: 1,
    tailFloorCount: 3,
   });
@@ -456,7 +474,7 @@ describe('unpacking latest story archive and rewinding floors', () => {
   const laterBatch = (await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true)).filter(r => r.id === id3 || r.id === id4);
 
   await expect(
-   commitStoryArchiveBatch({ entryId: entry.id, strategy: 'summary', batch: laterBatch, summary: '不应越过未归档楼层保存' }),
+   runStoryAutoArchive(entry.id, async () => ({ strategy: 'summary', batch: laterBatch, summary: '不应越过未归档楼层保存' })),
   ).rejects.toThrow('未归档楼层');
   const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
   expect(rows.every(row => !row.metadata?.theaterArchived)).toBe(true);
@@ -474,8 +492,8 @@ describe('unpacking latest story archive and rewinding floors', () => {
 
   await vi.waitFor(() => expect(releaseSummary).toBeTypeOf('function'));
   // Cross-panel unpack or truncate on the same story is blocked while summary generation is in flight.
-  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('正在整理事件盒');
-  await expect(truncateStoryTheaterFrom(entry.id, { fromMessageId: id3 })).rejects.toThrow('正在整理事件盒');
+  await expect(unpackLatestStoryArchive(entry.id, 'box')).rejects.toThrow('正在归档剧情');
+  await expect(truncateStoryTheaterFrom(entry.id, { fromMessageId: id3 })).rejects.toThrow('正在归档剧情');
 
   releaseSummary();
   const committed = await archiveTask;

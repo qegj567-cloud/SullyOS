@@ -14,12 +14,10 @@ const bodyRatio=.65/.72;
 export const BLANK_HEAD_SCALE={x:.3327/.4081*bodyRatio,y:.28/.35*bodyRatio,z:.2836/.3382*bodyRatio};
 export const fitBlankHeadY=(y:number,options?:BodyProportions)=>{const p=bodyProportions(options);return bodyHeightY(.65*BLANK_SCALE,p.bodyHeight)+(y-.65*BLANK_SCALE)*BLANK_HEAD_SCALE.y*p.headSize;};
 // Keep Tiny T-Pose's torso and legs; only the head is fitted to the hoodie reference.
-const LEG_ANKLE=-.44,LEG_HIP=-.14,LEG_EXTENSION=0;
-const upperLift=(LEG_HIP-LEG_ANKLE)*LEG_EXTENSION;
 // Register the artwork to the face area, not the full head/neck bounding box.
 const ART_JAW=.205,ART_CROWN=.515;
 export const BLANK_HAIR_Y_SCALE=(ART_CROWN-ART_JAW)*BLANK_SCALE/1.50;
-export const BLANK_HAIR_PIVOT=(ART_JAW+.5+upperLift)*BLANK_SCALE+(.64-.70)*BLANK_HAIR_Y_SCALE;
+export const BLANK_HAIR_PIVOT=(ART_JAW+.5)*BLANK_SCALE+(.64-.70)*BLANK_HAIR_Y_SCALE;
 export const BLANK_HAIR_Z_SCALE=.34*BLANK_SCALE/(1.51953125*.82);
 
 export function createBlankBody(appearance:'skin'|'hair'|'outfit',options?:BodyProportions){
@@ -27,9 +25,8 @@ export function createBlankBody(appearance:'skin'|'hair'|'outfit',options?:BodyP
  const g=new T.BufferGeometry(),positions:number[]=[],normals:number[]=[],uv:number[]=[],buckets=Array.from({length:6},()=>[] as number[]),normal=new T.Vector3();
  for(let i=0;i<data.positions.length;i+=3){
   const [x,y,z]=data.positions.slice(i,i+3);
-  const legLift=T.MathUtils.clamp(y-LEG_ANKLE,0,LEG_HIP-LEG_ANKLE)*LEG_EXTENSION;
   const head=T.MathUtils.smoothstep(y,.125,.16);
-  const bodyY=bodyHeightY((y+.5+legLift)*BLANK_SCALE,height),headY=fitBlankHeadY((y+.5)*BLANK_SCALE,options);
+  const bodyY=bodyHeightY((y+.5)*BLANK_SCALE,height),headY=fitBlankHeadY((y+.5)*BLANK_SCALE,options);
   positions.push(x*BLANK_SCALE*T.MathUtils.lerp(1,BLANK_HEAD_SCALE.x*headSize,head),
    T.MathUtils.lerp(bodyY,headY,head),
    z*BLANK_SCALE*T.MathUtils.lerp(1,BLANK_HEAD_SCALE.z*headSize,head));

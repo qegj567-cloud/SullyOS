@@ -27,7 +27,6 @@ import {
 import { DB } from './db';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { safeFetchJson, extractJson } from './safeApi';
-import { throwIfAborted } from './abortSignal';
 import { isProviderConsentDeclined } from './providerConsent';
 import { ContextBuilder, type CharacterContextInput } from './context';
 import { LAYOUT_TEMPLATES, pickTemplate } from './handbookLayouts';
@@ -103,8 +102,6 @@ function slotOutputSchema(role: SlotRole): string {
             return `{ "slotId": "X", "payload": { "kind": "timeline", "items": [{"time":"07:30", "text":"起床", "emoji":"☀️"}, ...] } }`;
         case 'mood-card':
             return `{ "slotId": "X", "text": "今天的心情一句话", "payload": { "kind": "mood", "rating": 1~5, "tag": "可选小标签" } }`;
-        case 'photo-caption':
-            return `{ "slotId": "X", "payload": { "kind": "photo", "caption": "短描述 (≤25字)" } }`;
         case 'sticky-reaction':
             return `{ "slotId": "X", "text": "便签内容", "refersTo": "被引用的slotId(必填)" }`;
         case 'hero-diary':
@@ -170,7 +167,7 @@ async function callLLM(
         console.log(`[Handbook v2] LLM 返回 ${raw.length} chars (${elapsed}s)`);
         return raw.trim();
     } catch (e: any) {
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         if (isProviderConsentDeclined(e)) throw e;
         console.warn('[Handbook v2] LLM call failed:', e); // 原因由界面在原处说明
         throw new HandbookRequestError(e?.message || String(e), e?.httpStatus, { cause: e });
@@ -276,7 +273,7 @@ ${TODAY_ONLY_RULE}
 字段说明:
 - slotId 必须是上面列出来的 id
 - text: 纯文本 (适用 hero-diary / corner-note / mood-card 等)
-- payload: 结构化数据 (适用 todo / gratitude / timeline-plan / mood-card / photo-caption)
+- payload: 结构化数据 (适用 todo / gratitude / timeline-plan / mood-card)
 - 字数硬卡: text 长度落在 charBudget 区间内
 - 优先选 user 今天聊天里有具体素材的槽, 没素材的不要填
 - 不要 emoji 开头, 不要标题
@@ -368,11 +365,6 @@ function sanitizePayload(p: any, role: SlotRole): SlotPayload | undefined {
         const rating = Math.max(1, Math.min(5, Math.round(Number(p.rating) || 3)));
         const tag = typeof p.tag === 'string' ? p.tag.trim() : undefined;
         return { kind: 'mood', rating, tag };
-    }
-    if (role === 'photo-caption' && kind === 'photo') {
-        const caption = String(p.caption || '').trim();
-        const src = typeof p.src === 'string' ? p.src : undefined;
-        return caption ? { kind: 'photo', caption, src } : undefined;
     }
     return undefined;
 }
@@ -496,7 +488,7 @@ ${exampleSchemas}
 字段说明:
 - slotId 必须是上面 "剩余可填的槽" 里列出的 id
 - 每个 slotId 在你这一组里只能出现一次
-- text 必填 (除 photo-caption 走 payload), 长度落在该槽 charBudget 区间
+- text 必填, 长度落在该槽 charBudget 区间
 - sticky-reaction 必须 refersTo 引用 "已填" 列表里的某 slotId
 - 不要 pass / 空内容 / 占位文本
 
@@ -596,10 +588,6 @@ export interface ComposeV2Input {
     characters: CharacterProfile[];
     userProfile: UserProfile;
     apiConfig: ApiConfig;
-    /** 强制使用某模板 id, 不传则按条件自动选 */
-    forcedTemplateId?: string;
-    /** 一天最多让几个角色参与 (默认 6 — 尊重 user 选择, 选了几个就跑几个) */
-    maxChars?: number;
     /** 进度回调 — 给 UI 用 */
     onProgress?: (info: { stage: 'user' | 'char'; name: string; i: number; n: number }) => void;
     /** 停止后不再轮到下一位，已写完的人照样返回；一个都没写完时抛出 */
@@ -609,9 +597,6 @@ export interface ComposeV2Input {
 export interface ComposeV2Result {
     pages: HandbookPage[];
     layouts: HandbookLayout[];
-    templateId: string;
-    /** debug: 哪些槽留白了 */
-    skippedSlotIds: string[];
     /** 实际参与的 char ids (被 cap 截掉的不在内) */
     participatingCharIds: string[];
     /** 请求失败或回复无效、没写成的作者名 (区别于模型选择不写) */
@@ -622,17 +607,17 @@ export interface ComposeV2Result {
     firstError?: unknown;
 }
 
-const DEFAULT_MAX_CHARS = 6;
+/** 一天最多让几个角色参与 */
+const MAX_CHARS = 6;
 
 export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Result> {
-    const { date, characters, userProfile, apiConfig, forcedTemplateId, onProgress, signal } = input;
-    const maxChars = Math.max(0, input.maxChars ?? DEFAULT_MAX_CHARS);
+    const { date, characters, userProfile, apiConfig, onProgress, signal } = input;
     const userName = userProfile.name || '我';
 
     console.log('═══════════════════════════════════════════════════════');
     console.log(`[Handbook v2] 🟣 composePageV2 启动 — date=${date}`);
     console.log(`[Handbook v2] 候选角色 (${input.selectedCharIds.length} 个): [${input.selectedCharIds.map(id => characters.find(c => c.id === id)?.name || id).join(', ')}]`);
-    console.log(`[Handbook v2] maxChars=${maxChars} (${input.maxChars !== undefined ? '调用方传入' : '默认 ' + DEFAULT_MAX_CHARS})`);
+    console.log(`[Handbook v2] maxChars=${MAX_CHARS}`);
 
     // ─── 1. 决定哪些 char 参与 (按今日聊天活跃度排序, cap N) ──
     const charsWithActivity: { id: string; userMsgs: number; charMsgs: number }[] = [];
@@ -650,7 +635,7 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
     charsWithActivity.sort((a, b) =>
         (b.userMsgs + b.charMsgs) - (a.userMsgs + a.charMsgs)
     );
-    const participating = charsWithActivity.slice(0, maxChars);
+    const participating = charsWithActivity.slice(0, MAX_CHARS);
     const totalUserMsgs = charsWithActivity.reduce((s, x) => s + x.userMsgs, 0);
 
     console.log(`[Handbook v2] 活跃度排序后:`);
@@ -658,21 +643,18 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
         const c = characters.find(ch => ch.id === x.id);
         console.log(`[Handbook v2]   - ${c?.name || x.id}: userMsgs=${x.userMsgs}, charMsgs=${x.charMsgs}`);
     }
-    if (charsWithActivity.length > maxChars) {
-        const cut = charsWithActivity.slice(maxChars);
-        console.warn(`[Handbook v2] ⚠ 候选超过 maxChars(${maxChars}), 砍掉 ${cut.length} 个: [${cut.map(x => characters.find(c => c.id === x.id)?.name).join(', ')}]`);
+    if (charsWithActivity.length > MAX_CHARS) {
+        const cut = charsWithActivity.slice(MAX_CHARS);
+        console.warn(`[Handbook v2] ⚠ 候选超过 maxChars(${MAX_CHARS}), 砍掉 ${cut.length} 个: [${cut.map(x => characters.find(c => c.id === x.id)?.name).join(', ')}]`);
     }
     console.log(`[Handbook v2] 实际参与 (${participating.length}): [${participating.map(p => characters.find(c => c.id === p.id)?.name).join(', ')}]`);
     console.log(`[Handbook v2] 总 user 消息数 (跨所有 char): ${totalUserMsgs}`);
 
     // ─── 2. roll layout ──
-    let template = forcedTemplateId ? LAYOUT_TEMPLATES[forcedTemplateId] : null;
-    if (!template) {
-        template = pickTemplate({
-            userMsgCount: totalUserMsgs,
-            charCount: participating.length,
-        });
-    }
+    const template = pickTemplate({
+        userMsgCount: totalUserMsgs,
+        charCount: participating.length,
+    });
     console.log(`[Handbook v2] 选用版式: ${template.id} (${template.name}), 共 ${template.pages.flat().length} 槽位`);
 
     // ─── 3. 进度
@@ -722,7 +704,7 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
 
     // 一笔都没写成且有人请求失败：这是失败，不能当成「大家都没什么想写的」
     if (filled.length === 0 && firstRequestError) throw firstRequestError;
-    if (filled.length === 0) throwIfAborted(signal);
+    if (filled.length === 0) signal?.throwIfAborted();
 
     // ─── 6. 收尾 ──
     const allSlots = template.pages.flat();
@@ -742,8 +724,6 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
     const result = buildPagesAndLayout(template, filled, date);
     return {
         ...result,
-        templateId: template.id,
-        skippedSlotIds,
         participatingCharIds: participating.map(p => p.id),
         failedNames,
         failedAuthors,
@@ -839,7 +819,6 @@ function slotRoleToLegacyRole(role: SlotRole): 'main' | 'side' | 'corner' | 'mar
         case 'todo': return 'main';
         case 'gratitude': return 'side';
         case 'mood-card': return 'side';
-        case 'photo-caption': return 'side';
         case 'sticky-reaction': return 'corner';
         case 'corner-note': return 'margin';
     }

@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import catalog from '../public/room3d/catalog.json';
-import {createHome,placementError,moveFurniture,validateHome,furnitureType} from '../apps/room3d/model.js';
+import {createHome,placementError,moveFurniture,validateHome} from '../apps/room3d/model.js';
 import {diningPreset,diningActivities,placeDiningPreset,fridgeOpenError} from '../apps/room3d/dining.js';
 import {dockCandidates} from '../apps/room3d/furnitureDock.js';
 import {eatingHand} from '../apps/room3d/diningMotion.js';
@@ -24,8 +24,8 @@ describe('kitchen furniture interactions',()=>{
   const tray=r.items.find(i=>i.assetId==='kitchen_ref_breakfast')!;tray.stored=true;expect(diningActivities(r,catalog)[0].reason).toContain('托盘');tray.stored=false;
   const bench=r.items.find(i=>i.assetId==='show_kitchen_bench')!;bench.rotation=0;expect(diningActivities(r,catalog)).toHaveLength(0);
  });
- it('uses a pet category and a two-chair dining preset with reachable hands',()=>{
-  expect(furnitureType(catalog.find(a=>a.id==='pet_bowls'))).toBe('pets');const h=dining(),r=h.rooms[0];
+ it('uses a two-chair dining preset with reachable hands',()=>{
+  const h=dining(),r=h.rooms[0];
   expect(diningActivities(r,catalog)).toHaveLength(2);expect(diningActivities(r,catalog).every(a=>!a.reason)).toBe(true);expect(r.items.map(i=>placementError(i,r,catalog))).toEqual(['','','']);expect(validateHome(h,catalog).rooms).toEqual(h.rooms);
  });
  it('rotates/translates the table, chairs and meal poses together in four directions',()=>{

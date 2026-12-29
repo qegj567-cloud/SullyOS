@@ -4,8 +4,8 @@
  */
 
 import {
-    LifeSimState, SimFamily, SimNPC, SimAction, SimActionType,
-    SimEventType, SimPendingEffect, SimEffectCode, NPCDesire,
+    LifeSimState, SimFamily, SimNPC,
+    SimEventType, SimPendingEffect, SimEffectCode,
     SimSeason, SimWeather, SimTimeOfDay, SimProfession, SimFestival,
     SimGender,
 } from '../types';
@@ -259,11 +259,9 @@ function rollNPCFromArchetype(name: string, archetype: NPCArchetype): SimNPC {
         mood: Math.floor(Math.random() * 40) + 30,
         familyId: null,
         profession: archetype.profession,
-        gold: Math.floor(Math.random() * 30) + 20,
         gender,
         bio,
         backstory,
-        desires: [],
         grudges: [],
         crushes: [],
     };
@@ -307,11 +305,11 @@ function rollRelationships(npcs: SimNPC[], families: SimFamily[]): void {
 
 // ── 四季系统 ──────────────────────────────────────────────────
 
-export const SEASON_INFO: Record<SimSeason, { zh: string; emoji: string; color: string; skyGrad: [string,string] }> = {
-    spring: { zh: '春', emoji: '🌸', color: '#c4b5fd', skyGrad: ['#1e1b4b','#312e81'] },
-    summer: { zh: '夏', emoji: '🌆', color: '#fbbf24', skyGrad: ['#0c0a3e','#1e1b4b'] },
-    fall:   { zh: '秋', emoji: '🍁', color: '#f97316', skyGrad: ['#1c1917','#292524'] },
-    winter: { zh: '冬', emoji: '🌃', color: '#94a3b8', skyGrad: ['#0f172a','#1e293b'] },
+export const SEASON_INFO: Record<SimSeason, { zh: string; emoji: string }> = {
+    spring: { zh: '春', emoji: '🌸' },
+    summer: { zh: '夏', emoji: '🌆' },
+    fall:   { zh: '秋', emoji: '🍁' },
+    winter: { zh: '冬', emoji: '🌃' },
 };
 
 export const TIME_INFO: Record<SimTimeOfDay, { zh: string; emoji: string }> = {
@@ -347,34 +345,6 @@ export const FESTIVALS: SimFestival[] = [
     { name: '年终盛典', season: 'winter', day: 27, emoji: '🎊', description: '年末盛典！老板发红包，同事们嗨翻。', moodBonus: 25, relBonus: 20, chaosChange: -20 },
 ];
 
-// ── 向后兼容存根 ──────────────────────────────────────────────
-
-/** @deprecated 物品系统已移除，保留空对象供旧代码兼容 */
-export const ITEM_DEFS: Record<string, { zh: string; emoji: string; basePrice: number; category: string }> = {};
-
-/** @deprecated 活动系统已移除，保留存根供旧代码兼容 */
-export function getActivityLabel(_a: any): { zh: string; emoji: string } {
-    return { zh: '?', emoji: '?' };
-}
-
-/** @deprecated 活动结果系统已移除，保留存根供旧代码兼容 */
-export function applyActivityResult(
-    state: LifeSimState,
-    _npcId: string,
-    _activity: any,
-    _isFestival: boolean
-): { newState: LifeSimState; resultDesc: string } {
-    return { newState: deepClone(state), resultDesc: '活动系统已移除。' };
-}
-
-/** @deprecated 世界库存系统已移除，保留存根供旧代码兼容 */
-export function sellWorldInventory(
-    state: LifeSimState,
-    _isFestivalDay: boolean
-): { newState: LifeSimState; goldEarned: number; desc: string } {
-    return { newState: deepClone(state), goldEarned: 0, desc: '库存系统已移除。' };
-}
-
 // ── 天气生成 ──────────────────────────────────────────────────
 
 export function generateWeather(season: SimSeason): SimWeather {
@@ -407,9 +377,7 @@ export function migrateLifeSimState(state: LifeSimState): LifeSimState {
 
     for (const npc of s.npcs) {
         if (!npc.profession) npc.profession = PROFESSIONS[Math.floor(Math.random() * PROFESSIONS.length)];
-        if (npc.gold === undefined) npc.gold = Math.floor(Math.random() * 50) + 10;
         // 添加新的戏剧系统字段
-        if (!npc.desires) npc.desires = [];
         if (!npc.grudges) npc.grudges = [];
         if (!npc.crushes) npc.crushes = [];
         // 迁移：为旧NPC补充故事字段
@@ -520,10 +488,6 @@ export function createNewLifeSimState(): LifeSimState {
 
 // ── 工具函数 ─────────────────────────────────────────────────
 
-export function getNPC(state: LifeSimState, id: string): SimNPC | undefined {
-    return state.npcs.find(n => n.id === id);
-}
-
 export function getFamily(state: LifeSimState, id: string): SimFamily | undefined {
     return state.families.find(f => f.id === id);
 }
@@ -584,15 +548,11 @@ function personalityCompatibility(a: SimNPC, b: SimNPC): number {
  */
 export function advanceTimeOfDay(state: LifeSimState): {
     newState: LifeSimState;
-    newDay: boolean;
-    newSeason: boolean;
     festival?: SimFestival;
     events: string[];
 } {
     const s = deepClone(state);
     const events: string[] = [];
-    let newDay = false;
-    let newSeason = false;
     let festival: SimFestival | undefined;
 
     const currentIdx = TIME_ORDER.indexOf(s.timeOfDay ?? 'morning');
@@ -601,7 +561,6 @@ export function advanceTimeOfDay(state: LifeSimState): {
 
     // 到黎明 = 新的一天
     if (s.timeOfDay === 'dawn') {
-        newDay = true;
         s.day = (s.day ?? 1) + 1;
 
         // 新天气
@@ -633,7 +592,6 @@ export function advanceTimeOfDay(state: LifeSimState): {
 
         // 检查季节切换（28天一个季节）
         if ((s.day ?? 1) > 28) {
-            newSeason = true;
             s.day = 1;
             const seasonOrder: SimSeason[] = ['spring', 'summer', 'fall', 'winter'];
             const currentSeasonIdx = seasonOrder.indexOf(s.season ?? 'spring');
@@ -646,7 +604,7 @@ export function advanceTimeOfDay(state: LifeSimState): {
         }
     }
 
-    return { newState: s, newDay, newSeason, festival, events };
+    return { newState: s, festival, events };
 }
 
 // ── 后果引擎 ────────────────────────────────────────────────
@@ -654,7 +612,6 @@ export function advanceTimeOfDay(state: LifeSimState): {
 export interface ActionResult {
     newState: LifeSimState;
     immediateResult: string;
-    pendingDesc?: string;
 }
 
 export function createNPC(name?: string, emoji?: string, personality?: string[]): SimNPC {
@@ -675,11 +632,9 @@ export function createNPC(name?: string, emoji?: string, personality?: string[])
         mood: Math.floor(Math.random() * 30) + 40,
         familyId: null,
         profession,
-        gold: Math.floor(Math.random() * 20) + 10,
         gender,
         bio,
         backstory,
-        desires: [],
         grudges: [],
         crushes: [],
     };
@@ -716,7 +671,6 @@ export function applyAddNPC(
 
     const profInfo = getProfessionInfo(npc.profession ?? 'freelancer');
     let result = '';
-    let pendingDesc: string | undefined;
 
     if (avgRel < -20) {
         result = `${npc.emoji}${npc.name}（${profInfo.emoji}${profInfo.zh}）搬进了${family.name}，但气场完全不对，室友们的表情很微妙……`;
@@ -727,11 +681,9 @@ export function applyAddNPC(
             familyId: targetFamilyId,
             description: `${npc.name}和${family.name}室友的矛盾持续积累，快要爆发了`,
             effectCode: 'fight_break',
-            effectValue: -20,
         };
         s.pendingEffects.push(eff);
         s.chaosLevel = clamp(s.chaosLevel + 10, 0, 100);
-        pendingDesc = eff.description;
     } else if (avgRel > 30) {
         result = `${npc.emoji}${npc.name}（${profInfo.emoji}${profInfo.zh}）搬进了${family.name}，大家聊得很来，直接约了周末聚餐！`;
         npc.mood = clamp(npc.mood + 10);
@@ -739,7 +691,7 @@ export function applyAddNPC(
         result = `${npc.emoji}${npc.name}（${profInfo.emoji}${profInfo.zh}）搬进了${family.name}，室友们在客厅偷偷打量中……`;
     }
 
-    return { newState: s, immediateResult: result, pendingDesc };
+    return { newState: s, immediateResult: result };
 }
 
 export function applyMoveNPC(
@@ -967,7 +919,6 @@ function spawnEffect(
         npcId?: string;
         familyId?: string;
         involvedNpcIds?: string[];
-        severity?: number;
         chainFrom?: string;
     }
 ): void {
@@ -979,7 +930,6 @@ function spawnEffect(
         npcId: opts?.npcId,
         familyId: opts?.familyId,
         involvedNpcIds: opts?.involvedNpcIds,
-        severity: opts?.severity ?? 1,
         chainFrom: opts?.chainFrom,
     });
 }
@@ -1446,12 +1396,12 @@ export function getFamilyAtmosphere(state: LifeSimState, familyId: string): stri
     return '快要翻脸 💢';
 }
 
-export function getChaosLabel(chaos: number): { label: string; color: string } {
-    if (chaos < 20) return { label: '岁月静好', color: 'text-green-500' };
-    if (chaos < 40) return { label: '有点drama', color: 'text-yellow-500' };
-    if (chaos < 60) return { label: '全员修罗场', color: 'text-orange-500' };
-    if (chaos < 80) return { label: '社死现场', color: 'text-red-500' };
-    return { label: '都市废墟', color: 'text-purple-600' };
+export function getChaosLabel(chaos: number): { label: string } {
+    if (chaos < 20) return { label: '岁月静好' };
+    if (chaos < 40) return { label: '有点drama' };
+    if (chaos < 60) return { label: '全员修罗场' };
+    if (chaos < 80) return { label: '社死现场' };
+    return { label: '都市废墟' };
 }
 
 export function getRelLabel(val: number): { label: string; color: string } {

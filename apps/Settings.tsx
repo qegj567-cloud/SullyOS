@@ -1,6 +1,8 @@
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
 import DatabaseRescue from '../components/DatabaseRescue';
 import { isLargeValueReadError } from '../utils/indexedDbRead';
+import { backupExportFailureReason } from '../utils/backupFailureAnalytics';
+import { buildDate } from '../utils/buildInfo';
 import type { RescueExportOptions } from '../utils/userSpaceBackup';
 import AutoBackupSettings from '../components/settings/AutoBackupSettings';
 import { isAutoBackupSupported } from '../utils/autoBackup';
@@ -23,22 +25,15 @@ import { FloatingSettingsContext, requestSettingsFocus, useSettingsFocus } from 
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import VoiceProviderCards from '../components/settings/VoiceProviderCards';
 import VoicePromptEditor from '../components/settings/VoicePromptEditor';
-import DialogueApiFields from '../components/settings/DialogueApiFields';
 import DemoModelRow from '../components/settings/DemoModelRow';
 import { pickDialogueApi } from '../utils/characterApi';
 import { isVisionApiReady } from '../utils/visionApi';
-import { llmApiType, normalizeLlmBaseUrl, type LlmApiType } from '../utils/llmEndpoint';
-import { fetchLlm } from '../utils/anthropicApi';
-import ModelPicker from '../components/settings/ModelPicker';
-import { buildModelPickerView } from '../utils/modelPickerView';
 
 import { useFirstUseGuideStep } from '../utils/firstUseGuide';
-import React, { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
 import { Capacitor } from '@capacitor/core';
-import { extractContent, safeResponseJson } from '../utils/safeApi';
-import { extractModelIds, normalizeModelIds } from '../utils/modelList';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { rememberRevertedStyle, systemCssText } from '../utils/systemStyleState';
 import { releaseBackupBlob } from '../utils/backupArchive';
@@ -57,12 +52,12 @@ import ChoiceMark from '../components/settings/ChoiceMark';
 import SpeechModelField from '../components/settings/SpeechModelField';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import UserHolidaySettings from '../components/settings/UserHolidaySettings';
-import UserLocationSettings, { awarenessSections, USER_LOCATION_PAGE_TITLES, getUserLocationParentPage, type UserLocationSettingsPage } from '../components/settings/UserLocationSettings';
+import UserLocationSettings, { awarenessSections, USER_LOCATION_PAGE_TITLES, type UserLocationSettingsPage } from '../components/settings/UserLocationSettings';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { ActiveMsgSettingsEntry, ActiveMsgSettingsPages, type AmsgSettingsPage } from '../components/settings/ActiveMsgSettings';
 import { loadUserLocationConfig, type UserLocationConfig } from '../utils/userLocationPrivacy';
 import { saveUserLocationConfig } from '../utils/userLocation';
-import { consumeHolidaySettings, hasHolidaySettingsRequest, type UserHolidayConfig } from '../utils/userHolidays';
+import type { UserHolidayConfig } from '../utils/userHolidays';
 import { NotionManager, FeishuManager, RealtimeContextManager } from '../utils/realtimeContext';
 import { normalizeFreeWeatherSource } from '../utils/realtimeWorldCore';
 import WeatherSourceSettings from '../components/settings/WeatherSourceSettings';
@@ -73,14 +68,13 @@ import { resolveXhsDeploymentMode } from '../utils/xhsMcpConfig';
 import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
 import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled as saveMcdEnabled, testMcdConnection, resetMcdSession } from '../utils/mcdMcpClient';
 import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, setLuckinEnabled as saveLuckinEnabled, testLuckinConnection, resetLuckinSession } from '../utils/luckinMcpClient';
-import { consumeProxyWorkerSettingsFocus, getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
+import { getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
 import { VOICE_ACTING_GUIDE } from '../utils/minimaxTts';
 import { DEFAULT_FISH_MODEL, FISH_S3_VOICE_ACTING_GUIDE, FISH_VOICE_ACTING_GUIDE, fishS3DirectionsActive, isFishS3Model } from '../utils/fishAudioTts';
 import { DoubaoSpeechSettings, useDoubaoSpeechDraft } from '../components/settings/DoubaoSpeechSettings';
 import { COMPANION_VIDEO_PROVIDERS, videoProfilePatch, type CompanionVideoProvider } from '../utils/companion/videoProviders';
 import { CompanionVideoSettings } from '../components/companion/CompanionVideoSettings';
 import DecisionModelSettings from '../components/settings/DecisionModelSettings';
-import { FishVoiceTest } from '../components/companion/FishVoiceTest';
 import {
     DEFAULT_ELEVENLABS_MODEL,
     getElevenLabsVoiceActingGuide,
@@ -122,8 +116,6 @@ import {
     type AvatarModelBackupInventory,
     type AvatarModelBackupProgress,
 } from '../utils/avatarModelBackup';
-import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from '../utils/apiConfigNormalize';
-import { configFromPreset, findActivePresetId, presetDiffersFromConfig, type PresetSwitchPatch } from '../utils/apiPresetSwitch';
 import type { APIConfig, CharacterProfile, TtsProvider, SttProvider } from '../types';
 import { AppID } from '../types';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
@@ -133,7 +125,7 @@ import {
     resolveSttProvider,
     getSttProviderLabel,
 } from '../utils/speechToText';
-import { describeImageWithVisionApi, VISION_API_TEST_IMAGE_DATA_URL, visionApiConfigFromPreset } from '../utils/visionApi';
+import { describeImageWithVisionApi, VISION_API_TEST_IMAGE_DATA_URL } from '../utils/visionApi';
 import {
     FIRECRAWL_API_KEYS_URL,
     getFirecrawlApiKey,
@@ -173,15 +165,6 @@ const HOTNEWS_PLATFORM_OPTIONS: { key: string; label: string }[] = [
 // Firecrawl「方舟计划」：实现、额度检测和抓取降级链全部保留，默认不向用户展示配置入口。
 // 需要重新启用时只改为 true。
 const SHOW_FIRECRAWL_ARK_UI = false;
-const VISION_MODEL_LIST_STORAGE_KEY = 'os_vision_available_models';
-
-const readStoredVisionModels = (): string[] => {
-    try {
-        return normalizeModelIds(JSON.parse(localStorage.getItem(VISION_MODEL_LIST_STORAGE_KEY) || '[]'));
-    } catch {
-        return [];
-    }
-};
 
 // 用户版 MCP 教程（自包含，写给用户和他们的 AI 助手看的）。静态部署的站点
 // 看不到仓库内文档，所以帮助弹窗只能跳 GitHub 的 blob 页。
@@ -316,45 +299,12 @@ const flushMcpToolConfigSync = () => {
     runMcpToolConfigSync();
 };
 
-const cancelMcpToolConfigSync = () => {
-    if (mcpToolConfigSyncTimer) {
-        clearTimeout(mcpToolConfigSyncTimer);
-        mcpToolConfigSyncTimer = null;
-    }
-    pendingMcpToolConfigSync = null;
-};
-
 const awarenessGroups = [
   { label: '环境感知', pages: ['location', 'weather', 'holidays'] },
   // iOS 包不带小红书（docs/ios-package.md）
   { label: '资讯动态', pages: packageHas('xiaohongshu') ? ['news', 'xhs'] as const : ['news'] as const },
   { label: '外部服务', pages: ['notion', 'feishu', 'orders'] },
 ] as const;
-
-function PresetNameButton({ onHold, onClick, ...props }: React.ComponentProps<'button'> & { onHold: () => void }) {
-    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const held = useRef(false);
-    const start = useRef({ x: 0, y: 0 });
-    const cancel = () => clearTimeout(timer.current);
-    useEffect(() => cancel, []);
-    return <button {...props} type="button"
-        onPointerDown={event => {
-            if (event.button !== 0) return;
-            cancel();
-            held.current = false;
-            start.current = { x: event.clientX, y: event.clientY };
-            timer.current = setTimeout(() => { held.current = true; onHold(); }, 550);
-        }}
-        onPointerMove={event => {
-            if (Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 10) cancel();
-        }}
-        onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
-        onContextMenu={event => event.preventDefault()}
-        onClick={event => {
-            if (!held.current || event.detail === 0) onClick?.(event);
-            held.current = false;
-        }} />;
-}
 
 
 const Settings: React.FC = () => {
@@ -363,10 +313,9 @@ const Settings: React.FC = () => {
   const entry = floating?.entry;
   const section = entry && settingsShortcutSection(entry);
   const {
-      apiConfig, updateApiConfig, closeApp, availableModels, setAvailableModels,
+      apiConfig, updateApiConfig, closeApp,
       theme, updateTheme, resetAppearance,
       exportSystem, importSystem, addToast, showError, resetSystem, updateCharacter,
-      apiPresets, addApiPreset, updateApiPreset, removeApiPreset,
       realtimeConfig, updateRealtimeConfig, // 实时感知配置
       // 改工具凭据时要连云端提示词一起刷（见 syncAmsgToolConfigAndPrompts）
       characters, characterGroups, groups, userProfile,
@@ -377,24 +326,8 @@ const Settings: React.FC = () => {
   const sysOperation = useOSStatus(s => s.sysOperation);
   const { requestConfirm, requestChoice, confirmDialog } = useConfirmDialog();
   
-  const [localKey, setLocalKey] = useState(apiConfig.apiKey);
-  const [localUrl, setLocalUrl] = useState(apiConfig.baseUrl);
-  const [localApiType, setLocalApiType] = useState<LlmApiType>(llmApiType(apiConfig));
-  const [localModel, setLocalModel] = useState(String(apiConfig.model || ''));
-  const [localStream, setLocalStream] = useState<boolean>(apiConfig.stream === true);
-  const [localMaxTokens, setLocalMaxTokens] = useState(apiConfig.maxTokens ?? 8000);
-  const [localTemperature, setLocalTemperature] = useState<number>(
-    typeof apiConfig.temperature === 'number' ? apiConfig.temperature : 0.85
-  );
   const [localVisionEnabled, setLocalVisionEnabled] = useState(apiConfig.visionApi?.enabled === true);
-  const [localVisionUrl, setLocalVisionUrl] = useState(apiConfig.visionApi?.baseUrl || '');
-  const [localVisionKey, setLocalVisionKey] = useState(apiConfig.visionApi?.apiKey || '');
-  const [localVisionModel, setLocalVisionModel] = useState(apiConfig.visionApi?.model || '');
-  const [availableVisionModels, setAvailableVisionModels] = useState<string[]>(readStoredVisionModels);
-  const [selectedVisionPresetId, setSelectedVisionPresetId] = useState<string | null>(null);
   const [visionStatusMsg, setVisionStatusMsg] = useState('');
-  const [testingVisionApi, setTestingVisionApi] = useState(false);
-  const [visionTestResult, setVisionTestResult] = useState<string | null>(null);
   const [localMiniMaxKey, setLocalMiniMaxKey] = useState(apiConfig.minimaxApiKey || '');
   const [localMiniMaxGroupId, setLocalMiniMaxGroupId] = useState(apiConfig.minimaxGroupId || '');
   const [localMiniMaxRegion, setLocalMiniMaxRegion] = useState<'domestic' | 'overseas'>(
@@ -423,25 +356,6 @@ const Settings: React.FC = () => {
   const [localVoicePromptDate, setLocalVoicePromptDate] = useState(apiConfig.voicePrompts?.dateVoice || '');
   const [showAceStepGuide, setShowAceStepGuide] = useState(false);
   const [otherStatusMsg, setOtherStatusMsg] = useState('');
-  // 高级设置（流式/温度）默认折叠 — 大多数用户不需要碰
-  const [isLoadingModels, setIsLoadingModels] = useState(false);
-  const [isLoadingVisionModels, setIsLoadingVisionModels] = useState(false);
-  const [newPresetName, setNewPresetName] = useState('');
-  const [newPresetGroup, setNewPresetGroup] = useState('');
-  const [editPresetGroup, setEditPresetGroup] = useState('');
-  // 就地编辑某条预设：只改预设本身；改的正好是当前生效那条时，生效配置一并跟着走
-  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
-  // 保存前在用某条预设、保存后跟它对不上了：记下是哪条和刚存的配置，弹窗问要不要存回去
-  const [presetWriteback, setPresetWriteback] = useState<{ presetId: string; config: PresetSwitchPatch } | null>(null);
-  const [editPresetName, setEditPresetName] = useState('');
-  const [editPresetUrl, setEditPresetUrl] = useState('');
-  const [editPresetApiType, setEditPresetApiType] = useState<LlmApiType>('openai');
-  const [editPresetKey, setEditPresetKey] = useState('');
-  const [editPresetModel, setEditPresetModel] = useState('');
-  const [editPresetStream, setEditPresetStream] = useState(false);
-  const [editPresetTemperature, setEditPresetTemperature] = useState(0.85);
-  const [editPresetMaxTokens, setEditPresetMaxTokens] = useState(8000);
-  const [copyingPreset, setCopyingPreset] = useState(false);
   
   // UI States
   const [showSupport, setShowSupport] = useState(false);
@@ -477,11 +391,6 @@ const Settings: React.FC = () => {
       appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
       openApp(AppID.Appearance);
   };
-  const [showModelModal, setShowModelModal] = useState(false);
-  // 打开模型弹窗那一刻的模型名：点 × 关掉时退回它，只有「确定」/点选列表才算数。
-  const modelBeforePickerRef = useRef('');
-  const [showVisionModelModal, setShowVisionModelModal] = useState(false);
-  const [visionModelFilter, setVisionModelFilter] = useState('');
   const [showExportModal, setShowExportModal] = useState(false); // Used for completion now
   // 网页先开弹窗再拉分享面板；面板里取消后弹窗改成未保存的样子，只留手动下载链接补救。
   const [exportSaveCancelled, setExportSaveCancelled] = useState(false);
@@ -492,10 +401,7 @@ const Settings: React.FC = () => {
   const [resetting, setResetting] = useState(false);
   /** 云端没清干净时停在这里：本地还一个字节都没动，等用户决定重试还是照样重置。 */
   const [resetCloudFailure, setResetCloudFailure] = useState<{ workerUrl: string; detail: string } | null>(null);
-  const [showPresetModal, setShowPresetModal] = useState(false);
-  const [holidaySettingsFocus] = useState(() => !floating && hasHolidaySettingsRequest());
-  useEffect(() => { if (holidaySettingsFocus) consumeHolidaySettings(); }, [holidaySettingsFocus]);
-  const [showRealtimeModal, setShowRealtimeModal] = useState(holidaySettingsFocus || entry === 'location');
+  const [showRealtimeModal, setShowRealtimeModal] = useState(entry === 'location');
   const [showMcpModal, setShowMcpModal] = useState(false);
   const [showMcpHelp, setShowMcpHelp] = useState(false);
   const [showCloudModal, setShowCloudModal] = useState(false);
@@ -609,24 +515,14 @@ const Settings: React.FC = () => {
 
   // 主代理 Worker 地址（联网搜索 / 备份代理 / Notion / 飞书 / MCD·瑞幸 MCP / 网页抓取 / 小红书 Lite / 音乐都走它）。
   // 入口刻意低调：默认折叠，普通用户不需要碰，开箱即用。
-  const [focusProxyConfigOnMount] = useState(() => !floating && consumeProxyWorkerSettingsFocus());
   const [proxyWorkerInput, setProxyWorkerInput] = useState(getProxyWorkerUrl());
-  const [showProxyConfig, setShowProxyConfig] = useState(focusProxyConfigOnMount);
-  const proxyConfigSectionRef = useRef<HTMLElement | null>(null);
+  const [showProxyConfig, setShowProxyConfig] = useState(false);
   const [analyticsEnabled, setAnalyticsEnabledState] = useState(() => isAnalyticsEnabled());
   const [usageReminderOn, setUsageReminderOn] = useState(isUsageReminderEnabled);
   const [firecrawlKeyInput, setFirecrawlKeyInput] = useState(getFirecrawlApiKey);
   const [firecrawlUsage, setFirecrawlUsage] = useState<FirecrawlCreditUsage | null>(null);
   const [firecrawlChecking, setFirecrawlChecking] = useState(false);
   const [firecrawlCheckResult, setFirecrawlCheckResult] = useState<{ ok: boolean; text: string } | null>(null);
-
-  useEffect(() => {
-      if (!focusProxyConfigOnMount || !showProxyConfig) return;
-      const frame = window.requestAnimationFrame(() => {
-          proxyConfigSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-      return () => window.cancelAnimationFrame(frame);
-  }, [focusProxyConfigOnMount, showProxyConfig]);
 
   // 每次打开实时感知面板时查余额，不消耗抓取 credit。失败不影响其他配置。
   useEffect(() => {
@@ -653,7 +549,7 @@ const Settings: React.FC = () => {
   // 实时感知配置的本地状态
   const [rtWeatherEnabled, setRtWeatherEnabled] = useState(realtimeConfig.weatherEnabled);
   const [rtUserLocation, setRtUserLocation] = useState<UserLocationConfig>(() => { try { return loadUserLocationConfig(); } catch { return { enabled: false, regions: [] }; } });
-  const [rtUserLocationPage, setRtUserLocationPage] = useState<UserLocationSettingsPage>(holidaySettingsFocus ? 'holidays' : 'location');
+  const [rtUserLocationPage, setRtUserLocationPage] = useState<UserLocationSettingsPage>('location');
   const [rtUserLocationBusy, setRtUserLocationBusy] = useState(false);
   useSettingsFocus('location', () => {
       setRtUserLocationPage('location');
@@ -695,14 +591,14 @@ const Settings: React.FC = () => {
   };
   const closeRealtimePage = () => {
       if (rtUserLocationBusy) return;
-      if (!primaryAwarenessPage) setRtUserLocationPage(getUserLocationParentPage(rtUserLocationPage));
+      if (!primaryAwarenessPage) setRtUserLocationPage('location');
       else {
           resetRealtimeDraftFromSaved();
           setShowRealtimeModal(false);
           if (entry === 'location') floating?.close();
       }
   };
-  const [rtUserHolidays, setRtUserHolidays] = useState<UserHolidayConfig>(() => ({ ...(realtimeConfig.userHolidays || { enabled: false, countryCode: '' }), ...(holidaySettingsFocus ? { enabled: true } : {}) }));
+  const [rtUserHolidays, setRtUserHolidays] = useState<UserHolidayConfig>(() => ({ ...(realtimeConfig.userHolidays || { enabled: false, countryCode: '' }) }));
   const [rtWeatherKey, setRtWeatherKey] = useState(realtimeConfig.weatherApiKey);
   const [rtWeatherFreeSource, setRtWeatherFreeSource] = useState(() => normalizeFreeWeatherSource(realtimeConfig.weatherFreeSource));
   const [rtWeatherCities, setRtWeatherCities] = useState(()=>cleanCharacterWeatherCities(realtimeConfig.weatherCities));
@@ -891,12 +787,6 @@ const Settings: React.FC = () => {
   /** 文件导出带不带 API 密钥；默认带，个人云备份始终带。登记的字段见 utils/backupSecrets.ts。 */
   const [exportApiKeys, setExportApiKeys] = useState(() => readBackupPreferences().includeApiKeys);
 
-  // 模型选择 Modal 的过滤 + 公共前缀（memo 掉，避免每次 Settings 重渲染都重算）
-  const visionModelPickerView = useMemo(
-      () => buildModelPickerView(availableVisionModels, visionModelFilter),
-      [visionModelFilter, availableVisionModels],
-  );
-
   // For web download link
   const [downloadUrl, setDownloadUrl] = useState<string>('');
   const [downloadFileName, setDownloadFileName] = useState('Sully_Backup.zip');
@@ -915,9 +805,6 @@ const Settings: React.FC = () => {
       if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
   }, []);
 
-  const [statusMsg, setStatusMsg] = useState('');
-  const [testingApi, setTestingApi] = useState(false);
-  const [testApiResult, setTestApiResult] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const independentImportInputRef = useRef<HTMLInputElement>(null);
   const [rescueGuideOpen, setRescueGuideOpen] = useState(false);
@@ -941,27 +828,12 @@ const Settings: React.FC = () => {
 
   // 把已保存的配置同步进上面这些输入框。
   //
-  // 三个区块（主 API / 识图 / 其他）各同步各的，依赖写到具体字段值上——**不能**整个
-  // apiConfig 当依赖：updateApiConfig 每次都返回新对象，那样在识图区点一下保存，
-  // 主 API 这边还没保存的输入就被悄悄冲回旧值了，而且界面上完全看不出来。
-  useEffect(() => {
-      setLocalUrl(apiConfig.baseUrl);
-      setLocalApiType(llmApiType(apiConfig));
-      setLocalKey(apiConfig.apiKey);
-      setLocalModel(String(apiConfig.model || ''));
-      setLocalStream(apiConfig.stream === true);
-      setLocalMaxTokens(apiConfig.maxTokens ?? 8000);
-      setLocalTemperature(typeof apiConfig.temperature === 'number' ? apiConfig.temperature : 0.85);
-  }, [apiConfig.baseUrl, apiConfig.apiKey, apiConfig.model, apiConfig.stream, apiConfig.temperature, apiConfig.maxTokens, apiConfig.apiType]);
-
+  // 识图和「语音与写歌」各同步各的，依赖写到具体字段值上——**不能**整个 apiConfig 当依赖：
+  // updateApiConfig 每次都返回新对象，那样识图区一保存，「语音与写歌」这边还没保存的输入
+  // 就被悄悄冲回旧值了，而且界面上完全看不出来。
   useEffect(() => {
       setLocalVisionEnabled(apiConfig.visionApi?.enabled === true);
   }, [apiConfig.visionApi?.enabled]);
-  useEffect(() => {
-      setLocalVisionUrl(apiConfig.visionApi?.baseUrl || '');
-      setLocalVisionKey(apiConfig.visionApi?.apiKey || '');
-      setLocalVisionModel(apiConfig.visionApi?.model || '');
-  }, [apiConfig.visionApi?.baseUrl || '', apiConfig.visionApi?.apiKey || '', apiConfig.visionApi?.model || '']);
 
   useEffect(() => {
       setLocalMiniMaxKey(apiConfig.minimaxApiKey || '');
@@ -995,208 +867,11 @@ const Settings: React.FC = () => {
       apiConfig.voicePrompts?.elevenlabs, apiConfig.voicePrompts?.dateVoice,
   ]);
 
-  // 当前生效的是哪条预设 —— 按已保存的配置反查，不额外记状态。
-  // 这样刷新、手改 URL、导入备份之后，界面上的「使用中」永远等于请求真的会发去哪。
-  const activePresetId = useMemo(
-      () => findActivePresetId(apiPresets, apiConfig),
-      [apiPresets, apiConfig.baseUrl, apiConfig.apiKey, apiConfig.model],
-  );
-
   /**
-   * 把一份配置真正切过去。保存按钮和点预设走的是同一条路——除了写进全局配置，
+   * 把一份配置真正切过去：除了写进全局配置，
    * 还要把已排程的主动消息凭据一起换掉，否则聊天换了、后台任务还拿旧 Key 打请求。
    */
   const commitApiConfig = useCommitApiConfig();
-
-  /**
-   * 点预设 = 直接切过去并生效，没有「载入了但还没保存」的中间状态。
-   * 上面的输入框由 apiConfig 同步 effect 自己跟上，不在这里手动塞。
-   * MiniMax / AceStep 那些不归预设管：一个人通常只有一个语音账号，换 LLM 不该动它。
-   */
-  const applyPreset = (preset: typeof apiPresets[0]) => {
-      // 已经在用这条也照切：「使用中」只看 URL/Key/Model 三件套，温度、流式可能被手调过，
-      // 再点一下的语义就是「整套回到这条预设存的样子」。
-      commitApiConfig(configFromPreset(preset));
-      addToast(`已切换到「${preset.name}」，立即生效`, 'success');
-  };
-
-  const openEditPreset = (preset: typeof apiPresets[0]) => {
-      setCopyingPreset(false);
-      const isActive = activePresetId === preset.id;
-      setEditingPresetId(preset.id);
-      setEditPresetName(preset.name);
-      setEditPresetGroup(preset.group || '');
-      setEditPresetUrl(preset.config.baseUrl || '');
-      setEditPresetApiType(llmApiType(preset.config));
-      setEditPresetKey(preset.config.apiKey || '');
-      setEditPresetModel(preset.config.model || '');
-      setEditPresetMaxTokens(isActive ? localMaxTokens : (preset.config.maxTokens ?? localMaxTokens));
-      // 当前正在使用的预设要接住主表单里刚改的高级设置：用户点铅笔再点保存即可写回，
-      // 不必猜还要额外按一次「用当前配置填入」。非当前/老预设则读取自身，缺字段才回退。
-      setEditPresetStream(
-          isActive ? localStream : (typeof preset.config.stream === 'boolean' ? preset.config.stream : localStream),
-      );
-      setEditPresetTemperature(
-          isActive
-              ? localTemperature
-              : (typeof preset.config.temperature === 'number' ? preset.config.temperature : localTemperature),
-      );
-  };
-
-  const handleUpdatePreset = () => {
-      const preset = apiPresets.find(item => item.id === editingPresetId);
-      if (!preset) return;
-      const name = editPresetName.trim();
-      if (!name) {
-          addToast('预设名称不能为空', 'error');
-          return;
-      }
-      const nextConfig = {
-          ...preset.config,
-          baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(editPresetUrl), editPresetApiType),
-          apiType: editPresetApiType,
-          apiKey: normalizeApiCredential(editPresetKey),
-          model: normalizeApiModel(editPresetModel),
-          stream: editPresetStream,
-          temperature: editPresetTemperature,
-          maxTokens: editPresetMaxTokens,
-      };
-      if (copyingPreset) {
-          addApiPreset(name, nextConfig, editPresetGroup);
-          trackEvent('保存 API 预设副本');
-          setEditingPresetId(null);
-          addToast(`已保存副本「${name}」`, 'success');
-          return;
-      }
-      // 「正在用的就是这条」要在改之前问，改完值就对不上了
-      const wasActive = activePresetId === preset.id;
-      updateApiPreset(preset.id, name, nextConfig, editPresetGroup);
-      // 改的正好是当前生效那条 → 生效配置跟着走，否则界面写着新 Key、请求还在用旧的
-      if (wasActive) commitApiConfig(configFromPreset({ ...preset, name, config: nextConfig }));
-      setEditingPresetId(null);
-      addToast(wasActive ? `「${name}」已更新，当前配置同步生效` : `「${name}」已更新`, 'success');
-  };
-
-  const copyEditedPreset = () => {
-      const base = (editPresetName.trim() || 'API 预设') + ' 副本';
-      const names = new Set(apiPresets.map(preset => preset.name));
-      let name = base;
-      for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
-      setEditPresetName(name);
-      setCopyingPreset(true);
-  };
-
-  const deleteEditedPreset = async () => {
-      const preset = apiPresets.find(item => item.id === editingPresetId);
-      if (!preset) return;
-      const ok = await requestConfirm({
-          title: `确定删除预设「${preset.name}」？`,
-          message: '删除后需要重新填写配置才能加回。',
-          confirmText: '确认删除',
-      });
-      if (!ok) return;
-      removeApiPreset(preset.id);
-      trackEvent('删除 API 预设');
-      setEditingPresetId(null);
-      addToast(`已删除预设「${preset.name}」`, 'success');
-  };
-
-  const handleSavePreset = () => {
-      if (!newPresetName.trim()) {
-          addToast('请输入预设名称', 'error');
-          return;
-      }
-      addApiPreset(newPresetName, {
-        baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(localUrl), localApiType),
-        apiType: localApiType,
-        apiKey: normalizeApiCredential(localKey),
-        model: normalizeApiModel(localModel),
-        stream: localStream,
-        temperature: localTemperature,
-        maxTokens: localMaxTokens,
-      }, newPresetGroup);
-      setNewPresetName('');
-      setNewPresetGroup('');
-      setShowPresetModal(false);
-      addToast('预设已保存', 'success');
-  };
-
-  /**
-   * 保存下面这份表单 = 改「当前生效的配置」，**不会**顺手覆盖任何一条预设。
-   * 想把改动存回预设，走预设那排的铅笔（弹窗里可一键填入当前配置）。
-   *
-   * modelOverride：模型弹窗里刚选定的模型。setLocalModel 要到下一次渲染才生效，
-   * 选完立刻保存时得把它直接递进来，不然存进去的还是选之前那个。
-   */
-  const handleSaveApi = (modelOverride?: string) => {
-    const nextConfig = {
-      apiKey: normalizeApiCredential(localKey),
-      baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(localUrl), localApiType),
-      apiType: localApiType,
-      model: normalizeApiModel(modelOverride ?? localModel),
-      stream: localStream,
-      temperature: localTemperature,
-      maxTokens: localMaxTokens,
-    };
-    // 「是不是来自某条预设」要在保存之前问，存完值就对不上了
-    const sourcePreset = apiPresets.find(preset => preset.id === activePresetId);
-    setLocalKey(nextConfig.apiKey);
-    setLocalUrl(nextConfig.baseUrl);
-    setLocalModel(nextConfig.model);
-    commitApiConfig(nextConfig);
-    setStatusMsg('配置已保存');
-    setTimeout(() => setStatusMsg(''), 2000);
-    if (sourcePreset && presetDiffersFromConfig(sourcePreset, nextConfig)) {
-      setPresetWriteback({ presetId: sourcePreset.id, config: nextConfig });
-    }
-  };
-
-  // 把刚保存的当前配置写回它原来那条预设。当前配置已经生效了，这里只动预设。
-  const confirmPresetWriteback = () => {
-    setPresetWriteback(null);
-    if (!presetWriteback) return;
-    const preset = apiPresets.find(item => item.id === presetWriteback.presetId);
-    if (!preset) return;  // 弹窗开着的时候这条被删了
-    updateApiPreset(preset.id, preset.name, { ...preset.config, ...presetWriteback.config });
-    addToast(`已存回预设「${preset.name}」`, 'success');
-  };
-
-  // 模型弹窗：选定即保存生效（连同表单里的 URL / Key 一起，跟「保存配置」同一条路），
-  // 不留「弹窗里点了确定、其实还没保存」的中间状态。× 关掉 = 放弃这次挑选。
-  const openModelPicker = () => {
-    modelBeforePickerRef.current = localModel;
-    setShowModelModal(true);
-  };
-
-  const cancelModelPicker = () => {
-    setLocalModel(modelBeforePickerRef.current);
-    setShowModelModal(false);
-  };
-
-  const confirmModelPicker = (model: string) => {
-    setLocalModel(model);
-    setShowModelModal(false);
-    handleSaveApi(model);
-  };
-
-  const handleSaveVisionApi = (enabled = localVisionEnabled) => {
-    const nextVisionApi = {
-      enabled,
-      baseUrl: normalizeApiBaseUrl(localVisionUrl),
-      apiKey: normalizeApiCredential(localVisionKey),
-      model: normalizeApiModel(localVisionModel),
-    };
-    if (nextVisionApi.enabled && (!nextVisionApi.baseUrl || !nextVisionApi.apiKey || !nextVisionApi.model)) {
-      addToast('开启识图 API 前，请填写完整的 URL、Key 和 Model', 'error');
-      return;
-    }
-    setLocalVisionUrl(nextVisionApi.baseUrl);
-    setLocalVisionKey(nextVisionApi.apiKey);
-    setLocalVisionModel(nextVisionApi.model);
-    updateApiConfig({ visionApi: nextVisionApi });
-    setVisionStatusMsg(nextVisionApi.enabled ? '识图 API 已接入' : '已关闭，沿用原有识图方式');
-    setTimeout(() => setVisionStatusMsg(''), 2200);
-  };
 
   const handleToggleVisionApi = () => {
     const enabled = !localVisionEnabled;
@@ -1214,84 +889,6 @@ const Settings: React.FC = () => {
     } else {
       setVisionStatusMsg('请选择预设或填写完整的识图 API，自动保存后接入');
       setTimeout(() => setVisionStatusMsg(''), 2600);
-    }
-  };
-
-  const loadVisionApiPreset = (preset: typeof apiPresets[0]) => {
-    const next = visionApiConfigFromPreset(preset);
-    setSelectedVisionPresetId(preset.id);
-    setLocalVisionEnabled(true);
-    setLocalVisionUrl(next.baseUrl);
-    setLocalVisionKey(next.apiKey);
-    setLocalVisionModel(next.model);
-    setVisionTestResult(null);
-    setVisionStatusMsg(`已载入预设：${preset.name}`);
-    setTimeout(() => setVisionStatusMsg(''), 2200);
-    addToast(`已将「${preset.name}」填入识图 API，保存后生效`, 'info');
-  };
-
-  const fetchVisionModels = async () => {
-    const baseUrl = normalizeApiBaseUrl(localVisionUrl);
-    const apiKey = normalizeApiCredential(localVisionKey);
-    if (!baseUrl) { setVisionStatusMsg('请先填写识图 URL'); return; }
-    setIsLoadingVisionModels(true);
-    setVisionStatusMsg('正在拉取识图模型...');
-    setVisionTestResult(null);
-    try {
-      const response = await fetch(`${baseUrl}/models`, {
-        method: 'GET',
-        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const models = extractModelIds(await safeResponseJson(response));
-      if (models.length === 0) {
-        setVisionStatusMsg('模型列表为空或格式不兼容');
-        return;
-      }
-      setAvailableVisionModels(models);
-      try { localStorage.setItem(VISION_MODEL_LIST_STORAGE_KEY, JSON.stringify(models)); } catch { /* ignore */ }
-      if (!models.includes(normalizeApiModel(localVisionModel))) {
-        setLocalVisionModel(models[0]);
-        setSelectedVisionPresetId(null);
-      }
-      setVisionStatusMsg(`获取到 ${models.length} 个识图模型`);
-      setVisionModelFilter('');
-      setShowVisionModelModal(true);
-    } catch (error: any) {
-      console.error('Fetch Vision Models Error', error);
-      setVisionStatusMsg(`拉取失败${error?.message ? `：${error.message}` : ''}`);
-    } finally {
-      setIsLoadingVisionModels(false);
-    }
-  };
-
-  const handleTestVisionApi = async () => {
-    const config = {
-      enabled: true,
-      baseUrl: normalizeApiBaseUrl(localVisionUrl),
-      apiKey: normalizeApiCredential(localVisionKey),
-      model: normalizeApiModel(localVisionModel),
-    };
-    if (!config.baseUrl || !config.apiKey || !config.model) {
-      setVisionTestResult('❌ 请先填写完整的 URL、Key 和 Model');
-      return;
-    }
-    setTestingVisionApi(true);
-    setVisionTestResult(null);
-    try {
-      const description = await describeImageWithVisionApi(VISION_API_TEST_IMAGE_DATA_URL, config, {
-        appId: 'settings',
-        appName: '设置',
-        purpose: '测试连接',
-      });
-      setVisionTestResult(`✅ 识图成功 — ${description.slice(0, 80)}`);
-      trackEvent('测试识图 API', { result: '成功' });
-    } catch (error: any) {
-      console.error('Test Vision API Error', error);
-      setVisionTestResult(`❌ 识图失败：${error?.message || '未知错误'}`);
-      trackEvent('测试识图 API', { result: '失败' });
-    } finally {
-      setTestingVisionApi(false);
     }
   };
 
@@ -1382,10 +979,8 @@ const Settings: React.FC = () => {
       }} />
   );
 
-  const handleSaveOtherApis = () => commitOtherApisNow();
-
-  // 选「谁来做语音生成」立即落库——不需要再点下面的保存。
-  // 连同当前「语音与写歌」草稿一起提交（与保存按钮同一份 payload）：一是即时生效，
+  // 选「谁来做语音生成」立即落库，不等自动保存。
+  // 连同当前「语音与写歌」草稿一起提交（与自动保存同一份 payload）：一是即时生效，
   // 二是避免 [apiConfig] 同步 effect 把刚填、还没保存的 Key 草稿冲掉。
   const selectTtsProvider = (provider: TtsProvider) => {
     setLocalTtsProvider(provider);
@@ -1415,38 +1010,6 @@ const Settings: React.FC = () => {
   const selectElevenLabsModel = (model: string) => {
     setLocalElevenLabsModel(model);
     updateApiConfig(buildOtherApiConfig({ elevenLabsModel: model }));
-  };
-
-  const fetchModels = async () => {
-    const baseUrl = normalizeLlmBaseUrl(normalizeApiBaseUrl(localUrl), localApiType);
-    const apiKey = normalizeApiCredential(localKey);
-    if (!baseUrl) { setStatusMsg('请先填写 URL'); return; }
-    setIsLoadingModels(true);
-    setStatusMsg('正在连接...');
-    try {
-        const response = await fetchLlm(`${baseUrl}/models`, {
-            __sullySettingsModelBase: baseUrl,
-            method: 'GET',
-            headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' }
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await safeResponseJson(response);
-        // Support common OpenAI-compatible and nested gateway response formats.
-        const models = extractModelIds(data);
-        if (models.length > 0) {
-            setAvailableModels(models);
-            openModelPicker();
-            // 还没填过模型才顺手预选第一个；手填的名字不在列表里也照样保留
-            //（不少中转的 /models 列不全），换不换由用户在弹窗里定。
-            if (!localModel.trim()) setLocalModel(models[0]);
-            setStatusMsg(`获取到 ${models.length} 个模型`);
-        } else { setStatusMsg('模型列表为空或格式不兼容'); }
-    } catch (error: any) {
-        console.error(error);
-        setStatusMsg(`连接失败${error?.message ? `：${error.message}` : ''}`);
-    } finally {
-        setIsLoadingModels(false);
-    }
   };
 
   // 一键清理「幽灵表情包」残留：先 dryRun 扫描，弹确认后才真正删。
@@ -1493,6 +1056,7 @@ const Settings: React.FC = () => {
   const handleExport = async (mode: 'text_only' | 'media_only' | 'full') => {
       const includesSettings = mode !== 'media_only';
       // 媒体包不含设置，带不带密钥无从谈起，不报这一项。
+      let stage: '打包' | '保存' = '打包';
       trackEvent('导出本地备份', { scope: mode, ...(includesSettings ? { API密钥: exportApiKeys ? '带' : '不带' } : {}) });
       try {
           // 二次确认：整包备份（full / text_only）默认包含 API 密钥等设置——这是预期行为，
@@ -1535,13 +1099,14 @@ const Settings: React.FC = () => {
           } catch (error) {
               // 只在打包读取失败后提供自救入口。取消、保存失败和云端任务不进入抢救流程。
               if (controller.signal.aborted || !isLargeValueReadError(error)) throw error;
-              trackEvent('导出备份失败', { mode });
+              trackEvent('导出备份失败', { mode, 阶段: stage, 原因: backupExportFailureReason(error, stage), 构建日期: buildDate() });
               setRescueOptions({ scope: exportUserScope, includeApiKeys: includesKeys });
               return;
           } finally {
               backupClockStart.current = 0;
               setExportController(null);
           }
+          stage = '保存';
           // Bind completion to this particular ZIP, including its manual download link.
           let recorded = false;
           const recordBackupOnce = () => {
@@ -1574,8 +1139,8 @@ const Settings: React.FC = () => {
           }
       } catch (e: any) {
           if (e?.name === 'AbortError') { addToast('已取消导出', 'info'); return; }
-          // 只报导出档位，错误文案是动态串不能进属性
-          trackEvent('导出备份失败', { mode });
+          // 错误文案是动态串不能进属性，只报由它选出的固定原因
+          trackEvent('导出备份失败', { mode, 阶段: stage, 原因: backupExportFailureReason(e, stage), 构建日期: buildDate() });
           addToast(e.message, 'error');
       }
   };
@@ -2856,7 +2421,7 @@ const Settings: React.FC = () => {
                 </p>
               </div>
             ) : apiTab === 'video' ? <div data-companion-video><CompanionVideoSettings key={videoFocus} initialProvider={videoFocus} api={apiConfig}
-              saveVideoApi={config => updateApiConfig(videoProfilePatch(apiConfig, config))}/></div> : apiTab === 'decision' ? <DecisionModelSettings /> : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
+              saveVideoApi={config => updateApiConfig(videoProfilePatch(apiConfig, config))}/></div> : apiTab === 'decision' ? <DecisionModelSettings /> : apiTab === 'logs' ? <ApiCallLogModal /> : (
               <div data-vision-settings className="api-connection-compact">
                 <div className="flex items-center justify-between gap-3">
                     <div>
@@ -3317,7 +2882,7 @@ const Settings: React.FC = () => {
                 · 自定义网络代理 ·
             </button>
         ) : (
-            <section ref={proxyConfigSectionRef} className="scroll-mt-4 bg-white/60 rounded-2xl p-4 border border-slate-100">
+            <section className="bg-white/60 rounded-2xl p-4 border border-slate-100">
                 <div className="flex items-center justify-between mb-2">
                     <h2 className="text-xs font-semibold text-slate-500">自定义网络代理 (Worker)</h2>
                     <button onClick={() => { setShowProxyConfig(false); setProxyWorkerInput(getProxyWorkerUrl()); }} className="relative before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[''] text-xs text-slate-500">收起</button>
@@ -3736,8 +3301,6 @@ const Settings: React.FC = () => {
           </div>
       </Modal>
 
-      {/* API 调用记录页面 */}
-
       {rescueOptions && <DatabaseRescue settings={{ options: rescueOptions, onClose: () => setRescueOptions(null) }} />}
 
       {/* 强制导出 Modal */}
@@ -3767,7 +3330,7 @@ const Settings: React.FC = () => {
       </SettingsDetailPage>
 
       {/* 实时感知全屏设置 */}
-      <SettingsDetailPage className="realtime-design" sectionLabel="实时感知"
+      <SettingsDetailPage className="realtime-design"
           isOpen={showRealtimeModal}
           title={primaryAwarenessPage ? '实时感知' : USER_LOCATION_PAGE_TITLES[rtUserLocationPage]}
           navigation={primaryAwarenessPage && <nav aria-label="感知分类" className="realtime-groups">
@@ -3780,7 +3343,7 @@ const Settings: React.FC = () => {
           onClose={closeRealtimePage}
           footer={primaryAwarenessPage
               ? <button disabled={rtUserLocationBusy} onClick={handleSaveRealtimeConfig} className={MODAL_PRIMARY_BUTTON_CLASS}>保存配置</button>
-              : <button disabled={rtUserLocationBusy} onClick={() => { if (rtUserLocationPage === 'about' || handleSaveUserLocation()) setRtUserLocationPage(getUserLocationParentPage(rtUserLocationPage)); }} className={MODAL_PRIMARY_BUTTON_CLASS}>{rtUserLocationPage === 'about' ? '返回真实定位' : '保存并返回'}</button>}
+              : <button disabled={rtUserLocationBusy} onClick={() => { if (rtUserLocationPage === 'about' || handleSaveUserLocation()) setRtUserLocationPage('location'); }} className={MODAL_PRIMARY_BUTTON_CLASS}>{rtUserLocationPage === 'about' ? '返回真实定位' : '保存并返回'}</button>}
       >
           <div key={rtUserLocationPage} className={primaryAwarenessPage ? "h-full overflow-y-auto overscroll-contain" : ""}><div className={primaryAwarenessPage ? "amsg-detail-content space-y-5" : "space-y-5"}>
               {primaryAwarenessPage && <nav aria-label={awarenessGroup.label + '功能'} className="realtime-items">
@@ -3790,7 +3353,7 @@ const Settings: React.FC = () => {
               </nav>}
               <div className="realtime-card space-y-3">
               {rtUserLocationPage === 'holidays' && <UserHolidaySettings value={rtUserHolidays} onChange={setRtUserHolidays} />}
-              {!(rtUserLocationPage in awarenessSections) && <UserLocationSettings hideBack characters={characters} value={rtUserLocation} onChange={setRtUserLocation} onSave={handleSaveUserLocation} page={rtUserLocationPage} onNavigate={setRtUserLocationPage} onBusyChange={setRtUserLocationBusy} userName={userProfile.name} />}
+              {!(rtUserLocationPage in awarenessSections) && <UserLocationSettings characters={characters} value={rtUserLocation} onChange={setRtUserLocation} onSave={handleSaveUserLocation} page={rtUserLocationPage} onNavigate={setRtUserLocationPage} onBusyChange={setRtUserLocationBusy} userName={userProfile.name} />}
               {rtUserLocationPage === 'weather' && <>
               {/* 天气配置 */}
               <div className="space-y-3">
@@ -4175,7 +3738,7 @@ const Settings: React.FC = () => {
                           </div>
                           <p className="text-xs text-slate-500 leading-relaxed">
                               <b>MCP 模式:</b> 下载 xiaohongshu-mcp + 运行脚本，URL 填 http://localhost:18060/mcp（代理则 18061/mcp）<br/>
-                              <b>Skills 模式:</b> URL 填 http://localhost:18061/api（需 Python + xhs-bridge.mjs，额外支持视频/长文）<br/>
+                              <b>Skills 模式:</b> URL 填 http://localhost:18061/api（需 Python + xhs-bridge.mjs）<br/>
                               系统按 URL 结尾自动判断（/mcp 或 /api）。
                           </p>
                       </div>

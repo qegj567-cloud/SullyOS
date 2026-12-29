@@ -7,6 +7,7 @@ const card = createQixiEventChatCard({
     userName: '条条',
     timestamp: 1,
     openingChat: ['你刚才回我了吗？', '奇怪，我没看见。'],
+    entryAttitude: 'stay',
     scenes: [{ id: 'doubleWish', title: '双面祈愿处', sharedObject: '双面愿笺', userActions: ['写下愿望'], userResults: ['把愿望留在正面'], charAction: '从背面写下自己的愿望', memoryLine: '一张纸同时朝向两个地方' }],
     bridgeNodes: [{ name: '草莓牛奶', artifactLabel: '草莓牛奶', memoryLine: '你说只剩最后一盒' }],
     reunionLines: ['终于找到你了。'],
@@ -21,6 +22,7 @@ describe('qixi chat card', () => {
     it('keeps the structured full journey and parses it back', () => {
         expect(tryParseQixiEventChatCard(card)?.bridgeNodes[0].name).toBe('草莓牛奶');
         expect(card.summary).toContain('上下文夹层');
+        expect(tryParseQixiEventChatCard(card)?.entryAttitude).toBe('stay');
     });
 
     it('formats a second-person context that lets Char remember the whole event', () => {

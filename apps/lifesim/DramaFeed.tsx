@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LifeSimState, SimAction } from '../../types';
 import {
-    Alien, BookOpen, ChatCircleDots, Globe, Lightning, Sparkle,
+    Alien, BookOpen, ChatCircleDots, Globe, Sparkle,
 } from '@phosphor-icons/react';
 import StoryAttachments from './StoryAttachments';
 import { formatLifeSimActionDescription } from '../../utils/lifeSimTone';
@@ -181,12 +181,6 @@ const DramaEntry: React.FC<{ action: SimAction }> = ({ action }) => {
                         </p>
                     )}
                 </div>
-            )}
-
-            {action.chainFromId && (
-                <p style={{ fontSize: 10, color: '#6f5818', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
-                    <Lightning size={8} weight="bold" style={{ flexShrink: 0 }} /> 连锁事件
-                </p>
             )}
         </div>
     );

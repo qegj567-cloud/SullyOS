@@ -1,6 +1,6 @@
 // utils/cloudGen/submit.test.ts
 // 代跑提交口的回归守卫：门的顺序、在飞登记先于网络请求、确定失败要撤回、起跳失败要撤任务
-// 转本机、凭据行按用途命名且每次覆盖、请求体按本机出口的规则整理、埋点只报写死的枚举。
+// 转本机、凭据行按用途命名、请求体按本机出口的规则整理、埋点只报写死的枚举。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -308,7 +308,6 @@ describe('交出去', () => {
       namespace: CLOUD_GEN_NAMESPACE,
       uuid: seenAtSubmit!.uuid,
       jobId: (outcome as { jobId: string }).jobId,
-      forceCredUpload: true,
       metadata: { amsgCloudGenPurpose: 'schedule' },
       credRow: { credId: 'char:c1/gen-schedule', value: { apiUrl: 'https://api.example/v1/chat/completions', apiKey: 'sk-test', primaryModel: 'some-model' } },
       temperature: 0.85,

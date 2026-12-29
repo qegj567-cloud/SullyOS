@@ -61,6 +61,26 @@ describe('接口不认思考参数时去掉重发', () => {
     expect(transport).toHaveBeenCalledTimes(5);
   });
 
+  it('只说参数无效、没说是哪一个时也去掉重发，工具留着', async () => {
+    const transport = vi.fn(async (_url: any, init: any) => JSON.parse(init.body).reasoning_effort
+      ? new Response(JSON.stringify([{ error: { code: 400, message: 'Request contains an invalid argument.', status: 'INVALID_ARGUMENT' } }]), { status: 400 })
+      : new Response('{"choices":[]}'));
+    const tools = [{ type: 'function', function: { name: 'f' } }];
+    expect((await send(transport, body('gemini-3.8-flash', { reasoning_effort: 'low', tools }))).status).toBe(200);
+    expect(sentBodies(transport)).toEqual([
+      expect.objectContaining({ reasoning_effort: 'low', tools }),
+      expect.not.objectContaining({ reasoning_effort: expect.anything() }),
+    ]);
+    expect(sentBodies(transport)[1].tools).toEqual(tools);
+  });
+
+  it('状态名同样是 INVALID_ARGUMENT、但原因是密钥无效的不重发', async () => {
+    const transport = vi.fn(async () => new Response(JSON.stringify({ error: { code: 400,
+      message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } }), { status: 400 }));
+    expect((await send(transport)).status).toBe(400);
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
   it('跟思考参数无关的 400、其他状态码、没带这些参数的请求都不重发', async () => {
     for (const [response, payload] of [
       [() => refuse('prompt is too long'), undefined],

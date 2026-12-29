@@ -15,6 +15,21 @@ export interface RequestFailure {
     sends?: number;
     /** 服务商没有开始生成（按 utils/llmRetry.ts）：次数没用完的话，再发不会重复计费。 */
     notStarted?: boolean;
+    /** 没有收到任何响应：断网、域名解析失败、连接被重置。 */
+    unreachable?: boolean;
+}
+
+/** 各家浏览器说「没连上」或「传到一半断了」的报错文字。 */
+export const isNetworkErrorText = (text: string): boolean =>
+    /Failed to fetch|Load failed|NetworkError|network (?:error|connection|request failed)|appears to be offline/i.test(text);
+
+/** 包住安装包的原生请求（CapacitorHttp）：它失败时抛的是系统语言的文字，没法靠文字认，只能在这里标上「没收到响应」。 */
+export async function nativeRequest<T>(request: Promise<T>): Promise<T> {
+    try { return await request; }
+    catch (error) {
+        annotateFailure(error, { unreachable: true });
+        throw error;
+    }
 }
 
 export function annotateFailure(error: unknown, failure: RequestFailure): void {
@@ -24,6 +39,7 @@ export function annotateFailure(error: unknown, failure: RequestFailure): void {
         if (failure.advice) (error as RequestFailure).advice ??= failure.advice;
         if (failure.sends) (error as RequestFailure).sends ??= failure.sends;
         if (failure.notStarted) (error as RequestFailure).notStarted ??= true;
+        if (failure.unreachable) (error as RequestFailure).unreachable ??= true;
     } catch { /* 冻结的错误对象写不进字段：退回按文字归因 */ }
 }
 

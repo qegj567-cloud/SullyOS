@@ -67,7 +67,7 @@ export function recordCompanionClip(stream: MediaStream, mime: string, signal: A
       parts.length = 0;
       reject(error);
     };
-    const cancel = () => fail(signal.reason ?? new DOMException('Cancelled', 'AbortError'));
+    const cancel = () => fail(signal.reason);
     signal.addEventListener('abort', cancel, { once: true });
     recorder.ondataavailable = event => {
       if (settled || !event.data.size) return;
@@ -156,7 +156,7 @@ export function blobDataUrl(blob: Blob, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     const clean = () => signal.removeEventListener('abort', cancel);
-    const cancel = () => { clean(); reader.abort(); reject(signal.reason ?? new DOMException('Cancelled', 'AbortError')); };
+    const cancel = () => { clean(); reader.abort(); reject(signal.reason); };
     signal.addEventListener('abort', cancel, { once: true });
     reader.onload = () => { clean(); resolve(String(reader.result)); };
     reader.onerror = () => { clean(); reject(new Error('视频片段读取失败')); };
@@ -173,7 +173,7 @@ export async function extractCompanionFrames(clip: CompanionVideoClip, seconds: 
     const cleanup = () => { clearTimeout(timer); video.removeEventListener(event, done); video.removeEventListener('error', fail); signal.removeEventListener('abort', cancel); };
     const done = () => { cleanup(); resolve(); };
     const fail = () => { cleanup(); reject(new Error('无法从视频中提取补充截图')); };
-    const cancel = () => { cleanup(); reject(signal.reason ?? new DOMException('Cancelled', 'AbortError')); };
+    const cancel = () => { cleanup(); reject(signal.reason); };
     const timer = setTimeout(fail, 8000);
     video.addEventListener(event, done, { once: true }); video.addEventListener('error', fail, { once: true }); signal.addEventListener('abort', cancel, { once: true });
     try { signal.throwIfAborted(); action(); } catch (error) { cleanup(); reject(error); }

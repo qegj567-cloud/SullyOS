@@ -1,5 +1,4 @@
 import { AppID } from '../types';
-import { appShortcutLaunch, useAppShortcut } from '../utils/appShortcutLaunch';
 import UserSpacePanel from '../components/user/UserSpacePanel';
 import BackButton from '../components/os/BackButton';
 
@@ -14,14 +13,6 @@ import HomeFigureStudio from '../components/character/HomeFigureStudio';
 const UserApp: React.FC = () => {
     const { closeApp, openApp, userProfile, updateUserProfile, addToast } = useOS();
     const [showFigures, setShowFigures] = useState(false);
-
-    // 兼容旧快捷入口：跳往已独立的「生活记录」App
-    useAppShortcut(AppID.User, intent => {
-        if (intent.entryId !== 'life_todo') return;
-        setShowFigures(false);
-        appShortcutLaunch.request({ appId: AppID.LifeRecord, entryId: 'life_todo', resourceId: intent.resourceId });
-        openApp(AppID.LifeRecord);
-    });
 
     const avatarPicker = useCropPicker('我的头像', async blob => {
         const { token: avatar } = await putImageBlobDeduped(blob);

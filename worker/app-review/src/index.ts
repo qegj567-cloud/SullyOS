@@ -5,7 +5,7 @@
 
 import { PACKAGE_MAX_BYTES } from '../../../utils/customApps/limits';
 import { readCustomAppPackage, sniffImageMime } from '../../../utils/customApps/package';
-import { packCustomApp } from '../../../utils/customApps/packageExport';
+import { iconFile } from '../../../utils/customApps/packageExport';
 import type { CustomAppPackage } from '../../../utils/customApps/types';
 import {
     CUSTOM_APP_CONTENT_FLAGS, FINGERPRINT_PATTERN, REVOKE_REASON_MAX_LENGTH, customAppFingerprint, normalizeCustomAppContentFlags,
@@ -15,9 +15,8 @@ import {
     DAY_MS, SCREENSHOT_MAX_BYTES, SCREENSHOT_MAX_COUNT, SCREENSHOT_TYPES, readLimited, sha256Hex,
     type Database, type Deps, type Env, type Statement,
 } from './common';
+import { canonicalPackage } from './canonical';
 import { UPLOAD_TTL_MS, handleSubmitRequest, pruneSubmitData, randomId, uploadKey } from './submit';
-
-export type { Database, Deps, Env, PackageBucket, Statement } from './common';
 
 // ─── 名单 ───
 
@@ -218,13 +217,13 @@ async function handleScreenshot(sha256: string, env: Env): Promise<Response> {
     });
 }
 
-/** 存包里的图标（readCustomAppPackage 已按文件头核对过格式，读成了 data URL）。包里没有图标返回 false。 */
-async function storeIcon(env: Env, fingerprint: string, pkg: CustomAppPackage): Promise<boolean> {
-    const match = /^data:(image\/[a-z]+);base64,(.+)$/.exec(pkg.icon);
-    if (!match) return false;
-    const bytes = Uint8Array.from(atob(match[2]), char => char.charCodeAt(0));
-    await env.PACKAGES.put(iconKey(fingerprint), bytes, { httpMetadata: { contentType: match[1] } });
-    return true;
+/** 存包里的图标（readCustomAppPackage 已按文件头核对过格式，读成了 data URL），返回格式；包里没有图标返回 null。 */
+async function storeIcon(env: Env, key: string, pkg: CustomAppPackage): Promise<string | null> {
+    const icon = iconFile(pkg.icon);
+    if (!icon) return null;
+    const contentType = /^data:([^;]+)/.exec(pkg.icon)![1];
+    await env.PACKAGES.put(key, icon.bytes, { httpMetadata: { contentType } });
+    return contentType;
 }
 
 // ─── 管理接口 ───
@@ -393,7 +392,7 @@ const UPLOAD_CHANGED = '提交的内容与上次不一致，请重新上传';
 const NOT_REVIEWED_FILES = '无法确认存放的文件与审核时一致，请退回并联系作者重新送审';
 
 /**
- * 核对凭单名下的这组文件就是审过的那组。提交时（lock）记下各文件的哈希（包按规范包算，见 fetchPackage），从此不能再传；
+ * 核对凭单名下的这组文件就是审过的那组。提交时（lock）记下各文件的哈希（包按规范包算，见 canonical.ts），从此不能再传；
  * 审核人点通过时重算一遍，对不上就不放行：作者可能赶在锁定的瞬间又传了一份。
  * 单独换截图走 Discord 附件的没有凭单，附件不会变，不用核对。
  */
@@ -413,7 +412,7 @@ const uploadInfo = async (env: Env, submission: Submission, packageBytes: number
 });
 
 /**
- * 取包、校验、算指纹，再把读到的内容重新打成规范包。送审和通过共用；不合规时返回要回给机器人的响应。
+ * 取作者送审的包，校验、算指纹，打成规范包。不合规时返回要回给机器人的响应。
  *
  * 之后只用规范包：审核频道里的附件和下载地址、过审后托管的都是它，作者交来的 zip 不往外发。zip 里可以放几个名字不同、
  * 规整后相同的条目（app.js 和 assets/../app.js，或者用扩展字段改名），各种解压工具取到的不是同一个，
@@ -422,19 +421,31 @@ const uploadInfo = async (env: Env, submission: Submission, packageBytes: number
 async function fetchPackage(files: Files) {
     const downloaded = await files.package();
     if (downloaded instanceof Response) return downloaded;
-    let pkg: CustomAppPackage;
+    let canonical: Awaited<ReturnType<typeof canonicalPackage>>;
     try {
-        pkg = await readCustomAppPackage(new Blob([downloaded]));
+        canonical = await canonicalPackage(downloaded);
     } catch (error) {
         // 抛出的是给用户看的中文原因，机器人原样转给审核人
         return json(422, { error: error instanceof Error ? error.message : 'App 包不合规' });
     }
-    // 先算指纹再打包：两步各要几份代码大小的内存，规范包不能在算指纹时已经占着
-    const fingerprint = await customAppFingerprint(pkg);
-    const packed = await packCustomApp(pkg);
-    // 原包压得更紧时，重打出来可能反而超过上限，用户那边会读不回来
-    if (packed.byteLength > PACKAGE_MAX_BYTES) return json(413, { error: PACKAGE_DOWNLOAD.tooLarge });
-    return { packed, pkg, fingerprint };
+    // 图标在规范包里不压缩，可能比原包大一点；超过上限的话用户那边读不回来
+    if (canonical.packed.byteLength > PACKAGE_MAX_BYTES) return json(413, { error: PACKAGE_DOWNLOAD.tooLarge });
+    return { ...canonical, fingerprint: await customAppFingerprint(canonical.pkg) };
+}
+
+/** 送审时从包里读出来、通过时要用的，记在上传凭单上。icon 是图标的格式，本体和规范包放在一起。 */
+interface PackageInfo { fingerprint: string; manifest: CustomAppPackage['manifest']; codeSha256: string; icon: string | null }
+
+/**
+ * 把规范包和读出来的内容存在凭单名下。通过时只核对规范包的哈希、照着这份登记，不再解包：
+ * 审核人常常一次通过一批，每个都重新解包会把 Workers 免费版的 CPU 额度用完，后面的连小包也回 503。
+ */
+export async function stagePackage(env: Env, uploadId: string, { packed, pkg, fingerprint }: { packed: Bytes; pkg: CustomAppPackage; fingerprint: string }): Promise<void> {
+    await env.PACKAGES.put(uploadKey(uploadId, 'package'), packed, { httpMetadata: { contentType: 'application/zip' } });
+    const info: PackageInfo = {
+        fingerprint, manifest: pkg.manifest, codeSha256: await sha256Hex(pkg.code), icon: await storeIcon(env, uploadKey(uploadId, 'icon'), pkg),
+    };
+    await env.DB.prepare('UPDATE uploads SET package_info = ? WHERE id = ?').bind(JSON.stringify(info), uploadId).run();
 }
 
 // ─── 截图 ───
@@ -518,8 +529,7 @@ async function pruneScreenshots(env: Env, hashes: string[]): Promise<void> {
 }
 
 /** 某个 App + 作者当前生效的截图哈希，按 position。 */
-async function currentScreenshots(env: Env, appId: string, authorId: string | null): Promise<string[]> {
-    if (!authorId) return [];
+async function currentScreenshots(env: Env, appId: string, authorId: string): Promise<string[]> {
     const { results } = await env.DB.prepare('SELECT sha256 FROM app_screenshots WHERE app_id = ? AND author_discord_id = ? ORDER BY position')
         .bind(appId, authorId).all<{ sha256: string }>();
     return results.map(row => row.sha256);
@@ -543,16 +553,16 @@ async function handleSubmitPackage(request: Request, env: Env, deps: Deps): Prom
     const shots = await fetchScreenshots(files);
     if (shots instanceof Response) return shots;
     const { packed, pkg: { manifest, code }, fingerprint } = fetched;
+    const shotHashes = shots.map(shot => shot.sha256);
     const current = await env.DB.prepare('SELECT status FROM apps WHERE fingerprint = ?').bind(fingerprint).first<{ status: string }>();
     if (current) return json(200, { fingerprint, status: current.status });
 
-    const hashes = [await sha256Hex(packed), ...shots.map(shot => shot.sha256)];
     const uploadId = files.upload?.id ?? await createUpload(env, authorId, 'package', shots.length);
     if (!uploadId) return tooManyUploads();
-    const changed = await settleUpload(env, uploadId, hashes, true);
+    const changed = await settleUpload(env, uploadId, [await sha256Hex(packed), ...shotHashes], true);
     if (changed) return changed;
     // 锁定之后才换成规范包；作者的上传赶在锁定的瞬间写进来盖掉它，查看和通过时哈希都对不上
-    await env.PACKAGES.put(uploadKey(uploadId, 'package'), packed, { httpMetadata: { contentType: 'application/zip' } });
+    await stagePackage(env, uploadId, fetched);
     if (!files.upload) {
         for (const [index, shot] of shots.entries()) {
             await env.PACKAGES.put(uploadKey(uploadId, `shot-${index + 1}`), shot.bytes, { httpMetadata: { contentType: shot.contentType } });
@@ -560,7 +570,9 @@ async function handleSubmitPackage(request: Request, env: Env, deps: Deps): Prom
     }
 
     const submission = await openSubmission(env, {
-        kind: 'package', authorId, appId: manifest.id, name: manifest.name, version: manifest.version, fingerprint, notes, uploadId, hashes,
+        kind: 'package', authorId, appId: manifest.id, name: manifest.name, version: manifest.version, fingerprint, notes, uploadId,
+        // 按指纹认，不按规范包的字节：同样的内容重新压一次，压出来的数据可以不同
+        hashes: [fingerprint, ...shotHashes],
     });
     if (submission instanceof Response) return submission;
     const { results: sameApp } = await env.DB.prepare(`
@@ -617,11 +629,11 @@ async function approvePackage(review: Review, flags: CustomAppContentFlag[], env
     if (!uploadId) return json(409, { code: 'upload_changed', error: NOT_REVIEWED_FILES });
     const files = await filesOf({ authorId, uploadId }, 'package', env, deps);
     if (files instanceof Response) return files;
-    const fetched = await fetchPackage(files);
-    if (fetched instanceof Response) return fetched;
-    const { packed, pkg, fingerprint } = fetched;
-    const codeSha256 = await sha256Hex(pkg.code);
-    const { manifest } = pkg;
+    const staged = await env.DB.prepare('SELECT package_info AS info FROM uploads WHERE id = ?').bind(uploadId).first<{ info: string | null }>();
+    if (!staged?.info) return json(409, { code: 'upload_changed', error: NOT_REVIEWED_FILES });
+    const { fingerprint, manifest, codeSha256, icon } = JSON.parse(staged.info) as PackageInfo;
+    const packed = await files.package();
+    if (packed instanceof Response) return packed;
 
     const previous = await env.DB.prepare('SELECT status, author_discord_id, post_url, content_flags FROM apps WHERE fingerprint = ?').bind(fingerprint)
         .first<{ status: string; author_discord_id: string | null; post_url: string | null; content_flags: string }>();
@@ -648,7 +660,11 @@ async function approvePackage(review: Review, flags: CustomAppContentFlag[], env
     };
     try {
         await env.PACKAGES.put(packageKey(fingerprint), packed, { httpMetadata: { contentType: 'application/zip' } });
-        await storeIcon(env, fingerprint, pkg);
+        if (icon) {
+            const object = await env.PACKAGES.get(uploadKey(uploadId, 'icon'));
+            if (!object) throw new Error('missing icon');
+            await env.PACKAGES.put(iconKey(fingerprint), new Uint8Array(await new Response(object.body).arrayBuffer()), { httpMetadata: { contentType: icon } });
+        }
         await storeScreenshots(env, shots);
     } catch (error) {
         console.error('approve: storing files failed:', error);
@@ -882,7 +898,7 @@ async function handleBackfill(request: Request, env: Env): Promise<Response> {
         try {
             if (!object) throw new Error('missing package');
             const pkg = await readCustomAppPackage(await new Response(object.body).blob());
-            if (!hasIcon && await storeIcon(env, fingerprint, pkg)) stored++;
+            if (!hasIcon && await storeIcon(env, iconKey(fingerprint), pkg)) stored++;
             if (row.permissions === null || row.api === null) {
                 await env.DB.prepare('UPDATE apps SET permissions = ?, required_permissions = ?, api = ? WHERE fingerprint = ?')
                     .bind(JSON.stringify(pkg.manifest.permissions), JSON.stringify(pkg.manifest.requiredPermissions ?? []), pkg.manifest.api, fingerprint).run();
@@ -945,7 +961,6 @@ async function handleSetFlags(request: Request, env: Env): Promise<Response> {
         name: row.name,
         version: row.version,
         authorId: row.author_discord_id,
-        previousContentFlags: parseFlags(row.content_flags),
         contentFlags: flags,
         postUrl: crossed ? null : row.post_url,
         clearedPostUrl,

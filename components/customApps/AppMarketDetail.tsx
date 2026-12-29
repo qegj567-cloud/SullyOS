@@ -100,6 +100,7 @@ const AppMarketDetail: React.FC<{
           </Section>
         )}
         {others.length > 0 && <MarketList title="同一作者的其他 App" entries={others} market={market} />}
+        <button type="button" onClick={() => market.onBlock(entry, 'detail')} className="mx-auto flex h-10 items-center px-4 text-[13px] font-bold text-slate-500 active:opacity-60">屏蔽此 App</button>
       </div>
     </MarketPage>
   );

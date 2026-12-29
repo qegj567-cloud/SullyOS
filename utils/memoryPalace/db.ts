@@ -7,23 +7,20 @@
 import { openDB } from '../db';
 import { createSpaceStorage, listUserSpaces, rawSpaceStorage } from '../userSpaces';
 import type {
-    MemoryNode, MemoryVector, MemoryLink, MemoryBatch,
-    TopicBox, Anticipation, MemoryRoom, BoxStatus, AnticipationStatus,
+    MemoryNode, MemoryVector, MemoryLink,
+    Anticipation, MemoryRoom, AnticipationStatus,
     EventBox, RoomPlate, PlateRoom, DigestReport, RemoteVectorConfig,
 } from './types';
 import { DIGEST_REPORT_KEEP, EVENT_BOX_SEAL_THRESHOLD } from './types';
 import { bm25Index } from './bm25Index';
 import { notifyMemoryNodesChanged } from './nodeChanges';
 import { compactMemoryLink } from './linkPrecision';
-import type { VectorIndexEntry as VectorBackupIndexEntry } from '../backupFormat';
 
 // ─── Store 名称常量 ────────────────────────────────────
 
 const STORE_MEMORY_NODES   = 'memory_nodes';
 const STORE_MEMORY_VECTORS = 'memory_vectors';
 const STORE_MEMORY_LINKS   = 'memory_links';
-const STORE_MEMORY_BATCHES = 'memory_batches';
-const STORE_TOPIC_BOXES    = 'topic_boxes';
 const STORE_ANTICIPATIONS  = 'anticipations';
 const STORE_EVENT_BOXES    = 'event_boxes';
 const STORE_ROOM_PLATES    = 'room_plates';
@@ -325,10 +322,6 @@ export const MemoryNodeDB = {
         getAllByIndex<MemoryNode>(STORE_MEMORY_NODES, 'charId', charId)
             .then(nodes => nodes.filter(n => !n.embedded)),
 
-    /** @deprecated 旧话题盒 ID 查询，保留以兼容残留数据；新代码请用 getByEventBoxId */
-    getByBoxId: (boxId: string) =>
-        getAllByIndex<MemoryNode>(STORE_MEMORY_NODES, 'boxId', boxId),
-
     /** 按 EventBox ID 查询所属记忆节点（含 live + archived + summary） */
     getByEventBoxId: (eventBoxId: string) =>
         getAllByIndex<MemoryNode>(STORE_MEMORY_NODES, 'eventBoxId', eventBoxId),
@@ -411,99 +404,6 @@ export function ensureFloat32(vec: number[] | Float32Array | Uint8Array): Float3
     }
     // 旧 number[] 路径
     return new Float32Array(vec);
-}
-
-/**
- * 把 memory_vectors 的原始记录归一化成「Float32 原始字节拼成的一根 bin + 索引」，供 v2 备份的
- * 向量二进制旁路使用（见 utils/backupFormat.ts）。vector 可能是 Uint8Array（已迁移）/ Float32Array /
- * 遗留 number[]，必须先过 ensureFloat32 统一——遗留 number[] 不归一化直接当字节读会写出无效数据（R4·F4）。
- * dimensions 用实际 f32 长度，钉死 byteLength === dimensions*4 不变量（导入端据此校验）。
- */
-export function encodeVectorsForBackup(
-    rawVectors: Array<{ memoryId?: string; charId?: string; dimensions?: number; model?: string; vector?: unknown }>,
-): { bin: Uint8Array; index: VectorBackupIndexEntry[] } {
-    const index: VectorBackupIndexEntry[] = [];
-    const parts: Uint8Array[] = [];
-    let offset = 0;
-    for (const v of rawVectors) {
-        if (!v || !v.vector || !v.memoryId) continue;
-        const f32 = ensureFloat32(v.vector as number[] | Float32Array | Uint8Array);
-        const bytes = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);
-        parts.push(bytes);
-        index.push({
-            memoryId: v.memoryId,
-            charId: (v.charId ?? '') as string,
-            dimensions: f32.length,
-            model: v.model,
-            byteOffset: offset,
-            byteLength: bytes.byteLength,
-        });
-        offset += bytes.byteLength;
-    }
-    const bin = new Uint8Array(offset);
-    let p = 0;
-    for (const part of parts) { bin.set(part, p); p += part.byteLength; }
-    return { bin, index };
-}
-
-type RawBackupVector = {
-    memoryId?: string;
-    charId?: string;
-    dimensions?: number;
-    model?: string;
-    vector?: unknown;
-};
-
-/**
- * 低内存向量备份编码：调用方提供一个可重复执行的分批扫描器，本函数第一遍只统计总字节数
- * 和索引，第二遍才把每批字节拷进最终 bin。这样 4500+ 条旧 number[] 向量不会与最终 bin
- * 同时整表驻留；峰值约为「最终紧凑 bin + 一个小批次」，备份格式仍与旧版完全一致。
- *
- * 两遍之间若数据发生变化会中止并给出明确错误，避免生成索引与 bin 错位的损坏备份。
- */
-export async function encodeVectorsForBackupChunked(
-    scanBatches: (onBatch: (batch: RawBackupVector[]) => void) => Promise<void>,
-): Promise<{ bin: Uint8Array; index: VectorBackupIndexEntry[] }> {
-    const index: VectorBackupIndexEntry[] = [];
-    let totalBytes = 0;
-
-    await scanBatches((batch) => {
-        const encoded = encodeVectorsForBackup(batch);
-        for (const entry of encoded.index) {
-            index.push({ ...entry, byteOffset: entry.byteOffset + totalBytes });
-        }
-        totalBytes += encoded.bin.byteLength;
-    });
-
-    const bin = new Uint8Array(totalBytes);
-    let byteCursor = 0;
-    let indexCursor = 0;
-
-    await scanBatches((batch) => {
-        const encoded = encodeVectorsForBackup(batch);
-        if (byteCursor + encoded.bin.byteLength > bin.byteLength) {
-            throw new Error('备份期间记忆向量发生变化，请等待记忆宫殿处理完成后重试。');
-        }
-        for (const entry of encoded.index) {
-            const expected = index[indexCursor++];
-            if (!expected
-                || expected.memoryId !== entry.memoryId
-                || expected.charId !== entry.charId
-                || expected.dimensions !== entry.dimensions
-                || expected.model !== entry.model
-                || expected.byteOffset !== byteCursor + entry.byteOffset
-                || expected.byteLength !== entry.byteLength) {
-                throw new Error('备份期间记忆向量发生变化，请等待记忆宫殿处理完成后重试。');
-            }
-        }
-        bin.set(encoded.bin, byteCursor);
-        byteCursor += encoded.bin.byteLength;
-    });
-
-    if (byteCursor !== totalBytes || indexCursor !== index.length) {
-        throw new Error('备份期间记忆向量发生变化，请等待记忆宫殿处理完成后重试。');
-    }
-    return { bin, index };
 }
 
 /** 编码为 IndexedDB 存储形态（Uint8Array of Float32 raw bytes） */
@@ -804,9 +704,6 @@ export const MemoryLinkDB = {
     getBySourceId: (sourceId: string) =>
         getAllByIndex<MemoryLink>(STORE_MEMORY_LINKS, 'sourceId', sourceId),
 
-    getByTargetId: (targetId: string) =>
-        getAllByIndex<MemoryLink>(STORE_MEMORY_LINKS, 'targetId', targetId),
-
     /** 从这些节点连出去的线一共多少条，只走 sourceId 索引 count()，不读行。年度报告用。 */
     countBySourceIds: async (ids: string[]): Promise<number> => {
         const db = await openDB();
@@ -893,37 +790,6 @@ export const MemoryLinkDB = {
             await new Promise(resolve => setTimeout(resolve, 0));
         }
     },
-};
-
-// ─── MemoryBatch CRUD ─────────────────────────────────
-
-export const MemoryBatchDB = {
-    save: (batch: MemoryBatch) => put<MemoryBatch>(STORE_MEMORY_BATCHES, batch),
-
-    getByCharId: (charId: string) =>
-        getAllByIndex<MemoryBatch>(STORE_MEMORY_BATCHES, 'charId', charId),
-};
-
-// ─── TopicBox CRUD ────────────────────────────────────
-
-export const TopicBoxDB = {
-    save: (box: TopicBox) => put<TopicBox>(STORE_TOPIC_BOXES, box),
-
-    getById: (id: string) => getByKey<TopicBox>(STORE_TOPIC_BOXES, id),
-
-    getByCharId: (charId: string) =>
-        getAllByIndex<TopicBox>(STORE_TOPIC_BOXES, 'charId', charId),
-
-    /** 获取角色当前 open 的盒子（最多一个） */
-    getOpenBox: async (charId: string): Promise<TopicBox | undefined> => {
-        const boxes = await getAllByIndex<TopicBox>(STORE_TOPIC_BOXES, 'charId', charId);
-        return boxes.find(b => b.status === 'open');
-    },
-
-    /** 按状态过滤 */
-    getByStatus: (charId: string, status: BoxStatus): Promise<TopicBox[]> =>
-        getAllByIndex<TopicBox>(STORE_TOPIC_BOXES, 'charId', charId)
-            .then(boxes => boxes.filter(b => b.status === status)),
 };
 
 // ─── EventBox CRUD ────────────────────────────────────
@@ -1058,9 +924,6 @@ export const RoomPlateDB = {
 
     getByCharId: (charId: string) =>
         getAllByIndex<RoomPlate>(STORE_ROOM_PLATES, 'charId', charId),
-
-    delete: (charId: string, room: PlateRoom) =>
-        deleteByKey(STORE_ROOM_PLATES, plateId(charId, room)),
 };
 
 /**
@@ -1155,8 +1018,6 @@ export const DigestReportDB = {
     getByCharId: (charId: string): Promise<DigestReport[]> =>
         getAllByIndex<DigestReport>(STORE_DIGEST_REPORTS, 'charId', charId)
             .then(list => list.sort((a, b) => b.createdAt - a.createdAt)),
-
-    delete: (id: string) => deleteByKey(STORE_DIGEST_REPORTS, id),
 };
 
 // ─── Anticipation CRUD ────────────────────────────────

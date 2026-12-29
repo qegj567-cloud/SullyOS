@@ -2,8 +2,6 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
 import { resolveDialogueApi } from '../characterApi';
 export const CHRISTMAS_BUNDLE_VERSION = 1 as const;
-// 仅供删除旧版缓存。新守夜跟随角色的 specialMomentRecords 存档。
-export const CHRISTMAS_BUNDLE_STORAGE_PREFIX = 'sullyos_christmas_2026_bundle_v1_';
 
 export type ChristmasRelationFrame = 'same_space' | 'long_distance' | 'different_world' | 'other';
 export type ChristmasKeepsakeMotif = 'cup' | 'ornament' | 'ticket' | 'note' | 'snowglobe' | 'key';
@@ -67,8 +65,6 @@ export interface ChristmasVigilBundle {
     /** 第四幕：没有任务之后的漫长平安夜里，每隔一阵子才轻轻冒出一句的呼吸感守夜低语（5-7 句） */
     vigilWhispers: string[];
 }
-
-export { CHRISTMAS_MEMORY_QUERY } from './christmasContext';
 
 /** 从角色已有 specialMomentRecords 提取今年真实走过的季节（绝不虚构没参加过的活动） */
 export function detectPrior2026Seasons(char: CharacterProfile): ChristmasPriorSeason[] {

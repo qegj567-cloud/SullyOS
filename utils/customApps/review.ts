@@ -52,6 +52,12 @@ export interface CustomAppReviewList {
 
 export const REVOKE_REASON_MAX_LENGTH = 500;
 
+// 审核的口径见 docs/custom-apps.md「审核的口径」。Discord 送审面板（infra/amsg-relay/relay.py）写的是同一个意思，改动两边一起改
+/** 应用市场底部和过审 App 的安装页上的声明。 */
+export const CUSTOM_APP_REVIEW_DISCLAIMER = 'App 由第三方作者制作。审核主要检查代码安全与用户数据保护，通过审核不代表开发组认同其内容或立场。';
+/** 提交审核前给作者看的审核范围。 */
+export const CUSTOM_APP_REVIEW_SCOPE = '审核主要检查恶意代码与用户数据安全。冒用他人商标或存在其他侵权内容的 App 将被退回，含敏感内容的将添加标签。';
+
 /**
  * 审核人能给过审版本打的敏感内容标签，按这个顺序存和显示。带任意一个就只在网页版与安卓包可用。
  * 代号和中转机器人（infra/amsg-relay/relay.py）里的那份一致，改动两边一起改。

@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RolePlacementLayer, type RolePlacementControl } from './RolePlacement';
 import { DEFAULT_PLACEMENT, unplacePoint } from '../../utils/callRolePlacement';
 import { ArrowClockwise, ArrowsOutCardinal, CaretDown, FileZip, FolderOpen, ImageSquare, Play, SlidersHorizontal, UploadSimple, WarningCircle } from '@phosphor-icons/react';
-import type { AvatarTouchRegion, CharacterProfile, Live2DTouchBinding, Live2DTouchElement } from '../../types';
-import type { Live2DTouchProbe } from '../../utils/live2dTouchGeometry';
+import type { AvatarTouchRegion, CharacterProfile } from '../../types';
 import { getAvatarModelBlob } from '../../utils/avatarModelStore';
 import {
   clampStageFraming,
@@ -32,7 +31,6 @@ interface VRMVideoCallStageProps {
   /** Flat PNG/GIF or Date sprite selected for the shared desktop/video avatar. */
   staticAvatarSource?: 'upload' | 'date';
   staticPortraitValue?: string;
-  staticExpressionKey?: string;
   staticSpriteConfig?: CharacterProfile['spriteConfig'];
   motionState: AvatarMotionState;
   emotion?: string;
@@ -68,7 +66,7 @@ interface VRMVideoCallStageProps {
   immersiveCompanion?: boolean;
   /** 基准构图覆盖：陪伴桌面传 companionFraming，优先于 model.framing 作为静息构图。 */
   baseFraming?: AvatarStageFraming;
-  /** 布置模式：companionMode 下重新启用拖拽/捏合/滚轮调构图（默认 = !companionMode）。 */
+  /** 布置模式：启用拖拽/捏合/滚轮调构图，默认关。 */
   framingEditable?: boolean;
   rolePlacement?: RolePlacementControl;
   /** Optional companion-only mask. Insets are percentages of the full stage. */
@@ -79,10 +77,6 @@ interface VRMVideoCallStageProps {
   touchRegions?: AvatarTouchRegion[];
   touchRegionEditingZone?: AvatarTouchZone;
   onTouchRegionsChange?: (regions: AvatarTouchRegion[]) => void;
-  touchBindings?: Live2DTouchBinding[];
-  onTouchElementsChange?: (elements: Live2DTouchElement[]) => void;
-  showTouchOverlay?: boolean;
-  onTouchProbe?: (hit: Live2DTouchProbe | null) => void;
   maxFps?: number;
 }
 
@@ -106,7 +100,6 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   model,
   staticAvatarSource,
   staticPortraitValue,
-  staticExpressionKey = 'normal',
   staticSpriteConfig,
   motionState,
   emotion,
@@ -138,10 +131,6 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   touchRegions,
   touchRegionEditingZone,
   onTouchRegionsChange,
-  touchBindings,
-  onTouchElementsChange,
-  showTouchOverlay,
-  onTouchProbe,
   maxFps,
 }) => {
   // 动作/表情快捷按钮默认收起——一排药丸浮在模型上视觉太吵，想用再展开。
@@ -205,7 +194,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   // ── 脸部锚定校准模式：拖/缩到理想特写后保存；校准中的构图不写回 base ──
   const [calibratingFace, setCalibratingFace] = useState(false);
   const [calibrationAngle, setCalibrationAngle] = useState(0);
-  const canAdjustFraming = !touchRegionEditingZone && (rolePlacement ? calibratingFace : (framingEditable ?? !companionMode));
+  const canAdjustFraming = !touchRegionEditingZone && (rolePlacement ? calibratingFace : (framingEditable ?? false));
   const calibratingFaceRef = useRef(false);
   const preCalibrationFramingRef = useRef<AvatarStageFraming>(DEFAULT_STAGE_FRAMING);
 
@@ -508,7 +497,6 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               value={staticPortraitValue}
               characterName={characterName}
               spriteConfig={staticSpriteConfig}
-              expressionKey={staticExpressionKey}
               touchEnabled={Boolean(onAvatarTouch)}
               onAvatarTouch={onAvatarTouch}
               surfaceLabel="视频形象"
@@ -534,10 +522,6 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               touchRegions={touchRegions}
               touchRegionEditingZone={touchRegionEditingZone}
               onTouchRegionsChange={onTouchRegionsChange}
-              touchBindings={touchBindings}
-              onTouchElementsChange={onTouchElementsChange}
-              showTouchOverlay={showTouchOverlay}
-              onTouchProbe={onTouchProbe}
               maxFps={maxFps}
               onReady={onModelReady}
               onLoadingChange={(loading, stage) => {
@@ -645,7 +629,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       {!companionMode && hasRenderableModel && !modelLoading && calibratingFace && (
         <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] top-12 short:top-[calc(var(--chrome-top)+2.75rem)] z-40 rounded-2xl border border-amber-200/25 bg-black/55 px-3 py-2 backdrop-blur-md">
           <div className="text-xs leading-relaxed text-amber-100/90">
-            {rolePlacement ? '双指移动或缩放，将' : '拖动或缩放，将'}<b>脸</b>置于画面中心，再保存锚点。
+            双指移动或缩放，将<b>脸</b>置于画面中心，再保存锚点。
           </div>
           <div className="mt-1.5 flex items-center gap-1.5">
             <button onClick={() => endFaceCalibration(true)} className="rounded-full bg-amber-300/25 border border-amber-200/40 px-3 py-1 text-xs font-medium text-amber-50 active:scale-95">
@@ -681,7 +665,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                   <div className="text-xs font-medium text-white/75">舞台工具</div>
                   <div className="mt-0.5 max-w-[10rem] truncate text-[10px] text-white/60">{model?.fileName}</div>
                 </div>
-                <span className="block text-xs text-white/65">{rolePlacement ? '双指调整角色构图' : '拖动调整构图'}</span>
+                <span className="block text-xs text-white/65">双指调整角色构图</span>
               </div>
 
               <div className="divide-y divide-white/[0.06]">

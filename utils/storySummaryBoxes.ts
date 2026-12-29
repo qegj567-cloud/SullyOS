@@ -62,6 +62,17 @@ export function storySummaryBoxes(archives: StoryTheaterArchive[]): StorySummary
     return boxes;
 }
 
+/** 一批归档在界面上的名称，编号与剧情档案列表一致。校对后拆成多条的批次取第一条的编号。 */
+export function storyArchiveLabel(archives: StoryTheaterArchive[], archiveId: string): string {
+    let boxes = 0, vectors = 0;
+    for (const archive of archives) {
+        const label = archive.strategy === 'vector' ? `向量批次 ${++vectors}` : `事件盒 ${boxes + 1}`;
+        if (archive.id === archiveId) return label;
+        if (archive.strategy === 'summary') boxes += archive.reviewItems?.length || 1;
+    }
+    return '归档';
+}
+
 export function storyArchiveRecipientIds(archive: StoryTheaterArchive): string[] {
     const recipients = new Set<string>();
     for (const item of [archive, ...(archive.reviewItems || [])]) {

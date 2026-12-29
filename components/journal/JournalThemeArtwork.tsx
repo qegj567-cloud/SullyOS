@@ -1,7 +1,7 @@
 import React from 'react';
 import type { JournalAppearancePresetId } from '../../types';
 
-export type JournalScene = 'select' | 'calendar' | 'write';
+type JournalScene = 'select' | 'calendar' | 'write';
 
 interface JournalThemeArtworkProps {
     preset?: JournalAppearancePresetId;
@@ -12,7 +12,7 @@ interface JournalThemeArtworkProps {
  * 主题自己的“物件层”。这些不是背景图片，而是会随页面一起重排的 SVG / DOM 部件：
  * 邮件路线、星盘、标本页和复古编辑器线路分别拥有独立图形语言。
  */
-export const JournalThemeArtwork: React.FC<JournalThemeArtworkProps> = ({ preset = 'original', scene }) => {
+const JournalThemeArtwork: React.FC<JournalThemeArtworkProps> = ({ preset = 'original', scene }) => {
     if (preset === 'original') return null;
 
     if (preset === 'letterpress') {

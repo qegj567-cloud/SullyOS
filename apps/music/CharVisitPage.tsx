@@ -13,15 +13,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { useMusic, musicApi, toHttps, Song } from '../../context/MusicContext';
-import { CharacterProfile, CharPlaylist, CharPlaylistSong } from '../../types';
+import { CharPlaylist, CharPlaylistSong } from '../../types';
 import { CharMusicPersona } from '../../utils/charMusicPersona';
 import { useGeneration } from '../../hooks/useGeneration';
 import GenerationStatus from '../../components/os/GenerationStatus';
 import { computeCurrentListening } from '../../utils/charMusicSchedule';
 import { removeSongsFromPlaylist } from '../../utils/charPlaylistEdit';
-import { DB } from '../../utils/db';
 import { C, Sparkle, MizuHeader, BokehBg, MiniPlayer } from './MusicUI';
-import { ArrowLeft, MusicNote, Heart, Plus, MagnifyingGlass, Trash, Check } from '@phosphor-icons/react';
+import { MusicNote, MagnifyingGlass, Trash, Check } from '@phosphor-icons/react';
 import { getDailyScheduleForChar } from '../../utils/dailySchedule';
 import TokenImg from '../../components/os/TokenImg';
 import { isBlobRef } from '../../utils/blobRef';

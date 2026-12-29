@@ -95,7 +95,7 @@ describe('成批搬进来的旧记忆不记，免得下一次消化全当成新�
 
     it('旧记忆迁移', async () => {
         vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply([{ content: '一起去了海边', room: 'living_room', importance: 5, date: '2026-01-05' }]) as any);
-        await migrateOldMemories(charId, '小梨', [{ id: 'a', date: '2026-01-05', summary: '一起去了海边', mood: 'auto' }], undefined, llm, embedding);
+        await migrateOldMemories(charId, '小梨', [{ id: 'a', date: '2026-01-05', summary: '一起去了海边', mood: 'auto' }], llm, embedding);
         await expectNotAdded();
     });
 

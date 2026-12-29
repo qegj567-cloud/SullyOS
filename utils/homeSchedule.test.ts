@@ -20,7 +20,6 @@ describe('home schedule positions', () => {
         expect(buildHomeSchedulePrompt({...char, homeDefinition: undefined})).toBe('');
     });
     it.each(['lifestyle', 'mindful'] as const)('generates and persists room IDs for %s schedules', async scheduleStyle => {
-        vi.spyOn(DB, 'getScheduleCoverImage').mockResolvedValue(undefined as any);
         vi.spyOn(DB, 'getEmojis').mockResolvedValue([]);
         const save = vi.spyOn(DB, 'saveDailySchedule').mockResolvedValue(undefined);
         const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({choices: [{message: {content: JSON.stringify({slots: [
@@ -49,7 +48,6 @@ describe('home schedule positions', () => {
         expect(hasHomeSchedulePositions(day([pact]), char)).toBe(false);
     });
     it('preserves the old schedule when generation omits positions', async () => {
-        vi.spyOn(DB, 'getScheduleCoverImage').mockResolvedValue(undefined as any);
         vi.spyOn(DB, 'getEmojis').mockResolvedValue([]);
         const save = vi.spyOn(DB, 'saveDailySchedule').mockResolvedValue(undefined);
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({choices: [{message: {content: '{"slots":[{"startTime":"09:00","activity":"直播"}]}'}}]}))));

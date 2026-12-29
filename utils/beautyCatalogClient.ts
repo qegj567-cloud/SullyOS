@@ -4,7 +4,7 @@ import {normalizeBeautyPackage} from './beautyShareClient';
 
 // This origin serves only public static snapshots. Never point it at the private bucket.
 export const BEAUTY_CATALOG_URL=(import.meta.env.VITE_BEAUTY_CATALOG_URL||'https://beauty-library.friedsully.com').replace(/\/$/,'');
-let pending:{base:string;value:Promise<BeautyCatalog>}|undefined;
+let pending:Promise<BeautyCatalog>|undefined;
 async function readStatic(url:string,maxBytes:number,cache:RequestCache='default'){
   const controller=new AbortController();
   let timedOut=false;
@@ -22,18 +22,18 @@ async function readStatic(url:string,maxBytes:number,cache:RequestCache='default
     throw err;
   }finally{clearTimeout(timer);}
 }
-export function loadBeautyCatalog(base=BEAUTY_CATALOG_URL):Promise<BeautyCatalog>{
-  if(pending&&pending.base===base)return pending.value;
+export function loadBeautyCatalog():Promise<BeautyCatalog>{
+  if(pending)return pending;
   // Revalidate the static manifest on entry; the browser can reuse its ETag body.
   // Only concurrent entry requests are shared. Search/paging do not call this.
-  const value=readStatic(base+'/catalog.json',8*1024*1024,'no-cache').then(bytes=>parseBeautyCatalog(JSON.parse(new TextDecoder().decode(bytes))));
-  const entry={base,value};pending=entry;
-  const clear=()=>{if(pending===entry)pending=undefined;};
+  const value=readStatic(BEAUTY_CATALOG_URL+'/catalog.json',8*1024*1024,'no-cache').then(bytes=>parseBeautyCatalog(JSON.parse(new TextDecoder().decode(bytes))));
+  pending=value;
+  const clear=()=>{if(pending===value)pending=undefined;};
   void value.then(clear,clear);
   return value;
 }
-export async function loadCatalogPreview(entry:BeautyCatalogEntry,base=BEAUTY_CATALOG_URL){
-  const bytes=await readStatic(base+'/'+entry.file,BEAUTY_MAX_BYTES);
+export async function loadCatalogPreview(entry:BeautyCatalogEntry){
+  const bytes=await readStatic(BEAUTY_CATALOG_URL+'/'+entry.file,BEAUTY_MAX_BYTES);
   const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.buffer))].map(b=>b.toString(16).padStart(2,'0')).join('');
   if(bytes.length!==entry.bytes||digest!==entry.sha256)throw Error('预览文件校验失败，请稍后重试');
   return normalizeBeautyPackage(JSON.parse(new TextDecoder().decode(bytes)),entry.kind);

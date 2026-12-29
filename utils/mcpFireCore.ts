@@ -368,7 +368,6 @@ export interface McpSessionState {
     protocolVersion: string | null;
     /** 只用于接线台诊断展示，不参与权限或行为判断。 */
     serverInfo: { name?: string; title?: string; version?: string } | null;
-    serverCapabilities: Record<string, any> | null;
     /** JSON-RPC 请求 id，每个会话各数各的 */
     nextId: number;
 }
@@ -380,7 +379,6 @@ export const createMcpSessionState = (): McpSessionState =>
         initPromise: null,
         protocolVersion: null,
         serverInfo: null,
-        serverCapabilities: null,
         nextId: 0,
     });
 
@@ -603,7 +601,6 @@ const initializeCore = async (
     }
     session.protocolVersion = negotiated;
     session.serverInfo = response?.result?.serverInfo || null;
-    session.serverCapabilities = response?.result?.capabilities || null;
 
     // 直连模式下读不到 Session-Id 说明 CORS 没暴露响应头（服务器可能有会话但我们拿不到），
     // Streamable HTTP 无状态服务器也可能压根不发。这里不硬报错：tools/list 能通就算能用。

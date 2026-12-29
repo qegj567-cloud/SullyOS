@@ -61,14 +61,13 @@ export interface KindSessionCtx {
   llmResponse?: unknown;
   scratch?: Record<string, unknown>;
   writeState?: KindWriteState;
-  /** 存一份附件，结果里只带引用（大于推送上限的产物走这里）。老部署上不存在。 */
-  storeAttachment?: KindStoreAttachment;
+  /** 存一份附件，结果里只带引用（大于推送上限的产物走这里）。 */
+  storeAttachment: KindStoreAttachment;
   /**
    * 往客户端送一条**不是聊天内容**的结果（amsg-server 2.6.0-next.21+）。
    * 一条结果落进服务端收件箱（到达的保证）+ 视通知策略发一条 Web Push（及时性）。
-   * 老部署上这个方法不存在——handler 自己判，别假设它在。
    */
-  emitResult?: (payload: Record<string, unknown>) => Promise<{ messageId: string; pushed: boolean }>;
+  emitResult: (payload: Record<string, unknown>) => Promise<{ messageId: string; pushed: boolean }>;
 }
 
 /** 到点这一步的结论：要么安静跳过，要么给出这次要问 LLM 的话。 */

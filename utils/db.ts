@@ -1,7 +1,7 @@
 import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
-import { prepareScheduleWrite, readScheduleCover } from './scheduleCover';
+import { prepareScheduleWrite } from './scheduleCover';
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
@@ -683,7 +683,6 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
           mnStore.createIndex('charId', 'charId', { unique: false });
           mnStore.createIndex('room', 'room', { unique: false });
           mnStore.createIndex('embedded', 'embedded', { unique: false });
-          mnStore.createIndex('boxId', 'boxId', { unique: false }); // deprecated，保留索引兼容旧数据
           mnStore.createIndex('eventBoxId', 'eventBoxId', { unique: false });
       } else {
           // Migration: 为已有 memory_nodes 表补建 eventBoxId 索引（v47 新增）
@@ -1514,7 +1513,7 @@ export const DB = {
   },
 
   // Get all messages for a character from a given message ID onward (for hideBeforeMessageId)
-  getMessagesFromId: async (charId: string, fromId: number): Promise<{ messages: Message[], totalCount: number }> => {
+  getMessagesFromId: async (charId: string, fromId: number): Promise<{ messages: Message[] }> => {
     const db = await openDB();
     await ensureStoryTimelineRepair(db);
     return new Promise((resolve, reject) => {
@@ -1532,7 +1531,7 @@ export const DB = {
               }
               cursor.continue();
           } else {
-              resolve({ messages: collected.reverse(), totalCount: collected.length });
+              resolve({ messages: collected.reverse() });
           }
       };
       cursorReq.onerror = () => reject(cursorReq.error);
@@ -2325,17 +2324,6 @@ export const DB = {
     return transactionDone(transaction, 'deleteTheme');
   },
 
-  getAllAssets: async (): Promise<{id: string, data: string}[]> => {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_ASSETS, 'readonly');
-      const store = transaction.objectStore(STORE_ASSETS);
-      const request = store.getAll();
-      request.onsuccess = () => resolve(request.result || []);
-      request.onerror = () => reject(request.error);
-    });
-  },
-
   /**
    * 启动时装载桌面外观用到的那几类资源：壁纸、锁屏壁纸、自定义字体、图标、小组件、外观预设、桌面装饰。
    * assets 表里还存着语音、语音合成缓存、歌曲缓存等大块数据，开机用不到，所以按键名和键前缀取，不整表读。
@@ -2868,16 +2856,6 @@ export const DB = {
       });
   },
 
-  getAllXhsActivities: async (): Promise<XhsActivityRecord[]> => {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_XHS_ACTIVITIES, 'readonly');
-          const request = transaction.objectStore(STORE_XHS_ACTIVITIES).getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
-      });
-  },
-
   deleteXhsActivity: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_ACTIVITIES, 'readwrite');
@@ -3110,8 +3088,7 @@ export const DB = {
   saveContractTask: async (task: Task, expected?: Task, replay = false, stamp?: { timestamp?: number; metadata?: Message['metadata'] }): Promise<void> =>
       writeCalendarRecord(await openDB(), 'tasks', task.id, task, replay ? 'insert-only' : undefined, expected, stamp ?? {}),
 
-  saveTaskWitness: async (original: Task, text?: string, charId?: string, _content?: string): Promise<boolean> => {
-      if (charId && charId !== (original.appointment?.charId || original.supervisorId)) return false;
+  saveTaskWitness: async (original: Task, text?: string): Promise<boolean> => {
       return syncContractNote(await openDB(), original, text);
   },
 
@@ -3306,8 +3283,6 @@ export const DB = {
       });
   },
 
-  getScheduleCoverImage: async (charId: string) => readScheduleCover(await openDB(), charId),
-
   // ─── Handbook (手账) ───
   getHandbook: async (date: string): Promise<HandbookEntry | null> => {
       const db = await openDB();
@@ -3340,13 +3315,6 @@ export const DB = {
       return transactionDone(transaction, 'saveHandbook');
   },
 
-  deleteHandbook: async (date: string): Promise<void> => {
-      const db = await openDB();
-      const transaction = db.transaction(STORE_HANDBOOK, 'readwrite');
-      transaction.objectStore(STORE_HANDBOOK).delete(date);
-      return transactionDone(transaction, 'deleteHandbook');
-  },
-
   // ─── Trackers (手账打卡引擎) ───
   getAllTrackers: async (): Promise<Tracker[]> => {
       const db = await openDB();
@@ -3366,21 +3334,6 @@ export const DB = {
       return transactionDone(tx, 'saveTracker');
   },
 
-  deleteTracker: async (id: string): Promise<void> => {
-      const db = await openDB();
-      // 同时删掉该 tracker 的所有 entries
-      const tx = db.transaction([STORE_TRACKERS, STORE_TRACKER_ENTRIES], 'readwrite');
-      tx.objectStore(STORE_TRACKERS).delete(id);
-      const teStore = tx.objectStore(STORE_TRACKER_ENTRIES);
-      const idx = teStore.index('trackerId');
-      const req = idx.openCursor(IDBKeyRange.only(id));
-      req.onsuccess = () => {
-          const cursor = req.result;
-          if (cursor) { cursor.delete(); cursor.continue(); }
-      };
-      return transactionDone(tx, 'deleteTracker');
-  },
-
   getTrackerEntriesByTracker: async (trackerId: string): Promise<TrackerEntry[]> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(STORE_TRACKER_ENTRIES)) return [];
@@ -3391,12 +3344,6 @@ export const DB = {
           req.onsuccess = () => resolve(req.result || []);
           req.onerror = () => reject(req.error);
       });
-  },
-
-  getTrackerEntry: async (trackerId: string, date: string): Promise<TrackerEntry | null> => {
-      // 复合查询:用 tracker 索引,客户端再过滤 date(简单且足够快)
-      const all = await DB.getTrackerEntriesByTracker(trackerId);
-      return all.find(e => e.date === date) || null;
   },
 
   saveTrackerEntry: async (entry: TrackerEntry): Promise<void> => {
@@ -3606,16 +3553,6 @@ export const DB = {
           };
           tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(next); };
           tx.onabort = () => reject(tx.error || new Error('设置保存失败'));
-      });
-  },
-
-  saveLifeRecordSettings: async (settings: LifeRecordSettings): Promise<void> => {
-      const db = await openDB();
-      return new Promise<void>((resolve, reject) => {
-          const tx = db.transaction(STORE_LIFE_SETTINGS, 'readwrite');
-          tx.objectStore(STORE_LIFE_SETTINGS).put({ ...settings, id: 'main' });
-          tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(); };
-          tx.onabort = () => reject(tx.error || new Error('保存失败'));
       });
   },
 
@@ -4259,10 +4196,6 @@ export const DB = {
       });
   },
 
-  deleteVRAnnotation: async (id: string): Promise<void> => {
-      await DB.editVRAnnotation(id, null);
-  },
-
   /** 编辑或删除书内单条批注，并同步对应读书动态卡片的摘要与悬空回应引用。 */
   editVRAnnotation: async (id: string, content: string | null): Promise<void> => {
       const cleaned = content === null ? null : stripLeakedAttrs(content).trim();
@@ -4713,17 +4646,6 @@ export const DB = {
       });
   },
 
-  saveWorldEpisode: async (episode: WorldEpisode): Promise<void> => {
-      const db = await openDB();
-      const tx = db.transaction(STORE_WORLD_EPISODES, 'readwrite');
-      const { observationNumber: _displayOnly, ...stored } = episode;
-      tx.objectStore(STORE_WORLD_EPISODES).put(stored);
-      return new Promise((resolve, reject) => {
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-      });
-  },
-
   // --- 彼方独立 API + 调用记录（vr_settings 单例 store）---
   getVRApiConfig: async (): Promise<any | null> => {
       const db = await openDB();
@@ -4752,13 +4674,6 @@ export const DB = {
           req.onsuccess = () => resolve(req.result?.entries ?? []);
           req.onerror = () => resolve([]);
       });
-  },
-
-  setVRApiLog: async (entries: any[]): Promise<void> => {
-      const db = await openDB();
-      const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
-      tx.objectStore(STORE_VR_SETTINGS).put({ id: 'apilog', entries: (entries || []).slice(0, 120) });
-      return transactionDone(tx, 'setVRApiLog');
   },
 
   appendVRApiLog: async (entry: any): Promise<void> => {
@@ -5155,13 +5070,6 @@ export const DB = {
 
   updateLifeSimState: (update: (current: LifeSimState) => LifeSimState | null): Promise<LifeSimState | null> =>
       updateStoredRow<LifeSimState>(STORE_LIFE_SIM, 'main', update, 'updateLifeSimState'),
-
-  clearLifeSimState: async (): Promise<void> => {
-      const db = await openDB();
-      const transaction = db.transaction(STORE_LIFE_SIM, 'readwrite');
-      transaction.objectStore(STORE_LIFE_SIM).clear();
-      return transactionDone(transaction, 'clearLifeSimState');
-  },
 
   getRawStoreData: async (storeName: string): Promise<any[]> => {
       const db = await openDB();

@@ -23,7 +23,7 @@ vi.mock('./activeMsgClient', () => ({
 
 let workerUrl = 'https://amsg.example.workers.dev';
 vi.mock('./activeMsgStore', () => ({
-  ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl }) },
+  ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl }), clearCharActionResults: async () => undefined },
 }));
 
 /** 交一份还在云端跑的门牌整理 */

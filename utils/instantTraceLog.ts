@@ -59,24 +59,6 @@ export const readRecentInstantTraces = (limit: number): InstantTraceEntry[] => {
 export const readAllInstantTraces = (): InstantTraceEntry[] =>
   readRecentInstantTraces(TRACE_LOG_LIMIT);
 
-/**
- * 导出成一段能直接贴给开发者的文本。一条都没有时返回空串，调用方据此不做动作。
- *
- * 带上构建版本：同一段 trace 在新旧两个构建上的含义可能完全不同（事件名会加、会改），
- * 不知道是哪个构建打的就只能靠猜，而这份东西存在的意义就是不用猜。
- */
-export const formatInstantTraceLog = (): string => {
-  const entries = readAllInstantTraces();
-  if (entries.length === 0) return '';
-  return JSON.stringify({
-    exportedAt: new Date().toISOString(),
-    appVersion: APP_VERSION,
-    build: BUILD_LABEL,
-    count: entries.length,
-    entries,
-  }, null, 2);
-};
-
 // ─── Service Worker 那一侧的日志 ───
 //
 // SW 里 console.log 出来的东西，在远端用户手上等于不存在（手机没有 DevTools，装成

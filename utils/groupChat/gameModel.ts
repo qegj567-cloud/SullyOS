@@ -17,7 +17,7 @@ type GameContext = {
 };
 
 function checkCancelled(signal: AbortSignal) {
-    if (signal.aborted) throw signal.reason ?? new DOMException('已退出游戏', 'AbortError');
+    signal.throwIfAborted();
 }
 
 async function complete(

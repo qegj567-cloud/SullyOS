@@ -37,8 +37,6 @@ import {
 } from '../../utils/launcherWidgetData';
 import type { Anniversary, ScheduleSlot } from '../../types';
 
-export { WIDGET_TEMPLATE_KEYS, type WidgetTemplateKey } from '../../utils/launcherWidgetData';
-
 /** 实例对应的角色（规则见 resolveWidgetCharacter）。没有角色返回 null。 */
 export function useWidgetCharacter(config: Readonly<Record<string, string>>): CharacterProfile | null {
     const { characters, activeCharacterId } = useOS();
@@ -64,7 +62,7 @@ export function useWidgetUnread(charId: string | undefined, staticPreview: boole
     return (charId && unreadMessages[charId]) || 0;
 }
 
-export type WidgetLastMessage = { text: string; timestamp: number };
+type WidgetLastMessage = { text: string; timestamp: number };
 
 /**
  * 角色私聊的末条消息（与聊天页同一套来源过滤）。charId 为空时不读。
@@ -219,7 +217,7 @@ const CHARACTER_NEEDS = ['char', 'chat', 'schedule', 'mood'];
 
 /**
  * 模板占位符的取值。needs 是模板里用到的占位符前缀集合（如 'char'、'bank'），没用到的那几类数据不去读。
- * 返回的键正好是 WIDGET_TEMPLATE_KEYS。时间类跟着 virtualTime 每分钟更新。
+ * 返回的键正好是 utils/launcherWidgetData 的 WIDGET_TEMPLATE_KEYS。时间类跟着 virtualTime 每分钟更新。
  */
 export function useWidgetTemplateData(
     config: Readonly<Record<string, string>>,

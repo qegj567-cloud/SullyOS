@@ -7,7 +7,7 @@
  * - 一张装不下 → entry.layouts 有多张,顶部悬浮 bar 翻页
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { HandbookEntry, HandbookPage, CharacterProfile } from '../../types';
 import JournalCanvas from './JournalCanvas';
 import JournalPageEditor, { pageRunKey } from './JournalPageEditor';
@@ -28,9 +28,9 @@ interface DayViewProps {
     onToggleExclude: (pageId: string) => void;
     onDeletePage: (pageId: string) => Promise<boolean> | void;
     onRegenerateLifestream: (page: HandbookPage, retry?: boolean) => void;
-    /** 翻页索引由父级控制(顶部悬浮 bar 也要切),非受控时内部维护 */
-    paperIdx?: number;
-    onPaperIdxChange?: (idx: number) => void;
+    /** 翻页索引由父级控制(顶部悬浮 bar 也要切) */
+    paperIdx: number;
+    onPaperIdxChange: (idx: number) => void;
 }
 
 /** 编辑层关掉后，正在重写或没写成的页也要看得到 */
@@ -40,20 +40,13 @@ const PageRunStatus: React.FC<{ runKey: string; onRetry: () => void }> = ({ runK
 const HandbookDayView: React.FC<DayViewProps> = ({
     date, entry, characters, userName, editingPageId,
     onStartEdit, onSavePage, onCancelEdit, onToggleExclude, onDeletePage, onRegenerateLifestream,
-    paperIdx: paperIdxProp, onPaperIdxChange,
+    paperIdx, onPaperIdxChange,
 }) => {
     const allPages = entry?.pages || [];
     const layouts = entry?.layouts || [];
 
-    const [internalPaperIdx, setInternalPaperIdx] = useState(0);
-    const paperIdx = paperIdxProp ?? internalPaperIdx;
-    const setPaperIdx = (idx: number) => {
-        setInternalPaperIdx(idx);
-        onPaperIdxChange?.(idx);
-    };
-
     // entry / layouts 切换 → 回到第一张纸
-    useEffect(() => { setPaperIdx(0); /* eslint-disable-next-line */ }, [entry?.id, layouts.length]);
+    useEffect(() => { onPaperIdxChange(0); /* eslint-disable-next-line */ }, [entry?.id, layouts.length]);
 
     const activeLayout = layouts[paperIdx] || null;
 

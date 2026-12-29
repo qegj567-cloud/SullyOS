@@ -1,7 +1,8 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 // @ts-expect-error Worker runtime JavaScript.
-import {handleWeibo,readWeiboSession,weiboPageUid,normalizeWeiboPost,weiboImages,handleWeiboImage} from './weibo.js';
+import {weiboBridge} from './index.js';
+const {handleWeibo,readWeiboSession,weiboPageUid,normalizeWeiboPost,weiboImages,handleWeiboImage}=weiboBridge;
 const origin='https://app.test';
 const env={};
 it('reads newest comments through a fixed GET, preserves large cursor IDs and rejects write actions',async()=>{

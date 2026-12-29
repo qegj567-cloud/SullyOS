@@ -147,9 +147,6 @@ try {
     assert.equal(await button('圣诞小披风').getAttribute('aria-pressed'), 'true');
     assert.equal((await event()).costumes['xmas-guest'], roomOutfit);
     await click('取景地');
-    for (const old of ['SAR 柜台', '活动室沙发', '钓鱼池']) {
-        assert.equal(await studio.getByRole('button', { name: old, exact: true }).count(), 0);
-    }
     const sarButton = studio.getByRole('button', { name: 'SAR 活动室', exact: true });
     await sarButton.click();
     const christmasTree = await scenery();

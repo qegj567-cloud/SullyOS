@@ -319,12 +319,12 @@ async function xhsComment(conf: { mcpUrl: string }, noteId: string, content: str
 }
 
 async function xhsLike(conf: { mcpUrl: string }, feedId: string, xsecToken: string, signal?: AbortSignal): Promise<{ success: boolean; message: string }> {
-    const r = await XhsMcpClient.likeFeed(conf.mcpUrl, feedId, xsecToken, undefined, signal);
+    const r = await XhsMcpClient.likeFeed(conf.mcpUrl, feedId, xsecToken, signal);
     return { success: r.success, message: r.error || (r.success ? '点赞成功' : '点赞失败') };
 }
 
 async function xhsFavorite(conf: { mcpUrl: string }, feedId: string, xsecToken: string, signal?: AbortSignal): Promise<{ success: boolean; message: string }> {
-    const r = await XhsMcpClient.favoriteFeed(conf.mcpUrl, feedId, xsecToken, undefined, signal);
+    const r = await XhsMcpClient.favoriteFeed(conf.mcpUrl, feedId, xsecToken, signal);
     return { success: r.success, message: r.error || (r.success ? '收藏成功' : '收藏失败') };
 }
 
@@ -500,7 +500,7 @@ export interface PostProcessApiCall {
     headers: Record<string, string>;
     /** 当前生效的 API (拿 model / 兜底其他配置用) */
     /** maxTokens、reasoningEffort：二轮请求的输出上限和推理强度跟首轮同一份设置。 */
-    effectiveApi: { baseUrl: string; apiKey: string; model: string; maxTokens?: number; reasoningEffort?: APIConfig['reasoningEffort'] };
+    effectiveApi: { baseUrl: string; model: string; maxTokens?: number; reasoningEffort?: APIConfig['reasoningEffort'] };
 }
 
 export interface PostProcessMusicHooks {
@@ -813,7 +813,6 @@ export async function applyAssistantPostProcessing(
     const agenticCtx: AgenticToolCtx = {
         signal: ctx.replyRun?.signal,
         char,
-        userProfile,
         realtimeConfig,
         xhsCaches: ctx.xhsCaches,
         lastXhsNotesRef,
@@ -864,7 +863,9 @@ export async function applyAssistantPostProcessing(
             } else {
                 // 剩下两种才是真没落地。两种原因分开讲：一种是标签认出来了但今天的表里
                 // 没有对得上的时段，一种是标签本身就没写对，用户能做的事不一样。
-                const failureNote = result.rejectedCount > 0
+                const failureNote = result.rejectedReason === 'generating'
+                    ? '日程正在重新生成，角色对日程的修改已跳过'
+                    : result.rejectedCount > 0
                     ? '日程修改未找到匹配的时段，已跳过'
                     : '日程修改的格式无法识别，已跳过';
                 if (notifyScheduleChangeFailed) notifyScheduleChangeFailed(failureNote);

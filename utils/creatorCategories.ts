@@ -3,8 +3,6 @@
 export interface CreatorCategory {
     key: string;
     label: string;
-    /** 可多选类目（面纹 / 配饰），仅影响提示，不影响导入 */
-    multi?: boolean;
 }
 
 export const CC_CATEGORIES: CreatorCategory[] = [
@@ -17,8 +15,8 @@ export const CC_CATEGORIES: CreatorCategory[] = [
     { key: 'back2', label: '后发2' },
     { key: 'outfit', label: '衣服' },
     { key: 'outer', label: '外套' },
-    { key: 'facemark', label: '面纹', multi: true },
-    { key: 'decor', label: '配饰', multi: true },
+    { key: 'facemark', label: '面纹' },
+    { key: 'decor', label: '配饰' },
 ];
 
 export const labelOfCategory = (key: string): string =>

@@ -650,7 +650,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 字段：
 - id：包的标识，${R.idMin}–${R.idMax} 位小写字母、数字、点和横线，以字母或数字开头，写成「作者.应用名」，例如 "yourname.mood-notes"，不要以 sample. 开头。同一个 id 再装一次算更新：两版都过审且同一作者，登记没变的授权沿用。
-- name（最多 ${R.nameMax} 字）、version（最多 ${R.versionMax} 字）、author（最多 ${R.authorMax} 字）：必填，单行，不含控制字符。author 是作者署名，安装页、应用市场和审核记录里都显示它，要让别人一看就知道是谁。写用户告诉你的署名，没说就先问。不能用「我」「你」「me」「作者」「匿名」这类指代不明的词，也不能用「Sully」「糯米机」「nmj」这类像官方出品的名字。
+- name（最多 ${R.nameMax} 字）、version（最多 ${R.versionMax} 字）、author（最多 ${R.authorMax} 字）：必填，单行，不含控制字符。author 是作者署名，会公开显示，要让别人一看就知道是谁。写用户告诉你的署名，没说就先问。不能用「我」「你」「me」「作者」「匿名」这类指代不明的词，也不能用「Sully」「糯米机」「nmj」这类像官方出品的名字。name 和图标不得冒用他人商标。
 - description：简介，最多 ${R.descriptionMax} 字。
 - api：填用到的功能要求的最低版本，见 5.2。
 - permissions：要申请的权限，从第 7 节的名单里选；一项都不用就写 []。
@@ -971,7 +971,7 @@ export const CUSTOM_APP_DEV_GUIDE_DOWNLOAD = `${CUSTOM_APP_DEV_GUIDE}
 ## 14. 打包和安装
 
 1. 把 manifest 存成 manifest.json，源码存成 app.js，都用 UTF-8。
-2. 想要图标就放一张位图，文件名是 ${PACKAGE_ICON_NAMES.join('、')} 之一，不超过 ${mb(PACKAGE_ICON_MAX_BYTES)}，方形为宜；不放图标时用名字首字。
+2. 想要图标就放一张位图，文件名是 ${PACKAGE_ICON_NAMES.join('、')} 之一，不超过 ${mb(PACKAGE_ICON_MAX_BYTES)}，方形为宜，不得冒用他人商标；不放图标时用名字首字。
 3. 把这几个文件压缩成一个 .zip，整包不超过 ${mb(PACKAGE_MAX_BYTES)}。文件要在 zip 的最外层：选中文件本身压缩，不要压缩装着它们的文件夹。
 4. 在 SullyOS 里打开「应用管理」，点右上角「导入 App 包」选这个 zip，核对后点「安装」。改版时 id 保持不变、version 往上加，再导入一次就是更新。
 

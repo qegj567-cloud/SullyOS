@@ -74,7 +74,6 @@ export const AddCustomTabModal: React.FC<AddCustomTabModalProps> = ({
             kind,
             ...(kind === 'number' ? { unit: unit.trim() || '' } : {}),
             ...(kind === 'choice' ? { choices: parsedChoices.length > 0 ? parsedChoices : ['棒棒的', '一般'] } : {}),
-            showInOverview: true,
             injectToChar,
         };
         await onCreateTracker(tracker);

@@ -36,8 +36,3 @@ export function FriendFeedSourceQuote({source}: {source: FriendFeedSource}) {
         <a href={source.url} target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
     </aside>;
 }
-
-export function FriendFeedImport({onCancel}: {circleId: string; onDone: () => void; onCancel: () => void}) {
-    return <div className="friend-feed-import"><h2>现实帖子接入调整中</h2>
-        <p>TikHub 付费接入已停用。已导入的帖子仍然保留。</p><button type="button" onClick={onCancel}>返回</button></div>;
-}

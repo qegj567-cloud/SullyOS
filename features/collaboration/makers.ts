@@ -84,9 +84,6 @@ ${formatSelectorGroups(selectorGroups)}
 
 ${extra}`;
 
-/** 模板组件点击后能打开的 App，制作提示词和安装校验用同一份（定义在 constants.tsx）。 */
-export { LAUNCHER_WIDGET_ALLOWED_APPS };
-
 // 校验规则逐条对应 utils/launcherWidgetTemplate.ts 的 validateCustomWidget；改那边的规则时同步这里。
 const LAUNCHER_WIDGET_BRIEF = `你要交付的是一个桌面「模板组件」：一段 HTML 加一段 CSS，用 {{占位符}} 取数据，安装后出现在普通桌面与特殊主题第二页的组件库的「自制」分组里。先在自然回复里简短说明布局、配色和每个尺寸怎么排；定稿时输出作品块，横线后的 JSON 就是模板对象本身。上面作品块里的 JSON 是一份能通过校验的示例（2x2 竖排、4x2 横排），照着它的结构写，id、name 和内容都换成你自己的。
 
@@ -114,7 +111,7 @@ ${WIDGET_TEMPLATE_FIELDS.map(field => `- {{${field.key}}}：${field.label}${fiel
 3. 地址只能是 data: 开头的内嵌内容，或者恰好一个 {{char.avatar}}。这条管 src、srcset、href、xlink:href、poster、background、action、formaction、ping、data 这些属性，也管 html 里的 url()。SVG 里引用自己文档中的元素可以用片段：href="#id"、xlink:href="#id"、fill="url(#id)" 都行。
 4. 占位符放进属性时必须带双引号，例如 src="{{char.avatar}}"、class="ann ann-{{anniversary.state}}"。html 里只要出现等号后面直接跟 {{ 就会被拒。
 5. html 的 style 属性里只允许 url({{char.avatar}}) 这一种占位符写法，例如 style="background-image:url({{char.avatar}})"，其他占位符不能进 style 属性。
-6. css 里不能有任何占位符；不能用 @import、expression()、image-set()，不能出现 javascript: 和 </style；url() 里只能是 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用。拆开写（加注释、CSS 转义）也会被认出来。
+6. css 里不能有任何占位符；不能用 @import、expression()、image-set()、src()、image()，不能出现 javascript: 和 </style；url() 里只能是 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用。拆开写（加注释、CSS 转义）也会被认出来。
 7. 想按数据换样式，就把占位符放进 class 或 data- 属性，再在 css 里写对应的选择器。例如 html 写 <div class="ann" data-state="{{anniversary.state}}">，css 写 .ann[data-state="today"]{...}。
 8. 不能用上表以外的占位符。
 
@@ -205,7 +202,7 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
   {
     kind: 'launcher-widget-css', label: '桌面组件样式', shortLabel: '组件样式', target: 'global', accent: '#65a30d',
     description: '普通桌面和特殊主题第二页内置组件的格子、卡片和文字样式。',
-    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('普通桌面和特殊主题第二页的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
+    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('普通桌面和特殊主题第二页的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、src()、image()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
   },
   {
     kind: 'character-card', label: '角色卡制作', shortLabel: '角色卡', target: 'new-character', accent: '#4f46e5',
@@ -495,28 +492,16 @@ export const installableToCustomAppPackage = (artifact: CollaborationInstallable
   return { manifest: result.manifest, code, icon: '' };
 };
 
-/** @deprecated Prefer installableToWorldbooks; retained for older single-entry callers. */
-export const installableToWorldbook = (artifact: CollaborationInstallableArtifact): Worldbook => (
-  installableToWorldbooks(artifact)[0]
-);
-
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
 const safeStyleText = (value: string): string => value.replace(/<\/style/gi, '<\\/style');
 
 export const buildInstallablePreviewDocument = (artifact: CollaborationInstallableArtifact): string => {
   // 桌面组件模板只在 InstallablePreview 里经 TemplateWidgetFrame 预览，这里不带它的 css
-  const css = artifact.kind === 'bubble-theme' ? String(artifact.payload.customCss || '') : artifact.kind === 'launcher-widget' ? '' : cssOf(artifact);
+  const css = artifact.kind === 'launcher-widget' ? '' : cssOf(artifact);
   const title = escapeHtml(artifact.title);
   const common = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>html,body{margin:0;min-height:100%;font-family:system-ui,'Microsoft YaHei',sans-serif;color:#25314a}*{box-sizing:border-box}body{background:#eef1f7}.phone{width:min(100%,430px);min-height:100vh;margin:auto;background:#f7f8fc;overflow:hidden}.label{font-size:10px;letter-spacing:.16em;text-transform:uppercase;opacity:.5}</style><style>${safeStyleText(css)}</style></head><body>`;
-  if (artifact.kind === 'bubble-theme' || artifact.kind === 'whitebox-css') {
-    const theme = artifact.kind === 'bubble-theme' ? installableToChatTheme(artifact) : null;
-    const userStyle = theme ? `background:${theme.user.backgroundColor};color:${theme.user.textColor};border-radius:${theme.user.borderRadius}px;opacity:${theme.user.opacity}` : '';
-    const aiStyle = theme ? `background:${theme.ai.backgroundColor};color:${theme.ai.textColor};border-radius:${theme.ai.borderRadius}px;opacity:${theme.ai.opacity}` : '';
-    return `${common}<main class="phone sully-chat-root"><header class="sully-chat-header" style="height:88px;padding:30px 16px 12px;display:flex;align-items:center;gap:10px;background:white"><button class="sully-chat-back">‹</button><div class="sully-chat-avatar" style="width:38px;height:38px;border-radius:50%;background:#c4b5fd"></div><div><b class="sully-chat-name">Noir</b><div class="sully-chat-status" style="font-size:11px;opacity:.55">沉浸式协同</div></div><span class="sully-chat-token" style="margin-left:auto;font-size:10px">WORK</span></header><section style="padding:36px 18px"><div class="sully-chat-message sully-chat-message-ai"><div class="sully-chat-message-content"><div class="sully-bubble-ai" style="${aiStyle};display:inline-block;padding:12px 15px;max-width:82%">我把细节都收好了。先看这一版。</div></div></div><div class="sully-chat-message sully-chat-message-user" style="margin-top:18px;text-align:right"><div class="sully-chat-message-content"><div class="sully-bubble-user" style="${userStyle};display:inline-block;padding:12px 15px;max-width:82%">好，我喜欢这个方向。</div></div></div></section><footer class="sully-chat-inputbar" style="position:fixed;bottom:0;width:min(100%,430px);padding:14px;background:white"><div style="height:42px;border-radius:22px;background:#f1f3f8"></div></footer></main></body></html>`;
-  }
   if (artifact.kind === 'journal-css') return `${common}<main class="phone sully-journal-root" style="padding:46px 20px"><div class="label">EXCHANGE JOURNAL</div><article class="sully-journal-paper" style="margin-top:18px;padding:28px 24px;min-height:560px;background:#fffdf8;box-shadow:0 18px 50px #5b49601f"><div class="sully-journal-date">2026 · 08 · 29</div><h1 class="sully-journal-title">留给今天的一页</h1><p class="sully-journal-body">她把没有说完的话写在这里。窗外很安静，纸页上留下了一点柔软的光。</p><div class="sully-journal-timeline">22:31 · Noir</div></article></main></body></html>`;
   if (artifact.kind === 'schedule-css') return `${common}<main class="phone" style="padding:70px 18px"><section class="sully-schedule-root sully-schedule-card" style="--schedule-bg:#21192b;--schedule-text:#f8f3ff;--schedule-accent:#c9a7ff;background:var(--schedule-bg);color:var(--schedule-text);border-radius:24px;padding:20px"><header class="sully-schedule-header"><div class="label">TODAY</div><h2>Noir 的日程</h2></header><div class="sully-schedule-list"><div class="sully-schedule-item sully-schedule-item-current" style="padding:14px;border-left:3px solid var(--schedule-accent)"><b class="sully-schedule-time">22:30</b><div class="sully-schedule-activity">整理协同作品</div><small class="sully-schedule-description">检查预览并把作品归档。</small></div><div class="sully-schedule-item" style="padding:14px"><b class="sully-schedule-time">23:20</b><div class="sully-schedule-activity">夜间阅读</div></div></div></section></main></body></html>`;
-  if (artifact.kind === 'psyche-css') return `${common}<main class="phone" style="padding:90px 20px"><div class="sully-psyche"><section class="sully-psyche-card" style="padding:18px;border-radius:18px;background:#211b38;color:#f5e9c9;border:1px solid #e7c27666"><div class="sully-psyche-title">心象 · ECHO</div><p class="sully-psyche-preview">她说喜欢……那就再把边缘收得更干净一点。</p><div class="sully-psyche-body">先确认保存位置，再交给她使用。</div></section></div></main></body></html>`;
   if (artifact.kind === 'launcher-widget-css') {
     // 结构照 components/launcher/WidgetCard.tsx 与各信息组件实际渲染出的 DOM；外层 div 对应桌面格子 LauncherGridCell
     const cell = (kind: string, size: string, span: string, inner: string) => `<div class="sully-widget" data-widget-kind="${kind}" data-widget-size="${size}" style="width:100%;align-self:center;aspect-ratio:${size.replace('x', '/')};${span}">${inner}</div>`;

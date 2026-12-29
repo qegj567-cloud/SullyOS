@@ -116,7 +116,6 @@ export const REQUIRED_DATE_EMOTIONS = ['normal', 'happy', 'angry', 'sad', 'shy']
 // ─────────────────────────────────────────────────────────────
 
 export { DATE_STYLE_PRESETS } from './dateStylePresets';
-export type { DateStylePreset } from './dateStylePresets';
 
 const DEFAULT_STYLE_ID = 'cinematic';
 
@@ -457,10 +456,6 @@ const stripStrayMarkers = (text: string): string =>
         .join('\n')
         .trim();
 
-/** 只去观测块、不要结构化数据时用（novel 模式渲染历史正文） */
-export const stripObservation = (text: string, opts?: { lenient?: boolean }): string =>
-    extractObservation(text, opts).rest || (text || '');
-
 /** HUD / 持久化判定：任一默认维度或自定义维度非空才算有效观测 */
 export const hasObservation = (obs: DateObservation | null | undefined): obs is DateObservation =>
     !!obs && !!(obs.time || obs.place || obs.state || obs.detail || (obs.extra && Object.keys(obs.extra).length > 0));
@@ -561,15 +556,12 @@ const buildDateHistory = (
         char,
         userProfile || ({} as UserProfile),
         emojis,
-        undefined,
         { useVisionDescriptions, timeAwarenessEnabled: isDateTimeAwarenessOn(char) },
     );
     return apiMessages;
 };
 
 export const DatePrompts = {
-    getTimeGapHint,
-
     /**
      * Peek（感知开场）：用户"悄悄靠近"前，让 LLM 第三人称描写角色当下的状态。
      * 历史以纯文本块塞进 user 消息（保持"你不在和用户对话"的框定），
@@ -601,7 +593,6 @@ export const DatePrompts = {
             char,
             userProfile || ({} as UserProfile),
             emojis,
-            undefined,
             {
                 useVisionDescriptions: input.useVisionDescriptions === true,
                 timeAwarenessEnabled: dateTimeOn,

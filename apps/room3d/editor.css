@@ -8,7 +8,6 @@
 
 .h3-custom-color{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;font-size:12px;color:#6a6a6a}.h3-custom-color input{width:56px;height:34px;border:1px solid #cfcfcf;border-radius:9px;padding:3px;background:#ffffff;cursor:pointer}.h3-object-bar .h3-swatches .reset{width:auto;padding:0 9px}
 .h3-catalog-modes{display:flex;gap:4px;padding:3px;border-radius:14px;background:#e7e7e7}.h3-catalog-modes button{flex:1;padding:9px;border-radius:11px;background:transparent;font-size:12px}.h3-catalog-modes button[aria-pressed=true]{background:#7c7c7c;color:#ffffff}.h3-catalog-categories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.h3-catalog-categories button{padding:7px 3px;font-size:11px}.h3-asset{position:relative}.h3-asset .h3-action-badge{position:absolute;right:5px;top:5px;padding:3px 6px;border-radius:8px;background:#6b6b6b;color:white;font-size:10px;line-height:1.2;pointer-events:none}.h3-action-detail{display:block;margin-top:4px;font-weight:normal;font-size:11px;color:#6b6b6b}
-.h3-catalog-select{display:none}@media(max-width:759px){.h3-catalog-categories[data-mode=use]{display:none}.h3-catalog-select{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:12px}.h3-catalog-select select{flex:1;min-width:0;border:1px solid #d6d6d6;border-radius:12px;padding:10px;background:#f0f0f0;color:#4a4a4a;font:inherit}.h3-catalog-select select:focus-visible{outline:3px solid #848484}}
 
 
 /* Game HUD: a furniture-anchored action wheel, without a second canvas or render loop. */

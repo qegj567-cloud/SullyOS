@@ -111,5 +111,3 @@ export const WRITING_PRESETS: WritingPreset[] = [
 【节拍】江湖登场→恩怨/情义牵引→暗流与试探→决战或抉择→快意或苍凉的收束。`,
     },
 ];
-
-export const getPreset = (key: string): WritingPreset | undefined => WRITING_PRESETS.find(p => p.key === key);

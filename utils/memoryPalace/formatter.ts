@@ -37,8 +37,6 @@ interface RenderItem {
     body: string;
     /** 创建时间（用于次级排序） */
     createdAt: number;
-    /** 重要性（用于次级排序） */
-    importance: number;
     /** 调试日志用 */
     debugLabel: string;
     /** 实际落到 prompt 里的 memoryId 列表（事件盒会展开成 summary + 活节点） */
@@ -298,7 +296,6 @@ function buildStandaloneItem(
         room: node.room,
         body,
         createdAt: effectiveNodeEventTime(node),
-        importance: node.importance,
         debugLabel: `mem ${node.id}`,
         sourceIds: [node.id],
     };
@@ -334,7 +331,6 @@ async function buildBoxItem(
     // 决定房间：summary 优先；否则用最重要的活节点的房间
     const repNode = summary || liveNodes.reduce((acc, n) => (n.importance > acc.importance ? n : acc), liveNodes[0]);
     const room = repNode.room;
-    const importance = repNode.importance;
     const summaryResolved = summary ? resolveNodeDateRange(summary, box, id => localNodeMap.get(id)) : null;
     const summaryEventTs = summaryResolved && summaryResolved !== 'use_created_at' ? summaryResolved.end : undefined;
     const createdAt = summaryEventTs
@@ -379,7 +375,6 @@ async function buildBoxItem(
         room,
         body: body.trimEnd(),
         createdAt,
-        importance,
         debugLabel: `box ${box.id} (${liveNodes.length} live${summary ? ' + summary' : ''})`,
         sourceIds,
     };

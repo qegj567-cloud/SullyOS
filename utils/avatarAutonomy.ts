@@ -4,7 +4,7 @@ import {
   type AvatarPerformanceDirection,
 } from './avatarPerformance';
 
-export type AvatarActivity = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
+export type AvatarActivity = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
 
 export interface AvatarAttentionPointer {
   x: number;

@@ -61,7 +61,6 @@ describe('runXhsDetail', () => {
             { noteId: 'note-1' },
             {
                 char: { xhsEnabled: true } as any,
-                userProfile: {} as any,
                 realtimeConfig: {
                     xhsMcpConfig: { enabled: true, serverUrl: 'https://example.test/xhs' },
                 } as any,
@@ -104,7 +103,6 @@ describe('runXhsDetail', () => {
             { noteId: 'note-404' },
             {
                 char: { xhsEnabled: true } as any,
-                userProfile: {} as any,
                 realtimeConfig: {
                     xhsMcpConfig: { enabled: true, serverUrl: 'https://example.test/xhs' },
                 } as any,
@@ -132,7 +130,6 @@ describe('runXhsDetail', () => {
             { noteId: 'note-500' },
             {
                 char: { xhsEnabled: true } as any,
-                userProfile: {} as any,
                 realtimeConfig: {
                     xhsMcpConfig: { enabled: true, serverUrl: 'https://example.test/xhs' },
                 } as any,

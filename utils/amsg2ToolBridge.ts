@@ -95,7 +95,7 @@ export interface Amsg2ToolDeps {
   getConfig: () => ActiveMsg2CharacterConfig | undefined;
   /** 写回任务清单：刷新 getConfig 的来源，同时落 React state / DB。 */
   setConfig: (config: ActiveMsg2CharacterConfig) => void;
-  /** 本轮已经真跑过的调用（同名同参）。executeAmsg2Tool 自己维护，调用方只管传下去。 */
+  /** 本轮已经真跑过的调用（同名同参）。executeAmsg2ToolWithOutcome 自己维护，调用方只管传下去。 */
   seenCalls: ToolCallRecord[];
 }
 
@@ -217,7 +217,7 @@ const taskSignature = (deps: Amsg2ToolDeps): string =>
     ].join(':'))
     .join('|');
 
-/** 执行一次工具调用，连同结局一起返回（工具循环用这个；只要回话的用 executeAmsg2Tool）。 */
+/** 执行一次工具调用，连同结局一起返回。 */
 export const executeAmsg2ToolWithOutcome = async (
   toolName: string,
   args: Record<string, any>,
@@ -293,12 +293,6 @@ export const executeAmsg2ToolWithOutcome = async (
   }
 };
 
-export const executeAmsg2Tool = async (
-  toolName: string,
-  args: Record<string, any>,
-  deps: Amsg2ToolDeps,
-): Promise<string> => (await executeAmsg2ToolWithOutcome(toolName, args, deps)).text;
-
 /** tasks 已归一化成数组的 config，下面的 handler 直接 `config.tasks` 即可。 */
 type LoadedConfig = ActiveMsg2CharacterConfig & { tasks: ActiveMsg2TaskRecord[] };
 
@@ -319,8 +313,6 @@ const persistTasks = (
   deps.setConfig({
     ...config,
     tasks: pruneStaleTasks(tasks, Date.now()),
-    lastSyncedAt: Date.now(),
-    lastError: undefined,
   });
 };
 

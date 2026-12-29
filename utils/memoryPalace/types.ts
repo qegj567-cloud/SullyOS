@@ -167,7 +167,7 @@ export interface MemoryNode {
     summaryDateRange?: MemoryDateRange | null;
 
     // ─── 群聊记忆来源（独立管线，私聊代码不感知这两个字段） ─────────────
-    /** 这条记忆来自哪个群（groupPipeline 提取时打上）；undefined = 来自私聊 */
+    /** 这条记忆来自哪个群（旧版群记忆管线写的）；undefined = 来自私聊 */
     groupId?: string;
     /** 群名快照（用于群被删除后仍能在 UI 里识别这条记忆来自哪个群） */
     groupName?: string;
@@ -175,8 +175,6 @@ export interface MemoryNode {
     // ─── 已弃用字段（保留以兼容历史数据读取，新代码不应写入） ───
     /** @deprecated 旧话题盒 ID，已由 eventBoxId 替代 */
     boxId?: string;
-    /** @deprecated 旧话题摘要，已废弃 */
-    boxTopic?: string;
 }
 
 // ─── 向量存储 ─────────────────────────────────────────
@@ -262,27 +260,6 @@ export const EVENT_BOX_SEAL_THRESHOLD = 12;
 export const EVENT_BOX_SUMMARY_TARGET_MIN_CHARS = 400;
 export const EVENT_BOX_SUMMARY_TARGET_MAX_CHARS = 700;
 export const EVENT_BOX_SUMMARY_HARD_MAX_CHARS = 900;
-
-// ─── 旧话题盒（已废弃，代码路径已摘除，类型保留以兼容残留数据读取） ──
-
-/** @deprecated */
-export type BoxStatus = 'open' | 'sealed';
-
-/** @deprecated 旧 TopicLoom 话题盒，已由 EventBox 替代 */
-export interface TopicBox {
-    id: string;
-    charId: string;
-    messageIds: number[];
-    status: BoxStatus;
-    topic: string;
-    events: string[];
-    keywords: string[];
-    createdAt: number;
-    sealedAt: number | null;
-}
-
-/** @deprecated */
-export type TopicContinuity = 'continuous' | 'partial_shift' | 'discontinuous';
 
 // ─── 房间门牌（Room Plate — 情景→语义的固化终点） ──────
 
@@ -395,19 +372,6 @@ export interface Anticipation {
     createdAt: number;
     anchoredAt: number | null;  // active → anchor 的时间
     resolvedAt: number | null;  // fulfilled / disappointed 的时间
-}
-
-// ─── 处理批次日志 ─────────────────────────────────────
-
-export interface MemoryBatch {
-    id: string;
-    charId: string;
-    boxId: string;
-    status: 'pending' | 'processing' | 'done' | 'error';
-    nodesCreated: number;
-    error: string | null;
-    createdAt: number;
-    completedAt: number | null;
 }
 
 // ─── 人格风格（影响扩散激活权重） ─────────────────────

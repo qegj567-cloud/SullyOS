@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import Modal, { MODAL_DANGER_BUTTON_CLASS } from '../os/Modal';
+import { MODAL_DANGER_BUTTON_CLASS } from '../os/Modal';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './apiCallLog.css';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -31,12 +31,6 @@ import Switch from '../os/Switch';
 
 const EMPTY_SUMMARY = { count: 0, totalTokens: 0, promptTokens: 0, completionTokens: 0, modelMismatch: false };
 
-interface ApiCallLogModalProps {
-    isOpen: boolean;
-    embedded?: boolean;
-    onClose: () => void;
-}
-
 /** 把时间戳格式化成「今天 14:03:21 / 昨天 09:12 / 06-04 22:08」这种好扫的形态。 */
 function formatTime(ts: number): { day: string; time: string } {
     const d = new Date(ts);
@@ -54,11 +48,11 @@ function formatTime(ts: number): { day: string; time: string } {
     return { day, time };
 }
 
-function LogFrame({ embedded, children, footer, ...props }: React.ComponentProps<typeof Modal> & { embedded?: boolean }) {
-    return embedded ? <div className="api-call-log-inline">{children}<div className="mt-4">{footer}</div></div> : <Modal {...props} footer={footer}>{children}</Modal>;
+function LogFrame({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) {
+    return <div className="api-call-log-inline">{children}<div className="mt-4">{footer}</div></div>;
 }
 
-const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embedded = false }) => {
+const ApiCallLogModal: React.FC = () => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     // 合计针对全部记录，只读索引键；列表只读当前这一页的 5 行
     const [summary, setSummary] = useState(EMPTY_SUMMARY);
@@ -97,11 +91,10 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
     }, []);
 
     useEffect(() => {
-        if (isOpen) load();
-    }, [isOpen, load]);
+        load();
+    }, [load]);
 
     useEffect(() => {
-        if (!isOpen) { setFirstPageLoaded(false); return; }
         if (summary.count === 0) { setPageEntries([]); return; }
         let stale = false;
         DB.getApiCallLog(currentPage * 5, 5)
@@ -109,7 +102,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
             .catch(() => { if (!stale) setPageEntries([]); })
             .finally(() => { if (!stale) setFirstPageLoaded(true); });
         return () => { stale = true; };
-    }, [isOpen, summary, currentPage]);
+    }, [summary, currentPage]);
 
     useEffect(() => {
         const handleCaptureChange = async (event: Event) => {
@@ -155,10 +148,6 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
     return (
         <>
         <LogFrame
-            embedded={embedded}
-            isOpen={isOpen}
-            title="API 调用记录"
-            onClose={onClose}
             footer={
                 <button
                     onClick={handleClear}
@@ -814,19 +803,16 @@ const StatusIcon: React.FC<{ ok: boolean; pending?: boolean; superseded?: boolea
     );
 };
 
-const Field: React.FC<{ label: string; value?: string; accent?: boolean; mono?: boolean; wrap?: boolean }> = ({
+const Field: React.FC<{ label: string; value?: string; mono?: boolean; wrap?: boolean }> = ({
     label,
     value,
-    accent,
     mono,
     wrap,
 }) => (
     <div className="flex items-baseline gap-1.5 min-w-0">
         <span className="text-[11px] text-slate-500 shrink-0">{label}</span>
         <span
-            className={`${wrap ? 'break-all' : 'truncate'} ${mono ? 'font-mono' : ''} ${
-                accent ? 'font-semibold text-primary-text' : 'text-slate-600'
-            }`}
+            className={`${wrap ? 'break-all' : 'truncate'} ${mono ? 'font-mono' : ''} text-slate-600`}
             title={value || ''}
         >
             {value && value.trim() ? value : '—'}

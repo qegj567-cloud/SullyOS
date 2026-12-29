@@ -12,7 +12,7 @@ import { ChristmasTicket } from './ChristmasTicket';
 import { FishArt } from './FishArt';
 import { HalloweenCandyArt } from './KanataHalloween';
 import { useKanataSeason } from './KanataSeason';
-import { SARDialogueWindow, visibleDialogueChoices } from './SARDialogueWindow';
+import { SARDialogueWindow } from './SARDialogueWindow';
 
 type Props = HolidayTalk & {
     userName: string;
@@ -68,14 +68,6 @@ export function KanataHolidayDialogue(props: Props) {
             else track(replay ? 'replay' : 'dialogue');
         }
     }, [active, activePhase, holiday, christmas, phase, storyOnly, replay, busy, track, onClose]);
-
-    useEffect(() => {
-        const target = window as Window & { render_game_to_text?: () => string };
-        const render = () => JSON.stringify({ mode: 'sar-holiday', holiday, npc, phase: props.phase, replay, node, line, speaker: current.speaker,
-            choices: visibleDialogueChoices(), busy, reward, failed: !!error });
-        target.render_game_to_text = render;
-        return () => { if (target.render_game_to_text === render) delete target.render_game_to_text; };
-    }, [holiday, npc, props.phase, replay, node, line, current, options, busy, reward, error]);
 
     const go = (target: string, index = 0) => {
         setCursor({ node: target, line: index, guest: keepGuest });

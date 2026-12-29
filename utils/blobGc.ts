@@ -145,7 +145,6 @@ async function* iterateRefSources(): AsyncGenerator<string> {
     // 挂起，挂起期间并发的 removeItem 会让下标移位、漏扫一个 key。
     const localValues: string[] = [];
     for (const key of storageKeys(localStorage)) {
-        if (key === null) continue;
         localValues.push(localStorage.getItem(key) ?? '');
     }
     yield* localValues;

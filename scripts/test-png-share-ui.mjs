@@ -17,6 +17,8 @@ await page.route('**/*', route => {
     const url = new URL(route.request().url());
     return ['127.0.0.1', 'localhost'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 200, body: '', headers: { 'access-control-allow-origin': '*' } });
 });
+// 验收页不是完整应用，键盘弹出时原生弹窗的公共规则从 index.html 取
+const keyboardRule = readFileSync('index.html', 'utf8').match(/body\.ios-keyboard-open dialog:modal \{[^}]*\}/)[0];
 const getOutput = () => page.getByLabel('导出结果').textContent();
 const open = async () => { await page.getByRole('button', { name: '制作分享卡', exact: true }).click(); await page.getByRole('dialog', { name: '制作分享图片' }).waitFor(); };
 const mobileSettings = async (tab = '文字与署名') => {
@@ -100,18 +102,23 @@ try {
     await page.locator('.sully-share-fields').evaluate(el => { el.scrollTop = el.scrollHeight; });
     await assertSimultaneousPreview();
     assert.deepEqual(await page.locator('.sully-share-preview canvas').boundingBox(), canvasBeforeScroll);
+    await page.addStyleTag({ content: keyboardRule });
     // Simulate an iOS keyboard that changes VisualViewport but leaves the layout viewport tall.
     await page.getByLabel('作者名', { exact: true }).focus();
     await page.evaluate(() => {
         Object.defineProperty(visualViewport, 'height', { configurable: true, value: 420 });
         Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: 28 });
-        visualViewport.dispatchEvent(new Event('resize'));
+        // 应用里由 utils/iosStandalone.ts 写标记和变量
+        document.documentElement.style.setProperty('--visual-viewport-height', '420px');
+        document.documentElement.style.setProperty('--visible-page-top', '28px');
+        document.body.classList.add('ios-keyboard-open');
     });
     await assertSimultaneousPreview();
     await page.screenshot({ animations: 'disabled', path: `${out}/mobile-keyboard.png` });
     await page.evaluate(() => {
         delete visualViewport.height; delete visualViewport.offsetTop;
-        visualViewport.dispatchEvent(new Event('resize'));
+        document.documentElement.removeAttribute('style');
+        document.body.classList.remove('ios-keyboard-open');
     });
     await page.getByRole('button', { name: '收起设置', exact: true }).click();
     assert.equal(await page.getByRole('region', { name: '分享设置', exact: true }).isVisible(), false);

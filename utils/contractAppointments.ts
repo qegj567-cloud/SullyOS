@@ -139,7 +139,7 @@ export function contractSlotsForDay(records: RecordWithAppointment[], charId: st
 }
 
 const clockOrder = new Intl.Collator('en', { numeric: true });
-const byStartTime = (a: ScheduleSlot, b: ScheduleSlot) => clockOrder.compare(a.startTime, b.startTime);
+export const byStartTime = (a: ScheduleSlot, b: ScheduleSlot) => clockOrder.compare(a.startTime, b.startTime);
 
 export function stripContractSlots(schedule: DailySchedule): DailySchedule {
     const slots = schedule.slots.some(slot => slot.contractSourceId)

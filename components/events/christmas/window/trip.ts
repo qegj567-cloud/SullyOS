@@ -28,7 +28,7 @@ export type Trip={
     first:Sheet;second:Sheet;last:Sheet;frost:Sheet;mine:Sheet;theirs:Sheet;action?:string;
     windowState?:Surface;arrival?:string;together?:'keep'|'beside'|'pass'|'close';erased?:boolean;
     preview?:Ending;ending?:Ending;final?:string;note?:string;blessing?:string[];line:string;finished?:number;kept?:Shell;sent?:boolean;
-    plan?:Script;intro?:string;surprise?:string;recall?:string;forecast?:string;
+    plan?:Script;intro?:string;
 };
 export type Book={version:1;active?:Trip;past:Trip[];humor?:Humor};
 export function laneOf(c:CharacterProfile,u:UserProfile){
@@ -147,7 +147,7 @@ export function revoke(t:Trip,place?:Place):Trip{
     // Invalidate all cached text based on hidden observations, including planned callbacks.
     return {...t,revision:t.revision+1,memory:false,scripts:{},shopScript:undefined,plan:undefined,
         blocked:place?[...new Set([...t.blocked,place])]:t.blocked,slip:undefined,answer:undefined,response:undefined,
-        intro:undefined,surprise:undefined,forecast:undefined,giftText:undefined,returnGift:undefined,recall:undefined};
+        intro:undefined,giftText:undefined,returnGift:undefined};
 }
 export const besideMotif='雪花';
 export const exchangeMotif=(t:Trip)=>t.decor.includes(4)?'雪人':t.revisit?.place==='cinema'?'月亮':'纸飞机';

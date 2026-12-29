@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppID } from '../types';
 import { markUpdateNotificationsSeen, shouldShowUpdateNotification } from './updateNoticeQueue';
 import { UpdateNotificationController, UPDATE_POPUP_PROGRESS } from '../components/UpdateNotificationEvent';
-import { ChristmasUpdatePopup } from '../components/os/ChristmasUpdatePopup';
 import { WINTER_LETTER_KEY } from './novemberNotices';
 import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import { appShortcutLaunch } from './appShortcutLaunch';
@@ -167,12 +166,4 @@ it('公告组件渲染异常时仍放行桌面、保留未读，不上报展示'
     expect(localStorage.getItem(UPDATE_POPUP_PROGRESS)).toBeNull();
     expect(localStorage.getItem(CHRISTMAS_UPDATE_KEY)).toBeNull();
     expect(analytics.trackEvent).not.toHaveBeenCalled();
-});
-
-it('设计预览不改动已读、不上报', async () => {
-    await act(async () => root.render(React.createElement(ChristmasUpdatePopup,{preview:true,onVisit:openApp,onDone:close})));
-    click('知道了');
-    expect(close).toHaveBeenCalledOnce();
-    expect(analytics.trackEvent).not.toHaveBeenCalled();
-    expect(localStorage.length).toBe(0);
 });

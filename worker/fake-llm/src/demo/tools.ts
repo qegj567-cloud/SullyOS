@@ -1508,7 +1508,6 @@ export const tools: DemoGroup = {
         事件压缩: PALACE_NEEDS_VECTORS,
         '事件压缩-二次压缩': PALACE_NEEDS_VECTORS,
         记忆迁移: PALACE_NEEDS_VECTORS,
-        群记忆提取: PALACE_NEEDS_VECTORS,
         记忆关联: PALACE_NEEDS_VECTORS,
         记忆召回诊断: '只有召回到记忆才留下可诊断的现场，而召回要先配置向量化接口；没配时打开「记忆修补」显示空状态，不发请求。已经填过该接口的人走得到，默认回复当成一段说明显示，不改动记忆',
         联网: '自定义 App 的联网请求，不是模型请求',

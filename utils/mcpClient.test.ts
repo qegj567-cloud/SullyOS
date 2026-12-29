@@ -15,10 +15,9 @@ import {
     setMcpAllowCloudDestructive,
     collectMcpFireServers,
     callMcpTool,
-    normalizeMcpToolArguments,
-    MCP_REQUEST_TIMEOUT_MS,
     type McpServerConfig,
 } from './mcpClient';
+import { MCP_REQUEST_TIMEOUT_MS, MCP_RESULT_MAX_CHARS, normalizeMcpToolArguments } from './mcpFireCore';
 import {
     buildMcpOpenAITools,
     buildMcpRejectedToolsFallbackBody,
@@ -27,14 +26,13 @@ import {
     formatMcpToolResult,
     MCP_CHAT_MAX_STALLED_ROUNDS,
     MCP_CHAT_MAX_TOOL_LOOPS,
-    MCP_RESULT_MAX_CHARS,
     MCP_TAIL_REMINDER,
     sanitizeMcpLeadInText,
     shouldRetryMcpWithoutTools,
     stripTextFakedMcpCalls,
 } from './mcpToolBridge';
 import { completeGroupChatWithMcp } from './groupChat/mcp';
-import { formatApiErrorPayload } from './safeApi';
+import { formatApiErrorPayload } from './sseCompletion';
 
 const { confirmOutsideReactMock } = vi.hoisted(() => ({ confirmOutsideReactMock: vi.fn() }));
 vi.mock('../components/os/confirmOutsideReact', () => ({ confirmOutsideReact: confirmOutsideReactMock }));
@@ -601,6 +599,7 @@ describe('群聊 MCP 工具循环', () => {
             body: { model: 'test', messages: [{ role: 'user', content: '开始游戏' }] },
             groupId: 'group_game',
             userName: '用户',
+            meta: { appId: 'groupchat', appName: '群聊', purpose: '群聊导演回复' },
         });
 
         expect(chatBodies).toHaveLength(2);

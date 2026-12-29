@@ -17,7 +17,6 @@ export const FIRECRAWL_API_KEYS_URL = 'https://www.firecrawl.dev/app/api-keys';
 export interface FirecrawlCreditUsage {
   remainingCredits: number;
   planCredits: number;
-  billingPeriodStart?: string;
   billingPeriodEnd?: string;
 }
 
@@ -30,16 +29,14 @@ export interface FirecrawlScrapeResult {
 
 export class FirecrawlApiError extends Error {
   readonly status: number;
-  readonly kind: 'missing_key' | 'invalid_key' | 'quota' | 'rate_limit' | 'request';
 
   constructor(
     message: string,
-    options: { status?: number; kind?: FirecrawlApiError['kind'] } = {},
+    options: { status?: number } = {},
   ) {
     super(message);
     this.name = 'FirecrawlApiError';
     this.status = options.status || 0;
-    this.kind = options.kind || 'request';
   }
 }
 
@@ -62,13 +59,13 @@ export const setFirecrawlApiKey = (key: string): void => {
 const errorFromResponse = (status: number, body: any): FirecrawlApiError => {
   const upstream = formatUnknownError(body, '').trim();
   if (status === 401 || status === 403) {
-    return new FirecrawlApiError('Firecrawl API Key 无效或无权访问', { status, kind: 'invalid_key' });
+    return new FirecrawlApiError('Firecrawl API Key 无效或无权访问', { status });
   }
   if (status === 402) {
-    return new FirecrawlApiError('Firecrawl 本期额度已用完', { status, kind: 'quota' });
+    return new FirecrawlApiError('Firecrawl 本期额度已用完', { status });
   }
   if (status === 429) {
-    return new FirecrawlApiError('Firecrawl 请求过于频繁，请稍后再试', { status, kind: 'rate_limit' });
+    return new FirecrawlApiError('Firecrawl 请求过于频繁，请稍后再试', { status });
   }
   return new FirecrawlApiError(upstream || `Firecrawl 请求失败 (HTTP ${status})`, { status });
 };
@@ -80,7 +77,7 @@ const firecrawlRequest = async <T>(
 ): Promise<T> => {
   const key = apiKey.trim();
   if (!key) {
-    throw new FirecrawlApiError('尚未配置 Firecrawl API Key', { kind: 'missing_key' });
+    throw new FirecrawlApiError('尚未配置 Firecrawl API Key');
   }
 
   const controller = new AbortController();
@@ -122,7 +119,6 @@ export const getFirecrawlCreditUsage = async (
   return {
     remainingCredits: Number(data.remainingCredits || 0),
     planCredits: Number(data.planCredits || 0),
-    billingPeriodStart: data.billingPeriodStart,
     billingPeriodEnd: data.billingPeriodEnd,
   };
 };

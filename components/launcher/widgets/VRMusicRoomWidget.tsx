@@ -1,5 +1,5 @@
 /**
- * 听歌房：彼方听歌房里正在放的歌、谁点的、点歌时的心情。
+ * 听歌房：彼方听歌房里正在放的歌、谁点的。
  * 专辑封面是网易云的远程图，桌面不许联网，所以不显示封面，用主题色渐变加一个音符。点击打开彼方。
  */
 import React from 'react';
@@ -33,7 +33,6 @@ const VRMusicRoomWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stati
                         </span>
                     </span>
                     <span className="flex-1" />
-                    {playing.vibe && <span className="sully-widget-text block text-[11.5px] leading-snug opacity-80 line-clamp-2 break-words">{playing.vibe}</span>}
                     {playing.by && <span className="sully-widget-label block text-[10.5px] font-semibold truncate" style={{ color: accent }}>{playing.by} 点播</span>}
                 </>
             ) : playing === null ? <WidgetPlaceholder className="!text-[12px]">当前未播放歌曲</WidgetPlaceholder> : null}

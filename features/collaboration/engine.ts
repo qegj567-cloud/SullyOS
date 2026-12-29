@@ -172,9 +172,10 @@ export const runCollaborationTurn = async ({
     );
   };
   const data=mcpActive
-    ?await completeCollaborationWithMcp({body:requestBody,toolbox,request,signal,onStatus})
+    // 工具一起交给 withReasoningEffort，由它按模型决定这一轮带不带强度
+    ?await completeCollaborationWithMcp({body:withReasoningEffort({...requestBody,tools:toolbox.tools},profile),toolbox,request,signal,onStatus})
     :await request(requestBody);
-  if(signal?.aborted)throw signal.reason??new DOMException('已停止协同','AbortError');
+  signal?.throwIfAborted();
   const parsed = parseCollaborationReply(data);
   if (!parsed.content) throw new Error('模型未返回内容。请重试。');
   if(mcpActive)onDelta?.(parsed.content);

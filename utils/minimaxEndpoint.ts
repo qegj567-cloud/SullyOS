@@ -17,6 +17,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { MinimaxRegion } from '../types';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { nativeRequest } from './requestFailure';
 
 type MiniMaxResponseLike = {
   ok: boolean;
@@ -209,12 +210,12 @@ export async function minimaxFetch(
     }
   }
 
-  const response = await CapacitorHttp.request({
+  const response = await nativeRequest(CapacitorHttp.request({
     url,
     method: enrichedInit.method || 'POST',
     headers: enrichedInit.headers || {},
     data: enrichedInit.body ? JSON.parse(enrichedInit.body) : undefined,
-  });
+  }));
 
   return {
     ok: response.status >= 200 && response.status < 300,

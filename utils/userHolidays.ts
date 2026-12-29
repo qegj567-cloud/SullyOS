@@ -21,21 +21,6 @@ export interface HolidayCache {
     write(key: string, calendar: HolidayCalendar): Promise<unknown>;
 }
 export const HOLIDAY_CACHE_PREFIX = 'user_holidays_v1_';
-export const HOLIDAY_NOTICE_KEY = 'sullyos_user_holidays_intro_v1';
-const HOLIDAY_SETTINGS_FOCUS = 'sullyos_user_holidays_settings_focus';
-export function requestHolidaySettings() { try { sessionStorage.setItem(HOLIDAY_SETTINGS_FOCUS, '1'); } catch { /* Settings still opens */ } }
-export function hasHolidaySettingsRequest(): boolean {
-    try { return sessionStorage.getItem(HOLIDAY_SETTINGS_FOCUS) === '1'; } catch { return false; }
-}
-export function consumeHolidaySettings(): boolean {
-    try { const requested = sessionStorage.getItem(HOLIDAY_SETTINGS_FOCUS) === '1'; sessionStorage.removeItem(HOLIDAY_SETTINGS_FOCUS); return requested; } catch { return false; }
-}
-export function hasChosenHolidayIntro(): boolean {
-    try {
-        const config = JSON.parse(localStorage.getItem('os_realtime_config') || '{}').userHolidays;
-        return !!config?.introChoice || config?.enabled === true;
-    } catch { return true; } // Storage unavailable: do not repeatedly interrupt startup.
-}
 // Nager v3 does not serve MY; countries with a dedicated provider belong here too.
 export const HOLIDAY_COUNTRIES = [...countries, { countryCode: 'MY', name: 'Malaysia' }];
 export function holidayCountryName(code: string): string {

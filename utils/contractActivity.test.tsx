@@ -2,7 +2,7 @@
 import React, {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {expect, it, vi} from 'vitest';
-import ContractActivityFooter, {ContractActivityProvider} from '../components/schedule/ContractActivityFooter';
+import {ContractActivityProvider} from '../components/schedule/ContractActivityFooter';
 import ChatModals from '../components/chat/ChatModals';
 import {hideContractActivity, scheduleActivityKey, startContractActivity} from './contractActivity';
 import {CLOUD_GEN_JOBS_KEY} from './cloudGen/types';
@@ -19,7 +19,7 @@ it('同时进行的请求分别结束，切换页面仍显示；重开时继续�
             jobId:'job', charId:'alex', charName:'阿月', uuid:'job', purpose:'schedule', status:'running',
             submittedAt:Date.now(), snapshotAt:Date.now(), acceptedAt:Date.now(),
         }]));
-        act(() => root.render(<ContractActivityProvider><ContractActivityFooter /></ContractActivityProvider>));
+        act(() => root.render(<ContractActivityProvider><div>日程</div></ContractActivityProvider>));
         expect(statuses()).toHaveLength(1);
         expect(statuses()[0].textContent).toContain('阿月正在云端安排日程');
         act(() => {
@@ -50,7 +50,7 @@ it('界面内已显示的条目收起胶囊，离开后仍在进行的再显示'
     const text = () => document.body.querySelector('.sully-contract-activity')?.textContent ?? '';
     let finish = () => {}, show = () => {};
     try {
-        act(() => root.render(<ContractActivityFooter />));
+        act(() => root.render(<ContractActivityProvider>{null}</ContractActivityProvider>));
         act(() => { finish = startContractActivity('小明正在写留言', 'entry'); show = hideContractActivity('entry'); });
         expect(text()).toBe('');
         act(() => show());
@@ -67,9 +67,9 @@ it.each(['本机', '云端'] as const)('私聊日程面板开着时收起%s生�
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const root = createRoot(document.createElement('div'));
     const capsule = () => document.body.querySelector('.sully-contract-activity');
-    const render = (modalType: 'schedule' | 'none') => act(async () => root.render(<><ContractActivityFooter />
+    const render = (modalType: 'schedule' | 'none') => act(async () => root.render(<ContractActivityProvider>
         <ChatModals {...{modalType, setModalType: vi.fn(), activeCharacter: {id: 'c', name: '小明'}, isScheduleFeatureEnabled: true, isScheduleGenerating: true,
-            emojis: [], categories: [], messages: [], allCharacters: [], archivePrompts: [], newCategoryName: "", editContent: ""} as any} /></>));
+            emojis: [], categories: [], allCharacters: [], archivePrompts: [], newCategoryName: "", editContent: ""} as any} /></ContractActivityProvider>));
     let finish = () => {};
     try {
         if (kind === '本机') finish = startContractActivity('正在生成角色日程', scheduleActivityKey('c'));

@@ -77,7 +77,7 @@
 
 核心回归包含 `utils/vrWorld/fishing*.test.ts` 和 `worker/post-office/src/endedEvent.test.ts`；角色会话测试使用假模型，无真实 LLM 消费。额外跑过原有 SAR / Chat / Date 回归与隔离 Vite 生产构建。
 
-浏览器：`scripts/test-fishing-ui.mjs` 测钓获/逃脱/收竿/全屏/挂单/评论/归档/付款/刷新；`scripts/test-kanata-ui.mjs` 用真实 OS/Music Provider 测独立 SAR 水域入口及世界往期纪念馆。均为独立浏览器空档，后者拦截远端请求，没有动用户浏览器数据。
+浏览器：`scripts/test-fishing-ui.mjs` 测钓获/逃脱/收竿/全屏/图鉴/挂单/刷新/直达布告板；`scripts/test-market-ui.mjs` 测布告板的买卖、打赏与归档；`scripts/test-kanata-ui.mjs` 用真实 OS/Music Provider 测独立 SAR 水域入口及世界往期纪念馆。均为独立浏览器空档，后者拦截远端请求，没有动用户浏览器数据。
 
 准备项目既有 Tailwind CDN 的本地测试缓存（生产仍使用原有 index.html，不改依赖）：
 

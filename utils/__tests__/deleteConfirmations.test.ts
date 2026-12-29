@@ -109,6 +109,8 @@ describe('secondary confirmation regression guards', () => {
                 onToggleExclude: vi.fn(),
                 onDeletePage,
                 onRegenerateLifestream: vi.fn(),
+                paperIdx: 0,
+                onPaperIdxChange: vi.fn(),
             }));
         });
 

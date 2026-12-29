@@ -160,7 +160,7 @@ export class CompanionVoice {
             } else if (error) reject(error);
             else resolve();
           };
-          const abort = () => finish(signal.reason ?? new DOMException('已停止', 'AbortError'));
+          const abort = () => finish(signal.reason);
           this.stopSegment = abort;
           audio.onended = () => {
             if (this.stopSegment !== abort) return;

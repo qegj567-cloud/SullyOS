@@ -348,7 +348,7 @@ it('很少变的状态只带哈希：首轮补发一次，之后命中，内容�
 
   // 聊天之外的普通同步走同一套：命中一趟，没命中补发一趟，上层看到的都是写成功。
   const sync = () => ActiveMsgClient.syncCharFirePacks([{
-    char: scenario.char, config: scenario.char.activeMsg2Config, userProfile: scenario.user, groups: [], realtimeConfig: scenario.realtime,
+    char: scenario.char, userProfile: scenario.user, groups: [], realtimeConfig: scenario.realtime,
   }]);
   const puts = () => world.requests.filter((r) => r.method === 'PUT' && r.path === '/client-state');
   world.requests.length = 0;
@@ -430,7 +430,7 @@ it('表里缺内容哈希列、又没有 cron 来补：第一次没命中时就�
 }, 60_000);
 
 const syncAll = (scenarios: Scenario[]) => ActiveMsgClient.syncCharFirePacks(scenarios.map(({ char, user, realtime }) => ({
-  char, config: char.activeMsg2Config, userProfile: user, groups: [], realtimeConfig: realtime,
+  char, userProfile: user, groups: [], realtimeConfig: realtime,
 })));
 const statePuts = (requests: SeenRequest[]) => requests.filter((r) => r.method === 'PUT' && r.path === '/client-state');
 

@@ -6,7 +6,6 @@
  * 页面重开后由 hooks/useCloudGenResume.ts 把还在飞的接回来。
  */
 
-import { throwIfAborted } from '../abortSignal';
 import { dismissGeneration, type GenerationTurn } from '../generationRuns';
 import { createOutputLimitError, isFixedOutputLimitText, OUTPUT_LIMIT_MARKER } from '../outputLimit';
 import {
@@ -100,7 +99,7 @@ export const runCloudGeneration = async <T>(input: CloudGenSubmitInput, gen: Gen
 /** 交出去，返回要等的任务编号；没交上返回 null。停止时抛中断。 */
 export const submitCloudGeneration = async (input: CloudGenSubmitInput, gen: GenerationTurn): Promise<string | null> => {
   const outcome = await gen.wait(trySubmitCloudGeneration({ ...input, signal: gen.signal, onSaving: () => gen.commit() }).catch((error) => {
-    throwIfAborted(gen.signal); // 停止不算没交上，不转本机
+    gen.signal.throwIfAborted(); // 停止不算没交上，不转本机
     console.warn(`${HEADER} ${input.purpose} 交云端出错，改在本机生成`, error);
     return { route: 'local' as const };
   }));

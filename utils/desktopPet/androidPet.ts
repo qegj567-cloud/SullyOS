@@ -211,7 +211,7 @@ export async function finishAndroidPetScreenshot(id:string,ticket:string,line?:s
 
 function sendCare(state?:PetState) {
     const active=owner;
-    if(!active?.ready||!plugin.care)return;
+    if(!active?.ready)return;
     const data=state&&androidCare(state,active.id);
     const key=JSON.stringify(data??null);
     if(active.care===key)return;
@@ -381,7 +381,7 @@ export async function startAndroidPet(char: CharacterProfile, scalePx: number, v
     const {appearance,androidPetSizeDp,extendedReactions}=built;
     const lines = androidReactionLines(state, char.id, extendedReactions);
     const roamMode = resolveRoamMode(state ?? {});
-    if(plugin.addListener)await (listening??=plugin.addListener('petCommand',receive).catch(()=>{listening=undefined;}));
+    await (listening??=plugin.addListener('petCommand',receive).catch(()=>{listening=undefined;}));
     if(!valid()||document.hidden||!released.includes(char.id))return;
     const current:Session = {id:char.id,name:char.name,token:crypto.randomUUID(),source:char,dp:androidPetSizeDp,
         scale:scalePx,settings:JSON.stringify({lines,roamMode}),extendedReactions,ready:false};

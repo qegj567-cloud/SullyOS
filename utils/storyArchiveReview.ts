@@ -2,7 +2,8 @@ import type { APIConfig, Message, StoryArchiveReviewDraft, StoryArchiveReviewIte
 import { DB, openDB } from './db';
 import { crc32 } from './crc32';
 import { makeStoryTheaterId, selectStoryArchiveBatch, storyTheaterThreadId } from './storyTheater';
-import { acquireArchiveLock, generateStoryArchiveSummary, resolveTheaterEntryCharMeta } from './storyTheaterArchive';
+import { runStoryTask, type StoryTask } from './storyTasks';
+import { generateStoryArchiveSummary, resolveTheaterEntryCharMeta } from './storyTheaterArchive';
 import { runMemoryTransaction, txRequest, vecForStorage, withAddedAt } from './memoryPalace/db';
 import type { EmbeddingConfig, MemoryNode, MemoryVector, RemoteVectorConfig } from './memoryPalace/types';
 import { vectorizeAndStore } from './memoryPalace/vectorStore';
@@ -81,9 +82,8 @@ async function readHistory(tx: IDBTransaction, entryId: string): Promise<Message
     return storyRows(await txRequest(tx.objectStore('messages').index('charId').getAll(storyTheaterThreadId(entryId))), entryId);
 }
 
-async function withReviewLock<T>(entryId: string, work: () => Promise<T>): Promise<T> {
-    const release = acquireArchiveLock(entryId, 'review:' + entryId, '本分支正在整理归档，请稍候');
-    try {
+async function withReviewLock<T>(entryId: string, task: StoryTask, work: () => Promise<T>): Promise<T> {
+    return runStoryTask(entryId, task, async () => {
         if (typeof navigator !== 'undefined' && navigator.locks) {
             return await navigator.locks.request('sully-story-review:' + entryId, { ifAvailable: true }, lock => {
                 if (!lock) throw new Error('本分支正在另一窗口整理归档');
@@ -91,12 +91,12 @@ async function withReviewLock<T>(entryId: string, work: () => Promise<T>): Promi
             });
         }
         return await work();
-    } finally { release(); }
+    });
 }
 
 /** Extract once. Until confirmation only the editable draft exists, and original floors remain visible. */
 export function prepareStoryArchiveReview(entryId: string, api: ReviewApi, trigger: 'auto' | 'manual', signal?: AbortSignal): Promise<StoryTheaterEntry | null> {
-    return withReviewLock(entryId, async () => {
+    return withReviewLock(entryId, { kind: 'archive', label: '提取归档草稿', signal }, async () => {
         const entry = await freshEntry(entryId);
         if (entry.pendingArchiveReview) return entry;
         if (!entry.archiveReviewEnabled) throw new Error('请先开启归档前确认');
@@ -162,7 +162,7 @@ async function matchesArchivedItems(archive: StoryTheaterArchive, threadId: stri
 
 export function confirmStoryArchiveReview(entryId: string, draftId: string, revision: number, edited: StoryArchiveReviewItem[],
     embedding?: EmbeddingConfig, remote?: RemoteVectorConfig): Promise<StoryTheaterEntry> {
-    return withReviewLock(entryId, async () => {
+    return withReviewLock(entryId, { kind: 'archive', label: '保存归档' }, async () => {
         const entry = await freshEntry(entryId);
         const items = edited.map(item => ({ id: item.id, content: item.content.trim(), storyDate: item.storyDate.trim() }));
         const threadId = storyTheaterThreadId(entryId);

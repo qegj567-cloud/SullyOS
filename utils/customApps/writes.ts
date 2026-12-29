@@ -14,7 +14,6 @@ import { getEmbeddingConfig, getRemoteVectorConfig } from '../memoryPalace/pipel
 import type { MemoryNode } from '../memoryPalace/types';
 import { vectorizeAndStore } from '../memoryPalace/vectorStore';
 import { deleteFriendComment, deleteFriendPost, publishFriendPost, PUBLIC_FRIEND_FEED, readFriendFeed } from '../friendFeed';
-import { htmlToText } from '../htmlPrompt';
 import { notifyTimeContractChanged } from '../timeContract';
 import { resolveWorldbookCategoryMeta } from '../worldbook';
 import { CUSTOM_APP_MESSAGE_SOURCE } from './chatMessage';
@@ -186,11 +185,11 @@ export const WRITE_EXECUTORS: Record<CustomAppWriteTarget, (context: CustomAppWr
     // html 已经由宿主消毒（writeHtml.ts）。发给模型的文字摘要从它算，同咖啡厅值班卡：content 和 htmlTextPreview 放同一份。
     // htmlImageUrls 给渲染时的内容策略放行（utils/htmlCardDocument.ts）。
     const html = context.request.fields.html;
-    const preview = context.request.card?.textPreview ?? htmlToText(html);
+    const { textPreview: preview, imageUrls } = context.request.card!;
     return saveChatMessage(context, 'html_card', preview || '[HTML卡片]', {
       htmlSource: html,
       htmlTextPreview: preview,
-      htmlImageUrls: context.request.card?.imageUrls ?? [],
+      htmlImageUrls: imageUrls,
     });
   },
   'worldbook.entry': async (context) => {

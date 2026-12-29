@@ -108,6 +108,7 @@ export const buildMarketTurn = (actor: MarketActor, state: FishingMarketState) =
         inventory:availableCatches(state,actor.id).slice(-30).map(c=>({...marketCatchSnapshot(state,c),name:speciesById(c.speciesId)?.name,value:catchValue(state,c),sellableFish:speciesById(c.speciesId)?.category==='fish'})),
         listings:state.listings.filter(p=>p.status==='open').slice(-18).map(p=>{
             const caught=state.inventory.find(c=>c.id===p.catchId);
+            // 早期挂单没有存快照，从渔获记录现算；公告板界面也是这样取的。
             return {id:p.id,by:p.alias||p.sellerName,mine:p.sellerId===actor.id,item:p.itemLabel,goodsKind:p.catchId?'item':'text',
                 specimen:p.catchSnapshot||(caught?marketCatchSnapshot(state,caught):undefined),price:p.price,note:p.note,npc:p.npcPersona,encounter:p.encounter,comments:p.comments.slice(-6).map(c=>({by:c.alias||c.authorName,text:c.content}))};
         }),

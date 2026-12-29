@@ -68,10 +68,9 @@ describe('song lyric prompt context', () => {
         vi.spyOn(ContextBuilder, 'buildCoreContext').mockReturnValue('CHARACTER CONTEXT');
         const song = makeSong({ lyricCoWritingStyle: 'vocaloid' });
         const prompt = SongPrompts.buildMentorSystemPrompt(
-            { id: 'char-1', name: 'C' } as any,
             { name: 'U' } as any,
             song,
-            [],
+            false,
         );
 
         expect(prompt).toContain('C 的共创风格：Vocaloid');

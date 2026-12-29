@@ -6,8 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, CaretDown, Coins, Cpu, Package, Stack, X, Ticket, IdentificationCard } from '@phosphor-icons/react';
 import type { CharacterProfile, UserProfile } from '../../types';
 import { ensureSARWarehouse, readSARWarehouseView } from '../../utils/vrWorld/sarCommerce';
-import { SAR_GACHA_KEY, SAR_SHOP_KEY } from '../../utils/vrWorld/sarCommerceStorage';
-import { FISHING_MARKET_STORAGE_KEY, listMarketActors, type FishingMarketState } from '../../utils/vrWorld/fishingMarket';
+import { listMarketActors, type FishingMarketState } from '../../utils/vrWorld/fishingMarket';
 import { remainingSARBuyback, SAR_DAILY_BUYBACK } from '../../utils/vrWorld/sarEconomy';
 import { sarWarehouseItems, type SARWarehouseItem } from '../../utils/vrWorld/sarWarehouse';
 import { isSARNpcCollectible } from '../../utils/vrWorld/sarNpcPreference';
@@ -83,19 +82,15 @@ export function SARHubPanels({ panel, onClose, npcEnabled, onChangeNpc, caianMet
                 preparing = false;
             }
         };
-        const onStorage = (event: StorageEvent) => {
-            if (!event.key || [FISHING_MARKET_STORAGE_KEY, SAR_GACHA_KEY, SAR_SHOP_KEY].includes(event.key)) void refresh();
-        };
         void refresh();
         window.addEventListener('vr-fishing-market-updated', refresh);
-        window.addEventListener('storage', onStorage);
         window.addEventListener('focus', refresh);
         // Listings, incubation and the daily allowance also change without writes.
         const timer = window.setInterval(() => {
             if (failed) void refresh();
             else if (ready) setClock(Date.now());
         }, 30_000);
-        return () => { live = false; clearInterval(timer); window.removeEventListener('vr-fishing-market-updated', refresh); window.removeEventListener('storage', onStorage); window.removeEventListener('focus', refresh); };
+        return () => { live = false; clearInterval(timer); window.removeEventListener('vr-fishing-market-updated', refresh); window.removeEventListener('focus', refresh); };
     }, [panel, actors, hasSavedTitle]);
     useEffect(() => {
         const prior = document.activeElement as HTMLElement | null;
@@ -103,15 +98,6 @@ export function SARHubPanels({ panel, onClose, npcEnabled, onChangeNpc, caianMet
         return () => { prior?.focus(); };
     }, []);
     useEffect(() => { root.current?.querySelector<HTMLButtonElement>('header button')?.focus({ preventScroll: true }); }, [collection]);
-    useEffect(() => {
-        if (collection) return;
-        const target = window as Window & { render_game_to_text?: () => string; advanceTime?: (ms: number) => void };
-        const render = () => JSON.stringify({ mode: 'sar-hub', panel, npcEnabled, ownerId: owner.id, balance: market?.accounts[owner.id], filter, page: page + 1, pages: itemPages, totalItems: shown.length, items: visibleItems.map(({ id, title, count, status }) => ({ id, title, count, status })) });
-        const advance = (_ms: number) => {};
-        target.render_game_to_text = render;
-        target.advanceTime = advance;
-        return () => { if (target.render_game_to_text === render) delete target.render_game_to_text; if (target.advanceTime === advance) delete target.advanceTime; };
-    }, [panel, npcEnabled, owner.id, market, filter, collection, page, shown]);
     const keyDown = (event: React.KeyboardEvent) => {
         if (event.key === 'Escape') { event.stopPropagation(); if (!goBack()) onClose(); }
         if (event.key !== 'Tab') return;

@@ -7,14 +7,11 @@ import {
   isCompleteAvatarPerformanceCuePack,
   parseAvatarPerformanceRehearsal,
   splitAvatarPerformanceSentences,
-  type AvatarPerformanceSentence,
 } from './avatarPerformanceRehearsal';
 import type { AvatarPerformanceCue } from './avatarPerformance';
 import { readStoredMainApi, resolveAuxiliaryApi } from './apiSlots';
 import { extractContent, safeFetchJson } from './safeApi';
 import { withReasoningEffort } from './reasoningEffort';
-
-export type CompanionPerformanceSentence = AvatarPerformanceSentence;
 
 /** The spoken text owns the timeline: one deterministic beat per sentence. */
 export const splitCompanionPerformanceSentences = splitAvatarPerformanceSentences;

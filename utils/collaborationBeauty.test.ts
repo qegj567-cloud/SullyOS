@@ -69,7 +69,7 @@ describe('collaboration beauty lifecycle',()=>{
     actual=await CollaborationStore.loadSettings();
     expect(validateCollaborationAppearance(actual)).toEqual(appearance);
     expect(actual.immersive.apiKey).toBe('keep-key');
-    const read=createWardrobeUsageReader({} as any,undefined,PRESET_THEMES.default,{},undefined,appearance);
+    const read=createWardrobeUsageReader({} as any,undefined,PRESET_THEMES.default,{},appearance);
     expect(await read(preset())).toBe('使用中');
     expect(await read(makeWorkshopPreset('collaboration'))).toBe('');
   });

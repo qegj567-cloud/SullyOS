@@ -28,13 +28,6 @@ import OverflowRow from '../os/OverflowRow';
 import { CssCodeExpandModal } from './CssCodeEditor';
 import { useElementPick, usePickDraft } from '../../utils/elementPickSession';
 
-const cloneTheme = (theme: ChatTheme): ChatTheme => {
-    if (typeof structuredClone === 'function') {
-        return structuredClone(theme);
-    }
-    return JSON.parse(JSON.stringify(theme));
-};
-
 /**
  * 一侧气泡里的图片改存令牌：底纹 / 贴纸 / 头像挂件三个字段，还是 base64 的换成
  * `blobref:<id>`（二进制进 blob_assets，见 utils/blobRef.ts），其余值原样。
@@ -522,7 +515,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     // 去选元素时整个制作器会卸载，回来从这份草稿恢复，撤销记录也在里面
     const picked = usePickDraft('bubble-maker', (): PickedDraft => ({ editingTheme, lastSavedTheme, isDirty, undoStack, redoStack, userFollowAi, lastUsableCss, previewSceneId, toolSection }));
     const [initialThemeId] = useState(() => `theme-${Date.now()}`);
-    const [editingTheme, setEditingTheme] = useState<ChatTheme>(()=>picked?.editingTheme??(initialTheme?{...cloneTheme(initialTheme),id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
+    const [editingTheme, setEditingTheme] = useState<ChatTheme>(()=>picked?.editingTheme??(initialTheme?{...structuredClone(initialTheme),id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
     const [activeTab, setActiveTab] = useState<'user' | 'ai' | 'css'>(picked ? 'css' : 'user');
     const [toolSection, setToolSection] = useState<'base' | 'sticker' | 'avatar'>(picked?.toolSection ?? 'base'); 
     const [previewSceneId, setPreviewSceneId] = useState(picked?.previewSceneId ?? PREVIEW_SCENES[0].id);
@@ -530,12 +523,11 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const [isPreviewDark, setIsPreviewDark] = useState(false);
     const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
     const [userFollowAi, setUserFollowAi] = useState(picked?.userFollowAi ?? false);
-    const [lastSavedTheme, setLastSavedTheme] = useState<ChatTheme>(() => picked?.lastSavedTheme ?? cloneTheme(initialTheme?{...initialTheme,id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
+    const [lastSavedTheme, setLastSavedTheme] = useState<ChatTheme>(() => picked?.lastSavedTheme ?? structuredClone(initialTheme?{...initialTheme,id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
     const [isDirty, setIsDirty] = useState(picked?.isDirty ?? false);
     const [pendingDiscardAction, setPendingDiscardAction] = useState<(() => void) | null>(null);
     const [pendingDeleteTheme, setPendingDeleteTheme] = useState<ChatTheme | null>(null);
     const [showLowContrastConfirm, setShowLowContrastConfirm] = useState(false);
-    const [pendingSaveExit, setPendingSaveExit] = useState(false);
     const [isAppliedToPreview, setIsAppliedToPreview] = useState(false);
     const [undoStack, setUndoStack] = useState<ChatTheme[]>(picked?.undoStack ?? []);
     const [redoStack, setRedoStack] = useState<ChatTheme[]>(picked?.redoStack ?? []);
@@ -674,7 +666,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             const next = updater(prev);
             if (next === prev) return prev;
             if (trackHistory) {
-                setUndoStack(history => [...history, cloneTheme(prev)]);
+                setUndoStack(history => [...history, structuredClone(prev)]);
                 setRedoStack([]);
             }
             if (markDirty) {
@@ -711,9 +703,9 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const requestClose = () => withDiscardGuard(() => closeApp());
 
     const editSavedTheme = (theme: ChatTheme) => withDiscardGuard(() => {
-        const copy = cloneTheme(theme);
+        const copy = structuredClone(theme);
         setEditingTheme(copy);
-        setLastSavedTheme(cloneTheme(copy));
+        setLastSavedTheme(structuredClone(copy));
         setLastUsableCss('');
         setIsDirty(false);
         setIsAppliedToPreview(true);
@@ -766,7 +758,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     // 一串死字符串、图全空。所以先在一份深拷贝上把令牌换回内嵌的 data URL
     // （resolveBlobRefsDeep 是原地改的，绝不能拿库里那套主题去喂）。
     const exportSavedTheme = async (theme: ChatTheme) => {
-        const portable = cloneTheme(theme);
+        const portable = structuredClone(theme);
         try {
             await resolveBlobRefsDeep(portable);
         } catch {
@@ -899,7 +891,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     };
 
     const [savingEmbedded,setSavingEmbedded]=useState(false);
-    const saveTheme = async ({ exitAfterSave, contrastConfirmed = false }: { exitAfterSave: boolean; contrastConfirmed?: boolean }) => {
+    const saveTheme = async ({ contrastConfirmed = false }: { contrastConfirmed?: boolean } = {}) => {
         if (!editingTheme.name.trim() || savingEmbedded) return;
         const renderability = runCssRenderabilityCheck(cssValidation.source, cssValidation);
         if (!renderability.ok) {
@@ -907,7 +899,6 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             return;
         }
         if (!contrastConfirmed && overallContrastScore.ratio < CONTRAST_CRITICAL_THRESHOLD) {
-            setPendingSaveExit(exitAfterSave);
             setShowLowContrastConfirm(true);
             return;
         }
@@ -919,7 +910,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             setSavingEmbedded(true);
             try {
                 await onSaveTheme(draft);
-                setLastSavedTheme(cloneTheme(draft));
+                setLastSavedTheme(structuredClone(draft));
                 setIsDirty(false);
             } catch (error) {
                 addToast(error instanceof Error ? error.message : '保存失败', 'error');
@@ -937,11 +928,10 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             await addCustomTheme(savedTheme);await writeDecorationOrigin('bubble-'+savedTheme.id,remixOrigin(origin));
             setEditingTheme(savedTheme);
         }catch(e){addToast(e instanceof Error?e.message:'保存失败','error');return;}
-        setLastSavedTheme(cloneTheme(savedTheme));
+        setLastSavedTheme(structuredClone(savedTheme));
         setIsDirty(false);
         setIsAppliedToPreview(true);
         addToast('已保存到气泡库', 'success');
-        if (exitAfterSave) { closeApp(); return; }
         // 保存 ≠ 生效：气泡要指派给角色才会在聊天里出现。保存完直接弹「应用到角色」，
         // 预勾选已经在用这套气泡的角色（再次保存同名主题时不打乱现状）。
         if (characters.length > 0) {
@@ -1110,8 +1100,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         const previous = undoStack[undoStack.length - 1];
         const nextUndo = undoStack.slice(0, -1);
         setUndoStack(nextUndo);
-        setRedoStack(stack => [...stack, cloneTheme(editingTheme)]);
-        setEditingTheme(cloneTheme(previous));
+        setRedoStack(stack => [...stack, structuredClone(editingTheme)]);
+        setEditingTheme(structuredClone(previous));
         setIsDirty(true);
         setIsAppliedToPreview(false);
     };
@@ -1121,8 +1111,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         const next = redoStack[redoStack.length - 1];
         const nextRedo = redoStack.slice(0, -1);
         setRedoStack(nextRedo);
-        setUndoStack(stack => [...stack, cloneTheme(editingTheme)]);
-        setEditingTheme(cloneTheme(next));
+        setUndoStack(stack => [...stack, structuredClone(editingTheme)]);
+        setEditingTheme(structuredClone(next));
         setIsDirty(true);
         setIsAppliedToPreview(false);
     };
@@ -1300,7 +1290,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
-                    <button disabled={savingEmbedded} onClick={() => saveTheme({ exitAfterSave: false })} className="px-4 py-1.5 bg-primary-fill text-on-primary rounded-full text-xs font-bold active:scale-95 transition-all">
+                    <button disabled={savingEmbedded} onClick={() => saveTheme()} className="px-4 py-1.5 bg-primary-fill text-on-primary rounded-full text-xs font-bold active:scale-95 transition-all">
                         保存
                     </button>
                 </div>
@@ -1486,10 +1476,10 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             )}
 
             {/* Editor Controls：悬浮在完整预览上方，不再挤占一半预览高度。
-                横过来的手机靠右竖排，预览留在左边；弹出键盘时只留正在编辑的内容。行内写了位置和高度，所以带 !。 */}
+                横过来的手机靠右竖排，预览留在左边；弹出键盘时铺满键盘上方，只留正在编辑的内容。行内写了位置和高度，所以带 !。 */}
             {!isPreviewFullscreen && editorPanelOpen && (
             <div
-                className="fixed left-1/2 short:left-auto short:right-[max(12px,var(--safe-right,0px))] short:!h-[calc(100dvh-88px-var(--safe-bottom,0px))] short-kb:!h-[var(--visual-viewport-height,100dvh)] short-kb:!max-h-none short-kb:top-0 short-kb:!bottom-auto z-[135] flex w-[94%] short:w-[46%] max-w-md -translate-x-1/2 short:translate-x-0 flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white/95 shadow-[0_14px_50px_rgba(15,23,42,0.24)] ring-1 ring-slate-100 backdrop-blur-xl"
+                className="fixed left-1/2 short:left-auto short:right-[max(12px,var(--safe-right,0px))] short:!h-[calc(100dvh-88px-var(--safe-bottom,0px))] short-kb:!h-full short-kb:!max-h-none short-kb:!bottom-0 z-[135] flex w-[94%] short:w-[46%] max-w-md -translate-x-1/2 short:translate-x-0 flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white/95 shadow-[0_14px_50px_rgba(15,23,42,0.24)] ring-1 ring-slate-100 backdrop-blur-xl"
                 style={{
                     bottom: 'calc(14px + var(--safe-bottom, 0px))',
                     height: 'min(calc(var(--visual-viewport-height, 100dvh) * .62), 620px)',
@@ -2079,7 +2069,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         <p className="mt-2 text-sm text-slate-500">当前文字与背景的对比度过低，可能导致聊天内容难以辨认。仍要保存此样式吗？</p>
                         <div className="mt-5 flex gap-3">
                             <button onClick={() => setShowLowContrastConfirm(false)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold">继续调整</button>
-                            <button onClick={() => { setShowLowContrastConfirm(false); saveTheme({ exitAfterSave: pendingSaveExit, contrastConfirmed: true }); }} className="flex-1 py-2.5 rounded-2xl bg-amber-700 text-white font-bold">仍然保存</button>
+                            <button onClick={() => { setShowLowContrastConfirm(false); saveTheme({ contrastConfirmed: true }); }} className="flex-1 py-2.5 rounded-2xl bg-amber-700 text-white font-bold">仍然保存</button>
                         </div>
                     </div>
                 </div>

@@ -578,21 +578,10 @@ export async function optimizeResourceStorage(
             let changed = false;
             // 下面直接在 c 上改；写回时拿它跟这份比出改了哪些字段，只把这些字段落到库里最新那份上
             const original = structuredClone(c);
-            // ⚠️ 这一段必须跑在下面转立绘之前：它靠「立绘的字面值」反查情绪键，
-            // 立绘一旦换成令牌就再也对不上了。
-            //
-            // savedDateState.currentSprite 是历史残留——见面存档现在只记情绪键
-            // （DateSession 的 currentSpriteKey），types.ts 也把它标了 @deprecated。
-            // 它躺的是整张立绘的 base64 副本，一条就能占近 1 MB。
-            // 这里不转成令牌而是直接扔掉：转了也只是把「拿值反查键」这条脆链路
-            // 从 base64 换成令牌，两边同进同退才成立；反查出键补上再删字段，
-            // 空间归零，恢复存档时照样定位得到当时那个表情。
+            // savedDateState.currentSprite 是旧版见面快照里整张立绘的 base64 副本，一条就能占近 1 MB。
+            // 见面不从这份快照恢复，没有读取方，所以不转令牌，直接删掉。
             const saved = (c as any).savedDateState;
             if (saved && typeof saved.currentSprite === 'string' && saved.currentSprite) {
-                if (!saved.currentSpriteKey) {
-                    const inferred = inferSavedSpriteKey(c, saved);
-                    if (inferred) saved.currentSpriteKey = inferred;
-                }
                 delete saved.currentSprite;
                 changed = true;
             }
@@ -1020,30 +1009,6 @@ export async function optimizeResourceStorage(
         trace.clear();
         releaseMaintenanceLock();
     }
-}
-
-/**
- * 见面存档里那张立绘对应哪个情绪键——趁立绘还是原值的时候反查出来。
- *
- * 取值顺序照搬 DateSession 的 getSpritesForSkin：先看存档自己记的换装套装，
- * 再看角色当前套装，最后才是角色默认那套。顺序错了会反查到另一套里同名的键上。
- */
-function inferSavedSpriteKey(char: any, saved: any): string {
-    const src = saved?.currentSprite;
-    if (typeof src !== 'string' || !src) return '';
-    const skins: any[] = Array.isArray(char?.dateSkinSets) ? char.dateSkinSets : [];
-    const candidates: Array<Record<string, string> | undefined> = [];
-    const bySavedSkin = saved.activeSkinSetId ? skins.find(sk => sk?.id === saved.activeSkinSetId) : undefined;
-    if (bySavedSkin?.sprites) candidates.push(bySavedSkin.sprites);
-    const byCharSkin = char?.activeSkinSetId ? skins.find(sk => sk?.id === char.activeSkinSetId) : undefined;
-    if (byCharSkin?.sprites) candidates.push(byCharSkin.sprites);
-    candidates.push(char?.sprites);
-    for (const sprites of candidates) {
-        if (!sprites) continue;
-        const hit = Object.entries(sprites).find(([, value]) => value === src);
-        if (hit) return hit[0];
-    }
-    return '';
 }
 
 /** 外观预设里参与令牌迁移的图片字段快照（顺序稳定，before/after 逐位对比用）。

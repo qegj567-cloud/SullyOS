@@ -14,15 +14,14 @@ import GenerationStatus from '../components/os/GenerationStatus';
 import { buildMemoryText, canResumePersonaSim, getPersonaSimBeatIndex, hasCompletedPersonaSim, validatePersonaScriptResponse } from '../utils/personaSimLog';
 import { submitCloudGeneration } from '../utils/cloudGen/run';
 import { noticeTarget } from '../utils/noticeTarget';
-import { throwIfAborted } from '../utils/abortSignal';
 import type { GenerationTurn } from '../utils/generationRuns';
 import { fnv1a32Hex } from '../utils/memoryPalace/trace';
 import type { PersonaSimCloudContext } from '../utils/cloudGen/landers/personaSim';
 import { trackEvent } from '../utils/analytics';
 import {
-    CaretLeft, Play, Pause, FastForward, Lock, MagnifyingGlass, MusicNotes,
+    CaretLeft, Play, Pause, Lock, MagnifyingGlass, MusicNotes,
     BellRinging, ImageSquare, NotePencil, Globe, CloudSun, ArrowClockwise,
-    HourglassMedium, Sparkle, ClockCounterClockwise, X, CaretRight, ArrowRight,
+    HourglassMedium, Sparkle, ClockCounterClockwise, ArrowRight,
     PaperPlaneTilt, Check,
 } from '@phosphor-icons/react';
 
@@ -112,7 +111,7 @@ export async function generatePersonaScript(opts: {
     const { char, apiConfig, mode, theme } = opts;
     const snapshotAt = Date.now();
     const messages = await buildPersonaScriptMessages(opts);
-    throwIfAborted(gen.signal);
+    gen.signal.throwIfAborted();
     // 本机请求和云端任务共用这一份
     const params = withReasoningEffort({ model: apiConfig.model, messages, temperature: 0.98, max_tokens: 24000 }, apiConfig);
     const meta = { appId: 'personasim', appName: '人格模拟', charId: char.id, charName: char.name, purpose: '生成人格模拟剧本' };
@@ -148,16 +147,14 @@ async function buildPersonaScriptMessages(opts: Parameters<typeof generatePerson
     const characterContextInput = { char, user: userProfile, includeDetailedMemories: true, memoryPalaceContext: char.memoryPalaceInjection };
 
     const msgs = await loadCharacterContextMessages(char);
-    // 跟随用户为该角色设置的最大上下文（没设则默认 500）——避免「吵完架来看 if 线，结果 char 不记得吵什么」
-    const ctxLimit = Math.max(1, msgs.length);
-    const recent = msgs.slice(-ctxLimit).map(m => {
+    const recent = msgs.map(m => {
         const who = m.role === 'user' ? userProfile.name : char.name;
         const c = m.type === 'text' ? m.content : `[${m.type}]`;
         return `${who}: ${c}`;
     }).join('\n');
     const firstTs = msgs.find(m => typeof m.timestamp === 'number')?.timestamp;
     const acquaintance = describeAcquaintance(firstTs, userProfile.name, char.name);
-    const prompt = buildDirectorPrompt('', recent, mode, theme, char.name, acquaintance, userProfile.name, userPresence, tone);
+    const prompt = buildDirectorPrompt(recent, mode, theme, char.name, acquaintance, userProfile.name, userPresence, tone);
     return ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.personaSim' }, [{ role: 'user', content: prompt }]);
 }
 
@@ -669,15 +666,6 @@ type Vibe = NonNullable<Beat['vibe']>;
 // 确定性伪随机（按种子），保证同一 beat 每次渲染散布一致
 const rnd = (n: number) => { const x = Math.sin(n * 99.73) * 43758.545; return x - Math.floor(x); };
 
-const vibeTint: Record<Vibe, string> = {
-    calm: 'rgba(255,255,255,0.9)',
-    chaotic: 'rgba(255,255,255,0.85)',
-    happy: '#ffb3d9',
-    anxious: '#ff9a9a',
-    numb: 'rgba(255,255,255,0.45)',
-    tender: '#e6c9ff',
-};
-
 // 内心独白气泡（逐字敲出，按情绪微调色调）
 const MonoBubble: React.FC<{ text: string; vibe?: Vibe }> = ({ text, vibe = 'calm' }) => (
     <span className="inline-block px-3 py-1 rounded-2xl bg-black/70">
@@ -740,7 +728,7 @@ const MoodThought: React.FC<{ text: string; vibe?: Vibe }> = ({ text, vibe = 'ca
         return (
             <div className="absolute inset-0 flex items-center justify-center px-10">
                 <p className="text-[18px] text-center leading-relaxed tracking-tight animate-pulse"
-                    style={{ color: vibeTint.anxious, textShadow: '0 0 12px rgba(255,80,80,0.3)' }}>
+                    style={{ color: '#ff9a9a', textShadow: '0 0 12px rgba(255,80,80,0.3)' }}>
                     {text}
                 </p>
             </div>
@@ -749,7 +737,7 @@ const MoodThought: React.FC<{ text: string; vibe?: Vibe }> = ({ text, vibe = 'ca
     if (vibe === 'numb') {
         return (
             <div className="absolute inset-0 flex items-center justify-center px-12">
-                <p className="text-[14px] text-center leading-loose animate-fade-in" style={{ color: vibeTint.numb, animationDuration: '2s' }}>
+                <p className="text-[14px] text-center leading-loose animate-fade-in" style={{ color: 'rgba(255,255,255,0.45)', animationDuration: '2s' }}>
                     {text}
                 </p>
             </div>
@@ -1278,10 +1266,8 @@ function buildToneRule(tone: 'mix' | 'depressive' | 'darkhumor' | 'cute'): strin
     }
 }
 
-function buildDirectorPrompt(context: string, recent: string, mode: 'daily' | 'event', theme: string, name: string, acquaintance: string, userName: string, presence: 'default' | 'light' | 'none', tone: 'mix' | 'depressive' | 'darkhumor' | 'cute'): string {
-    return `${context}
-
-### [最近的聊天上下文]
+function buildDirectorPrompt(recent: string, mode: 'daily' | 'event', theme: string, name: string, acquaintance: string, userName: string, presence: 'default' | 'light' | 'none', tone: 'mix' | 'depressive' | 'darkhumor' | 'cute'): string {
+    return `### [最近的聊天上下文]
 ${recent || '（暂无最近对话）'}
 
 ### [导演任务：手机人生演出 Screenlife]

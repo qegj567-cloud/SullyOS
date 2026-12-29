@@ -51,7 +51,6 @@ export function SARModuleMonitor() {
 
     const end = (entry: typeof entries[number]) => {
         const runtime = entry.runtime;
-        if (runtime.phase !== 'active') return;
         if (runtime.target === 'user') {
             updateUserProfile(previous => ({
                 vrState: { ...(previous.vrState || { enabled: false }), sarModule: previous.vrState?.sarModule?.runId === runtime.runId
@@ -106,14 +105,12 @@ export function SARModuleMonitor() {
             {expanded && <div className="sar-module-monitor-body">
                 <ul>{entries.map(entry => <li key={entry.runtime.runId} data-sar-target={entry.runtime.target}>
                     <div className="sar-module-monitor-person"><strong>{entry.name}</strong>
-                        <span>{entry.runtime.phase === 'active' ? `剩 ${entry.runtime.remainingTurns} 轮` : '已解除'}</span></div>
+                        <span>剩 {entry.runtime.remainingTurns} 轮</span></div>
                     <div className="sar-module-monitor-source">装载者：{entry.runtime.source === 'user'
                         ? (userProfile.name || '我')
                         : (characters.find(char => char.id === entry.runtime.sourceCharacterId)?.name || entry.runtime.sourceCharacterName || '角色')}</div>
                     <div className="sar-module-monitor-detail"><span>{entry.runtime.moduleTitle}</span>
-                        {entry.runtime.phase === 'active'
-                            ? <button type="button" onClick={() => end(entry)} aria-label={`提前结束${entry.name}的模块`}>提前结束</button>
-                            : <small>解除提醒剩 {entry.runtime.afterglowTurns} 轮</small>}</div>
+                        <button type="button" onClick={() => end(entry)} aria-label={`提前结束${entry.name}的模块`}>提前结束</button></div>
                 </li>)}</ul>
                 <p>每次成功回复计为一轮。提前结束后，下次回复会收到解除提示；正在生成的回复可能仍受影响。</p>
             </div>}

@@ -25,8 +25,8 @@ export { buildMedSchedule } from './medSchedule';
  *  3. 裁决：resolveLifeRecordCard —— 用户点卡片「确认 / 否决」，否决时回滚（含银行流水）
  *     并给代记角色挂一条一次性反馈（Chat.tsx 调用）。
  *
- * 记账不独立存储：角色代记的支出直接写 BankApp 的 bank_transactions（BankApp 每次打开
- * 会从流水重算 todaySpent，所以这里只动流水即可），另落一条带 bankTxId 的 LifeRecord
+ * 记账不独立存储：角色代记的支出直接写 BankApp 的 bank_transactions（今日支出
+ * 都从流水现算，所以这里只动流水即可），另落一条带 bankTxId 的 LifeRecord
  * 支撑卡片确认 / 否决回滚；注入摘要也直接读当日银行流水。
  */
 
@@ -62,7 +62,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const diffDays = (a: string, b: string): number => Math.round((parseDate(b) - parseDate(a)) / DAY_MS);
 const addDays = (s: string, n: number): string => addLocalDays(s, n);
 /** 面板日历等 UI 侧复用的日期工具 */
-export const lifeDiffDays = diffDays;
 export const lifeAddDays = addDays;
 const fmtCN = (s: string): string => {
     const [, m, d] = s.split('-');
@@ -130,7 +129,7 @@ export const computePeriodStatus = (
 };
 
 /** 经期区间（供日历渲染）：start/end 事件配对；未闭合的区间以"今天或自动收口日"为界 */
-export interface PeriodInterval { start: string; end: string; open?: boolean }
+export interface PeriodInterval { start: string; end: string }
 
 export const getPeriodIntervals = (records: LifeRecord[], today: string = lifeToday()): PeriodInterval[] => {
     const evts = effective(records)
@@ -155,13 +154,10 @@ export const getPeriodIntervals = (records: LifeRecord[], today: string = lifeTo
     }
     if (open) {
         const cap = addDays(open, PERIOD_AUTO_CLOSE_DAYS - 1);
-        intervals.push({ start: open, end: today < cap ? today : cap, open: true });
+        intervals.push({ start: open, end: today < cap ? today : cap });
     }
     return intervals;
 };
-
-export const isMedPlanDueToday = (plan: MedPlan, today = lifeToday(), records: LifeRecord[] = []): boolean =>
-    buildMedSchedule([plan], records, today).entries[0]?.due ?? false;
 
 /** 频率的展示文案 */
 export const medFreqLabel = (plan: MedPlan): string => {
@@ -714,8 +710,7 @@ const findDuplicate = async (
                 && transactionType(t) === d.kind
                 && t.amount === d.payload.amount
                 && (t.note || '') === (d.payload.note || '')
-                // 老数据缺 timestamp 时保守按"重复"处理（回到旧行为），避免陈年脏数据被翻倍入账
-                && (typeof t.timestamp !== 'number' || now - t.timestamp <= DUP_WINDOW_MS));
+                && now - t.timestamp <= DUP_WINDOW_MS);
             if (!hit) return null;
             const rec = eff.filter(r => r.module === 'expense' && r.bankTxId === hit.id).pop();
             return rec ? byName(rec) : { byName: '你自己' };
@@ -725,7 +720,7 @@ const findDuplicate = async (
             const now = Date.now();
             const rec = eff.filter(r => r.module === 'diet' && r.date === today
                 && r.payload.text === d.payload.text
-                && (typeof r.timestamp !== 'number' || now - r.timestamp <= DUP_WINDOW_MS)).pop();
+                && now - r.timestamp <= DUP_WINDOW_MS).pop();
             return rec ? byName(rec) : null;
         }
         case 'water': {
@@ -734,7 +729,7 @@ const findDuplicate = async (
             const rec = eff.filter(r => r.module === 'water' && r.date === today
                 && r.payload.amountMl === d.payload.amountMl
                 && (r.payload.drinkType || '') === (d.payload.drinkType || '')
-                && (typeof r.timestamp !== 'number' || now - r.timestamp <= DUP_WINDOW_MS)).pop();
+                && now - r.timestamp <= DUP_WINDOW_MS).pop();
             return rec ? byName(rec) : null;
         }
         case 'sleep': {
@@ -862,7 +857,7 @@ export const executeLifeDirectives = async (
                 continue;
             }
 
-            // expense：先落真实银行流水（BankApp 打开时会从流水重算 todaySpent）
+            // expense：先落真实银行流水
             let bankTxId: string | undefined;
             if (d.module === 'expense') {
                 const tx: BankTransaction = {

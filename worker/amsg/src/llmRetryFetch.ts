@@ -9,6 +9,7 @@ import { sleep } from '../../../utils/abortSignal';
 import { isAnthropicEndpoint, statusInOkBody } from '../../../utils/llmEndpoint';
 import { LLM_RETRY_LIMIT, isOutOfQuota, llmRetryDelay } from '../../../utils/llmRetry';
 import { isNotRetryable } from '../../../utils/requestFailure';
+import { sseToJsonResponse, streamErrorToResponse } from '../../../utils/sseCompletion';
 
 /** 一次触发的短重试约定与留痕，挂在上游每次触发独有的 scratch 上。 */
 export interface FireLlmRetry {
@@ -71,8 +72,8 @@ function parseNonCompletion(text: string): object | null {
  * 余额用完时让上游按永久失败处理：它的永久名单认 402，不认 429、5xx 和 200 里的报错，
  * 原样交过去，定时类会隔几分钟再白发几次。真实状态码留在 statusText 里，正文不动。
  */
-const asOutOfQuota = (response: Response, body: string): Response => new Response(body, {
-  status: 402, statusText: `Payment Required (provider returned HTTP ${response.status})`, headers: response.headers,
+const asOutOfQuota = (response: Response, body: string, status: number): Response => new Response(body, {
+  status: 402, statusText: `Payment Required (provider returned HTTP ${status})`, headers: response.headers,
 });
 
 /**
@@ -80,14 +81,27 @@ const asOutOfQuota = (response: Response, body: string): Response => new Respons
  * 服务商没给出状态码的（200 里没写明，或转换层自己填的）status 为空，不短重试。
  */
 async function readFailure(response: Response): Promise<{ response: Response; status?: number; body: string }> {
-  if (response.ok && response.headers.get('content-type')?.includes('text/event-stream')) return { response, body: '' };
   let body: string;
   try {
     body = await response.text();
   } catch (error) {
-    if (response.ok) throw error;
-    console.warn('[amsg:llm-retry] 报错正文没读完，只按状态码处理', response.status, error);
-    body = '';
+    // Anthropic 原生地址在流里报错时，是读正文的途中抛出来的
+    const failed = streamErrorToResponse(error);
+    if (failed) {
+      response = failed;
+      body = await failed.clone().text();
+    } else if (response.ok) {
+      throw error;
+    } else {
+      console.warn('[amsg:llm-retry] 报错正文没读完，只按状态码处理', response.status, error);
+      body = '';
+    }
+  }
+  // 有的中转不管请求怎么写都返回流式数据，上游和情绪评估只会读整包 JSON：在这里换好，费用已经产生的回复才不会作废
+  const assembled = response.ok ? sseToJsonResponse(body, response) : null;
+  if (assembled) {
+    response = assembled;
+    body = await assembled.clone().text();
   }
   // 正文已经解压读完，不能再带着原来的编码和长度
   const headers = new Headers(response.headers);
@@ -121,10 +135,11 @@ export function installLlmRetryFetch(): void {
     if (handled || !(fire || isChatRequest(resource, init))) return send(resource, init);
     for (let retried = 0; ; retried++) {
       const startedAt = Date.now();
-      const { response, status, body } = await readFailure(await send(resource, init));
+      const received = await send(resource, init);
+      const { response, status, body } = await readFailure(received);
       if (fire && isOutOfQuota(body) && (response.ok || response.status === 429 || response.status >= 500)) {
-        fire.quotaStatus = status ?? response.status;
-        return asOutOfQuota(response, body);
+        fire.quotaStatus = status ?? received.status;
+        return asOutOfQuota(response, body, received.status);
       }
       if (!status || singleTry) return response;
       const at = Date.now();

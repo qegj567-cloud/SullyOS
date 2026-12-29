@@ -142,9 +142,6 @@ export const cloudGenHandler: FireKindHandler = {
     // 与本地同一个读法：没有 finish_reason 时看 native_finish_reason（部分中转只给后者）。
     const finishReason = readFinishReason(ctx.llmResponse) ?? null;
 
-    if (typeof ctx.storeAttachment !== 'function' || typeof ctx.emitResult !== 'function') {
-      throw new Error('CLOUD_GEN_UNSUPPORTED: 此 Worker 没有附件或结果箱，请更新 Worker');
-    }
     // 结果一律走附件：人格模拟一份就超过推送上限，只留一条路，不按大小分支。
     const attachment = await ctx.storeAttachment(
       JSON.stringify({ v: 1, content, reasoning, finishReason }),

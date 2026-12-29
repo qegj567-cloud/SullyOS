@@ -14,7 +14,7 @@ vi.mock('../../../../utils/blobRef',()=>({
 }));
 const host=document.createElement('div');
 let root:ReturnType<typeof createRoot>;
-const pair:Pair={name:'冬天',avatar:'avatar.png',sprites:{normal:'neutral.png',窃笑:'smirk.png',happy:'joy.png'},demo:false,
+const pair:Pair={name:'冬天',avatar:'avatar.png',sprites:{normal:'neutral.png',窃笑:'smirk.png',happy:'joy.png'},
     faces:{'shop.comeback':'窃笑','shop.playAlong':'happy'}};
 const chat:Exchange={whisper:'模型开口',tease:'第一种接话',comeback:'第一种回应',side:'第二种接话',playAlong:'第二种回应',outside:'离店后的一句'};
 const mood=()=>host.querySelector('[data-mood]')?.getAttribute('data-mood');
@@ -43,9 +43,9 @@ it('回到有接话记录的店时仍只显示角色的回答',()=>{
     expect(host.textContent).toBe(pair.name+chat.playAlong);
     expect(host.querySelector('button,.fm-reply')).toBeNull();
 });
-it.each([false,true])('夜市只显示对应场景的来稿，台词缺失仍能进店和休息（试玩 %s）',demo=>{
+it('夜市只显示对应场景的来稿，台词缺失仍能进店和休息',()=>{
     const t=makeNight('lane',true,false);
-    const props={pair:{...pair,demo},visit:vi.fn(),rest:vi.fn(),ticket:vi.fn()};
+    const props={pair,visit:vi.fn(),rest:vi.fn(),ticket:vi.fn()};
     act(()=>root.render(h(Market,{...props,t})));
     expect(host.querySelector('.fm-remark')).toBeNull();
     expect(host.querySelectorAll('[data-act^="visit-"]')).toHaveLength(5);

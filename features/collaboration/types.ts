@@ -153,15 +153,6 @@ export interface CollaborationAssetRecord {
   createdAt: number;
 }
 
-/** Binary file entry stored outside backup JSON in collaboration/assets/. */
-export interface CollaborationBackupAssetIndexEntry {
-  id: string;
-  path: string;
-  mimeType: string;
-  size: number;
-  createdAt: number;
-}
-
 export interface CollaborationBackupSnapshot {
   sessions?: CollaborationSession[];
   messages?: CollaborationMessage[];

@@ -1,7 +1,7 @@
 type Slot={x:number;y:number;w:number;h:number;pose?:string;t?:number};
 export type CardArt={
- id:string;title:string;archiveNo:string;coord:string;stampInk:string;tapeColor:string;tapePattern:string;
- note:string;note02:string;souvenir:string;slotSingle:Slot;poseSingle:{pose:string;t:number};
+ id:string;title:string;archiveNo:string;coord:string;stampInk:string;
+ souvenir:string;slotSingle:Slot;poseSingle:{pose:string;t:number};
  poseDual:(Slot & {pose:string;t:number})[];
 };
 export const POSTCARDS:CardArt[];

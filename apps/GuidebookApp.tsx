@@ -174,20 +174,14 @@ const Card: React.FC<{ children: React.ReactNode; className?: string; onClick?: 
 );
 
 // Stat bar (like HP/MP bar from reference)
-const StatBar: React.FC<{ label: string; value: number; max?: number; color?: string }> = ({ label, value, max = 100, color = 'warm' }) => {
+const StatBar: React.FC<{ label: string; value: number }> = ({ label, value }) => {
     const pct = Math.min(Math.max((value + 100) / 200 * 100, 0), 100);
-    const colorMap: Record<string, string> = {
-        warm: 'linear-gradient(90deg, #c9b1bd, #b8909a)',
-        blue: 'linear-gradient(90deg, #a0b0c8, #8a9ab8)',
-        green: 'linear-gradient(90deg, #a0c8b0, #8ab8a0)',
-        purple: 'linear-gradient(90deg, #b0a0c8, #9a8ab8)',
-    };
     return (
         <div className="flex items-center gap-2">
             <span className="text-[11px] font-bold w-14 text-right shrink-0" style={{ color: '#6f5f63' }}>{label}</span>
             <div className="flex-1 h-3 rounded-full overflow-hidden shadow-inner" style={{ background: 'rgba(230,220,225,0.6)', border: '1px solid rgba(200,185,190,0.3)' }}>
                 <div className="h-full rounded-full transition-all duration-500"
-                    style={{ width: `${pct}%`, background: colorMap[color] || colorMap.warm }} />
+                    style={{ width: `${pct}%`, background: 'linear-gradient(90deg, #c9b1bd, #b8909a)' }} />
             </div>
             <span className="text-[11px] font-mono font-bold w-8" style={{ color: '#6f5f63' }}>{value}</span>
         </div>
@@ -455,7 +449,7 @@ const EndCard: React.FC<{
                                 </div>
                             </div>
                         </div>
-                        <StatBar label="好感度" value={finalAffinity} color="warm" />
+                        <StatBar label="好感度" value={finalAffinity} />
                     </Card>
 
                     {/* Verdict */}
@@ -536,11 +530,10 @@ const SessionCard: React.FC<{
 }> = ({ session, char, onTap, onLongPress }) => {
     const diff = session.currentAffinity - session.initialAffinity;
     const longPressHandlers = useLongPress(onLongPress, 500);
-    const tappedRef = useRef(false);
 
     return (
         <Card className="p-3 active:scale-[0.98]"
-            onClick={() => { if (!tappedRef.current) onTap(); }}>
+            onClick={onTap}>
             <div {...longPressHandlers}>
                 <div className="flex items-center gap-3">
                     {char?.avatar ? (
@@ -741,7 +734,7 @@ const GuidebookApp: React.FC = () => {
         const created = await openingGen.run('正在生成开场', async gen => {
             const recentMsgs = await fetchRecentMessages(charId);
             await injectMemoryPalace(char, undefined, scenarioHint || undefined);
-            const prompt = buildOpeningPrompt(char, userProfile, initialAffinity, scenarioHint, 'manual', recentMsgs, char.guidebookInsights);
+            const prompt = buildOpeningPrompt(char, userProfile, initialAffinity, scenarioHint, recentMsgs, char.guidebookInsights);
             const raw = await callAPI(
                 apiConfig,
                 (await ContextBuilder.buildCharacterRequest({ scene: 'apps.guidebook', char, user: userProfile }, [{ role: 'user', content: prompt }])),
@@ -788,7 +781,6 @@ const GuidebookApp: React.FC = () => {
                 currentAffinity: initialAffinity,
                 maxRounds,
                 currentRound: 0,
-                mode: 'manual' as const,
                 scenarioHint: scenarioHint || undefined,
                 rounds: [],
                 openingSequence: JSON.stringify(cleaned),
@@ -1129,7 +1121,6 @@ const GuidebookApp: React.FC = () => {
             setView('replay');
         } else {
             setCachedRecentMsgs('');
-            const resumeChar = characters.find(c => c.id === s.charId);
             fetchRecentMessages(s.charId).then(setCachedRecentMsgs);
             // 开场生成好但没看完就离开的存档停在 opening，而输入区只认 playing：有开场就接着播，播完转为 playing；没有就直接转
             if (s.status !== 'playing' && segments.length > 0) {
@@ -1760,18 +1751,18 @@ const GuidebookApp: React.FC = () => {
                                 style={{ background: 'rgba(255,255,255,0.5)', border: '1px dashed rgba(200,185,190,0.3)', color: '#5a4a50' }} />
 
                             <div className="flex gap-2 short:sticky short:bottom-0 short-kb:static short:z-10 short:-mx-3 short:px-3 short:py-1.5 short:bg-[#efe9ea]">
-                                <button onClick={handleAIAssist} disabled={playGen.running}
+                                <button onClick={handleAIAssist}
                                     className="flex-1 py-2 bg-white/70 text-xs font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                     <Sparkle size={12} weight="fill" className="inline" /> AI 一键填入
                                 </button>
-                                <button onClick={handleSubmitRound} disabled={playGen.running || optionTexts.some(t => !t.trim())}
+                                <button onClick={handleSubmitRound} disabled={optionTexts.some(t => !t.trim())}
                                     className="flex-1 py-2 text-white text-xs font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 shadow-md" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
                                     提交本回合
                                 </button>
                             </div>
 
                             {/* short:!mb-2 带 ! 才压得过父级 space-y 给的外边距 */}
-                            <button onClick={handleEndGame} disabled={playGen.running || !session.rounds.length}
+                            <button onClick={handleEndGame} disabled={!session.rounds.length}
                                 className="w-full py-2 short:!mb-2 bg-white/50 text-xs rounded-xl active:scale-95 transition-transform disabled:opacity-30" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.2)' }}>
                                 就到这吧 · 生成结算卡片
                             </button>
@@ -1833,7 +1824,7 @@ const GuidebookApp: React.FC = () => {
             {editingOptIdx !== null && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-4" style={{ paddingBottom: `calc(1rem + var(--safe-bottom))` }}>
                     <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setEditingOptIdx(null)} />
-                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl max-h-[85vh] short-kb:max-h-full overflow-y-auto" style={{ background: 'linear-gradient(160deg, #f5f0ee 0%, #ece6e9 100%)', border: '1px solid rgba(200,185,190,0.3)' }}>
+                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl max-h-[85vh] overflow-y-auto" style={{ background: 'linear-gradient(160deg, #f5f0ee 0%, #ece6e9 100%)', border: '1px solid rgba(200,185,190,0.3)' }}>
                         <div className="px-5 pt-5 pb-3 short:pt-3 short:pb-2 short-kb:hidden" style={{ borderBottom: '1px solid rgba(200,185,190,0.15)' }}>
                             <div className="flex items-center gap-2">
                                 <span className="w-7 h-7 rounded-xl flex items-center justify-center text-sm text-white font-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
@@ -1895,7 +1886,7 @@ const GuidebookApp: React.FC = () => {
             {editingScenario && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-4" style={{ paddingBottom: `calc(1rem + var(--safe-bottom))` }}>
                     <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setEditingScenario(false)} />
-                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl max-h-[85vh] short-kb:max-h-full overflow-y-auto" style={{ background: 'linear-gradient(160deg, #f5f0ee 0%, #ece6e9 100%)', border: '1px solid rgba(200,185,190,0.3)' }}>
+                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl max-h-[85vh] overflow-y-auto" style={{ background: 'linear-gradient(160deg, #f5f0ee 0%, #ece6e9 100%)', border: '1px solid rgba(200,185,190,0.3)' }}>
                         <div className="px-5 pt-5 pb-3 short:pt-3 short:pb-2 short-kb:hidden" style={{ borderBottom: '1px solid rgba(200,185,190,0.15)' }}>
                             <div className="flex items-center gap-2">
                                 <span className="w-6 h-6 rounded-lg flex items-center justify-center text-[10px] shrink-0" style={{ background: 'rgba(200,185,190,0.2)', color: '#9b8a8e' }}><FlowerLotus size={12} /></span>

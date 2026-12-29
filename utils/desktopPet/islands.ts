@@ -1,10 +1,10 @@
 import {branchStops,nightStops} from './branchStops';
 
 export const REGIONS = [
-  { id: 'east',  name: '东岸 · 本地回环温泉乡', en: 'LOCALHOST COAST',  color: '#7DB5A4', ink: '#4C7A6D', tape: '#CFECE3', desc: '新手近郊 · 温泉、海角与跨海电车' },
-  { id: 'west',  name: '西林 · 递归红叶山谷',   en: 'RECURSIVE WOODS',  color: '#E59B78', ink: '#A25F43', tape: '#FADCC8', desc: '山林人文 · 枫林、旧书阁与枯山水茶寮' },
-  { id: 'north', name: '北境 · 冷启动云海极光', en: 'COLD-BOOT PEAKS',  color: '#88A9CF', ink: '#4A6A8F', tape: '#D6E5F7', desc: '高远秘境 · 云端鸟居、雪桥与极光营地' },
-  { id: 'south', name: '南港 · 字符灯火夜市',   en: 'UTF-8 HARBOR',     color: '#E68B96', ink: '#A34F5B', tape: '#FADAE0', desc: '暮色烟火 · 提灯山街、月牙沙谷与夜景铁塔' },
+  { id: 'east',  name: '东岸 · 本地回环温泉乡', en: 'LOCALHOST COAST',  color: '#7DB5A4', ink: '#4C7A6D', desc: '新手近郊 · 温泉、海角与跨海电车' },
+  { id: 'west',  name: '西林 · 递归红叶山谷',   en: 'RECURSIVE WOODS',  color: '#E59B78', ink: '#A25F43', desc: '山林人文 · 枫林、旧书阁与枯山水茶寮' },
+  { id: 'north', name: '北境 · 冷启动云海极光', en: 'COLD-BOOT PEAKS',  color: '#88A9CF', ink: '#4A6A8F', desc: '高远秘境 · 云端鸟居、雪桥与极光营地' },
+  { id: 'south', name: '南港 · 字符灯火夜市',   en: 'UTF-8 HARBOR',     color: '#E68B96', ink: '#A34F5B', desc: '暮色烟火 · 提灯山街、月牙沙谷与夜景铁塔' },
 ];
 
 export const LANDMARKS = [
@@ -27,46 +27,3 @@ export const LANDMARKS = [
   ...branchStops,
   ...nightStops,
 ];
-
-// Each row pairs two prints by light and hue. Neither column changes the
-// landmark numbers used by saved cards, achievements or the travel map.
-const printPairs = [
-  ['cdn_torii', 'binary_maple'],
-  ['binary_maple', 'semaphore_reef'],
-  ['utf8_alley', 'utf8_alley'],
-  ['async_station', 'fifo_pier'],
-  ['stack_mill', 'stack_mill'],
-  ['teapot_418', 'teapot_418'],
-  ['redirect_ferry', 'breakpoint_lift'],
-  ['timezone_inn', 'timezone_inn'],
-  ['cache_bookshop', 'debounce_bell'],
-  ['coldboot_nursery', 'gc_teahouse'],
-  ['gc_teahouse', 'recursive_glass'],
-  ['slowlog_trail', 'slowlog_trail'],
-  ['recursive_glass', 'redirect_ferry'],
-  ['debounce_bell', 'rubber_duck'],
-  ['rubber_duck', 'diff_ice'],
-  ['fifo_pier', 'cliff_404'],
-  ['overflow_weir', 'mutex_hammock'],
-  ['localhost_onsen', 'udp_post'],
-  ['diff_ice', 'coldboot_nursery'],
-  ['cliff_404', 'git_bridge'],
-  ['echo_grotto', 'ping_tower'],
-  ['pixel_marsh', 'pixel_marsh'],
-  ['sleep_aurora', 'async_station'],
-  ['breakpoint_lift', 'overflow_weir'],
-  ['mutex_hammock', 'null_garden'],
-  ['bisect_dome', 'idb_oasis'],
-  ['cron_laundry', 'cron_laundry'],
-  ['semaphore_reef', 'sleep_aurora'],
-  ['git_bridge', 'echo_grotto'],
-  ['udp_post', 'cache_bookshop'],
-  ['null_garden', 'cdn_torii'],
-  ['ping_tower', 'bisect_dome'],
-  ['idb_oasis', 'localhost_onsen'],
-  ['last_commit', 'last_commit'],
-];
-const printColumn=(column:number)=>printPairs.map(pair=>LANDMARKS.findIndex(spot=>spot.id===pair[column]));
-export const postcardOrder=printColumn(0);
-export const archiveOrder=printColumn(1);
-export const printRank=({s,v}:{s:number;v:number})=>v ? archiveOrder.indexOf(s)*2+1 : postcardOrder.indexOf(s)*2;

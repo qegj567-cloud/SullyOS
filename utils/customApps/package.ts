@@ -118,7 +118,13 @@ export function validateCustomAppCode(code: string): string | null {
 }
 
 /** 读取 App 包；不合规时抛出给用户看的中文错误。 */
-export async function readCustomAppPackage(file: Blob): Promise<CustomAppPackage> {
+export const readCustomAppPackage = async (file: Blob): Promise<CustomAppPackage> => (await openCustomAppPackage(file)).pkg;
+
+/**
+ * 读包，另外给出 app.js 的条目和解压后的字节：审核 Worker 打规范包时沿用这个条目里压好的数据。
+ * readEntry 是怎么解压一个条目，审核 Worker 换成平台自带的解压。
+ */
+export async function openCustomAppPackage(file: Blob, readEntry = readEntryCapped): Promise<{ pkg: CustomAppPackage; codeEntry: JSZipObject; codeBytes: Uint8Array }> {
   if (file.size > PACKAGE_MAX_BYTES) throw new Error('App 包最多 20 MB');
   const signature = new Uint8Array(await file.slice(0, 2).arrayBuffer());
   if (signature[0] !== 0x50 || signature[1] !== 0x4b) throw new Error('该文件不是 App 包，App 包应为 zip 文件');
@@ -139,7 +145,7 @@ export async function readCustomAppPackage(file: Blob): Promise<CustomAppPackage
   if (!codeEntry) throw new Error('App 包里缺少 app.js');
 
   const manifestText = decodeUtf8(
-    await readEntryCapped(manifestEntry, PACKAGE_MANIFEST_MAX_BYTES, `manifest.json 最多 ${PACKAGE_MANIFEST_MAX_BYTES / 1024} KB`),
+    await readEntry(manifestEntry, PACKAGE_MANIFEST_MAX_BYTES, `manifest.json 最多 ${PACKAGE_MANIFEST_MAX_BYTES / 1024} KB`),
     'manifest.json 不是 UTF-8 文本',
   );
   let rawManifest: unknown;
@@ -147,10 +153,8 @@ export async function readCustomAppPackage(file: Blob): Promise<CustomAppPackage
   const validation = validateManifest(rawManifest);
   if (!validation.ok) throw new Error(validation.error);
 
-  const code = decodeUtf8(
-    await readEntryCapped(codeEntry, PACKAGE_CODE_MAX_BYTES, `app.js 解压后超过 ${PACKAGE_CODE_MAX_BYTES / 1024 / 1024} MB`),
-    'app.js 不是 UTF-8 文本',
-  );
+  const codeBytes = await readEntry(codeEntry, PACKAGE_CODE_MAX_BYTES, `app.js 解压后超过 ${PACKAGE_CODE_MAX_BYTES / 1024 / 1024} MB`);
+  const code = decodeUtf8(codeBytes, 'app.js 不是 UTF-8 文本');
   const codeError = validateCustomAppCode(code);
   if (codeError) throw new Error(codeError);
 
@@ -158,11 +162,11 @@ export async function readCustomAppPackage(file: Blob): Promise<CustomAppPackage
   for (const format of ICON_FORMATS) {
     const iconEntry = zip.file(format.name);
     if (!iconEntry) continue;
-    const bytes = await readEntryCapped(iconEntry, PACKAGE_ICON_MAX_BYTES, `图标最多 ${PACKAGE_ICON_MAX_BYTES / 1024 / 1024} MB`);
+    const bytes = await readEntry(iconEntry, PACKAGE_ICON_MAX_BYTES, `图标最多 ${PACKAGE_ICON_MAX_BYTES / 1024 / 1024} MB`);
     if (!format.matches(bytes)) throw new Error(`${format.name} 的内容不是 ${format.mime.slice('image/'.length).toUpperCase()} 图片`);
     icon = `data:${format.mime};base64,${toBase64(bytes)}`;
     break;
   }
 
-  return { manifest: validation.manifest, code, icon };
+  return { pkg: { manifest: validation.manifest, code, icon }, codeEntry, codeBytes };
 }

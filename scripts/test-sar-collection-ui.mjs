@@ -39,18 +39,6 @@ try{
         const title=await person.locator('.sar-room-person__title').boundingBox(),name=await person.locator('.sar-room-person__name').boundingBox(),body=await person.locator('.sar-room-person__body').boundingBox();assert(title.y+title.height<body.y+4);assert(name.y>=body.y+body.height-7);
     }
     const signs=await page.locator('.sar-room-hotspot span').first().evaluate(el=>getComputedStyle(el).backgroundColor),names=await page.locator('.sar-room-person__name').first().evaluate(el=>getComputedStyle(el).backgroundColor);assert.notEqual(signs,names);assert.equal(await page.locator('.sar-room-hotspot span').first().evaluate(el=>getComputedStyle(el).color),'rgb(105, 81, 59)');
-    const feet=await page.locator('.sar-room-person').evaluateAll(nodes=>nodes.map(n=>[n.dataset.actorId,n.dataset.footX,n.dataset.footY]));
-    await button('隐藏房间标记').click();assert.equal(await button('显示房间标记').getAttribute('aria-pressed'),'true');
-    for(const selector of ['.sar-room-person__name','.sar-room-person__title','.sar-room-person__quest','.sar-room-hotspots','.sar-room-roster'])assert.equal(await page.locator(selector+':visible').count(),0,selector);
-    assert.equal(await page.getByRole('button',{name:'进入布告板',exact:true}).count(),0);
-    assert.equal(await page.locator('.sar-room-person:visible').count(),feet.length);assert.deepEqual(await page.locator('.sar-room-person').evaluateAll(nodes=>nodes.map(n=>[n.dataset.actorId,n.dataset.footX,n.dataset.footY])),feet);
-    assert.equal((await page.evaluate(()=>JSON.parse(window.render_game_to_text()))).sar.labelsHidden,true);await shot('16-hidden-room');
-    await page.setViewportSize({width:320,height:680});await shot('17-hidden-small');
-    const fit=await page.locator('.sar-hub-identity').boundingBox(),tools=await page.locator('.sar-hub-tools').boundingBox();assert(fit.x+fit.width<=tools.x);assert(tools.x+tools.width<=320);
-    await button('活动室设置').click();await page.getByRole('switch',{name:'显示常驻 NPC'}).waitFor();await button('返回活动室').click();assert.equal(await button('显示房间标记').count(),1);
-    await page.reload();await enter();assert.equal(await button('显示房间标记').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('.sar-room-person__name:visible').count(),0);
-    await button('显示房间标记').focus();await page.keyboard.press('Enter');assert.equal(await button('隐藏房间标记').getAttribute('aria-pressed'),'false');assert.equal(await button('进入布告板').count(),1);
-    await page.reload();await enter();assert.equal(await button('隐藏房间标记').count(),1);await page.setViewportSize({width:390,height:844});
     await button('打开仓库').click();await page.getByTestId('sar-wallet-balance').waitFor();await shot('02-warehouse');
     await page.getByRole('combobox',{name:'仓库主人'}).selectOption('atlas-aran');await button('修改彼方称号').click();await page.getByLabel('彼方称号',{exact:true}).fill('今天只想摸鱼');await shot('03-title-editor');await button('保存称号').click();await page.waitForFunction(()=>document.querySelector('.sar-title-editor strong')?.textContent==='今天只想摸鱼');
     await button('修改彼方称号').click();await page.getByLabel('彼方称号',{exact:true}).fill('长'.repeat(13));assert(await button('保存称号').isDisabled());await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog',{name:'随身仓库'}).count(),1);
@@ -58,14 +46,14 @@ try{
     await button('返回活动室').click();assert.equal(await page.locator('[data-actor-id="user"] .sar-room-person__title').count(),0);
     await page.reload();await enter();assert.equal(await page.locator('[data-actor-id="atlas-aran"] .sar-room-person__title').innerText(),'今天只想摸鱼');
     await atlas();await shot('04-atlas-overview');
-    const state=await page.evaluate(()=>JSON.parse(window.render_game_to_text()));assert.equal(state.mode,'sar-collection');assert.deepEqual(state.progress.map(p=>p.collected),[1,2,4,3]);
+    assert.deepEqual(await page.locator('.sar-collection-categories [role="progressbar"]').evaluateAll(nodes=>nodes.map(n=>Number(n.getAttribute('aria-valuenow')))),[1,2,4,3]);
     await page.getByRole('button',{name:/^芯片图鉴 ·/}).click();await shot('05-chips');
-    assert.equal(await page.locator('.sar-collection-item').count(),12);await button('下一页图鉴').click();assert.equal((await page.evaluate(()=>JSON.parse(window.render_game_to_text()))).page,2);
+    assert.equal(await page.locator('.sar-collection-item').count(),12);await button('下一页图鉴').click();assert.match(await page.locator('.sar-collection-pages span').innerText(),/^2 \//);
     await page.getByRole('combobox',{name:'图鉴收录状态'}).selectOption('collected');assert.equal(await page.locator('.sar-collection-item').count(),4);
     await page.getByRole('searchbox',{name:'搜索图鉴'}).fill('肯定不存在的芯片');assert.equal(await page.locator('.sar-collection-item').count(),0);await page.getByRole('searchbox',{name:'搜索图鉴'}).fill('');await page.locator('.sar-collection-item').first().click();await page.locator('.sar-collection-entry').waitFor();await shot('06-chip-detail');
     await page.keyboard.press('Escape');assert.equal(await page.locator('.sar-collection-item').count(),4);await page.keyboard.press('Escape');await page.getByRole('heading',{name:'收集图鉴',exact:true}).waitFor();
     await page.getByRole('button',{name:/^模块图鉴 ·/}).click();await shot('07-modules');await button(`${catalog.consumed.title} · 已收录`).click();assert((await page.locator('.sar-collection-owned').innerText()).includes('当前持有 0 件'));await shot('08-consumed-module');
-    await page.getByRole('combobox',{name:'图鉴主人'}).selectOption('atlas-aran');assert.equal(await page.locator('.sar-collection-entry').count(),0);await page.getByRole('combobox',{name:'图鉴收录状态'}).selectOption('collected');assert.equal(await page.locator('.sar-collection-item').count(),1);assert.equal((await page.evaluate(()=>JSON.parse(window.render_game_to_text()))).ownerId,'atlas-aran');await shot('09-character-modules');
+    await page.getByRole('combobox',{name:'图鉴主人'}).selectOption('atlas-aran');assert.equal(await page.locator('.sar-collection-entry').count(),0);await page.getByRole('combobox',{name:'图鉴收录状态'}).selectOption('collected');assert.equal(await page.locator('.sar-collection-item').count(),1);assert.equal(await page.getByRole('combobox',{name:'图鉴主人'}).inputValue(),'atlas-aran');await shot('09-character-modules');
     await page.getByRole('combobox',{name:'图鉴主人'}).selectOption('atlas-nora');await page.getByRole('combobox',{name:'图鉴收录状态'}).selectOption('collected');assert.equal(await page.locator('.sar-collection-item').count(),0);
     await page.keyboard.press('Escape');await page.getByRole('combobox',{name:'图鉴主人'}).selectOption('user');await page.getByRole('button',{name:/^鱼类图鉴 ·/}).click();await shot('10-fish');await page.keyboard.press('Escape');await page.getByRole('button',{name:/^恐龙图鉴 ·/}).click();await shot('11-dinosaurs');
     await page.setViewportSize({width:320,height:680});await shot('12-small-atlas');await page.keyboard.press('Escape');await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog',{name:'随身仓库'}).count(),1);await page.keyboard.press('Escape');await shot('13-small-room');

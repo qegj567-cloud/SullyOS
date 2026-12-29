@@ -90,6 +90,7 @@ beforeEach(() => {
   delete globalConfig.anthropicMessagesSupported;
   delete globalConfig.anthropicMessagesWorkerUrl;
   delete globalConfig.initializedAt;
+  delete globalConfig.workerBundleVersion;
   localStorage.removeItem(STARTUP_UPDATE_CHECK_STORAGE_KEY);
   forgetAllCredIds();
   reiClient.init.mockReset().mockResolvedValue(undefined);
@@ -134,7 +135,7 @@ it('原生接口只提交给已确认支持且地址一致的 Worker，OpenAI �
 
 it('旧 Worker 的存量内联任务不会被更新成它不支持的原生凭据', async () => {
   const update=vi.spyOn(ActiveMsgClient,'updatePendingTasksRemote');
-  await expect(ActiveMsgClient.refreshCharPendingAiTaskCredentials({char:CHAR,config:{enabled:true,tasks:[]},apiConfig:{...API,baseUrl:'https://api.anthropic.com',apiType:'anthropic'},tasks:[{taskUuid:'legacy',mode:'auto'} as any],remoteTasks:[{uuid:'legacy'}]})).rejects.toThrow('尚未就绪');
+  await expect(ActiveMsgClient.refreshCharPendingAiTaskCredentials({char:CHAR,apiConfig:{...API,baseUrl:'https://api.anthropic.com',apiType:'anthropic'},tasks:[{taskUuid:'legacy',mode:'auto'} as any],remoteTasks:[{uuid:'legacy'}]})).rejects.toThrow('尚未就绪');
   expect(update).not.toHaveBeenCalled();expect(reiClient.putLlmCredentials).not.toHaveBeenCalled();
 });
 
@@ -456,18 +457,18 @@ describe('即时对话的凭据与情绪评估', () => {
 describe('能力探测', () => {
   it('features 有 llm-credentials → 存 true；没有 → 存 false', async () => {
     reiClient.getCapabilities.mockResolvedValue({ serverVersion: '2.6.0-next.17', features: ['llm-credentials'] });
-    await expect(ActiveMsgClient.probeLlmCredentialsSupport()).resolves.toBe(true);
+    await expect(ActiveMsgClient.probeWorkerFeatures()).resolves.toMatchObject({ llmCredentialsSupported: true });
 
     reiClient.getCapabilities.mockResolvedValue({ serverVersion: '2.6.0-next.16', features: ['client-state'] });
-    await expect(ActiveMsgClient.probeLlmCredentialsSupport()).resolves.toBe(false);
+    await expect(ActiveMsgClient.probeWorkerFeatures()).resolves.toMatchObject({ llmCredentialsSupported: false });
   });
 
   it('老 worker 没有这个端点（null）/ 探测抛错 → 一律 false', async () => {
     reiClient.getCapabilities.mockResolvedValue(null);
-    await expect(ActiveMsgClient.probeLlmCredentialsSupport()).resolves.toBe(false);
+    await expect(ActiveMsgClient.probeWorkerFeatures()).resolves.toMatchObject({ llmCredentialsSupported: false });
 
     reiClient.getCapabilities.mockRejectedValue(new Error('offline'));
-    await expect(ActiveMsgClient.probeLlmCredentialsSupport()).resolves.toBe(false);
+    await expect(ActiveMsgClient.probeWorkerFeatures()).resolves.toMatchObject({ llmCredentialsSupported: false });
   });
 });
 
@@ -515,10 +516,26 @@ describe('排程任务的模型参数与本地私聊一致', () => {
     expect(scheduledTask()).not.toHaveProperty('llmExtraBody');
   });
 
+  it('Gemini 指定了推理强度：Worker 会去掉重发才带，旧的或没读到版本的不带，更新后刷新存量任务时补上', async () => {
+    const dialogueApi = { baseUrl: 'https://g.example/v1', apiKey: 'k', model: 'gemini-3.8-flash', reasoningEffort: 'low' };
+    const update = vi.spyOn(ActiveMsgClient, 'updatePendingTasksRemote').mockResolvedValue({ updated: 1, failed: [] });
+    for (const [version, sent] of [[undefined, null], ['2026-12-29', null], ['2026-12-29.1', { reasoning_effort: 'low' }]] as const) {
+      Object.assign(globalConfig, { workerBundleVersion: version, anthropicMessagesWorkerUrl: globalConfig.workerUrl });
+      await schedule(undefined, { ...CHAR, dialogueApi });
+      expect(scheduledTask().llmExtraBody ?? null).toEqual(sent);
+      update.mockClear();
+      await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
+        char: { ...CHAR, dialogueApi }, apiConfig: API,
+        tasks: [{ taskUuid: 'u1', mode: 'auto' } as any], remoteTasks: [{ uuid: 'u1', credRefs: { chat: `char:${CHAR_ID}/chat` } }],
+      });
+      expect(update.mock.calls[0][1]).toMatchObject({ llmExtraBody: sent });
+    }
+  });
+
   it('改了 API 设置后刷新存量任务时，模型参数一起改成新值', async () => {
     const update = vi.spyOn(ActiveMsgClient, 'updatePendingTasksRemote').mockResolvedValue({ updated: 1, failed: [] });
     await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
-      char: { ...CHAR, showThinkingChain: true }, config: CHAR.activeMsg2Config, apiConfig: { ...API, temperature: 0.3, maxTokens: 4000 },
+      char: { ...CHAR, showThinkingChain: true }, apiConfig: { ...API, temperature: 0.3, maxTokens: 4000 },
       tasks: [{ taskUuid: 'u1', mode: 'auto' } as any], remoteTasks: [{ uuid: 'u1', credRefs: { chat: `char:${CHAR_ID}/chat` } }],
     });
     expect(update.mock.calls[0][1]).toMatchObject({
@@ -579,7 +596,7 @@ describe('内联凭据任务的模型名', () => {
     expect(scheduledTask().primaryModel).toBe('claude-sonnet-4-thinking');
     const update = vi.spyOn(ActiveMsgClient, 'updatePendingTasksRemote').mockResolvedValue({ updated: 1, failed: [] });
     await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
-      char: { ...CHAR, showThinkingChain: true, dialogueApi: RELAY }, config: CHAR.activeMsg2Config, apiConfig: API,
+      char: { ...CHAR, showThinkingChain: true, dialogueApi: RELAY }, apiConfig: API,
       tasks: [{ taskUuid: 'u1', mode: 'auto' } as any], remoteTasks: [{ uuid: 'u1' }],
     });
     expect(update.mock.calls[0][1]).toMatchObject({ primaryModel: 'claude-sonnet-4-thinking' });

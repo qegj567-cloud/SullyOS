@@ -9,8 +9,7 @@ export const CanaryBird: React.FC<{
     size?: number;
     mode?: 'fly' | 'idle' | 'still';
     className?: string;
-    style?: React.CSSProperties;
-}> = ({ size = 24, mode = 'still', className = '', style }) => (
+}> = ({ size = 24, mode = 'still', className = '' }) => (
     <svg
         aria-hidden
         viewBox="0 0 40 34"
@@ -18,7 +17,6 @@ export const CanaryBird: React.FC<{
         height={size * 34 / 40}
         data-mode={mode}
         className={`canary-bird ${className}`}
-        style={style}
     >
         <g className="canary-bird-legs" stroke="#EA580C" strokeWidth="1.4" strokeLinecap="round">
             <path d="M17 27.5v4.5m-1.5 0h3M22 27.5v4.5m-1.5 0h3" />
@@ -40,12 +38,10 @@ export const CanaryBird: React.FC<{
 
 /**
  * 「canary」在各国语言里的叫法：canary 是很多人一起试出来的。
- * 加入时这些名字跟着小鸟往上飘，落地时它挨个报一遍。
+ * 加入时这些名字跟着小鸟往上飘。
  */
 export const CANARY_NAMES = [
-    // 前 8 个会飘在加入动画里，挑了不同文字系统的排前面
     '金丝雀', 'Canary', 'カナリア', 'Канарейка', '카나리아', 'Canari', 'كناري', 'Καναρίνι',
-    'Canario', 'Canarino', 'Kanarienvogel', 'Canário', 'Kanarya', 'Kanarek', 'Hoàng yến', 'นกคีรีบูน',
 ];
 /** 落地时挨个报的几个名字，最后停在中文欢迎上。 */
 const ARRIVAL_LINES = ['Canary!', 'カナリア！', 'Canari!', 'Канарейка!', '啾！欢迎来到 canary'];

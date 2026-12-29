@@ -24,7 +24,7 @@ const png = new Blob([Uint8Array.from(Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGM8kRfFgA0wYRUdtBIAPOUBoN377ToAAAAASUVORK5CYII=', 'base64'))], { type: 'image/png' });
 const heart = { pose: 'reaction-heart', label: '画爱心', blob: png };
 const gasp = { pose: 'reaction-huh', label: '疑惑', blob: new Blob([png, '2'], { type: 'image/png' }) };
-const options = { project, sully: false };
+const options = { project };
 const messages = () => DB.getMessagesByCharId(a.id, true);
 const group = { id: 'chibi_stickers_' + a.id, name: '我的专属表情', allowedCharacterIds: [a.id] };
 const next = async () => (await prepareStickerDelivery(a.id))!;
@@ -79,7 +79,7 @@ it('分组已改为角色可用时另建私人分组，并发写入不覆盖旧�
     const shared={...folder,personalOnly:false,allowedCharacterIds:[a.id]};
     await DB.saveEmojiCategory(shared);
     await expect(importSticker({name:'迟到的写入',group:folder.name,read:async()=>gasp.blob},folder,false,
-        new Map(),undefined,{project,pose:gasp.pose,sully:false})).rejects.toThrow('分组已更改');
+        new Map(),{project,pose:gasp.pose})).rejects.toThrow('分组已更改');
     const saves=await Promise.all([0,1].map(()=>installPersonalStickers([heart],project,signal)));
     expect(saves.map(s=>s.added).sort()).toEqual([0,1]);
     const rows=await DB.getEmojis(),groups=await DB.getEmojiCategories();

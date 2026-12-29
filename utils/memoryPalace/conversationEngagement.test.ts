@@ -5,7 +5,6 @@ import {
     advanceConversationEngagement,
     analyzeConversationEngagement,
     clearConversationEngagementState,
-    CONVERSATION_ENGAGEMENT_ENGINE_KEY,
     CONVERSATION_ENGAGEMENT_STORAGE_PREFIX,
     loadConversationEngagementState,
     renderConversationEngagementGuidance,
@@ -236,23 +235,6 @@ describe('M3 v2 Conversation Engagement', () => {
         expect(replacement.analysis.engagementState).toBe('idle');
         expect(replacement.state.activeSubject).toBeUndefined();
         expect(replacement.analysis.shouldGuide).toBe(false);
-    });
-
-    it('keeps the legacy depth engine available as a runtime fallback', async () => {
-        localStorage.setItem(CONVERSATION_ENGAGEMENT_ENGINE_KEY, 'legacy');
-        localStorage.setItem('os_memory_palace_config', JSON.stringify({
-            featureFlags: { deepEngagement: true },
-        }));
-        const trace = await injectMemoryPalace(
-            { id: 'char-engagement', memoryPalaceEnabled: false },
-            [push('user', '请认真分析这个规则背后的逻辑。')],
-            undefined,
-            undefined,
-            { entryPoint: 'chat_app' },
-        );
-
-        expect(trace.deepEngagement?.engine).toBe('legacy_depth');
-        expect(trace.deepEngagement?.status).toBe('observed');
     });
 
     it.each([

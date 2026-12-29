@@ -36,7 +36,6 @@ import { isCompanionPresent, subscribeCompanionPresence } from './companion/pres
 import { buildAwayFireInstruction, readAwayAnchorInfo } from './awayMessagePrompt';
 import { formatFireTimeShort, renderFirePack, type AmsgFirePack } from './amsgFirePack';
 import { browserHolidayCache, deviceTimeZone, getUserHolidayReminder, insertUserHolidayInProfile } from './userHolidays';
-import { renderWorldbookRolls } from './worldbook';
 import { createReplyRun, isReplyAbort } from './chatReplyCancellation';
 import { ActiveMsgStore } from './activeMsgStore';
 import { hasProviderConsent } from './providerConsent';
@@ -432,14 +431,9 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
   // 后处理复用打包时读取的同一份原文。自动归档水位落后时，提前再读一份可能把整段私聊装两次。
   // 仅限这一轮，落库和回连前的 stillWanted 仍然查最新消息。
   let contextMsgs: Message[] = [];
-  const built = await buildFirePack(char, userProfile, groups, realtimeConfig, { all: allEmojis, categories: allCategories }, {
+  const pack = await buildFirePack(char, userProfile, groups, realtimeConfig, { all: allEmojis, categories: allCategories }, {
     proactiveKind, onLocalContext: messages => { contextMsgs = messages; },
   });
-  // 万一模板里带着推迟标记（概率条目等到点再抽），本地这一刻就是「到点」，
-  // 用 Worker 同一个函数当场判一次。整轮（含二轮请求）共用这一次的结果。
-  const pack = Array.isArray(built.worldbookRolls)
-    ? { ...built, template: renderWorldbookRolls(built.template, built.worldbookRolls, undefined, proactiveKind) }
-    : built;
   const timely = await loadLocalTimelyBlocks(char, realtimeConfig, pack, renderAt);
   const toMessages = (instruction: string) => [{
     role: 'user',
@@ -515,7 +509,7 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
           xsecTokenCache: new Map(), noteTitleCache: new Map(), commentUserIdCache: new Map(),
           commentAuthorNameCache: new Map(), commentParentIdCache: new Map(),
         },
-        api: { baseUrl, headers, effectiveApi: { baseUrl, apiKey: api.apiKey, model: api.model, maxTokens: api.maxTokens, reasoningEffort: api.reasoningEffort } },
+        api: { baseUrl, headers, effectiveApi: { baseUrl, model: api.model, maxTokens: api.maxTokens, reasoningEffort: api.reasoningEffort } },
         hooks: { setMessages: notifyProgress, addToast: () => {} },
         instantRender: true,
         messageTimestamp: at,

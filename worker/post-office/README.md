@@ -28,7 +28,7 @@ wrangler deploy
 - **B. 合并进现有 worker**：把 `src/index.ts` 的 `fetch` 逻辑并进你现有的
   worker（按 path 结尾匹配），并绑定 D1 `DB`。
 
-客户端后端地址可在「彼方 → 邮局 → ⚙」里改（默认 `https://bifang.friedsully.com/po`；存着旧地址 `https://noir2.cc.cd/po` 的会自动换成它）。
+客户端后端地址默认为 `https://bifang.friedsully.com/po`（存着旧地址 `https://noir2.cc.cd/po` 的会自动换成它）。
 
 ## 接口
 

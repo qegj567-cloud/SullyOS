@@ -127,7 +127,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
                     }}
                 >
                     {/* 散贴纸 */}
-                    <ScatteredStickers seed={`tracker-${tracker.id}`} count={3} zone="corners" />
+                    <ScatteredStickers seed={`tracker-${tracker.id}`} count={3} />
 
                     <div className="relative z-10 flex items-center gap-3">
                         <div
@@ -189,7 +189,6 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
             {/* 输入 sheet */}
             {openDate && (
                 <TrackerEntrySheet
-                    visible={!!openDate}
                     tracker={tracker}
                     date={openDate}
                     existingEntry={entryByDate[openDate] || null}

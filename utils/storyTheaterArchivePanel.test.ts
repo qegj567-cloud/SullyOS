@@ -8,9 +8,10 @@ import {saveStoryCreationNotes} from './storyTheaterMemoryConversion';
 import {convertStoryArchiveToMemory} from './storyRoleMemoryConversion';
 import {withStoryReceipt} from './storySummaryBoxes';
 import {shareOrDownloadBlob} from './shareExport';
-import {regenerateStoryArchiveSummary,unpackLatestStoryArchive} from './storyTheaterArchive';
+import {regenerateStoryArchiveSummary,regenerateStoryVectorArchive,unpackLatestStoryArchive} from './storyTheaterArchive';
 import {trackEvent} from './analytics';
 import {dismissGeneration} from './generationRuns';
+import {getStoryTask, runStoryTask} from './storyTasks';
 vi.mock('@phosphor-icons/react',()=>({Archive:()=>null,ArrowClockwise:()=>null,ArrowLeft:()=>null,DownloadSimple:()=>null,SpinnerGap:()=>null,X:()=>null,MagnifyingGlass:()=>null}));
 vi.mock('../context/OSContext',()=>({useOS:()=>({characters:[{id:'a',name:'阿泽',memoryPalaceEnabled:true},{id:'b',name:'小北',memoryPalaceEnabled:false}],userProfile:{name:'用户'},apiConfig:{baseUrl:'mock',model:'test'},memoryPalaceConfig:{lightLLM:{baseUrl:'mock',model:'test'},embedding:{}},addToast:vi.fn()})}));
 vi.mock('../components/date/story/StoryTheaterTheme',()=>({StoryAppearanceButton:()=>null}));
@@ -18,7 +19,7 @@ vi.mock('./storyTheaterMemoryConversion',async original=>({...await original<any
 vi.mock('./storyRoleMemoryConversion',()=>({convertStoryArchiveToMemory:vi.fn()}));
 vi.mock('./shareExport',()=>({shareOrDownloadBlob:vi.fn().mockResolvedValue('downloaded')}));
 vi.mock('./analytics',()=>({trackEvent:vi.fn()}));
-vi.mock('./storyTheaterArchive',async original=>({...await original<any>(),regenerateStoryArchiveSummary:vi.fn(),unpackLatestStoryArchive:vi.fn()}));
+vi.mock('./storyTheaterArchive',async original=>({...await original<any>(),regenerateStoryArchiveSummary:vi.fn(),regenerateStoryVectorArchive:vi.fn(),resolveStoryVectorApis:()=>({embedding:{},llm:{}}),unpackLatestStoryArchive:vi.fn()}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let root:ReturnType<typeof createRoot>,host:HTMLDivElement,entry:StoryTheaterEntry;
 beforeEach(()=>{
@@ -36,7 +37,7 @@ const exportedText=()=>new Promise<string>((resolve,reject)=>{
 });
 const confirmButton=(text:string)=>Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(b=>b.textContent?.trim()===text) as HTMLButtonElement;
 
-function mount(){function App(){const [value,setValue]=useState(entry);return React.createElement(StoryArchivePanel,{entry:value,onUpdated:setValue,onBack:()=>{}});}act(()=>root.render(React.createElement(App)));}
+function mount(){function App(){const [value,setValue]=useState(entry);return React.createElement(StoryArchivePanel,{entry:value,userName:'小明',onUpdated:setValue,onBack:()=>{}});}act(()=>root.render(React.createElement(App)));}
 it('校对拆成的事件独立勾选与导出；共用原文按批拆开',async()=>{
  entry.archives[1].reviewItems=[{id:'dream',storyDate:'梦中',content:'幻境见花。'},{id:'waking',storyDate:'次日',content:'破晓赴约。'}];
  mount();
@@ -133,15 +134,44 @@ it('exposes unpack only on the latest summary box, respects confirmation cancel,
  await act(async()=>unpackBtn.click());
  await act(async()=>confirmButton('拆开还原').click());
  expect(unpackLatestStoryArchive).toHaveBeenCalledWith('story','two');
- expect(trackEvent).toHaveBeenCalledWith('拆开剧情事件盒',{入口:'事件盒页',结果:'成功'});
+ expect(trackEvent).toHaveBeenCalledWith('拆开剧情事件盒',{入口:'事件盒页',类型:'事件盒',结果:'成功'});
  expect(host.querySelector('[aria-label="拆开事件盒 2"]')).toBeNull();
  expect(host.querySelector('[aria-label="拆开事件盒 1"]')).not.toBeNull();
 });
-it('hides unpack and explains why when a vector archive batch follows the last summary box',()=>{
- entry.archives.push({id:'vec',strategy:'vector',fromMessageId:10,toMessageId:14,messageCount:5,createdAt:3});
+it('最新一批是独立向量时可拆开，更早的事件盒需等它拆开；条目删空也能重新总结',async()=>{
+ entry.archives.push({id:'vec',strategy:'vector',memoryNodeIds:['gone'],fromMessageId:10,toMessageId:14,messageCount:5,createdAt:3});
  mount();
  expect(host.querySelector('[aria-label="拆开事件盒 2"]')).toBeNull();
- expect(host.textContent).toContain('其后还有一批独立向量归档');
+ expect(host.querySelector('[aria-label="拆开向量批次 1"]')).not.toBeNull();
+ expect(host.querySelector<HTMLButtonElement>('[aria-label="重新总结向量批次 1"]')!.disabled).toBe(false);
+ expect(host.querySelector<HTMLInputElement>('[aria-label="选择向量批次 1"]')!.disabled).toBe(false);
+ act(()=>host.querySelector<HTMLInputElement>('[aria-label="选择向量批次 1"]')!.click());
+ expect(button('写创作纪念').disabled).toBe(true);
+ act(()=>button('转为角色记忆').click());
+ chooseRecipient('a');
+ expect(host.querySelector<HTMLInputElement>('[aria-label="选择向量批次 1"]')!.checked).toBe(false);
+ expect(host.querySelector('[aria-label="向量批次 1 记忆日期"]')).toBeNull();
+ expect(button('一键转为角色记忆').disabled).toBe(true);
+});
+it('多批重新总结逐批保存，中途失败时保留已完成的，重试只处理剩余批次',async()=>{
+ entry.archives.push({id:'vec',strategy:'vector',memoryNodeIds:['n'],fromMessageId:10,toMessageId:14,messageCount:5,createdAt:3});
+ const saved={...entry,archives:entry.archives.map(b=>b.id==='two'?{...b,summary:'第二幕新摘要'}:b)};
+ vi.mocked(regenerateStoryArchiveSummary).mockResolvedValueOnce(saved);
+ vi.mocked(regenerateStoryVectorArchive).mockRejectedValueOnce(new Error('HTTP 429')).mockResolvedValueOnce(saved);
+ mount();
+ for(const label of ['选择事件盒 2','选择向量批次 1'])act(()=>host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!.click());
+ await act(async()=>(Array.from(host.querySelectorAll('footer button')).find(b=>b.textContent==='重新总结') as HTMLButtonElement).click());
+ expect(document.body.textContent).toContain('重新总结选中的 2 批？');
+ await act(async()=>confirmButton('重新总结').click());
+ expect(host.textContent).toContain('第二幕新摘要');
+ expect(host.textContent).toContain('已重新总结 1 批，其余未变更');
+ expect(host.querySelector('[role="alert"]')).not.toBeNull();
+ expect(host.querySelector<HTMLInputElement>('[aria-label="选择事件盒 2"]')!.checked).toBe(false);
+ expect(host.querySelector<HTMLInputElement>('[aria-label="选择向量批次 1"]')!.checked).toBe(true);
+ await act(async()=>button('重试').click());
+ expect(regenerateStoryArchiveSummary).toHaveBeenCalledTimes(1);
+ expect(regenerateStoryVectorArchive).toHaveBeenCalledTimes(2);
+ expect(vi.mocked(regenerateStoryVectorArchive).mock.calls[1].slice(0,3)).toEqual(['story','vec',{embedding:{},llm:{},userName:'小明'}]);
 });
 it('停止创作纪念，取消向量化并保留选择和草稿',async()=>{
  vi.mocked(saveStoryCreationNotes).mockImplementationOnce(()=>new Promise(()=>{}));
@@ -180,6 +210,43 @@ function saveConversion(options: Parameters<typeof convertStoryArchiveToMemory>[
         ? withStoryReceipt(batch, source.reviewItemId, recipient.id, 'memory', receipt) : batch) };
     return Promise.resolve({ entry, receipt, alreadyConverted: false });
 }
+
+it('重新总结占用时先处理冲突，转为角色记忆期间也保护当前剧情的归档', async () => {
+    const controller = new AbortController();
+    let finish!: () => void;
+    const rewriting = runStoryTask('story', { kind: 'regenerate', label: '重新总结归档', stop: () => controller.abort() },
+        () => new Promise<void>(resolve => {
+            finish = resolve;
+            controller.signal.addEventListener('abort', () => resolve(), { once: true });
+        }));
+    try {
+        mount();
+        act(() => host.querySelector<HTMLInputElement>('[aria-label="选择事件盒 1"]')!.click());
+        act(() => button('转为角色记忆').click());
+        chooseRecipient('a');
+        setDate('事件盒 1', '2018-06-12');
+        await act(async () => button('一键转为角色记忆').click());
+        expect(document.body.textContent).toContain('正在重新总结归档');
+        await act(async () => confirmButton('继续等待').click());
+        expect(convertMock).not.toHaveBeenCalled();
+        expect(controller.signal.aborted).toBe(false);
+
+        convertMock.mockImplementationOnce(async options => {
+            expect(getStoryTask('story')).toMatchObject({ kind: 'roleMemory', signal: options.signal });
+            await expect(runStoryTask('story', { kind: 'floors', label: '拆开归档' }, async () => {})).rejects.toThrow('正在转为角色记忆');
+            return saveConversion(options);
+        });
+        await act(async () => button('一键转为角色记忆').click());
+        await act(async () => confirmButton('停止').click());
+        expect(controller.signal.aborted).toBe(true);
+        expect(convertMock).toHaveBeenCalledTimes(1);
+        expect(host.textContent).toContain('已转为真实往事 · 2018-06-12');
+        expect(getStoryTask('story')).toBeUndefined();
+    } finally {
+        finish();
+        await rewriting;
+    }
+});
 
 it.each(['失败', '停止'])('批量在第二盒%s后保留日期，未开宫殿也可只续跑剩余项', async outcome => {
     convertMock.mockImplementationOnce(saveConversion);

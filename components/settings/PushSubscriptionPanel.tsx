@@ -50,9 +50,7 @@ import {
 
 interface PushSubscriptionPanelProps {
   addToast: (message: string, type?: 'success' | 'error' | 'info') => void;
-  onOpenSettings?: () => void;
   active?: boolean;
-  workspace?: boolean;
   /** 接在状态行后面、同一张卡片里的内容（通知页放「常见问题」）。 */
   children?: React.ReactNode;
   testResult?: 'idle' | 'sending' | 'sent' | 'failed';
@@ -94,7 +92,7 @@ const REGISTRATION_TEXT: Record<AmsgPushRegistrationState, { value: string; bad:
   matched: { value: '已登记（此设备）', bad: false },
 };
 
-const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast, onOpenSettings, active = true, workspace = false, testResult, children }) => {
+const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast, active = true, testResult, children }) => {
   const native = detectCapacitorNative();
   const [nativeStatus, setNativeStatus] = useState<ActiveMsg2PushStatus | null>(null);
   const [readError, setReadError] = useState('');
@@ -213,19 +211,9 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
   const handleCatchUp = async () => {
     setCatchingUp(true);
     try {
-      const { written, scanned, stale } = await catchUpMissedPushesManually();
+      const { written, scanned } = await catchUpMissedPushesManually();
       if (written > 0) {
-        // 补回来了，但同一趟里还有超窗的——两件事都得说，不然用户以为全找回来了。
-        addToast(
-          stale > 0
-            ? `已补收 ${written} 条消息，请在聊天中查看。另有 ${stale} 条超过两天，无法恢复。`
-            : `已补收 ${written} 条消息，请在聊天中查看。`,
-          'success',
-        );
-      } else if (stale > 0) {
-        // 有本该收到的消息、但全都过了两天：说清楚是「丢了」不是「没有」——这是用户
-        // 唯一一次知道这件事的机会，含糊过去他会以为链路是好的。
-        addToast(`有 ${stale} 条消息超过两天未能收到，已无法恢复。`, 'error');
+        addToast(`已补收 ${written} 条消息，请在聊天中查看。`, 'success');
       } else if (scanned > 0) {
         // 账本上有行，但没一条是该上屏的聊天内容（思维链、工具请求这些不进聊天流）。
         addToast('云端暂存中没有未收到的聊天消息。', 'info');
@@ -272,7 +260,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
   const content = (
     <>
         <div className={CARD_HEADER_CLASS}>
-          <h4 className={CARD_TITLE_CLASS}>{workspace ? '设备与状态' : '链路状态'}</h4>
+          <h4 className={CARD_TITLE_CLASS}>设备与状态</h4>
           <button
             type="button"
             onClick={() => {
@@ -281,7 +269,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
                 permission: browser.permission,
                 subscription: !browser.endpoint ? 'none' : browser.endpointDead ? 'dead' : 'active',
                 swState: browser.swState === 'activated' ? 'activated' : browser.swState === 'none' ? 'none' : 'other',
-                platform: browser.capacitorNative ? 'capacitor_native' : browser.iosNeedsPwa ? 'ios_needs_pwa' : 'normal',
+                platform: browser.iosNeedsPwa ? 'ios_needs_pwa' : 'normal',
                 registration,
                 // 「接口全在但这台设备就是建不出订阅」的唯一可见出口。取的是共用层那个
                 // 固定枚举，不含报错原文。
@@ -397,13 +385,9 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               <div className={DANGER_NOTE_CLASS}>
                 <p className="font-semibold mb-1">推送被退回</p>
                 <p>{deliveryVerdict.what}。</p>
-                {/* 这段解释只在坐实了的时候说：warn 那档是 Worker 问不到，上面几行本来
-                    就红着，再说一句「上面都没问题」只会自相矛盾。 */}
-                {deliveryVerdict.level === 'bad' && (
-                  <p className="mt-1.5 pt-1.5 border-t border-red-200">
-                    以上各项<b>均正常</b>，但此订阅已在推送服务侧失效。请点击下方的「重置订阅」重新创建。
-                  </p>
-                )}
+                <p className="mt-1.5 pt-1.5 border-t border-red-200">
+                  以上各项<b>均正常</b>，但此订阅已在推送服务侧失效。请点击下方的「重置订阅」重新创建。
+                </p>
               </div>
             )}
             {registration === 'other-endpoint' && (
@@ -431,14 +415,12 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
         )}
 
       <div className="space-y-3 border-t border-slate-100 py-4">
-        {native && !isThirdParty ? (
-          onOpenSettings && <button type="button" onClick={onOpenSettings} className={MODAL_SECONDARY_BUTTON_CLASS}>打开配置与通知测试</button>
-        ) : <><button
+        {!(native && !isThirdParty) && <><button
           type="button"
-          disabled={globallyPaused || resetting || refreshing || (!isThirdParty && browser?.capacitorNative)}
+          disabled={globallyPaused || resetting || refreshing}
           onClick={() => void handleReset()}
           // 有坏项时是危险按钮（红底），链路全好时只是次要操作
-          className={!(globallyPaused || resetting || refreshing || (!isThirdParty && browser?.capacitorNative)) && (deepMode || (!isThirdParty && browser?.endpointDead) || registrationText.bad || deliveryText.bad)
+          className={!(globallyPaused || resetting || refreshing) && (deepMode || (!isThirdParty && browser?.endpointDead) || registrationText.bad || deliveryText.bad)
             ? MODAL_DANGER_BUTTON_CLASS
             : MODAL_SECONDARY_BUTTON_CLASS}
         >
@@ -451,9 +433,8 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
         </>}
 
         {/* 上面那条链路修好了也追不回已经丢掉的消息——那些还在云端账本上躺着，得有人去拿。
-            平时冷启动和回到前台会自动捞一次，这个按钮是给「我确实少收了东西」的时候用的：
-            它连头一趟的账本存量也当补收处理，而自动那条路会把存量整批销掉（分不清哪些是
-            真丢的、哪些是当时收到了只是老版本不会销账，倒出来就是重放）。 */}
+            平时冷启动和回到前台会自动捞一次，这个按钮是给「我确实少收了东西」的时候用的，
+            不受自动补收的节流限制。 */}
         {workerConfigured && (
           <button
             type="button"
@@ -467,7 +448,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
       </div>
     </>
   );
-  return <section aria-label={workspace ? '设备与状态' : '链路状态'} className={CARD_CLASS}>{content}{children}</section>;
+  return <section aria-label="设备与状态" className={CARD_CLASS}>{content}{children}</section>;
 };
 
 export default PushSubscriptionPanel;

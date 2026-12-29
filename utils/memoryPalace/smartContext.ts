@@ -8,14 +8,13 @@ import { renderInteractionAdaptationGuidance } from './interactionAdaptation';
 import { renderDeepEngagementGuidance, type DeepEngagementAnalysis } from './deepEngagement';
 import {
     renderConversationEngagementGuidance,
-    shouldUseLegacyDeepEngagement,
     type ConversationEngagementAnalysis,
 } from './conversationEngagement';
 
 /** 只在本次请求内传递；不保存到角色，也不把 Trace 上传到云端。 */
 export interface PreparedPalaceRecall extends Pick<CharacterProfile, 'memoryPalaceInjection' | 'roomPlatesInjection'> {
-    trace?: RecallTrace;
-    inputKey?: string;
+    trace: RecallTrace;
+    inputKey: string;
 }
 
 /** 同一份可见历史、角色召回设置和查询才能复用；只保留指纹，不复制原文。 */
@@ -28,7 +27,7 @@ export function palaceRecallInputKey(
     const text = JSON.stringify([
         char.id, char.name, userName || '', queryHint || '', char.memoryPalaceEnabled,
         char.personalityStyle, char.ruminationTendency, char.activeBuffs?.[0]?.name,
-        char.interactionAccommodation, shouldUseLegacyDeepEngagement(),
+        char.interactionAccommodation,
         // 决策模型配好与否会改变分析结果，开关或换配置后不能复用之前的分析。
         isSmartContextDecisionReady(),
         // 图片/表情虽不进检索文本，仍会改变用户轮次边界，不能从指纹里一起丢掉。
@@ -49,8 +48,6 @@ export function canReusePalaceRecall(
 ): prepared is PreparedPalaceRecall {
     if (!prepared) return false;
     const runtime = readRecallRuntimeSnapshot();
-    // 兼容只带两段正文的旧内部调用；启用智能语境时必须有本轮完整分析。
-    if (!prepared.trace) return !Object.values(runtime.featureFlagsSnapshot).some(Boolean);
     // 普通请求按当前用户轮分析，主动消息会回看最后一轮真实用户发言。
     // 原请求已经以角色回复/主动提示收尾时，分析范围不同，不能沿用它的无信号结果。
     const lastConversationMessage = [...messages].reverse().find(m => m.role !== 'system');

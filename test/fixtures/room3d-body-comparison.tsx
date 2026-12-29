@@ -16,7 +16,6 @@ import {diningPreset} from '../../apps/room3d/dining.js';
 import {setBoundary} from '../../apps/room3d/topology.js';
 import {bathroomHome} from './bathroom-layout.js';
 import {testCharacter} from './room3d-test-character';
-import {APPROVED_ROOM_WALK_ID} from '../../apps/room3d/chibi/approvedRoomWalk';
 import '../../apps/room3d/editor.css';
 import './room3d-body-comparison.css';
 const rooms=[['living','客厅'],['bedroom','卧室'],['study','书房'],['kitchen','厨房'],['bathroom','浴室'],['motion','动作练习区'],['race','赛车'],['rhythm','圆环音游'],['dining','餐桌'],['plush','玩偶'],['beds','旧床验收'],['seats','座椅验收']];
@@ -53,7 +52,7 @@ function Comparison(){
     else e.setComparisonVisitors(visitors.map((visitor,i)=>({id:ids[i],label:labels[i],visitor})),activeRef.current);
     owned=true;editor.current=e;actors.current=visitors;
     const w=window as any;w.__homeEditor=e;w.__comparisonVisitors=visitors;
-    w.render_game_to_text=()=>JSON.stringify({character:testCharacter.name,room:kind,walkCandidate:APPROVED_ROOM_WALK_ID,walkSpeed:visitors[1].walkSpeed,...e.inspect()});w.advanceTime=(ms:number)=>e.advanceTime(ms);
+    w.render_game_to_text=()=>JSON.stringify({character:testCharacter.name,room:kind,walkCandidate:'meshy-walk',walkSpeed:visitors[1].walkSpeed,...e.inspect()});w.advanceTime=(ms:number)=>e.advanceTime(ms);
     setBusy(false);setStatus('切换体型，点同一件家具对照动作。');
    }catch(error){release();if(!cancelled){setStatus(`加载失败：${error}`);setBusy(false);console.error(error);}}
   })();

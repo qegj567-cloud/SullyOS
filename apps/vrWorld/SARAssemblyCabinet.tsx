@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useGeneration, useGenerationsSettled } from '../../hooks/useGeneration';
 import GenerationStatus from '../../components/os/GenerationStatus';
 import { BookOpen, CaretLeft, Check, CircleNotch, Eye, Fingerprint, Play, X } from '@phosphor-icons/react';
-import type { APIConfig, CharacterProfile, CharacterGroup, GroupProfile, RealtimeConfig, SARCharacterCabinetNoteMeta, UserProfile } from '../../types';
+import type { APIConfig, CharacterProfile, CharacterGroup, SARCharacterCabinetNoteMeta, UserProfile } from '../../types';
 import TokenImg from '../../components/os/TokenImg';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { DB } from '../../utils/db';
@@ -276,9 +276,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
     characterGroups?: CharacterGroup[];
     apiConfig: APIConfig;
     userProfile: UserProfile;
-    groups: GroupProfile[];
-    realtimeConfig?: RealtimeConfig;
-}> = ({ onClose, characters, characterGroups = [], apiConfig, userProfile, groups, realtimeConfig }) => {
+}> = ({ onClose, characters, characterGroups = [], apiConfig, userProfile }) => {
     const [view, setView] = useState<CabinetView>('cards');
     const [shelf, setShelf] = useState<CabinetShelf>('mine');
     const [selectedCharId, setSelectedCharId] = useState(lastForge?.charId || characters[0]?.id || '');
@@ -374,32 +372,6 @@ export const SARAssemblyCabinetOverlay: React.FC<{
         if (!characters.some(char => char.id === selectedCharId)) setSelectedCharId(characters[0]?.id || '');
     }, [characters, selectedCharId]);
 
-    useEffect(() => {
-        if (view === 'session') return;
-        const target = window as Window & { render_game_to_text?: () => string; advanceTime?: (ms: number) => void };
-        const renderState = () => JSON.stringify({
-            mode: 'sar-cabinet',
-            coordinateSystem: 'DOM viewport; origin top-left; x right; y down',
-            visualSystem: 'restrained-moonstone-archive',
-            view,
-            shelf,
-            selectedCharacter: characters.find(char => char.id === selectedCharId)?.name || null,
-            userCards: simulationState.cards.filter(card => card.charId === selectedCharId).length,
-            characterNotes: characterNotes.filter(note => note.actorId === selectedCharId).length,
-            activeCard: activeCard?.profile.title || null,
-            activeNote: activeNote?.title || null,
-            notesLoading,
-            surface: view === 'assemble' ? 'machine-dark' : 'archive-light',
-        });
-        const advanceTime = (_ms: number) => { /* DOM 过渡不需要独立时钟 */ };
-        target.render_game_to_text = renderState;
-        target.advanceTime = advanceTime;
-        return () => {
-            if (target.render_game_to_text === renderState) delete target.render_game_to_text;
-            if (target.advanceTime === advanceTime) delete target.advanceTime;
-        };
-    }, [view, shelf, characters, selectedCharId, simulationState.cards, characterNotes, activeCard, activeNote, notesLoading, sessionTheme]);
-
     const forge = async () => {
         if (!selectedChar || !variant || !story || loading) return;
         // 上一张还没存上时先处理它，否则新的一张同样存不进去
@@ -407,7 +379,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
         lastForge = { charId: selectedChar.id, variant, story };
         setError('');
         const card = await forging.run('正在编译异世界坐标', async gen => {
-            try { return await forgeSARIdentityCard({ char: selectedChar, variant, story, apiConfig, userProfile, groups, realtimeConfig, gen }); }
+            try { return await forgeSARIdentityCard({ char: selectedChar, variant, story, apiConfig, userProfile, gen }); }
             catch (cause) {
                 if (cause instanceof SARIdentitySaveError) unsavedForge = cause;
                 throw cause;

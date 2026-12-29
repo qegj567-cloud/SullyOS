@@ -562,8 +562,6 @@ export interface RemoteTaskProjection {
   messageSubtype?: string;
   recurrenceType?: string;
   nextSendAt?: string;
-  /** 远端行上的重试计数（旧 worker 不投影这字段 → undefined）。 */
-  retryCount?: number;
 }
 
 /**

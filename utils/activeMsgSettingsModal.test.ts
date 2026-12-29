@@ -51,7 +51,6 @@ const subscribedPush = {
   supported: true,
   permission: 'granted',
   hasSubscription: true,
-  vapidConfigured: false,
   transport: 'web-push',
 };
 
@@ -72,6 +71,7 @@ async function render(open = true, workspaceSection?: 'features' | 'overview', e
       onClose,
       addToast: vi.fn(),
       realtimeConfig: {} as RealtimeConfig,
+      onToggleGlobalEnabled: vi.fn(),
       workspaceSection,
       ...extra,
     }));
@@ -485,7 +485,7 @@ describe('主动消息 2.0 配置入口', () => {
     ios.on = true;
     vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
     client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1, pushMode: 'web-push' });
-    client.getPushStatus.mockResolvedValue({ supported: true, permission: 'default', hasSubscription: false, vapidConfigured: true, transport: 'apns', localEndpoint: null });
+    client.getPushStatus.mockResolvedValue({ supported: true, permission: 'default', hasSubscription: false, transport: 'apns', localEndpoint: null });
     await render(); await click('通知设置');
     const system = host.querySelector<HTMLInputElement>('input[aria-label="系统推送"]')!;
     expect(system.disabled).toBe(false);
@@ -560,7 +560,6 @@ describe('主动消息 2.0 配置入口', () => {
         },
         tick: 'healthy',
         server: { version: '2.6.0-next.36', featureCount: 27 },
-        vapidPublicKey: 'test-public-key',
       },
     });
     await render();

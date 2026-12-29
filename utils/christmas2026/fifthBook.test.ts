@@ -3,7 +3,7 @@ import type { CharacterProfile, SpecialMomentRecord, UserProfile } from '../../t
 import type { ChristmasReplaySnapshot } from '../../components/events/christmas/ChristmasVigilEvent';
 import { places } from '../../components/events/christmas/fifth/catalog';
 import { sampleShop } from '../../components/events/christmas/fifth/fifthSamples.testdata';
-import { addCompanion, point, recordMark, restoreSheet, strokeLimit, type Drawing } from '../../components/events/christmas/fifth/marks';
+import { point, recordMark, restoreSheet, strokeLimit, type Drawing } from '../../components/events/christmas/fifth/marks';
 import { handSketch } from '../../components/events/christmas/fifth/handArt';
 import { squareBounds } from '../../components/events/christmas/window/glassView';
 import { openBackupZip } from '../backupZipReader';
@@ -24,7 +24,7 @@ const empty: Album = { version: 1, past: [] };
 
 function fixture() {
     const drawing: Drawing = [{ by: 'me', paths: [[point(.01, .75), point(.4, .3), point(.66, .84)]] }];
-    drawing.push(addCompanion(drawing, 340, 420, role.name));
+    drawing.push({ by: 'partner', paths: [[point(.6, .3), point(.7, .45)]] });
     drawing.push(recordMark(handSketch(restoreSheet(drawing), '垂耳兔', 340, squareBounds)));
     const active: Night = {
         ...openMarketNight(lane), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4], failed: [3], issues:{3:{code:'rate',status:429}},

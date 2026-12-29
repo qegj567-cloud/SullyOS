@@ -13,36 +13,30 @@ const NIGHT_POSTCARD = <Postcard ornament="星星" />;
 type Props = {
     onDone: () => void;
     onVisit: () => void;
-    dateKey?: string;
-    preview?: boolean;
 };
 
 export const ChristmasMomentPopup = React.memo(function ChristmasMomentPopup({
     onDone,
     onVisit,
-    dateKey,
-    preview = false,
 }: Props) {
     const titleId = useId();
     const descId = useId();
     const finished = useRef(false);
-    const day = dateKey || getLocalDateKey();
+    const day = getLocalDateKey();
     const isChristmasDay = day === '2026-12-25';
 
     const dialog = useUpdateDialog(onDone, () => {
-        if (!preview) trackEvent('弹出版本更新提醒', version);
+        trackEvent('弹出版本更新提醒', version);
     });
 
     const finish = (action: 'close' | 'visit') => {
         if (finished.current) return;
         finished.current = true;
-        if (!preview) {
-            try { localStorage.setItem(CHRISTMAS_MOMENT_LAUNCH_KEY, '1'); } catch { /* Still dismiss. */ }
-            try {
-                if (action === 'visit') trackEvent('点立刻体验', version);
-                else trackEvent('跳过本次更新说明', version);
-            } catch { /* A tracker failure cannot block the launcher. */ }
-        }
+        try { localStorage.setItem(CHRISTMAS_MOMENT_LAUNCH_KEY, '1'); } catch { /* Still dismiss. */ }
+        try {
+            if (action === 'visit') trackEvent('点立刻体验', version);
+            else trackEvent('跳过本次更新说明', version);
+        } catch { /* A tracker failure cannot block the launcher. */ }
         if (action === 'visit') onVisit();
         else onDone();
     };

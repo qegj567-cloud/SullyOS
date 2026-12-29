@@ -1,11 +1,10 @@
 /**
  * 瑞幸 MCP 工具桥
  *
- * 职责 (与 mcdToolBridge 同构):
+ * 职责:
  * 1. 把 MCP 工具定义 (JSONSchema) 转成 OpenAI function-calling 的 tools 数组
  * 2. 给主对话注入"瑞幸点单服务"的 system 提示词
- * 3. 判定哪些工具属于"终结性"操作 (下单成功后自动结束瑞幸请求)
- * 4. 给前端 LuckinCard 一个"工具结果该渲染成什么卡片"的暗示函数
+ * 3. 给前端 LuckinCard 一个"工具结果该渲染成什么卡片"的暗示函数
  *
  * 工具循环本身写在 useChatAI.ts 里。
  *
@@ -119,7 +118,7 @@ export const luckinToolsToOpenAI = (tools: LuckinToolDef[]): OpenAITool[] => {
 /** 拉工具并转成 OpenAI 兼容格式; 失败返回 null (调用方应跳过工具注入) */
 export const fetchOpenAIToolsForLuckin = async (): Promise<OpenAITool[] | null> => {
     try {
-        const tools = await listLuckinTools(false);
+        const tools = await listLuckinTools();
         if (!tools.length) return null;
         return luckinToolsToOpenAI(tools);
     } catch (e) {
@@ -157,25 +156,9 @@ export const LUCKIN_SYSTEM_PROMPT = `
 ---
 `;
 
-/** 尾部小提醒 (注入在 messages 数组的最后, 主消息之前)。 */
-export const LUCKIN_TAIL_REMINDER = `[瑞幸点单助手 ON · **永远用角色语气给一段文字回复, 别空回**; 工具结果有卡片自动展示, 别复读菜单 / 别画 markdown 表格; 链路: queryShopList → searchProductForMcp(deptId+query) → previewOrder; productId+skuCode 必须成对来自搜索返回, 不要编; amount 整数]`;
-
-// ========== 终结性工具判定 (下单成功后自动结束) ==========
-
-const TERMINAL_TOOL_PATTERNS: RegExp[] = [
-    /^createOrder$/i,
-    /create.*order/i,
-    /下单/i,
-];
-
-export const isTerminalToolCall = (toolName: string, success: boolean): boolean => {
-    if (!success) return false;
-    return TERMINAL_TOOL_PATTERNS.some(p => p.test(toolName));
-};
-
 // ========== 卡片类型暗示 (给前端 LuckinCard 用) ==========
 
-export type LuckinCardKind = 'menu' | 'order' | 'store' | 'coupon' | 'activity' | 'address' | 'cart' | 'generic';
+export type LuckinCardKind = 'menu' | 'order' | 'store' | 'generic';
 
 export const inferCardKind = (toolName: string): LuckinCardKind => {
     const t = toolName || '';
@@ -197,22 +180,6 @@ interface MsgLike {
     timestamp?: number;
     type?: string;
 }
-
-/** 从消息列表推导：当前 chatId 下"瑞幸请求"是否处于激活态 */
-export const isLuckinActivatedInMessages = (messages: MsgLike[]): boolean => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-        const m = messages[i];
-        const meta = m.metadata || {};
-        if (meta.luckinDeactivate) return false;
-        if (meta.luckinActivate) return true;
-        if (m.role === 'user' && typeof m.content === 'string') {
-            const c = m.content.trim();
-            if (c === LUCKIN_DEACTIVATE_TRIGGER) return false;
-            if (c === LUCKIN_ACTIVATE_TRIGGER) return true;
-        }
-    }
-    return false;
-};
 
 // ========== 会话状态沉淀 (真实工具名/字段) ==========
 

@@ -138,14 +138,6 @@ function samplePaletteStrata(
     botStart: number,
     feather: number,
 ): [number, number, number] {
-    if (topEnd <= 0.01) {
-        const k = smoothstep(botStart - feather, botStart + feather, v);
-        return [
-            midRgb[0] + (botRgb[0] - midRgb[0]) * k,
-            midRgb[1] + (botRgb[1] - midRgb[1]) * k,
-            midRgb[2] + (botRgb[2] - midRgb[2]) * k,
-        ];
-    }
     if (v < topEnd + feather) {
         const k = smoothstep(topEnd - feather, topEnd + feather, v);
         return [
@@ -230,7 +222,7 @@ function paintLiquid(
                     }
                 }
             } else if (amount > 0) {
-                // Fallback counter-rotating eddies when stirred via quick button or saved legacy mix.
+                // Fallback counter-rotating eddies when stirred via quick button or saved mix.
                 const ax = u - 0.34;
                 const ay = v - 0.48;
                 const a = 7 * t * Math.exp(-5 * (ax * ax + ay * ay));

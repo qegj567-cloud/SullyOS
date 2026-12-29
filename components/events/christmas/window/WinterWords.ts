@@ -18,7 +18,7 @@ export function openingText(t:Trip,how:Opening){
     const sample=s.sample||say(t,'加急件，内含一只嘴硬的猫。寄件人写了「不急」，已经在门口探头八回。','包裹内只有一条街。请两个人慢慢拆。','特快专递。雪花拒绝排队，本件由收件人亲自签发。','一份夜宵正在寻找两位失主。失主不来，夜宵先走。');
     const plan={wish:s.wish||say(t,'想把纸飞机送到街对面','想给窗上的飞机找个落点','想为这条街办一次像样的首航','想给两个人留个靠窗的好位置'),
         surprise:s.surprise||'柜台藏了一只折好的小纸袋',preference:s.preference||'喜欢靠窗，不擅长包礼物'};
-    return {stage:'sample' as const,opening:how,response:reaction,slip:sample,plan,forecast:s.hook?undefined:'今晚一起画橱窗'};
+    return {stage:'sample' as const,opening:how,response:reaction,slip:sample,plan};
 }
 export function replySlip(t:Trip){
     return say(t,'行，投诉成立。我承认。急的是我。你看看哪条街有店能把「有点想见你」包得不像求救信？',
@@ -56,11 +56,6 @@ export function present(t:Trip){
         '本邮局今日只发行一枚。有一点印歪了，现正式定为限量特征。','镂空的地方可以露出窗外。等会儿拿到街角去看，就是另一种图案了。');
     return {unwrapped:true,returnGift:t.scripts[4]?.returnGift||paper,giftText:t.scripts[4]?.gift||[reaction,
         '一只扁扁的小纸袋打开，里面藏着'+paper+'。',detail].join('\n')};
-}
-export function helloAgain(t:Trip){
-    if(t.round===2)return say(t,'喂，刚刚那位店员又把糖罐碰倒了。\n……等下，这句话我说过吧？你也记得？太好了！我知道下一秒在哪儿接。','杯子落在同一块水印上。有人提前在它下面垫了张纸。\n「再去一趟？有件事想抢在前面。」',
-        '同一列车第二次进站。临时通知，已经知道下一句的乘客，可以抢答。','看见没？那辆车又卡在同一个弯了。走，咱俩挑个地方，赶在他们前面。');
-    return say(t,'糖罐。接住。好，熟练工。\n这回别跑了，我有样东西落柜台了。','又一次。这次把靠窗的位置留给你。','第三次报时。好消息，今晚的路已经不用领队了。','路我记住了。这回咱们抄近道，回窗边坐一会儿。');
 }
 export function arrival(t:Trip,state:Surface){
     const script=t.scripts[5]||{};

@@ -213,8 +213,7 @@ describe('openBackupZip 读 JSZip 写出的包', () => {
             expect(JSON.parse(await reader.file('data.json')!.async('string'))).toEqual({ name: '小明', text: '你好，世界' });
             expect(await reader.file('assets/头像 1.png')!.async('uint8array')).toEqual(png);
             expect(await reader.file('assets/头像 1.png')!.async('base64')).toBe(Buffer.from(png).toString('base64'));
-            const asBlob = await reader.file('assets/表情包/开心.webp')!.async('blob');
-            expect(new Uint8Array(await asBlob.arrayBuffer())).toEqual(png);
+            expect(await reader.file('assets/表情包/开心.webp')!.async('uint8array')).toEqual(png);
             expect(reader.file('assets/头像 1.png')!.uncompressedSize).toBe(png.byteLength);
 
             // 目录项在 files 里、dir 为 true，file() 对它返回 null；遍历写法和 JSZip 的 zip.files 一样。
@@ -369,7 +368,7 @@ describe('openBackupZip 错误分类', () => {
         const error = new RangeError('Array buffer allocation failed');
         const entry = await openFailing(error);
         await expect(entry.async('string')).rejects.toBe(error);
-        await expect(entry.async('blob')).rejects.toBe(error);
+        await expect(entry.async('uint8array')).rejects.toBe(error);
     });
 });
 

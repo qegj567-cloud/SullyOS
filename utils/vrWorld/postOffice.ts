@@ -23,9 +23,6 @@ export const getPostOfficeBase = (): string => {
     try { return migratePostOfficeBase(localStorage.getItem(BASE_KEY) || DEFAULT_BASE); }
     catch { return DEFAULT_BASE; }
 };
-export const setPostOfficeBase = (url: string) => {
-    try { url.trim() ? localStorage.setItem(BASE_KEY, url.trim()) : localStorage.removeItem(BASE_KEY); } catch { /* ignore */ }
-};
 
 export const getDeviceId = (): string => {
     try {
@@ -89,12 +86,8 @@ async function call<T>(path: string, opts: RequestInit & { query?: Record<string
 }
 
 export const PostOffice = {
-    async health(): Promise<boolean> {
-        try { const r = await call<{ ok: boolean }>('/health'); return !!r.ok; } catch { return false; }
-    },
-
     /** 上传待寄出的信，返回服务端分配的 id 列表（笔名自动马赛克） */
-    async uploadLetters(letters: { pen: string; content: string; lang?: string }[]): Promise<string[]> {
+    async uploadLetters(letters: { pen: string; content: string }[]): Promise<string[]> {
         const masked = letters.map(l => ({ ...l, pen: maskPen(l.pen), content: clipContent(l.content) }));
         const r = await call<{ ids: string[] }>('/letters', { method: 'POST', body: JSON.stringify({ device: getDeviceId(), letters: masked }) });
         return r.ids || [];

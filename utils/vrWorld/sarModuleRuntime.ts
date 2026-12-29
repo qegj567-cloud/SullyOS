@@ -345,6 +345,3 @@ export const resolveSARModuleSpeechSource = (
     const surface = message.metadata?.sarModuleSurface?.surface;
     return typeof surface === 'string' && surface.trim() ? surface.trim() : message.content;
 };
-
-export const SAR_MODULE_SUMMARY_NOTE =
-    '本条 content 是真实/规范语义；当 metadata.sarModuleSurface 存在时，它只是 SAR 临时模块造成的界面外显，不代表真实内心、事实、永久人格、长期偏好或关系变化。';

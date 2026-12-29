@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
     RealtimeContextManager,
-    fetchOpenMeteoWeather,
     defaultRealtimeConfig,
     type RealtimeConfig,
 } from './realtimeContext';
+import { fetchOpenMeteoWeather } from './realtimeWorldCore';
 
 // 有 OWM key 时优先使用 OWM，免费源按用户偏好选择，默认 wttr.in。
 // Open-Meteo 路径 = geocoding（中文城市名 → 坐标）+ forecast（WMO code → 中文描述）。

@@ -1,7 +1,7 @@
 /**
  * 思考链参数（thinking / reasoning_effort）能不能和 tools 一起发。
  *
- * 背景：Gemini 兼容层收到 thinking 参数 + tools 会直接 400 INVALID_ARGUMENT，
+ * 背景：有的 Gemini 兼容接口收到 thinking 参数 + tools 会直接 400 INVALID_ARGUMENT，
  * 表现是「开了思考链的角色一用工具就报错，换个没开思考链的角色就好」。
  *
  * 两类工具的处理不一样：
@@ -20,11 +20,26 @@ export const modelRejectsThinkingWithTools = (model: string): boolean =>
   /gemini/i.test(model || '');
 
 /**
- * 指定推理强度时，这个模型会不会因为请求里带着工具而打回。除了上面那些，OpenAI 从 GPT-5.4 起
- * /chat/completions 带工具时 reasoning_effort 只能是 none。强度为「自动」时不看这一条。
+ * 用户指定了推理强度，这一轮又带着工具时，要不要放弃强度。强度为「自动」时不看这一条。
+ *  - Gemini 一律照发：强度是用户亲手选的，悄悄不发就等于设置失效。少数接口不收，由公共网络出口
+ *    去掉强度重发（thinkingCompat.ts）。例外是交给旧 Worker 的请求：它认不出笼统的拒收，不会重发，
+ *    整条主动消息会失败，所以让步。
+ *  - 点单、MCP：其余模型让步。
+ *  - 主动消息 2.0 的常驻工具：只有 GPT-5.4 起的 OpenAI 模型让步，它们在 /chat/completions 带工具时
+ *    reasoning_effort 只能是 none。
  */
-export const modelRejectsEffortWithTools = (model: string): boolean =>
-  modelRejectsThinkingWithTools(model) || /\bgpt-?(?:5\.(?:[4-9]|\d\d)|[6-9])/i.test(model || '');
+export const effortBlockedByTools = (input: {
+  model: string;
+  /** 点单 / MCP，或应用自己给请求带了工具。 */
+  toolModeActive: boolean;
+  amsg2ToolsInjected?: boolean;
+  /** 这一轮交给不会去掉强度重发的旧 Worker（activeMsgClient 的 workerRetriesRejectedEffort）。 */
+  staleWorker?: boolean;
+}): boolean => {
+  if (/gemini/i.test(input.model)) return !!input.staleWorker && (input.toolModeActive || !!input.amsg2ToolsInjected);
+  return input.toolModeActive
+    || (!!input.amsg2ToolsInjected && /\bgpt-?(?:5\.(?:[4-9]|\d\d)|[6-9])/i.test(input.model));
+};
 
 export const shouldSendThinkingParams = (input: {
   /** 用户在角色设置里开的「思考过程展示」。 */

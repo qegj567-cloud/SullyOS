@@ -43,7 +43,8 @@ try{
  // Exercise the real furniture shelf, including resuming the original placement after download.
  await context.unrouteAll();
  await page.evaluate(async()=>{
-  const packs=await import('/apps/room3d/resourcePacks.ts');await packs.removeResourcePack('halloween-furniture');
+  const {RESOURCE_PACK_DB}=await import('/apps/room3d/resourcePacks.ts');
+  await new Promise((resolve,reject)=>{const request=indexedDB.deleteDatabase(RESOURCE_PACK_DB);request.onsuccess=resolve;request.onerror=()=>reject(request.error);});
   await import('/apps/room3d/editor.css');
   const {mountHomeEditor}=await import('/apps/room3d/editor.js'),{createHome}=await import('/apps/room3d/model.js');
   const catalog=await fetch('/room3d/catalog.json').then(r=>r.json()),home=createHome(catalog);home.rooms[0].items=[];
@@ -58,7 +59,6 @@ try{
  await page.waitForFunction(()=>window.__packEditor.getState().rooms[0].items.some(i=>i.assetId==='halloween_pumpkin_armchair'));
  await page.evaluate(()=>{window.__packEditor.dispose();document.querySelector('#pack-editor-test').remove();});
  await page.evaluate(async()=>{
-  const packs=await import('/apps/room3d/resourcePacks.ts');await packs.removeResourcePack('halloween-wardrobe');
   const reactModule=await import('/node_modules/.vite/deps/react.js'),domModule=await import('/node_modules/.vite/deps/react-dom_client.js'),{WardrobePicker}=await import('/experiments/chibi/WardrobePicker.tsx');
   const React=reactModule.default??reactModule,{createRoot}=domModule.default??domModule;
   const host=document.createElement('div');host.id='pack-wardrobe-test';host.style.cssText='position:fixed;inset:0;background:white;z-index:10;overflow:auto';document.body.append(host);

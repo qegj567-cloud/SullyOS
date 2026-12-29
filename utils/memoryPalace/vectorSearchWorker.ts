@@ -11,15 +11,14 @@
  */
 
 self.onmessage = (e: MessageEvent) => {
-    const { requestId, queryVector, vectors, threshold, topK } = e.data as {
+    const { requestId, queryVector: qv, vectors, threshold, topK } = e.data as {
         requestId: number;
-        queryVector: number[] | Float32Array;
-        vectors: { memoryId: string; vector: number[] | Float32Array }[];
+        queryVector: Float32Array;
+        vectors: { memoryId: string; vector: Float32Array }[];
         threshold: number;
         topK: number;
     };
 
-    const qv = queryVector instanceof Float32Array ? queryVector : new Float32Array(queryVector);
     const qLen = qv.length;
 
     // Pre-compute query norm
@@ -34,17 +33,8 @@ self.onmessage = (e: MessageEvent) => {
 
     const scored: { memoryId: string; similarity: number }[] = [];
 
-    // Decode any of (Float32Array / Uint8Array of float32 bytes / number[]) into
-    // a Float32Array. Worker can't import shared utils without a build step, so
-    // this is inlined.
-    const decode = (v: any): Float32Array => {
-        if (v instanceof Float32Array) return v;
-        if (v instanceof Uint8Array) return new Float32Array(v.buffer, v.byteOffset, v.byteLength >>> 2);
-        return new Float32Array(v);
-    };
-
     for (const entry of vectors) {
-        const bv = decode(entry.vector);
+        const bv = entry.vector;
 
         // Inline cosine similarity with loop unrolling
         let dot = 0, bNorm = 0;

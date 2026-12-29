@@ -21,7 +21,11 @@ vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, IS_PACKAGED_APP: false,
 import AppMarketApp from '../../apps/AppMarketApp';
 import { handleLocalBack } from '../localBackHandlers';
 import { CUSTOM_APP_CATALOG_KEY } from './catalog';
+import { privateLocalExcluded } from '../userSpaceBackup';
+import { isSharedSpaceKey } from '../userSpaces';
 import { installCustomApp } from './installed';
+import { CUSTOM_APP_MARKET_BLOCKED_KEY } from './marketBlock';
+import { CUSTOM_APP_REVIEW_DISCLAIMER } from './review';
 import { CustomAppLinkError, fetchReviewedCustomAppPackage } from './installLink';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -166,6 +170,146 @@ describe('首页', () => {
     await open({ v: 1, apps: filler });
     expect(page().querySelector('input[type=search]')).toBeNull();
   });
+});
+
+describe('屏蔽', () => {
+  const row = (name: string) => [...page().querySelectorAll('ul button')].find((item) => item.textContent!.startsWith(name))!;
+  const pointer = (target: Element, type: string, init: MouseEventInit = {}) => act(async () => {
+    target.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }), { pointerId: 1, pointerType: 'touch', isPrimary: true }));
+  });
+  /** 手指按住再松开，中途可以先移动；松手后浏览器补的那次点击落在当时手指底下的东西上，确认框弹出来了就是它的按钮。 */
+  const press = async (target: Element, move = 0) => {
+    vi.useFakeTimers();
+    try {
+      await pointer(target, 'pointerdown');
+      if (move) await pointer(target, 'pointermove', { clientY: move });
+      await act(async () => { vi.advanceTimersByTime(700); });
+      await pointer(target, 'pointerup');
+      await pointer(button('屏蔽') ?? target, 'click');
+    } finally { vi.useRealTimers(); }
+  };
+  const detailOpen = () => !!page().querySelector('.absolute h1');
+  const stored = () => JSON.parse(localStorage.getItem(CUSTOM_APP_MARKET_BLOCKED_KEY) ?? '[]');
+
+  it('长按后确认：各处都不再出现，重开仍然屏蔽；取消屏蔽后回来', async () => {
+    local.apps = [{ id: 'com.example.app9', fingerprint: fp('f'), version: '1.0', source: 'reviewed', disabled: false }];
+    await open({ v: 1, apps: [...filler, entry('app10', 'd')] });
+    expect(text()).toContain('可更新');
+    await press(row('app9'));
+    // 松手带出来的点击不能直接点中「屏蔽」
+    expect(stored()).toEqual([]);
+    expect(text()).toContain('屏蔽「app9」？');
+    await click('屏蔽');
+    expect(stored()).toEqual(['com.example.app9']);
+    expect(text()).not.toMatch(/app9|可更新/);
+    act(() => root.unmount());
+    root = createRoot(page());
+    await open({ v: 1, apps: [...filler, entry('app10', 'd')] });
+    expect(text()).not.toContain('app9');
+    await click('已屏蔽的 App（1 个）');
+    await click('取消屏蔽app9');
+    expect(text()).toContain('暂无已屏蔽的 App');
+    await act(async () => { handleLocalBack(); });
+    expect(stored()).toEqual([]);
+    expect(button('更新app9')).toBeTruthy();
+    expect(text()).not.toContain('已屏蔽');
+  });
+
+  it('按住时滚动不算长按；取消确认不屏蔽；右键同样能屏蔽', async () => {
+    await open({ v: 1, apps: filler });
+    await press(row('app9'), 40);
+    expect(text()).not.toContain('屏蔽「');
+    await act(async () => { handleLocalBack(); });
+    await pointer(row('app9'), 'contextmenu', { button: 2 });
+    expect(text()).toContain('屏蔽「app9」？');
+    await click('取消');
+    expect(stored()).toEqual([]);
+    expect(button('获取app9')).toBeTruthy();
+    await show('app9');
+    expect(detailOpen()).toBe(true);
+  });
+
+  it('从详情页屏蔽：关掉它的详情页，同一作者的列表里也没有；正在下载的停下', async () => {
+    const authorKey = '0a'.repeat(16);
+    let signal: AbortSignal | undefined;
+    download.mockImplementation((_, given) => { signal = given; return new Promise(() => {}); });
+    await open({ v: 1, apps: [entry('日记', 'a', { authorKey }), entry('手账', 'b', { authorKey })] });
+    await show('手账');
+    await act(async () => { page().querySelector('.absolute li button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    await act(async () => { page().querySelector<HTMLButtonElement>('.absolute:not(.invisible) [aria-label="获取日记"]')!.click(); });
+    await act(async () => { [...page().querySelectorAll<HTMLButtonElement>('.absolute:not(.invisible) button')].find((item) => item.textContent === '屏蔽此 App')!.click(); });
+    await click('屏蔽');
+    expect(signal!.aborted).toBe(true);
+    expect(page().querySelector('.absolute h1')!.textContent).toBe('手账');
+    expect(text()).not.toMatch(/日记|同一作者/);
+  });
+
+  it('确认框开着时下载完了：屏蔽后安装页一起关掉；屏蔽别的 App 不打断下载', async () => {
+    let finish!: (value: any) => void;
+    let signal: AbortSignal | undefined;
+    download.mockImplementation((_, given) => { signal = given; return new Promise((resolve) => { finish = resolve; }); });
+    await open({ v: 1, apps: filler });
+    await click('获取app9');
+    await press(row('app8'));
+    await click('屏蔽');
+    expect(signal!.aborted).toBe(false);
+    await press(row('app9'));
+    await act(async () => finish({ manifest: { id: 'com.example.app9', name: 'app9', version: '2.0', author: '小明', description: '', api: 1, permissions: [], modelPurposes: [] }, code: '', icon: '' }));
+    expect(text()).toContain('安装 App');
+    await click('屏蔽');
+    expect(text()).not.toContain('安装 App');
+    expect(stored()).toEqual(['com.example.app9', 'com.example.app8']);
+  });
+
+  it('带敏感标签的屏蔽后不算进个数；iOS 包里已屏蔽列表也不列', async () => {
+    localStorage.setItem(CUSTOM_APP_MARKET_BLOCKED_KEY, JSON.stringify([restricted.appId]));
+    const catalog = { v: 1, apps: filler, restrictedApps: [restricted] };
+    await open(catalog);
+    expect(text()).not.toContain('敏感内容');
+    expect(button('已屏蔽的 App（1 个）')).toBeTruthy();
+    act(() => root.unmount());
+    root = createRoot(page());
+    pack.missing = ['restrictedCustomApps'];
+    await open(catalog);
+    expect(text()).not.toContain('已屏蔽');
+  });
+
+  it('存不下时提示保存失败，App 仍然列着，原因进日志', async () => {
+    await open({ v: 1, apps: filler });
+    const full = new Error('QuotaExceededError');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw full; });
+    try {
+      await press(row('app9'));
+      await click('屏蔽');
+    } finally { setItem.mockRestore(); }
+    expect(os.addToast).toHaveBeenCalledWith('保存失败，请稍后再试', 'error');
+    expect(vi.mocked(console.warn).mock.calls.some((call) => call.includes(full))).toBe(true);
+    expect(button('获取app9')).toBeTruthy();
+  });
+
+  it('屏蔽列表按用户空间各存一份，进备份', () => {
+    expect(isSharedSpaceKey(CUSTOM_APP_MARKET_BLOCKED_KEY)).toBe(false);
+    expect(privateLocalExcluded(CUSTOM_APP_MARKET_BLOCKED_KEY)).toBe(false);
+  });
+});
+
+it('审核声明：市场底部写着；过审的安装页写声明，没过审的写未经审核', async () => {
+  const pkg = { manifest: { id: 'com.example.app9', name: 'app9', version: '2.0', author: '小明', description: '', api: 1, permissions: [], modelPurposes: [] }, code: '', icon: '' } as any;
+  download.mockResolvedValue(pkg);
+  await open({ v: 1, apps: filler });
+  expect(text()).toContain(CUSTOM_APP_REVIEW_DISCLAIMER);
+  await click('获取app9');
+  const install = () => page().querySelector('.absolute')!.textContent!;
+  expect(install()).toContain('此 App 未经审核。');
+  expect(install()).not.toContain(CUSTOM_APP_REVIEW_DISCLAIMER);
+  act(() => root.unmount());
+  root = createRoot(page());
+  const { customAppFingerprint, CUSTOM_APP_REVIEW_LIST_KEY } = { ...await import('./review'), ...await import('./reviewList') } as any;
+  localStorage.setItem(CUSTOM_APP_REVIEW_LIST_KEY, JSON.stringify({ v: 1, reviewed: [await customAppFingerprint(pkg)], revoked: {} }));
+  await open({ v: 1, apps: filler });
+  await click('获取app9');
+  await vi.waitFor(async () => { await act(async () => {}); expect(install()).toContain(CUSTOM_APP_REVIEW_DISCLAIMER); });
+  expect(install()).not.toContain('未经审核');
 });
 
 describe('获取与返回', () => {

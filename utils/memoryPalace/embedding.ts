@@ -6,10 +6,9 @@
  */
 
 import { waitForPalaceRequest, readMaintenanceSettings } from './maintenanceMode';
-import { formatApiErrorPayload } from '../safeApi';
+import { formatApiErrorPayload } from '../sseCompletion';
 import { summarizeHtmlErrorBody } from '../networkFailureDiagnosis';
 import type { EmbeddingConfig } from './types';
-import { throwIfAborted } from '../abortSignal';
 import { isShownInPlace, logShownInPlace } from '../requestFailure';
 
 /**
@@ -104,12 +103,12 @@ export async function getEmbeddings(texts: string[], config: EmbeddingConfig): P
     const results: Float32Array[] = [];
     // 每次并行跑 MAX_CONCURRENCY 个块；块间顺序、块内顺序都严格保持
     for (let i = 0; i < chunks.length; i += MAX_CONCURRENCY) {
-        throwIfAborted(config.signal);
+        config.signal?.throwIfAborted();
         const window = chunks.slice(i, i + MAX_CONCURRENCY);
         const windowResults = await Promise.all(
             window.map(chunk => callEmbeddingAPI(chunk, config)),
         ).catch(error => {
-            throwIfAborted(config.signal); // 用户停止不是失败，不进「查看报错」
+            config.signal?.throwIfAborted(); // 用户停止不是失败，不进「查看报错」
             let host = '';
             try { host = new URL(config.baseUrl).hostname; } catch { /* nonstandard endpoint */ }
             const isSilicon = /^(?:ai|api)\.siliconflow\.(?:cn|com)$/.test(host);
@@ -214,7 +213,7 @@ async function callEmbeddingAPI(
     const { url, body, headers } = embeddingRequest(input, config);
 
     await waitForPalaceRequest(config.signal);
-    throwIfAborted(config.signal);
+    config.signal?.throwIfAborted();
     const controller = new AbortController();
     const forwardStop = () => controller.abort(config.signal?.reason);
     config.signal?.addEventListener('abort', forwardStop, { once: true });
@@ -285,7 +284,7 @@ async function callEmbeddingAPI(
         return vectors;
 
     } catch (err: any) {
-        throwIfAborted(config.signal);
+        config.signal?.throwIfAborted();
         if (controller.signal.aborted) throw new Error('Embedding 请求超时，请检查连接后重试');
         const status: number | undefined = err?.status;
         // 参数类 4xx 重试同样的请求不会变好；网络错误 / 5xx / 429 才值得重试一次

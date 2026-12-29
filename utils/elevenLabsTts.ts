@@ -15,6 +15,8 @@ import { getProxyWorkerUrl } from './proxyWorker';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { annotateFailure, nativeRequest } from './requestFailure';
+import { measureSpeech } from './sessionOutcomeAnalytics';
 import {
   normalizeElevenLabsModel,
   isElevenLabsV3Model,
@@ -24,9 +26,6 @@ import {
 
 export {
   DEFAULT_ELEVENLABS_MODEL,
-  ELEVENLABS_MODEL_OPTIONS,
-  normalizeElevenLabsModel,
-  isElevenLabsV3Model,
   isElevenLabsV4Model,
 } from './elevenLabsModels';
 
@@ -274,11 +273,14 @@ const decodeCapacitorErrorData = (data: unknown): string => {
   return str;
 };
 
+/** 额度用尽。ElevenLabs 这时也会回 401（detail.status = quota_exceeded），要先于「Key 无效」判断。 */
+const isOutOfElevenLabsQuota = (status: number, detail: string): boolean => status === 402 || /quota|credits/i.test(detail);
+
 export const friendlyElevenLabsError = (status: number, detail: string): string => {
   const cleanDetail = extractElevenLabsErrorDetail(detail);
   const normalized = `${detail || ''}\n${cleanDetail}`.toLowerCase();
-  // ElevenLabs 在额度耗尽或异常活动拦截时也会返回 HTTP 401（detail.status = quota_exceeded / detected_unusual_activity），先判具体业务原因再回退到 Key 无效。
-  if (status === 402 || normalized.includes('quota') || normalized.includes('credits')) {
+  // 异常活动拦截时也会返回 HTTP 401（detail.status = detected_unusual_activity），先判具体业务原因再回退到 Key 无效。
+  if (isOutOfElevenLabsQuota(status, normalized)) {
     return `ElevenLabs 额度不足${cleanDetail ? `（${cleanDetail.slice(0, 160)}）` : ''}`;
   }
   if (normalized.includes('unusual_activity') || normalized.includes('free tier')) {
@@ -295,6 +297,13 @@ export const friendlyElevenLabsError = (status: number, detail: string): string 
   return `ElevenLabs TTS 失败 (HTTP ${status})${cleanDetail ? `：${cleanDetail.slice(0, 240)}` : ''}`;
 };
 
+/** 合成失败的错误。状态码单独标上供归因，额度用尽一律标成 402。 */
+export function elevenLabsError(status: number, detail: string): Error {
+  const error = new Error(friendlyElevenLabsError(status, detail));
+  annotateFailure(error, { httpStatus: isOutOfElevenLabsQuota(status, detail) ? 402 : status });
+  return error;
+}
+
 const elevenLabsFetchAudio = async (
   voiceId: string,
   apiKey: string,
@@ -302,15 +311,15 @@ const elevenLabsFetchAudio = async (
 ): Promise<Blob> => {
   const query = `voice_id=${encodeURIComponent(voiceId)}&output_format=${encodeURIComponent(ELEVENLABS_OUTPUT_FORMAT)}`;
   if (isNative()) {
-    const response = await CapacitorHttp.request({
+    const response = await nativeRequest(CapacitorHttp.request({
       url: `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=${encodeURIComponent(ELEVENLABS_OUTPUT_FORMAT)}`,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'xi-api-key': apiKey },
       data: payload,
       responseType: 'blob',
-    });
+    }));
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(friendlyElevenLabsError(response.status, decodeCapacitorErrorData(response.data)));
+      throw elevenLabsError(response.status, decodeCapacitorErrorData(response.data));
     }
     const blob = base64ToBlob(String(response.data || ''));
     if (!blob.size) throw new Error('ElevenLabs 返回了空音频');
@@ -328,7 +337,7 @@ const elevenLabsFetchAudio = async (
   if (!response.ok) {
     let detail = '';
     try { detail = await response.text(); } catch { /* ignore */ }
-    throw new Error(friendlyElevenLabsError(response.status, detail));
+    throw elevenLabsError(response.status, detail);
   }
   const blob = await response.blob();
   if (!blob.size) throw new Error('ElevenLabs 返回了空音频');
@@ -368,17 +377,7 @@ export async function synthesizeSpeechElevenLabsDetailed(
     text_length: payload.text.length,
     language_code: payload.language_code || 'auto',
   });
-  const blob = await elevenLabsFetchAudio(voiceId, apiKey, payload);
+  const blob = await measureSpeech('elevenlabs', () => elevenLabsFetchAudio(voiceId, apiKey, payload), options?.signal);
   if (!options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* cache failure must not block playback */ });
   return { url: URL.createObjectURL(blob), blob };
-}
-
-export async function synthesizeSpeechElevenLabs(
-  text: string,
-  char: CharacterProfile,
-  apiConfig: APIConfig,
-  options?: { languageBoost?: string; groupId?: string; emotion?: string },
-): Promise<string> {
-  const { url } = await synthesizeSpeechElevenLabsDetailed(text, char, apiConfig, options);
-  return url;
 }

@@ -23,15 +23,15 @@ export function SocialHeader({theme, profileId, profileName, count, onBack, onPr
     </header>;
 }
 
-export function SocialBottomNav({theme, profileId, canPost, onProfile, onCircle, onSources, onCompose}: {
-    theme:SocialTheme;profileId:string;canPost:boolean;onProfile:(id:string)=>void;onCircle:()=>void;onSources?:()=>void;onCompose:()=>void;
+export function SocialBottomNav({theme, profileId, onProfile, onCircle, onSources, onCompose}: {
+    theme:SocialTheme;profileId:string;onProfile:(id:string)=>void;onCircle:()=>void;onSources?:()=>void;onCompose:()=>void;
 }) {
     return <>
-        {theme==='twitter' && canPost && <button className="ff-twitter-fab" aria-label="发布新动态" onClick={onCompose}><PencilSimple size={25}/><Plus size={12}/></button>}
+        {theme==='twitter' && <button className="ff-twitter-fab" aria-label="发布新动态" onClick={onCompose}><PencilSimple size={25}/><Plus size={12}/></button>}
         <nav className={`ff-social-bottom sully-side-bleed ff-${theme}-bottom`} aria-label="哔哔底部导航">
             <button aria-label="朋友动态" title="再次点击刷新首页" aria-current={!profileId?'page':undefined} onClick={()=>onProfile('')}><House size={24} weight={!profileId?'fill':'regular'}/><span>首页</span></button>
             <button aria-label="账号与偏好" onClick={onCircle}><UsersThree size={24}/><span>偏好</span></button>
-            {theme==='weibo'&&<button className="ff-weibo-write" aria-label="发布新动态" disabled={!canPost} onClick={onCompose}><Plus size={28}/></button>}
+            {theme==='weibo'&&<button className="ff-weibo-write" aria-label="发布新动态" onClick={onCompose}><Plus size={28}/></button>}
             {theme==='twitter'&&onSources&&<button onClick={onSources} aria-label="管理动态来源"><ArrowSquareOut size={23}/><span>来源</span></button>}
             <button aria-label="我的主页" aria-current={profileId==='user'?'page':undefined} onClick={()=>onProfile('user')}><UserCircle size={25} weight={profileId==='user'?'fill':'regular'}/><span>我的</span></button>
             {theme==='weibo'&&onSources&&<button onClick={onSources} aria-label="管理动态来源"><ArrowSquareOut size={23}/><span>来源</span></button>}

@@ -507,8 +507,6 @@ describe('多层毛玻璃去重与滚动列表滤镜守卫', () => {
                     selectedCount: 0,
                     onCancelSelection: vi.fn(),
                     activeCharacter: { id: 'c1', name: 'Sully', avatar: '' },
-                    isTyping: false,
-                    isSummarizing: false,
                     lastTokenUsage: null,
                     onClose: vi.fn(),
                     onTriggerAI: vi.fn(),

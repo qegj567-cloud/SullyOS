@@ -1622,7 +1622,5 @@ export const vr: DemoGroup = {
         剧院导演整合: director,
     },
     pending: [],
-    skipped: {
-        夜间剧场: '函数的默认标签，五处调用都传了自己的用途名',
-    },
+    skipped: {},
 };

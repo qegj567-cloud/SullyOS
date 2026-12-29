@@ -189,7 +189,7 @@ export function buildMusicRoomTurn(
 
     const np = state?.nowPlaying;
     if (np) {
-        lines.push(`现在正放着——《${np.song.name}》 ${np.song.artists}${np.song.album ? `（专辑《${np.song.album}》）` : ''}，是 ${np.charName} 点的${np.vibe ? `，ta说"${np.vibe}"` : ''}。`);
+        lines.push(`现在正放着——《${np.song.name}》 ${np.song.artists}${np.song.album ? `（专辑《${np.song.album}》）` : ''}，是 ${np.charName} 点的。`);
         if (nowLyric && nowLyric.length > 0) {
             lines.push(`（正放到这几句歌词）：`);
             nowLyric.forEach(l => lines.push(`  ${l}`));
@@ -656,7 +656,7 @@ const ATTITUDE_GUIDE = [
 ].join('\n');
 
 /** 演员读剧本 → 给导演意见（逐角色模式：一次一个演员）。 */
-export function buildActorReviewTurn(title: string, logline: string, body: string, myRole: string, castLine: string, selfName: string): string {
+export function buildActorReviewTurn(body: string, myRole: string, castLine: string, selfName: string): string {
     return [
         `「彼方 · 剧院」你和其他人约好了一起来玩话剧——本子和各自的角色都是 roll 到的，纯凑热闹图个乐。`,
         `这次大家 roll 到的角色：${castLine}`,
@@ -702,14 +702,13 @@ export interface ParsedActorReview { note: string; lines?: string; taboo?: strin
 const UNCOOP_ATTITUDES = ['抵触', '拒演', '拒绝'];
 const isEmptyField = (s: string) => !s || /^(无|没有|不改|照原本)$/.test(s);
 
-export const hasActorReview = (raw: string): boolean => /<(意见|台词|修改)>\s*\S[\s\S]*?<\/\1>/.test(raw);
+export const hasActorReview = (raw: string): boolean => /<(意见|台词)>\s*\S[\s\S]*?<\/\1>/.test(raw);
 
 export function parseActorReview(raw: string): ParsedActorReview {
     const pick = (tag: string) => { const m = raw.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`)); return m ? m[1].trim() : ''; };
     const attitude = (stripLeakedAttrs(pick('态度')) || '配合').replace(/[。.,，\s].*$/, '').trim() || '配合';
     const note = stripLeakedAttrs(pick('意见')) || '（没什么意见）';
-    // 兼容旧标签 <修改>；新标签是 <台词>（演员重写自己的戏份）
-    const linesRaw = stripLeakedAttrs(pick('台词') || pick('修改'));
+    const linesRaw = stripLeakedAttrs(pick('台词'));
     const lines = isEmptyField(linesRaw) ? undefined : linesRaw;
     const tabooRaw = stripLeakedAttrs(pick('禁忌'));
     const taboo = isEmptyField(tabooRaw) ? undefined : tabooRaw;

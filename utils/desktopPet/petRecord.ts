@@ -15,9 +15,7 @@ export function parsePetRecord(raw?:string|null):PetState {
     if (!raw) return emptyPets();
     const state = JSON.parse(raw) as PetState;
     if (state.version!==1 || !Array.isArray(state.active) || !state.pets || !Array.isArray(state.journal)) throw Error('桌宠存档无法读取，请从备份恢复');
-    const next: PetState & {cooldown?:unknown;peek?:unknown} = {...emptyPets(), ...state};
-    // Retire only the old offline timer. Screen observation has its own interval and consent.
-    delete next.cooldown;
+    const next: PetState & {peek?:unknown} = {...emptyPets(), ...state};
     if (next.tide !== 'day' && next.tide !== 'night') delete next.tide;
     if (typeof next.glints !== 'boolean') delete next.glints;
     if (!isPetBackdropId(next.backdropId)) delete next.backdropId;

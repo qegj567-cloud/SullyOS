@@ -13,6 +13,7 @@
  * 渲染（renderWidgetTemplate）不重复校验，只负责拼出整份文档、替换占位符，任何输入都不抛错。
  */
 import type { LauncherCustomWidget } from '../types';
+import { maskLiterals, unescapeCss } from './cssLiterals';
 import { formatWidgetSize, parseWidgetSize, type WidgetSize } from './launcherWidgetKinds';
 
 /** 占位符词表，唯一出处：制作提示词、文档和预览示例值都从这里取。 */
@@ -140,7 +141,7 @@ function isAllowedUrl(value: string, { allowPlaceholder = false, allowFragment =
     return allowPlaceholder && isUrlPlaceholder(trimmed);
 }
 
-/** 取出文本里每个 `url(...)` 的内容（已去引号和两侧空白）。没闭合的取到末尾。 */
+/** 取出 html 里每个 `url(...)` 的内容（已去引号和两侧空白）。没闭合的取到末尾。html 只在带 CSP 的隔离框里显示，这里按文字找即可；css 用 findUnsafeCss。 */
 function cssUrlValues(text: string): string[] {
     const values: string[] = [];
     const pattern = /url\(/gi;
@@ -254,29 +255,40 @@ function checkHtml(html: string): string | null {
 
 /** findUnsafeCss 找到的问题。url 是不允许的那个地址（已去引号和两侧空白）。 */
 export type UnsafeCssIssue =
-    | { kind: 'import' | 'expression' | 'javascript' | 'image-set' }
+    | { kind: 'import' | 'expression' | 'javascript' | 'image-set' | 'src' }
     | { kind: 'url'; url: string };
 
+/** 占位后的 url()：带引号的是 url("0")，不带的是 url(0)。前面还有名字字符的（my-url）是别的函数。 */
+const CSS_URL_FUNCTION = /(?:^|[^\w\x80-\uffff-])url\(\s*"?(\d+)/gi;
+/** 这两种函数用字符串或变量写地址，url() 的检查看不到。浏览器目前大多不认，认了就成了外链通道。 */
+const CSS_SRC_FUNCTION = /(?:^|[^\w\x80-\uffff-])(?:src|image)\(/i;
+
 /**
- * CSS 里会联网或执行脚本的写法：@import、expression()、image-set()、javascript:，以及 url() 里 data: 和 #片段以外的地址。
- * 模板的 css 字段和桌面组件样式（utils/launcherWidgetCss.ts）共用这一个检查。
- * CSS 转义（`u\72l(`、`@\69mport`）和插进名字中间的注释都先解开再查；解转义和去注释两种先后顺序各查一遍，宁可误拒。
+ * CSS 里会联网或执行脚本的写法：@import、expression()、image-set()、src()、image()、javascript:，以及 url() 里 data: 和 #片段以外的地址。
+ * 模板的 css 字段和桌面组件样式（utils/launcherWidgetCss.ts）共用这一个检查；组件样式挂在主页面上，没有 CSP 兜底。
+ * 先按浏览器的方式分词、再解转义（cssLiterals.ts）：反过来的话，`url(\'data:x), url(https://…)` 和断行的字符串都会让后面的地址看起来还在引号里。
+ * 去掉注释后再查一遍，把注释插进名字中间的写法也拒绝，宁可误拒。
  * 没有问题返回 null。任何输入都不抛错。
  */
 export function findUnsafeCss(css: string): UnsafeCssIssue | null {
     const text = typeof css === 'string' ? css : '';
-    const variants = [decodeCssEscapes(text), decodeCssEscapes(stripCssComments(text)), stripCssComments(decodeCssEscapes(text))];
-    for (const decoded of variants) {
-        const lower = decoded.toLowerCase();
-        if (lower.includes('@import')) return { kind: 'import' };
-        if (lower.includes('expression(')) return { kind: 'expression' };
-        if (squash(decoded).includes('javascript:')) return { kind: 'javascript' };
-        if (lower.includes('image-set(')) return { kind: 'image-set' };
+    const sources = [text, stripCssComments(text)].map(source => {
+        const masked = maskLiterals(source);
+        return { css: masked.css.toLowerCase(), literals: masked.literals.map(literal => unescapeCss(literal)) };
+    });
+    for (const source of sources) {
+        if (source.css.includes('@import')) return { kind: 'import' };
+        if (source.css.includes('expression(')) return { kind: 'expression' };
+        if ([source.css, ...source.literals].some(part => squash(part).includes('javascript:'))) return { kind: 'javascript' };
+        if (source.css.includes('image-set(')) return { kind: 'image-set' };
+        if (CSS_SRC_FUNCTION.test(source.css)) return { kind: 'src' };
     }
-    for (const decoded of variants) {
-        // 空的 url() 会指向页面自己的地址，也不放行
-        const url = cssUrlValues(decoded).find(value => !value || !isAllowedUrl(value, { allowFragment: true }));
-        if (url !== undefined) return { kind: 'url', url };
+    for (const source of sources) {
+        for (const match of source.css.matchAll(CSS_URL_FUNCTION)) {
+            const url = source.literals[Number(match[1])]?.trim() ?? '';
+            // 空的 url() 会指向页面自己的地址，也不放行
+            if (!url || !isAllowedUrl(url, { allowFragment: true })) return { kind: 'url', url };
+        }
     }
     return null;
 }
@@ -294,6 +306,7 @@ function checkCss(css: string): string | null {
         case 'expression': return 'css 中不支持 expression()。';
         case 'javascript': return 'css 中不允许出现 javascript: 地址。';
         case 'image-set': return 'css 中不支持 image-set()，请直接使用 url(data:...)。';
+        case 'src': return 'css 中不支持 src() 和 image()，请直接使用 url(data:...)。';
         default: return `css 中的 url(${issue.url.slice(0, 60)}) 无法使用。模板组件不支持联网，url() 仅支持 data: 开头的内嵌图片或字体，或 #id 形式的片段引用。`;
     }
 }

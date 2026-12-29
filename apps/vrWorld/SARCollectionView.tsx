@@ -92,13 +92,6 @@ export function SARCollectionView({ market, owner, actors, onOwnerChange, onClos
     useEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [category, selectedId, currentPage, owner.id]);
     // Replacing a grid removes its focused button; keep Escape/Tab inside the dialog.
     useEffect(() => { headerBack.current?.focus({ preventScroll: true }); }, [category, selectedId, keepsakeTitle]);
-    useEffect(() => {
-        if (section !== 'collection' || replay) return;
-        const target = window as Window & { render_game_to_text?: () => string };
-        const render = () => JSON.stringify({ mode: 'sar-collection', ownerId: owner.id, category, selectedId, progress, page: currentPage + 1, pages, filter, entries: shown.map(({ id, title, collected, owned }) => ({ id, title, collected, owned })) });
-        target.render_game_to_text = render;
-        return () => { if (target.render_game_to_text === render) delete target.render_game_to_text; };
-    }, [owner.id, category, selectedId, market, query, filter, currentPage, section, replay]);
     const chipProgress = (tag: string) => { const chips = entries.filter(entry => entry.category === 'chip' && entry.tag === tag); return `${chips.filter(entry => entry.collected).length} / ${chips.length}`; };
 
     return <>

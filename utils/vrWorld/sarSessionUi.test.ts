@@ -28,7 +28,7 @@ const mount = () => render(React.createElement(SARSimulationSession, {
     card, run: readSARSimulationState().runs[0], char: { id: 'c', name: '角色' } as any, apiConfig: api, userProfile: { name: '小明' } as any, onRunChange: () => {}, onBack: () => {},
 }));
 const openCabinet = () => render(React.createElement(SARAssemblyCabinetOverlay, {
-    onClose: () => {}, characters: [{ id: 'c', name: '角色', avatar: '' }] as any, apiConfig: api, userProfile: { name: '小明' } as any, groups: [],
+    onClose: () => {}, characters: [{ id: 'c', name: '角色', avatar: '' }] as any, apiConfig: api, userProfile: { name: '小明' } as any,
 }));
 const press = async (label: string) => {
     const button = [...document.querySelectorAll('button')].filter(b => (b.getAttribute('aria-label') || b.textContent || '').includes(label)).at(-1);

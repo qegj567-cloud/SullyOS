@@ -10,7 +10,3 @@ export function isHomeRecord(e:unknown):e is HomeRecord{
 }
 export function makeHomeRecord(input:Omit<HomeRecord,'id'|'at'>):HomeRecord{return {...input,id:createLocalId(),at:Date.now()};}
 export function editHomeRecord(records:HomeRecord[],id:string,text:string):HomeRecord[]{return records.map(e=>e.id===id?{...e,text:text.trim().slice(0,8000),editedAt:Date.now()}:e);}
-export function homeReplyHistory(records:HomeRecord[],replyId?:string):HomeRecord[]{
- const end=replyId?records.findIndex(e=>e.id===replyId):-1;
- return end>=0?records.slice(0,end):records;
-}

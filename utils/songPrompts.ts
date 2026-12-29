@@ -256,14 +256,14 @@ export const LYRIC_CO_WRITING_STYLES: LyricCoWritingStyleOption[] = [
 export const getLyricCoWritingStyle = (id: LyricCoWritingStyle | undefined) =>
     LYRIC_CO_WRITING_STYLES.find(style => style.id === id) || LYRIC_CO_WRITING_STYLES[0];
 
-export const SECTION_LABELS: Record<string, { label: string; desc: string; color: string }> = {
-    'intro': { label: '前奏/引入', desc: '歌曲的开场白，引人入胜', color: 'bg-stone-200/60 text-stone-600' },
-    'verse': { label: '主歌', desc: '叙事部分，铺垫情感', color: 'bg-amber-100/50 text-amber-700' },
-    'pre-chorus': { label: '导歌', desc: '过渡到副歌的桥段', color: 'bg-rose-100/50 text-rose-600' },
-    'chorus': { label: '副歌', desc: '最核心的旋律和情感高潮', color: 'bg-red-100/50 text-red-700' },
-    'bridge': { label: '桥段', desc: '转折变化，带来新视角', color: 'bg-stone-200/50 text-stone-500' },
-    'outro': { label: '尾声', desc: '歌曲的结束与回味', color: 'bg-neutral-200/50 text-neutral-500' },
-    'free': { label: '自由段落', desc: '不限定位置，随心写', color: 'bg-orange-100/50 text-orange-600' },
+export const SECTION_LABELS: Record<string, { label: string; desc: string }> = {
+    'intro': { label: '前奏/引入', desc: '歌曲的开场白，引人入胜' },
+    'verse': { label: '主歌', desc: '叙事部分，铺垫情感' },
+    'pre-chorus': { label: '导歌', desc: '过渡到副歌的桥段' },
+    'chorus': { label: '副歌', desc: '最核心的旋律和情感高潮' },
+    'bridge': { label: '桥段', desc: '转折变化，带来新视角' },
+    'outro': { label: '尾声', desc: '歌曲的结束与回味' },
+    'free': { label: '自由段落', desc: '不限定位置，随心写' },
 };
 
 export const COVER_STYLES: { id: string; label: string; gradient: string; text: string }[] = [
@@ -568,10 +568,9 @@ export const SongPrompts = {
      * Uses context.ts(true) + character context to stay in character.
      */
     buildMentorSystemPrompt: (
-        char: CharacterProfile,
         user: UserProfile,
         song: SongSheet,
-        recentMessages: { role: string; content: string }[]
+        hasRecentMessages: boolean
     ): string => {
         // Use ContextBuilder with includeDetailedMemories = true
 
@@ -584,7 +583,7 @@ export const SongPrompts = {
             ).join(' → ')
             : '自由结构';
         const coWritingStyle = getLyricCoWritingStyle(song.lyricCoWritingStyle);
-        const relationshipContext = recentMessages.length > 0
+        const relationshipContext = hasRecentMessages
             ? `\n- 你可以延续你和${user.name}既有的熟悉感，但不得让日常聊天记忆盖过本轮歌词任务。`
             : '';
 

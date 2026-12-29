@@ -213,7 +213,7 @@ it('only processes the newly submitted comment and delivers NPC feedback to the 
     expect(notes.some(m=>m.content.includes('你评论：我也想尝尝'))).toBe(false);
 });
 it('immediate replies use per-character history, worldbooks and dialogue credentials; two app instances do not duplicate calls', async () => {
-    await saveFriendFeedSettings({...defaultFriendFeedSettings(),replyMode:'immediate'});
+    await saveFriendFeedSettings(defaultFriendFeedSettings());
     await DB.saveCharacter({...a, dialogueApi: {...api, model: 'dialogue-a'}, emotionConfig: {enabled: false} as any,
         mountedWorldbooks: [{id: 'npc', title: '面包师', content: 'NPC阿禾是面包师', constant: false, key: ['咖啡'], position: 4}]});
     await DB.saveMessage({charId: a.id, role: 'user', type: 'text', content: '白的独有历史', timestamp: Date.now()});
@@ -234,7 +234,7 @@ it('immediate replies use per-character history, worldbooks and dialogue credent
     expect(JSON.stringify(white)).toContain('白的独有历史');
     expect(JSON.stringify(white)).not.toContain('绿的独有历史');
     expect(JSON.stringify(white).split('NPC阿禾是面包师')).toHaveLength(2);
-    await saveFriendFeedSettings({...defaultFriendFeedSettings(),replyMode:'immediate',characterWeights:{a:0,b:10}});
+    await saveFriendFeedSettings({...defaultFriendFeedSettings(),characterWeights:{a:0,b:10}});
     await commentOnFriendPost(id,user.name,'绿也来吗？','user-2',()=>0);
     await runImmediateFriendReplies(id,user,api);
     expect(calls).toHaveLength(2);

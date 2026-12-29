@@ -751,13 +751,12 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           // Older/partial runtimes take the single-motion fallback below.
         }
       }
-      if (!started && mix.motions[0]) {
+      if (!started) {
         if (directedHead.motionOwnsHead && directedHeadMotionLeaseRef.current) {
           directedHeadMotionLeaseRef.current.channel = 'main';
         }
         await triggerAction(mix.motions[0], directedHead.enabled);
       }
-      if (!started && !mix.motions[0]) directedHeadMotionLeaseRef.current = null;
     }
 
     // Apply the expression after starting motions: model files are allowed to

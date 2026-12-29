@@ -1259,7 +1259,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         edit = next(c for c in calls if c[:2] == ("PATCH", "/channels/dm1/messages/dmmsg"))
         self.assertEqual(self.button_ids(edit[2]), [f"app_review:publish:{FP}", "app_review:consent:off:app.diary"])
         self.assertNotIn("id", edit[2]["components"][0]["components"][0])
-        self.assertIn("浏览页里展示", self.final_text(calls))
+        self.assertIn("应用市场里展示", self.final_text(calls))
         # 不是作者：审核 Worker 回 404，按钮不动
         self.review_routes["/admin/set-consent"] = (404, {"error": "该作者名下未登记此 App"})
         calls = await self.fire(self.consent_it(mode="off", user="9"))
@@ -1747,9 +1747,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.review_routes["/admin/set-post"] = (200, {})
 
     @staticmethod
-    def set_flags_ok(flags, previous=(), post=None, cleared=None):
+    def set_flags_ok(flags, post=None, cleared=None):
         return {"fingerprint": FP, "appId": "app.diary", "name": "日记", "version": "1.0.0", "authorId": "5",
-                "previousContentFlags": list(previous), "contentFlags": flags, "postUrl": post,
+                "contentFlags": flags, "postUrl": post,
                 "clearedPostUrl": cleared}
 
     async def test_reapprove_crossing_boundary_reports_old_post(self):
@@ -1880,7 +1880,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                 rows.append({**self.lookup_row(fingerprint=FP_OLD, post=post, version="0.9"), "approvedAt": 1})
             return web.json_response({"results": rows})
         self.review_routes["/admin/lookup"] = lookup
-        self.review_routes["/admin/set-flags"] = (200, self.set_flags_ok(["adult", "gore"], previous=["adult"], post=post))
+        self.review_routes["/admin/set-flags"] = (200, self.set_flags_ok(["adult", "gore"], post=post))
         calls = await self.fire(self.flags_it(gore=True))
         set_flags = next(s for s in self.review_seen if s["path"] == "/admin/set-flags")
         self.assertEqual(set_flags["json"], {"fingerprint": FP, "contentFlags": ["adult", "gore"], "reviewerId": "1"})
@@ -1892,7 +1892,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("首楼已更新", text)
         self.assertFalse(any(c[1] == "/channels/dm1/messages" for c in calls))
         # 去掉 adult、gore 没给：只去 adult
-        self.review_routes["/admin/set-flags"] = (200, self.set_flags_ok([], previous=["adult"], post=post))
+        self.review_routes["/admin/set-flags"] = (200, self.set_flags_ok([], post=post))
         await self.fire(self.flags_it(adult=False))
         self.assertEqual(next(s for s in reversed(self.review_seen) if s["path"] == "/admin/set-flags")["json"]["contentFlags"],
                          [])

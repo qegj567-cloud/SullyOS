@@ -55,7 +55,6 @@ describe('Christmas 2026 Special Moment — Snow Night Echoes', () => {
             charName: 'Sully',
             userName: '条条',
             timestamp: 1766678400000,
-            relationFrame: 'same_space',
             keepsakeLabels: ['温在窗边的热饮', '旧折页', '玻璃雪球'],
             twoCandlesLine: '你亮你的，我亮我的，中间隔这一寸，火光反而最稳。',
             charWindowWord: '今夜我在',

@@ -165,11 +165,11 @@
 
 ## 主要代码入口
 
-`Home3DSetupEntry` / `Home3DEntry` / `HomeDefinitionForm`：入住与定义；`HomeFigureStudio` / `HomeFigureEditor`：双方手办；`useHomeSchedule` / `homeAutonomy`：日程与本地动作；`editor.js`：真实动作与记录；`HomeLifePanel`：交流、日常和菜单；`homeConversation`：模型协议；`homeRecords` / `homeActivityContext`：统一经历管线。
+`Home3DSetupEntry` / `Home3DEntry` / `HomeDefinitionForm`：入住与定义；`HomeFigureStudio` / `HomeFigureEditor`：双方手办；`useHomeSchedule` / `homeAutonomy`：日程与本地动作；`editor.js`：真实动作与记录；`HomeLifePanel`：交流、日常和菜单；`homeConversation`：模型协议；`homeRecords` / `homeMessageBridge` / `homeContextSegments`：统一经历管线。
 
 ### 人物弧形互动菜单
 
-点人物或「我的家 → 一起玩」打开跟随人物投影位置的弧形菜单。先选分类，再选已有动作；每页最多五项，矮屏三项，边缘自动向内展开。原成员邀请、双方选择、统一体型和表情保留在「成员」二级面板。点击空白收起，Escape 先返回分类再退出。动作成功后收起，失败保留原因；使用原有记录管线。互动轨迹与日常走路共用 navMap，避免合法站位被另一套严格矩形头部范围误判为空地不足，仍检查全程障碍和其他居民。
+点人物打开跟随人物投影位置的弧形菜单。先选分类，再选已有动作；每页最多五项，矮屏三项，边缘自动向内展开。原成员邀请、双方选择、统一体型和表情保留在「成员」二级面板。点击空白收起，Escape 先返回分类再退出。动作成功后收起，失败保留原因；使用原有记录管线。互动轨迹与日常走路共用 navMap，避免合法站位被另一套严格矩形头部范围误判为空地不足，仍检查全程障碍和其他居民。
 
 人物菜单的操作方固定为用户（user）。点角色选对 ta 的互动，菜单锚定被点角色；点用户形象只显示单人动作。缺少用户形象时不回退控制角色，而是引导邀请用户形象。已取消主动方／回应方手动选择。外观采用独立圆形图标、细点线环和短标签，合并底部工具栏，展开时隐藏原底栏。参考动森工具环的留空与图标层次、模拟人生互动分类；不使用其素材。
 
@@ -235,7 +235,7 @@ useHomeEmotion 监听原 emotion-updated 事件及角色属性更新，过日程
 
 家园背景通过请求级 homePhoneContext 追加到实时状态段；主请求和副 API 情绪评估都读取，客户端与即时对话 worker 路径共用，关闭手机后正式私聊不携带此字段。家园角色不在当前房间时不宣称双方同房。此入口是私聊，不使用家园当面 JSON 动作协议。
 
-拍照主动渲染当前 WebGL 画面后导出 PNG，不包含 UI、不启用常驻 preserveDrawingBuffer。预览支持重拍、保存；沿用 shareOrDownloadBlob 的网页下载与原生分享能力。开发隔离验收页 test/fixtures/home-phone.html 带独立 QA 角色和模拟 API，仅在隔离浏览器使用。
+拍照进入下文的合影模式。开发隔离验收页 test/fixtures/home-phone.html 带独立 QA 角色和模拟 API，仅在隔离浏览器使用。
 
 小手机使用独立 homePhoneAppearance 与气泡主题，隔离原私聊壁纸、气泡自定义 CSS、白框 CSS、布局微调和提示音，不修改用户原设置。监听当前角色 replyStart/replyEnd/replyArrived 与 active-msg-received：回复期间触发站姿/坐姿手机动作，成功到达触发视觉轻震与可用设备触感；收起时显示新消息点。其他角色、隐藏页面不触发震动；离开家园清理动作与计时器。家具活动、躺姿、入场与双人动作优先，不因回复强行改变姿势。
 
@@ -254,10 +254,8 @@ photoEffects 的原片/霓虹失眠/粉蓝梦游/末班余光预设及光晕、�
 
 ### 3D 家园测试版更新介绍（2026-10-07）
 
-- `HomeUpdatePopup` 排在全局更新队列最前，使用独立已读 key。切页、放大不标已读；明确关闭、进入家园或完整说明后保存。旧公告各自的已读状态不变。
-- 五页说明覆盖家园实景、共享上下文、小手机在线聊天、头顶「…」邀请和「我的家 → 角色自动开口」。条件以 `homeInitiative` 为准，不承诺离线自动聊天或无限读取历史。
-- `public/assets/updates/home3d-beta/` 为真实组件的演示数据截图。`home-release-scenes.html` 限定独立本地 5190 端口，不使用用户聊天或真实 API。
-- 「使用帮助」可重看完整图文；立即体验通过 `roomLaunch` 打开 3D 拜访选人页。公告预览：`test/fixtures/home-release.html`。
+- `public/assets/updates/home3d-beta/` 为真实组件的演示数据截图。
+- 「使用帮助」可查看完整图文。
 
 
 ### 拍照横幅与按需渲染（2026-10-29）

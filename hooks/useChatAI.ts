@@ -5,28 +5,24 @@ import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancell
 import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
 import { useState, useRef, useEffect, useSyncExternalStore, MutableRefObject } from 'react';
-import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, CharacterBuff, Amsg2ExpiredNoticeRecord, DialogueApiConfig, APIConfig } from '../types';
+import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, Amsg2ExpiredNoticeRecord, DialogueApiConfig, APIConfig } from '../types';
 import { DB } from '../utils/db';
 import { warnOnSaveFailure } from '../utils/saveFailureNotice';
-import { ChatPrompts } from '../utils/chatPrompts';
-import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
+import { safeFetchJson } from '../utils/safeApi';
 import { isOutputLimitError, outputLimitChatNote, outputLimitMessageFixed } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import type { ApiCallMeta } from '../utils/apiCallLog';
 import { KeepAlive } from '../utils/keepAlive';
-import { ContextBuilder } from '../utils/context';
 import { ChatParser } from '../utils/chatParser';
 // 思考链 / HTML / MCD / memoryPalace 注入已下沉到 chatRequestPayload；这里不再直接调用
 import { loadMusicPlaybackSnapshot, loadMusicHooks } from '../context/MusicContext';
 import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
-import { countDigestChanges, incrementDigestRound, runCognitiveDigestion, detectPersonalityStyle, MEMORY_DIGEST_FINISHED_EVENT } from '../utils/memoryPalace';
-// evolveFlowNarrative 保留为低频深刷新备用，日常意识流由副 API 的情绪评估同轮产出（innerState 字段）
-// import { evolveFlowNarrative } from '../utils/scheduleGenerator';
+import { countDigestChanges, incrementDigestRound, runCognitiveDigestion, MEMORY_DIGEST_FINISHED_EVENT } from '../utils/memoryPalace';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import type { DigestResult } from '../utils/memoryPalace';
 // 麦当劳: useChatAI 现在只读 McdMiniApp 当前快照注入 system prompt + 给 LLM 一个
 // UI 钩子工具 propose_cart_items。MCP 实际调用都在 McdMiniApp 组件内做, useChatAI
-// 不再 import callMcdTool / normalizeMcdToolName / isMcdConfigured / 旧 prompt。
+// 不 import callMcdTool / isMcdConfigured。
 import { MCD_PROPOSE_TOOL, autoFixProposalCodesByName } from '../utils/mcdToolBridge';
 import { fetchOpenAIToolsForLuckin, inferCardKind as inferLuckinCardKind } from '../utils/luckinToolBridge';
 import { callLuckinTool } from '../utils/luckinMcpClient';
@@ -81,11 +77,11 @@ import { buildLimitsBrief, resolveAmsgLimits } from '../utils/amsgLimits';
 import { buildToolLoopWrapUpPrompt, TOOL_LOOP_FINAL_ROUND_PROMPT } from '../utils/toolLoopFinalRound';
 import { resolveDialogueLlmParams } from '../utils/dialogueLlmParams';
 import { withReasoningEffort } from '../utils/reasoningEffort';
-import { buildEmotionEvalPrompt } from '../utils/activeMsgClient';
+import { buildEmotionEvalPrompt, workerRetriesRejectedEffort } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
 import { buildClaudeProxyCompatibilityBody, claudeProxyCompatibilityRetries, isClaudeProxyCompatibilityCandidate } from '../utils/claudeProxyCompat';
 import { LLM_RETRY_LIMIT } from '../utils/llmRetry';
-import type { RequestFailure } from '../utils/requestFailure';
+import { logShownInPlace, readFailureAdvice, type RequestFailure } from '../utils/requestFailure';
 import { routeMiniAppToolCall } from '../utils/miniAppToolRoute';
 import { applyEmotionEvalRaw, extractAssistantText } from '../utils/emotionApply';
 import { announceChatGen, CHAT_GEN_EVENTS } from '../utils/chatGenEvents';
@@ -108,6 +104,7 @@ import {prepareFriendFeedEmotionTask, releaseFriendFeedEmotionTask, acknowledgeF
 import {prepareFriendFeedMainTask,friendFeedUserDisclosure} from '../utils/friendFeedMain';
 import type {SecretNoteOriginPromise} from '../utils/secretNote';
 import type { WorldbookSceneId } from '../utils/worldbookScenes';
+import { noteReplyOutcome } from '../utils/sessionOutcomeAnalytics';
 import {
     computeContextRangeSnapshot,
     getMemoryPalaceHighWaterMarkForContext,
@@ -127,12 +124,14 @@ export const buildDialogueRequestBase = (input: {
     thinkingActive: boolean;
     legacyToolModeActive: boolean;
     amsg2ToolsInjected: boolean;
+    staleWorker?: boolean;
 }): any => {
     const params = resolveDialogueLlmParams({
         api: { ...input.api, temperature: input.api.temperature ?? input.fallbackTemperature },
         thinkingActive: input.thinkingActive,
         legacyToolModeActive: input.legacyToolModeActive,
         amsg2ToolsInjected: input.amsg2ToolsInjected,
+        staleWorker: input.staleWorker,
     });
     return {
         // 没填模型名时原样留空（不写成空串）。
@@ -576,38 +575,19 @@ export const useChatAI = ({
     }, [char?.id]);
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [tokenBreakdown, setTokenBreakdown] = useState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string } | null>(null);
-    const [lastSystemPrompt, setLastSystemPrompt] = useState<string>('');
-
-    // 意识流：由副 API 的情绪评估同轮产出（innerState 字段）
-    // 下一轮 system prompt 会把它作为角色的内心状态注入
-    const [evolvedNarrative, setEvolvedNarrative] = useState<string>('');
 
     // 云端情绪评估安全网到点时判断「用户现在看的还是不是布防那个角色」用（防止过期
     // 定时器把当前角色的徽章错熄）。定时器本体在模块级 cloudEmotionTimers（按角色记）。
     const currentCharIdRef = useRef<string | null>(null);
     currentCharIdRef.current = char?.id ?? null;
 
-    // 切换角色时重置
-    useEffect(() => {
-        setEvolvedNarrative('');
-    }, [char?.id]);
-
     // ─── 云端情绪评估的回程 ───────────────────────────────────────────────────
     //
-    // 即时对话的情绪评估在 worker 跑 (副 API)，结果随回复回来后 activeMsgRuntime 落 buff 并广播
-    // innerState。这里只把 innerState 喂回 evolvedNarrative (下一轮 system prompt 用)，再熄灭徽章。
+    // 即时对话的情绪评估在 worker 跑 (副 API)，结果随回复回来后由 activeMsgRuntime 落地。
+    // 这里只负责熄灭徽章。
     useEffect(() => {
         if (!char?.id) return;
         const charIdAtMount = char.id;
-
-        const innerStateHandler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (detail?.charId !== charIdAtMount) return;
-            if (typeof detail?.innerState === 'string') {
-                setEvolvedNarrative(detail.innerState.trim());
-            }
-        };
-        window.addEventListener('emotion-innerstate-updated', innerStateHandler);
 
         // 上云的评估有结论了（worker 推回后由 activeMsgRuntime / 收尾判定派发）→ 熄灭 "情绪更新中".
         const emotionDoneHandler = (e: Event) => {
@@ -619,7 +599,6 @@ export const useChatAI = ({
         window.addEventListener(CHAT_GEN_EVENTS.emotionDone, emotionDoneHandler);
 
         return () => {
-            window.removeEventListener('emotion-innerstate-updated', innerStateHandler);
             window.removeEventListener(CHAT_GEN_EVENTS.emotionDone, emotionDoneHandler);
         };
     }, [char?.id]);
@@ -652,12 +631,11 @@ export const useChatAI = ({
 
     const triggerAI = async (
         currentMsgs: Message[],
-        overrideApiConfig?: { baseUrl: string; apiKey: string; model: string },
         /** replaces：重新生成要换下来的旧消息。新回复完整落库后才删，停止或失败时原样留着。 */
         opts?: { skipEmotionInjection?: boolean; rerollPrompt?: string; replaces?: number[] },
     ) => {
         if (isTyping || !char) return;
-        const effectiveApi = resolveDialogueApi(apiConfig, char, overrideApiConfig);
+        const effectiveApi = resolveDialogueApi(apiConfig, char);
         if (!effectiveApi.baseUrl) { addToast('请先在设置中填写 API', 'error'); return; }
         // 发送这一刻的播放状态，用于注入「user 正在听什么 + 当前歌词窗口」。读模块级快照而不订阅
         // 音乐上下文：订阅的话放歌时整个聊天页会跟着播放进度重渲染。
@@ -668,7 +646,7 @@ export const useChatAI = ({
             : DB.getRecentMessagesByCharId(char.id, CHAT_REFRESH_FULL_LIMIT);
 
         // 重 roll（回溯重生）时不带入上一轮的情绪余波：清掉 buff 注入（buffInjection/activeBuffs）和
-        // 意识流（innerState/evolvedNarrative），让主回复与情绪评估两边都从干净状态独立重新生成——
+        // 意识流（innerState），让主回复与情绪评估两边都从干净状态独立重新生成——
         // 否则上一次生成留下的情绪 buff 与内心独白会被原样再注入，两次 roll 受同一情绪底色裹挟，失去独立性。
         // charForGen 只是本地浅拷贝（清空 buff 字段），不落 DB，不影响角色持久化的情绪状态——
         // 紧接着重跑的情绪评估会基于新回复覆写出新的 buff/innerState。
@@ -735,6 +713,8 @@ export const useChatAI = ({
         // 这一轮走的是即时对话、并且云端已经受理：收尾时不要再打脏重传一次 fire_pack。
         // POST 上去的那份就是权威的（还多带了 chat 段），再传一遍是同样内容白走一趟网络。
         let instantChatAccepted = false;
+        // 本机生成这一轮的结局，finally 里记一次。交给云端的由「本次会话即时对话」统计，这里留空。
+        let replyOutcome: { failed: boolean; error?: unknown } | undefined;
         let friendFeedMainTask: Awaited<ReturnType<typeof prepareFriendFeedMainTask>>;
         let stickerDelivery: Awaited<ReturnType<typeof import('../utils/desktopPet/stickerDelivery').prepareStickerDelivery>>;
         // amsg2 工具在麦当劳小程序及瑞幸聊天／通用 MCP 的工具循环里都可能出现，执行方式完全一样，
@@ -970,6 +950,8 @@ export const useChatAI = ({
                     // 本地生成，用户稍后重发即可。**绝不静默退回本地生成**。收尾交给 finally
                     // （熄 isTyping / 停 KeepAlive），和那条失败路径同一段。
                     const detail = '暂时无法读取本地配置（存储可能正忙）。此消息未发送，请稍后重试。';
+                    // 没走到云端发送那一步，「本次会话即时对话」数不到这一轮
+                    replyOutcome = { failed: true, error: { name: 'InvalidStateError' } };
                     const reason = `即时对话发送失败：${detail}`;
                     console.warn('[AmsgInstantChat] 全局配置读不出来，开没开都不知道：这一轮明确报错等重发，不悄悄退回本地生成');
                     await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]`, metadata: { replyFailure: true } }));
@@ -997,7 +979,6 @@ export const useChatAI = ({
                 char: charForGen, userProfile, groups, emojis, categories,
                 homePhoneContext:homePhoneContext?.(),
                 historyMsgs: contextMsgs,
-                recentMsgsHint: currentMsgs,
                 contextLimit: limit,
                 contextHighWaterMark: contextRange?.hwm,
                 realtimeConfig,
@@ -1051,9 +1032,6 @@ export const useChatAI = ({
             const historyTotalChars = cleanedApiMessages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : JSON.stringify(m.content).length), 0);
             console.log(`📊 [Context Debug] system_prompt_chars=${systemPromptLength} | history_msgs=${historyMsgCount} | history_chars=${historyTotalChars} | total_msgs_in_array=${fullMessages.length} | contextLimit=${limit}`);
 
-            // Save for dev debug viewer
-            setLastSystemPrompt(systemPrompt);
-
             // 3. 情绪评估 (副 API). 直接复用已 build 好的 systemPrompt 和 cleanedApiMessages，确保情绪
             //    评估和主 API 看到的上下文完全一致；同时产出 innerState（意识流），注入下一轮 system prompt。
             //    未单独配置情绪 API 时回退到主 apiConfig。
@@ -1087,9 +1065,6 @@ export const useChatAI = ({
                 setEmotionStatus('evaluating');
                 evaluateEmotionBackground(charForGen, userProfile, systemPrompt, cleanedApiMessages, emotionApi, replyRun.signal,
                     replyRun.secretSourceIds.then(ids => ids.length ? {source: 'chat' as const, messageIds: ids} : undefined))
-                    .then((innerState) => {
-                        if (innerState) setEvolvedNarrative(innerState);
-                    })
                     .finally(() => {
                         setEmotionStatus('');
                     });
@@ -1195,13 +1170,12 @@ export const useChatAI = ({
             // 3. API Call (safe parsing: prevents "Unexpected token <" on HTML error pages)
             // 温度 / 流式：优先读 effectiveApi（用户在设置里保存的值或预设值），
             // 缺省时回退到主 apiConfig，再回退默认值（temp=0.85, stream=false）。
-            // safeResponseJson 已能透明拼接 SSE 响应，所以打开 stream 后无需改下游。
+            // safeFetchJson 已能透明拼接 SSE 响应，所以打开 stream 后无需改下游。
             const apiT0 = performance.now();
             const userStream = (effectiveApi as any).stream ?? apiConfig.stream ?? false;
             // 思考过程展示开启时显式向后端请求 extended thinking（取值规则见 resolveDialogueLlmParams）。
-            // ⚠️ 工具模式(瑞幸点单/麦当劳)下绝不带 thinking/reasoning 参数: "thinking + tools" 同发
-            //    Gemini 等会直接 400 INVALID_ARGUMENT —— 表现就是"开了思考链的角色一点单就报错,
-            //    换个没开思考链的角色就好"。工具循环优先, 思考链这一轮让步。
+            // 工具模式(点单 / MCP)下不带心象那组思考参数: "thinking + tools" 同发时有的 Gemini 接口
+            // 直接 400 INVALID_ARGUMENT, 工具循环优先。用户指定的推理强度另按 effortBlockedByTools 取舍。
             const toolModeActive = payload.flags.luckinChatActive || payload.flags.mcdActive || payload.flags.mcpChatActive;
             // 主动消息 2.0 排程，两个值各管一件事：
             //   · amsg2ScheduleEnabled：角色这一轮有没有排程能力（worker 已配置 + 角色没关）。
@@ -1223,6 +1197,7 @@ export const useChatAI = ({
                 legacyToolModeActive: !!toolModeActive,
                 // 正文模式请求里没有 tools，「thinking + tools 同发被打回」无从发生。
                 amsg2ToolsInjected: amsg2ToolMode === 'native',
+                staleWorker: instantChatRoute && !await replyStep(workerRetriesRejectedEffort),
             });
             // 流式时显式要求 usage 统计随末尾 chunk 一起返回，否则 token 徽标拿不到数据
             if (userStream) {
@@ -2452,6 +2427,7 @@ export const useChatAI = ({
             // 对它已失效）会重新 reloadMessages；用户不在该会话时补未读 + toast。
             // 即时对话路径不发：它的落库回落走 'active-msg-received'（activeMsgRuntime）。
             announceChatGen(CHAT_GEN_EVENTS.replyArrived, { charId: char.id, charName: char.name });
+            replyOutcome = { failed: false };
             notifyPetChatReply(char.id, replyRun.lastAssistantId);
 
             // 防穿帮闸：仅当这轮请求真的成功、回执确实进了模型上下文并产出已落库的
@@ -2477,8 +2453,12 @@ export const useChatAI = ({
                 setMessages(await readRefreshTail());
                 return;
             }
+            replyOutcome = { failed: true, error: e };
             if (showError && ((e as any)?.__sullyUpstreamStreamError || isOutputLimitError(e) || /API Error\b|Failed to fetch|Load failed|NetworkError|API返回了|API流式响应|输出被截断|模型.*格式不正确/i.test(errMsg))) {
                 showError('聊天回复失败', errMsg, effectiveApi);
+            } else if (!readFailureAdvice(e)) {
+                // 聊天里会落一条失败说明，这里把原始错误记进「查看报错」。弹窗和请求拦截器各自会记，不重复
+                logShownInPlace('[Chat] 私聊回复失败', e);
             }
             // 瑞一杯模式下报错: 大概率是聊天模型/中转不支持 function calling(tools) → 带 tools 一发就 400。
             // 在 APK 里看不到控制台, 这里把完整原因 + 解法存成可读消息, 方便排查。
@@ -2496,6 +2476,9 @@ export const useChatAI = ({
         } finally {
             replyRun.signal.removeEventListener('abort', cancelSendProgress);
             sendProgress.finish(replyRun.signal.aborted);
+            if (replyRun.signal.aborted ? !instantChatAccepted : replyOutcome) {
+                noteReplyOutcome('私聊', replyRun.signal.aborted ? 'stopped' : replyOutcome?.failed ? 'failed' : 'done', replyOutcome?.error);
+            }
             try {
                 await replyRun.settle();
                 if (replyRun.signal.aborted) setMessages(await readRefreshTail());
@@ -2612,9 +2595,6 @@ export const useChatAI = ({
                         setMemoryPalaceStatus('');
                     });
             }
-
-            // 意识流进化现在由副 API 的情绪评估同轮产出（innerState 字段），
-            // 不再需要独立的后台 API 调用，也不再分散主 API 注意力。
         }
     };
 
@@ -2640,7 +2620,5 @@ export const useChatAI = ({
         tokenBreakdown,
         setLastTokenUsage, // Allow manual reset if needed
         triggerAI,
-        lastSystemPrompt,
-        evolvedNarrative,
     };
 };

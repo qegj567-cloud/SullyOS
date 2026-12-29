@@ -1,13 +1,13 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import type {APIConfig, MusicProvider, RecordingProvider} from '../types';
+import type {APIConfig} from '../types';
 import {DB} from './db';
 import {minimaxFetch} from './minimaxEndpoint';
 import {
-  loadMinimaxMusicBlob, MiniMaxMusicAccessError, synthesizeSongMinimax, type MinimaxMusicInput,
+  MiniMaxMusicAccessError, synthesizeSongMinimax, type MinimaxMusicInput,
 } from './minimaxMusic';
 
 vi.mock('./minimaxEndpoint', () => ({minimaxFetch: vi.fn()}));
-vi.mock('./db', () => ({DB: {getAssetRaw: vi.fn(), saveAssetRaw: vi.fn()}}));
+vi.mock('./db', () => ({DB: {saveAssetRaw: vi.fn()}}));
 
 const config = {minimaxApiKey: 'test-only'} as APIConfig;
 const input: MinimaxMusicInput = {model: 'music-2.6', prompt: 'test', lyrics: 'test'};
@@ -17,7 +17,6 @@ const respond = (status: number, data: unknown) => vi.mocked(minimaxFetch).mockR
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(DB.getAssetRaw).mockResolvedValue(null);
   vi.mocked(DB.saveAssetRaw).mockResolvedValue(undefined);
 });
 
@@ -37,16 +36,6 @@ describe('MiniMax 音乐录制', () => {
     });
     await expect(synthesizeSongMinimax(input, config, {signal: controller.signal})).rejects.toMatchObject({name:'AbortError'});
     expect(DB.saveAssetRaw).not.toHaveBeenCalled();
-  });
-
-  it('历史免费录音仍可按原编号读取，不需要发起录制', async () => {
-    const oldProvider: Exclude<MusicProvider, RecordingProvider> = 'minimax-free';
-    const old = {provider: oldProvider, assetKey: 'mmmusic_legacy'};
-    const blob = new Blob(['old']);
-    vi.mocked(DB.getAssetRaw).mockResolvedValue({blob, mimeType: 'audio/mpeg'});
-    expect((await loadMinimaxMusicBlob(old.assetKey))?.blob).toBe(blob);
-    expect(DB.getAssetRaw).toHaveBeenCalledWith('mmmusic_legacy');
-    expect(minimaxFetch).not.toHaveBeenCalled();
   });
 
   it('只请求明确指定的 music-2.6，保留原有音频格式与缓存前缀', async () => {

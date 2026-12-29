@@ -26,17 +26,16 @@ export interface BubbleBoundsInput {
   insetLeft?: number;
   insetRight?: number;
   bubble?: number;
-  pad?: number;
 }
 
 /** 折叠小球（left/top 定位）：四边留 EDGE_PAD，并让出 safe area。 */
 export const clampBubblePos = (
   x: number,
   y: number,
-  { parentW, parentH, insetTop, insetBottom, insetLeft = 0, insetRight = 0, bubble = DEFAULT_BUBBLE_SIZE, pad = DEFAULT_EDGE_PAD }: BubbleBoundsInput,
+  { parentW, parentH, insetTop, insetBottom, insetLeft = 0, insetRight = 0, bubble = DEFAULT_BUBBLE_SIZE }: BubbleBoundsInput,
 ): { x: number; y: number } => ({
-  x: clampRange(x, pad + insetLeft, parentW - bubble - pad - insetRight),
-  y: clampRange(y, pad + insetTop, parentH - bubble - pad - insetBottom),
+  x: clampRange(x, DEFAULT_EDGE_PAD + insetLeft, parentW - bubble - DEFAULT_EDGE_PAD - insetRight),
+  y: clampRange(y, DEFAULT_EDGE_PAD + insetTop, parentH - bubble - DEFAULT_EDGE_PAD - insetBottom),
 });
 
 export interface ExpandedBoundsInput {
@@ -44,15 +43,14 @@ export interface ExpandedBoundsInput {
   selfH: number;
   insetTop: number;
   insetBottom: number;
-  pad?: number;
 }
 
 /** 展开条（bottom 定位）：bottom 是距父容器底边的距离，越大越靠上。 */
 export const clampExpandedBottom = (
   bottom: number,
-  { parentH, selfH, insetTop, insetBottom, pad = DEFAULT_EDGE_PAD }: ExpandedBoundsInput,
+  { parentH, selfH, insetTop, insetBottom }: ExpandedBoundsInput,
 ): number =>
-  clampRange(bottom, pad + insetBottom, parentH - selfH - pad - insetTop);
+  clampRange(bottom, DEFAULT_EDGE_PAD + insetBottom, parentH - selfH - DEFAULT_EDGE_PAD - insetTop);
 
 export interface RawInsets {
   padTop: number;
@@ -65,7 +63,6 @@ export interface SafeTopInsetInput {
   standaloneSafeTop: number | null;
   probedSafeTop: number;
   isIOSStandalone: boolean;
-  fallback?: number;
 }
 
 /**
@@ -78,11 +75,10 @@ export const resolveSafeTopInset = ({
   standaloneSafeTop,
   probedSafeTop,
   isIOSStandalone,
-  fallback = IOS_STANDALONE_TOP_FALLBACK,
 }: SafeTopInsetInput): number => {
   if (standaloneSafeTop) return standaloneSafeTop;
   if (probedSafeTop > 0) return probedSafeTop;
-  return isIOSStandalone && standaloneSafeTop === null ? fallback : 0;
+  return isIOSStandalone && standaloneSafeTop === null ? IOS_STANDALONE_TOP_FALLBACK : 0;
 };
 
 /**

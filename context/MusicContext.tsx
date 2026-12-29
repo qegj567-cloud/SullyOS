@@ -68,11 +68,8 @@ export interface NeteaseProfile {
   signature?: string;
   backgroundUrl?: string;
   vipType?: number;
-  province?: number;
-  gender?: number;
   followeds?: number;
   follows?: number;
-  eventCount?: number;
   playlistCount?: number;
 }
 
@@ -332,9 +329,6 @@ export const musicApi = {
   loginStatus(cfg: MusicCfg) {
     return musicApi.call(cfg, '/login/status', {});
   },
-  userDetail(cfg: MusicCfg, uid: number) {
-    return musicApi.call(cfg, '/user/detail', { uid });
-  },
   userPlaylist(cfg: MusicCfg, uid: number) {
     return musicApi.call(cfg, '/user/playlist', { uid, limit: 60 });
   },
@@ -343,12 +337,6 @@ export const musicApi = {
   },
   userCloud(cfg: MusicCfg) {
     return musicApi.call(cfg, '/user/cloud', {});
-  },
-  userSubcount(cfg: MusicCfg) {
-    return musicApi.call(cfg, '/user/subcount', {});
-  },
-  playlistDetail(cfg: MusicCfg, id: number) {
-    return musicApi.call(cfg, '/playlist/detail', { id });
   },
   playlistTrackAll(cfg: MusicCfg, id: number, limit = 50, offset = 0) {
     return musicApi.call(cfg, '/playlist/track/all', { id, limit, offset });
@@ -361,9 +349,6 @@ export const musicApi = {
   },
   dailySignin(cfg: MusicCfg, type = 1) {
     return musicApi.call(cfg, '/daily_signin', { type });
-  },
-  toplist(cfg: MusicCfg) {
-    return musicApi.call(cfg, '/toplist', {});
   },
   loginQrKey(cfg: MusicCfg) {
     return musicApi.call(cfg, '/login/qr/key', {});
@@ -396,8 +381,6 @@ interface MusicContextType {
 
   // 播放队列 / 当前曲
   queue: Song[];
-  setQueue: (next: Song[]) => void;
-  idx: number;
   current: Song | null;
 
   // 播放状态（播放进度不在这里，见 useMusicProgress）
@@ -432,14 +415,9 @@ interface MusicContextType {
   // 一起听 — 当前哪些 char 和 user 一起听（仅视觉状态，不影响播放）
   // 歌曲切换 / 结束时自动清空
   listeningTogetherWith: string[];
-  addListeningPartner: (charId: string) => void;
   removeListeningPartner: (charId: string) => void;
-  clearListeningPartners: () => void;
-  /** 最近一次一起听途中换歌的记录（供 prompt 注入"察觉换歌"，不触发主动消息） */
-  recentTrackChange: RecentTrackChange | null;
 
   // toast 转发 (解耦)
-  toast: (msg: string, type?: 'info' | 'success' | 'error') => void;
   setToastHandler: (h: (msg: string, type?: 'info' | 'success' | 'error') => void) => void;
 
   // 「一起写的歌」专辑 — 从 写歌 App 同步过来的本地生成歌
@@ -598,10 +576,6 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRegeneratingStatus(status);
   }, []);
 
-  const setQueue = useCallback((next: Song[]) => {
-    setQueueState(next);
-  }, []);
-
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === null || e.key === LS_CFG_KEY) setCfgState(loadCfg());
@@ -667,11 +641,8 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         signature: p.signature || '',
         backgroundUrl: toHttps(p.backgroundUrl || ''),
         vipType: p.vipType ?? 0,
-        province: p.province,
-        gender: p.gender,
         followeds: p.followeds,
         follows: p.follows,
-        eventCount: p.eventCount,
         playlistCount: p.playlistCount,
       } : null });
     }).catch(() => { if (active) setProfileResult({ account, value: null }); });
@@ -736,9 +707,6 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
   const removeListeningPartner = useCallback((charId: string) => {
     setListeningTogetherWith(prev => prev.filter(id => id !== charId));
-  }, []);
-  const clearListeningPartners = useCallback(() => {
-    setListeningTogetherWith(prev => prev.length ? [] : prev);
   }, []);
 
   // 切歌后清空上一首的"一起听"。只结束状态，不触发主动消息 ——
@@ -1196,16 +1164,15 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const value: MusicContextType = {
     cfg, setCfg, effectiveWorkerUrl,
-    queue, setQueue, idx, current,
+    queue, current,
     playing, duration, loadingSong,
     lyric, tlyric,
     profile, profileLoading, setAccountViewOpen, likesStatus, retryAccount,
     playSong, togglePlay, nextSong, prevSong, seek,
     playMode, setPlayMode,
     liked, toggleLike,
-    listeningTogetherWith, addListeningPartner, removeListeningPartner, clearListeningPartners,
-    recentTrackChange,
-    toast, setToastHandler,
+    listeningTogetherWith, removeListeningPartner,
+    setToastHandler,
     localAlbumSongs, addLocalSong, removeLocalSong, forgetLocalFile,
     regeneratingId, regeneratingStatus, markRegenerating,
   };

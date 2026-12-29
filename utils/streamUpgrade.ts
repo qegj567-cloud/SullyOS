@@ -19,12 +19,9 @@
  * 中转可能已经把第一份交给上游，静默重发会造成重复扣费。服务繁忙时的自动重试在 safeFetchJson 里。
  */
 
-import { extractSseStreamError, isSseResponseText, parseSseToCompletion } from './safeApi';
+import { sseToJsonResponse, streamErrorToResponse } from './sseCompletion';
 import { readLlmResponseText, type LlmResponseInfo } from './llmEndpoint';
-import { markNotRetryable } from './requestFailure';
 import { readStoredMainApi, readStoredPresets, resolveGlobalMainApi } from './apiSlots';
-
-const API_CONFIG_KEY = 'os_api_config';
 
 /** 主 API 设置里的流式开关（设置 → API → 流式；若主 API 绑定了预设则按预设实时值）。读取失败一律视为关。 */
 export function isGlobalStreamEnabled(): boolean {
@@ -89,50 +86,18 @@ export async function assembleUpgradedResponse(response: Response, info?: LlmRes
     let text: string;
     try {
         text = await readLlmResponseText(response, info);
-    } catch (err: any) {
-        if (err?.__sullyUpstreamStreamError) {
-            const syntheticStatus = Number(err.httpStatus) || 502;
-            const errMsg = typeof err.message === 'string' && err.message.trim()
-                ? err.message.replace(/^API Error(?:\s+\d{3})?\s*[:：]\s*/i, '').trim()
-                : 'Upstream stream error';
-            if (info) info.status = syntheticStatus;
-            const failed = new Response(JSON.stringify({ error: { message: errMsg } }), {
-                status: syntheticStatus,
-                statusText: 'Upstream Stream Error',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            return err.httpStatus && err.__sullyHadOutput === false ? failed : markNotRetryable(failed);
+    } catch (err) {
+        const failed = streamErrorToResponse(err);
+        if (failed) {
+            if (info) info.status = failed.status;
+            return failed;
         }
         throw err;
     }
-    if (isSseResponseText(text, response.headers.get('content-type'))) {
-        // 若上游在 HTTP 200 的 SSE 流里直接下发了 `{"error": ...}` 或 `event: error`，还原为非 2xx JSON 响应，
-        // 让拦截器的 HTTP 错误日志、API 调用记录（记失败）、同接口成功缓存以及业务调用方全部拿到真实错误原因。
-        const streamErr = extractSseStreamError(text);
-        if (streamErr) {
-            const syntheticStatus = streamErr.status || 502;
-            const errorBody = JSON.stringify({
-                error: streamErr.rawError && typeof streamErr.rawError === 'object'
-                    ? streamErr.rawError
-                    : { message: streamErr.message },
-            });
-            if (info) info.status = syntheticStatus;
-            const failed = new Response(errorBody, {
-                status: syntheticStatus,
-                statusText: 'Upstream Stream Error',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            return streamErr.status && !streamErr.hadOutput ? failed : markNotRetryable(failed);
-        }
-        const assembled = parseSseToCompletion(text);
-        if (assembled) {
-            return new Response(JSON.stringify(assembled), {
-                status: response.status,
-                statusText: response.statusText,
-                headers: { 'Content-Type': 'application/json' },
-            });
-        }
-        // 拼不出任何 chunk：按原文透传，让调用方的解析器报出带 preview 的错误
+    const assembled = sseToJsonResponse(text, response);
+    if (assembled) {
+        if (info && !assembled.ok) info.status = assembled.status;
+        return assembled;
     }
     return new Response(text, {
         status: response.status,

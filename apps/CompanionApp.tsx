@@ -4,7 +4,7 @@ import { CallChoice } from '../components/call/CallChoice';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { startStt, isAudioRecordingSupported, getSttProviderLabel, isSttProviderConfigured } from '../utils/speechToText';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, CaretRight, Camera, CameraSlash, Microphone, MicrophoneSlash, PhoneDisconnect, SpeakerHigh, SpeakerSlash, Stop, Timer, Wrench, ClockCounterClockwise, Waveform, Translate, VideoCamera, PlugsConnected, SlidersHorizontal, SunHorizon, User, Question } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowUp, CaretRight, Camera, CameraSlash, Microphone, PhoneDisconnect, SpeakerHigh, SpeakerSlash, Stop, Timer, Wrench, ClockCounterClockwise, Waveform, Translate, VideoCamera, PlugsConnected, SlidersHorizontal, SunHorizon, User, Question } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { outingWriter, type CompanionArchive } from '../utils/companion/archive';
@@ -20,7 +20,7 @@ import { canUseDoubaoListening, startDoubaoListening } from '../utils/companion/
 import type { SpeechTone } from '../utils/companion/doubaoProtocol';
 import { observeCompanionVideo, observationText, companionVideoReady, type CompanionImageMode, type CompanionObservation } from '../utils/companion/vision';
 import { createCompanionClipRecorder, startCompanionVideoLoop } from '../utils/companion/capture';
-import { selectedVideoProvider, videoProfile, COMPANION_VIDEO_PROVIDERS, domesticMiniMaxVideoKey, resolveCompanionVideoApi, videoNeedsOwnEndpoint } from '../utils/companion/videoProviders';
+import { selectedVideoProvider, videoProfile, COMPANION_VIDEO_PROVIDERS, domesticMiniMaxVideoKey, resolveCompanionVideoApi } from '../utils/companion/videoProviders';
 import { canSynthesizeSpeech, stripTtsMarkupForDisplay } from '../utils/ttsRouter';
 import { resolveContextRangeMode, clampManualContextLimit } from '../utils/chatContextRange';
 import { CompanionDebugStore } from '../utils/companion/debug';
@@ -55,6 +55,7 @@ import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { runCallMemoryPalacePostFlow } from '../utils/memoryPalace/callPostFlow';
 
 const AvatarSettings = React.lazy(() => import('../components/companion/CompanionAvatarSettings'));
+const MIC_OPENING = '正在打开麦克风';
 const layouts = { overlay: '同屏叠放', rows: '上下分屏', columns: '左右分屏', pip: '大小窗' } as const;
 
 type Requests = ReturnType<typeof createCompanionRequests>;
@@ -395,8 +396,10 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         let recorder: Awaited<ReturnType<typeof startStt>> | undefined;
         stopListening.current = () => { cancelled = true; recorder?.cancel?.(); };
         finishRecording.current = () => { finishRequested = true; recorder?.stop(); };
-        setListening(true);
+        setListening(true); setMicStatus(MIC_OPENING);
         void startStt('zh-CN', {
+          ended: () => cancelled ? 'cancelled' : finishRequested ? 'finished' : undefined,
+          onListening: () => { if (!cancelled) setMicStatus(''); },
           onFinal: text => { if (!cancelled) { callbacks.speech(); callbacks.final(text); } },
           onTranscribing: active => { if (!cancelled) setMicStatus(active ? '正在转写' : ''); },
           onError: message => { if (!cancelled) callbacks.error(message, 'stt'); },
@@ -527,7 +530,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
   </nav>;
   const busyTalking = latest?.role === 'assistant' && latest.status === 'speaking';
   const publicStatus = busyTalking ? '正在说话' : /接话|准备|继续想|生成/.test(status) ? '正在想'
-    : listening ? '正在聆听' : status === '已停下，听你说' ? '已停下' : status;
+    : listening ? (micStatus === MIC_OPENING ? MIC_OPENING : '正在聆听') : status === '已停下，听你说' ? '已停下' : status;
   const overlay = introOpen || !!settings || historyOpen || !!service || avatarSettings || confirmingReroll;
   const canReroll = latest?.phase === 'full' && !!latest.heard.trim() && !busyTalking && publicStatus !== '正在想' && !pendingInput;
   const reroll = async () => {

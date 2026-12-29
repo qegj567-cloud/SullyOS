@@ -41,6 +41,7 @@ const type = (el: HTMLInputElement, value: string) => act(async () => {
 });
 const card = (name: string) => document.querySelector(`img[alt="${name}"]`)!.closest<HTMLElement>('.relative')!;
 const shownTags = (name: string) => [...card(name).querySelectorAll('[data-tag]')].filter(el => !el.classList.contains('invisible')).map(el => el.textContent);
+const storedAsset = async (id: string) => (await PixelAssetDB.getAll()).find(item => item.id === id);
 
 beforeEach(async () => {
     addToast.mockClear();
@@ -80,7 +81,7 @@ it('经面板加标签、删标签和改名，数据和卡片一起更新', asyn
     await type(input(0), ' 旧木桌 ');
     await click('关闭');
     expect(sheet()).toBeNull();
-    expect(await PixelAssetDB.getById('两个')).toMatchObject({ name: '旧木桌', tags: ['复古', 'winter'] });
+    expect(await storedAsset('两个')).toMatchObject({ name: '旧木桌', tags: ['复古', 'winter'] });
     expect(card('旧木桌').textContent).toContain('复古');
 });
 
@@ -91,14 +92,14 @@ it('改名后立刻加标签，两项改动都保留；系统返回关闭面板�
     await act(async () => { expect(handleLocalBack()).toBe(true); });
     await settle();
     expect(sheet()).toBeNull();
-    expect(await PixelAssetDB.getById('空')).toMatchObject({ name: '沙发', tags: ['客厅'] });
+    expect(await storedAsset('空')).toMatchObject({ name: '沙发', tags: ['客厅'] });
 });
 
 it('名称清空时不保存', async () => {
     await click('编辑空');
     await type(input(0), '  ');
     await click('关闭');
-    expect((await PixelAssetDB.getById('空'))!.name).toBe('空');
+    expect((await storedAsset('空'))!.name).toBe('空');
 });
 
 it('保存失败时提示并记下原因', async () => {
@@ -108,18 +109,6 @@ it('保存失败时提示并记下原因', async () => {
     await click('删除标签卧室');
     expect(addToast).toHaveBeenCalledWith(expect.stringContaining('保存失败'), 'error');
     expect(log).toHaveBeenCalledWith(expect.any(String), cause);
-});
-
-it('键盘弹出、面板变矮后，正在输入的框滚回可见范围', async () => {
-    await click('编辑两个');
-    const scroll = vi.fn();
-    input(1).scrollIntoView = scroll;
-    input(1).focus();
-    document.body.classList.add('ios-keyboard-open');
-    window.dispatchEvent(new Event('sully-soft-keyboard-change'));
-    await settle();
-    document.body.classList.remove('ios-keyboard-open');
-    expect(scroll).toHaveBeenCalled();
 });
 
 it('多选时不显示「编辑」', async () => {

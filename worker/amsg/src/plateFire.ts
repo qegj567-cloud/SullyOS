@@ -26,7 +26,7 @@ import {
 import { unpackStateValue } from '../../../utils/amsgFirePack';
 import { buildPlateMessages, parsePlateLlmReply } from '../../../utils/memoryPalace/roomPlateCore';
 import { describeOutputLimit } from '../../../utils/outputLimit';
-import type { FireKindHandler, KindFireCtx, KindSessionCtx, KindWriteState } from './fireKinds';
+import type { FireKindHandler, KindWriteState } from './fireKinds';
 import { logSkipDiagnostic } from './skipDiagnostics';
 
 /** 这种任务单次模型调用的总时限。 */
@@ -135,14 +135,6 @@ export const plateConsolidateHandler: FireKindHandler = {
       return { decision: 'skip-push', reason: 'plate-empty-generation' };
     }
 
-    if (typeof ctx.emitResult !== 'function') {
-      // 老部署（amsg-server < 2.6.0-next.21）没有这个能力。整理白跑了，但说清楚原因，
-      // 否则用户只会看到「门牌一直不更新」而面板上一片正常。
-      console.warn('[amsg:plate] 这台 worker 不支持 emitResult，整理结果送不回去', jobId);
-      await discardJob(ctx.writeState, jobId);
-      return { decision: 'skip-push', reason: 'plate-emit-result-unsupported' };
-    }
-
     const rawUsage = (ctx as { usage?: Record<string, unknown> | null }).usage
       ?? ((ctx.llmResponse as { usage?: Record<string, unknown> | null } | null)?.usage);
     const promptTokens = typeof rawUsage?.prompt_tokens === 'number' && Number.isFinite(rawUsage.prompt_tokens)
@@ -187,6 +179,3 @@ export const plateConsolidateHandler: FireKindHandler = {
     return { decision: 'skip-push', reason: 'plate-result-emitted' };
   },
 };
-
-/** 只为单测导出：让测试能不经 index.ts 直接喂一份 ctx。 */
-export type { KindFireCtx, KindSessionCtx };

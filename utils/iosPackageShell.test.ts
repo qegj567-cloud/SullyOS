@@ -58,7 +58,9 @@ describe('iOS 安装包外壳', () => {
         const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
         // 缺用途说明时一请求授权就闪退；缺能力时请求直接报错
         expect(read('ios/App/App/Info.plist')).toContain('NSHealthShareUsageDescription');
-        expect(read('ios/App/App/Info.plist')).not.toContain('NSHealthUpdateUsageDescription');
+        // 不写入健康数据，但开了 HealthKit 能力，缺这条说明苹果会拒收上传的包
+        expect(read('ios/App/App/Info.plist')).toContain('NSHealthUpdateUsageDescription');
+        expect(read('ios/App/App/AppleHealthPlugin.swift')).toContain('requestAuthorization(toShare: nil');
         expect(read('ios/App/App/App.entitlements')).toMatch(/com\.apple\.developer\.healthkit<\/key>\s*<true\/>/);
         expect(read('ios/App/App/MainViewController.swift')).toContain('AppleHealthPlugin()');
         expect(read('ios/App/App.xcodeproj/project.pbxproj')).toContain('AppleHealthPlugin.swift in Sources');
@@ -79,10 +81,9 @@ describe('iOS 安装包外壳', () => {
     });
 
     it('不报 display-mode: standalone 也按全屏应用处理，应用自带状态栏默认隐藏', async () => {
-        const { isIOSStandaloneWebApp, resolveStatusBarMode, isStatusBarHidden } = await import('./iosStandalone');
+        const { isIOSStandaloneWebApp, resolveStatusBarMode } = await import('./iosStandalone');
         expect(isIOSStandaloneWebApp()).toBe(true);
         expect(resolveStatusBarMode()).toBe('hidden');
-        expect(isStatusBarHidden()).toBe(true);
         // 用户显式选过的照旧
         expect(resolveStatusBarMode('standard')).toBe('standard');
     });

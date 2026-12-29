@@ -46,7 +46,6 @@ try{
       reads={getBBox:0,getScreenCTM:0,getBoundingClientRect:0};
       const player=await runtime.mountVectorPet(host,raw);
       player.setTalking(true);
-      player.setExpression(body==='original'?'normal':'happy');
       const beforePlay={...reads};
       player.play('idle');
       const rig=host.firstElementChild;
@@ -56,7 +55,6 @@ try{
       const savedArt=art();
       const standing=tone();
       player.play('cheer');
-      player.setExpression('happy');
       const legacy=host.firstElementChild;
       const fallback={ears:legacy.querySelectorAll('[data-pet-ear]').length,
         speaking:legacy.classList.contains('pet-speaking'),blush:!!legacy.querySelector('[data-wear-blush]'),
@@ -292,8 +290,7 @@ try{
       }
       player.play('idle');
       player.setTalking(true);
-      player.setExpression('happy');
-      const works=!!host.querySelector('.pet-speaking [data-pet-ear]') && !!host.querySelector('[data-wear-blush]');
+      const works=!!host.querySelector('.pet-speaking [data-pet-ear]');
       player.dispose();
       return works && !host.childElementCount;
     },blocked);

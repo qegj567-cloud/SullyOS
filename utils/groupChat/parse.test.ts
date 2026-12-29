@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseDirectorActions, parseSummaryYaml, parseGroupTopicBox, stripSkipMarker } from './parse';
+import { parseDirectorActions, parseGroupTopicBox, stripSkipMarker } from './parse';
 
 describe('parseDirectorActions', () => {
     const members = [{id: 'c1', name: '聂廷'}, {id: 'c2', name: '阿.青(二)'}];
@@ -99,37 +99,6 @@ describe('stripSkipMarker（轮流发言模式的输出）', () => {
         expect(stripSkipMarker('<thinking>草稿</ thinking >\n好')).toEqual({ skipped: false, content: '好' });
         expect(parseDirectorActions('<think type="cot">[{"charId": "c2", "content": "草稿"}]</think >[{"charId": "c1", "content": "正式"}]'))
             .toEqual([{ charId: 'c1', content: '正式' }]);
-    });
-});
-
-describe('parseSummaryYaml', () => {
-    it('标准 YAML 带双引号', () => {
-        expect(parseSummaryYaml('summary: "群里讨论了猫的照片。"')).toBe('群里讨论了猫的照片。');
-    });
-
-    it('带围栏的 YAML', () => {
-        expect(parseSummaryYaml('```yaml\nsummary: "大家一起吐槽天气。"\n```')).toBe('大家一起吐槽天气。');
-    });
-
-    it('多行内容（引号闭合配对，不会在中途截断）', () => {
-        const raw = 'summary: "第一行。\n第二行。"';
-        expect(parseSummaryYaml(raw)).toBe('第一行。\n第二行。');
-    });
-
-    it('无引号裸值取到文末', () => {
-        expect(parseSummaryYaml('summary: 群成员分享了新歌。')).toBe('群成员分享了新歌。');
-    });
-
-    it('第二层：完全没有 summary 前缀时整段当正文', () => {
-        expect(parseSummaryYaml('大家围观了一只猫，气氛轻松。')).toBe('大家围观了一只猫，气氛轻松。');
-    });
-
-    it('中文引号包裹时剥掉', () => {
-        expect(parseSummaryYaml('summary: “今天聊了旅行计划。”')).toBe('今天聊了旅行计划。');
-    });
-
-    it('空输入返回空串', () => {
-        expect(parseSummaryYaml('')).toBe('');
     });
 });
 

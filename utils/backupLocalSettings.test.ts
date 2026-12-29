@@ -609,7 +609,7 @@ describe('本机设置', () => {
 
         it('全部用户都在包里：导出之后本机才有的一并清掉，重新启动也不会回来；本机状态和没有带走的密钥不清', async () => {
             localStorage.setItem('chat_translate_lang', 'ja');
-            localStorage.setItem('sully_firecrawl_api_key', 'SECRET');
+            localStorage.setItem('browser_brave_key', 'SECRET');
             const file = await pack('full', { includeApiKeys: false });
             addExtra();
             localStorage.setItem('chat_translate_lang', 'en');
@@ -620,7 +620,7 @@ describe('本机设置', () => {
                 expect(left()).toEqual([]);
                 expect(localStorage.getItem('chat_translate_lang')).toBe('ja');
                 expect(localStorage.getItem('sullyos_reduced_blur_v1')).toBe('1');
-                expect(localStorage.getItem('sully_firecrawl_api_key')).toBe('SECRET');
+                expect(localStorage.getItem('browser_brave_key')).toBe('SECRET');
             };
             check();
             await withApp(async () => undefined);

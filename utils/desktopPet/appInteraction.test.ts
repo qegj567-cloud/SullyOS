@@ -3,7 +3,7 @@ import {act,createElement,useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import DesktopPetApp from '../../apps/DesktopPetApp';
-import {emptyPets,startTask,togglePet,type PetState} from './state';
+import {emptyPets,togglePet,type PetState} from './state';
 import {changePets} from './store';
 import {EAT_MS,JUMP_MS} from './interaction';
 
@@ -198,7 +198,7 @@ it.each(['打工','学习'])('照顾页开始%s后两页都敲键，互动结束
 });
 
 it('旧存档中的打工任务也保留电脑动作',async()=>{
-    await act(async()=>{await changePets(s=>startTask(s,characters[0],'work'));});
+    await act(async()=>{await changePets(s=>{s.pets.a.task={kind:'work',name:characters[0].name,ends:Date.now()+900_000};});});
     expect(lastMotion()).toBe('study');
     await click('nav button','照顾');
     expect(lastMotion()).toBe('study');

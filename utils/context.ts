@@ -2,7 +2,7 @@ import { anniversaryHint } from './contractCard';
 import { getLocalDateKey } from './localDate';
 import { resolveCharacterUser } from './userPersona';
 import { BUILTIN_SULLY_ID, BUILTIN_SULLY_IDENTITY } from './sullyIdentity';
-import {getDailyScheduleForChar} from './dailySchedule';
+import {getScheduleKnownToChar} from './scheduleGenerating';
 import {getLastInnerState} from './emotionState';
 import { readableContextMemories } from './contextMemories';
 import { getCachedUserHolidayReminder, type UserHolidayConfig } from './userHolidays';
@@ -13,7 +13,7 @@ import { formatUserImpression, normalizeUserImpression } from './impression';
 import {buildHomePetContext} from './homePetContext';
 import { buildHomeDefinitionContext } from './homeDefinitionContext';
 import { isScheduleFeatureOn } from './scheduleFeature';
-import { buildScheduleInjection as buildScheduleInjectionText } from './scheduleInjection';
+import { buildScheduleInjection } from './scheduleInjection';
 import { TIME_AWARENESS_NOTE, TIME_FRAMING_CONVERSATIONAL } from './timeFramingNote';
 import { buildUserClockHint } from './amsgFirePack';
 
@@ -102,11 +102,12 @@ export const ContextBuilder = {
         options?: { skipTimeAwareness?: boolean },
     ): Promise<string> => {
         if (options?.skipTimeAwareness || !isScheduleFeatureOn(char)) return '';
-        const schedule = await (snapshot ?? getDailyScheduleForChar(char));
+        const schedule = await (snapshot ?? getScheduleKnownToChar(char));
         if (!schedule) return '';
-        return buildScheduleInjectionText(schedule, undefined, nowInTimeZone(resolveCharTimeZone(char)), {
+        return buildScheduleInjection(schedule, nowInTimeZone(resolveCharTimeZone(char)), {
             includeFullDay: true, includeClock: char.timeAwarenessEnabled !== false,
-            includeChangeInstruction: allowScheduleChange,
+            // 当天只有固定约定（还没生成，或正在重新生成）时没有可改的时段，不教
+            includeChangeInstruction: allowScheduleChange && schedule.generatedAt !== 0,
         });
     },
     buildEmotionContext: (char: CharacterProfile, options?: EmotionContextOptions): string => {
@@ -140,12 +141,10 @@ export const ContextBuilder = {
     ): string => buildSARModulePrompt(char, user, surface),
 
     /**
-     * 构建角色设定+记忆上下文（角色名、核心指令、世界观 + 月度总结 & 当月日度总结）
-     * 用于情绪评估，不包含世界书、印象、用户画像等重型数据，不截断
-     *
-     * @param options.skipMemories 跳过月度总结和日度记录（开启记忆宫殿时用向量记忆替代）
+     * 构建角色设定上下文（角色名、核心指令、内在认知、世界观 + 当前日程）
+     * 不包含记忆、世界书、印象、用户画像等重型数据，不截断
      */
-    buildRoleSettingsContext: async (char: CharacterProfile, options?: { skipMemories?: boolean }): Promise<string> => {
+    buildRoleSettingsContext: async (char: CharacterProfile): Promise<string> => {
         let context = `[System: Character Role Settings]\n\n`;
 
         // 1. 角色名
@@ -168,48 +167,6 @@ export const ContextBuilder = {
         // 3. 世界观（完整，不截断，不含世界书）
         if (char.worldview && char.worldview.trim()) {
             context += `### 世界观与设定\n${char.worldview}\n\n`;
-        }
-
-        // 4. 记忆摘要（月度总结 + 当月日度总结）
-        //    开启记忆宫殿时 skipMemories=true，由调用方注入向量检索结果替代
-        if (!options?.skipMemories) {
-            let memorySection = '';
-
-            // 4a. 月度总结 (refinedMemories) — 全部输出
-            if (char.refinedMemories && Object.keys(char.refinedMemories).length > 0) {
-                memorySection += `**月度总结 (Monthly Summaries)**:\n`;
-                Object.entries(char.refinedMemories).sort().forEach(([date, summary]) => {
-                    memorySection += `- [${date}]: ${summary}\n`;
-                });
-                memorySection += `\n`;
-            }
-
-            // 4b. 当月日度总结 — 只取当前月份
-            const now = new Date();
-            const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-            if (char.memories && char.memories.length > 0) {
-                const currentMonthLogs = char.memories.filter(m => {
-                    let normDate = m.date.replace(/[\/年月]/g, '-').replace('日', '');
-                    const parts = normDate.split('-');
-                    if (parts.length >= 2) {
-                        normDate = `${parts[0]}-${parts[1].padStart(2, '0')}`;
-                    }
-                    return normDate.startsWith(currentMonthKey);
-                });
-                if (currentMonthLogs.length > 0) {
-                    memorySection += `**本月详细记录 [${currentMonthKey}]**:\n`;
-                    currentMonthLogs.forEach(m => {
-                        memorySection += `- ${m.date} (${m.mood || 'rec'}): ${m.summary}\n`;
-                    });
-                    memorySection += `\n`;
-                }
-            }
-
-            if (memorySection) {
-                context += `### 记忆摘要 (Memory Reference)\n`;
-                context += memorySection;
-                context += `⚠️ 情绪可以被记忆触发：如果记忆中存在未解决的矛盾、反复出现的摩擦模式、或对方曾经伤害过你的事件，你可以在情绪评估中让角色"翻旧账"——即某个记忆片段突然浮上心头，引发新的buff或加剧已有buff的强度。这种情绪涌现应当自然且有迹可循，不要凭空捏造不存在的记忆。\n\n`;
-            }
         }
 
         context += await ContextBuilder.buildCurrentScheduleContext(char);
@@ -417,13 +374,6 @@ export const ContextBuilder = {
 
         return { text, sharedWorldbookIds, worldviewIsShared };
     },
-
-    /**
-     * 构建日程注入文本。实现住在 utils/scheduleInjection.ts —— 那是个零依赖的纯叶子，
-     * 主动消息到点生成时 worker 也要渲染同一段（见 utils/amsgFireScene.ts），
-     * 两边共用一份才不会出现「聊天里说在健身房、主动消息里说在睡觉」。
-     */
-    buildScheduleInjection: buildScheduleInjectionText,
 
     /**
      * 音乐氛围注入：

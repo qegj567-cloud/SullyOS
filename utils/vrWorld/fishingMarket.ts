@@ -96,7 +96,7 @@ export interface FishingMarketState {
     version: 1; seed: number; accounts: Record<string, number>; inventory: FishingCatch[]; discovered: string[];
     listings: MarketListing[]; requests: MarketRequest[]; ledger: MarketLedgerItem[];
     priceDate: string; prices: Record<string, number>; previousPrices: Record<string, number>;
-    lastPulseAt?: number; research: Record<string, number>;
+    research: Record<string, number>;
 }
 export const FISHING_RARITY_LABELS: Record<FishingRarity, string> = {
     common: '常见', uncommon: '少见', rare: '稀有', epic: '奇珍', relic: '橡皮泥藏品',

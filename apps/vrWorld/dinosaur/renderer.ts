@@ -135,8 +135,8 @@ export function createGardenRenderer(host:HTMLElement,hooks:Hooks) {
           m.particles.instanceMatrix.needsUpdate=true;
         }
       }
-      m.effect.visible=!!motion&&!reduced.matches&&motion.active>.6&&['nap'].includes(motion.activity);
-      if(m.effect.visible){const texture=glyph(motion!.activity==='nap'?'z z':motion!.activity==='sniff'?'✿':'♪');if(m.effect.material.map!==texture){m.effect.material.map=texture;m.effect.material.needsUpdate=true;}m.effect.position.set(x,m.root.position.y+m.height*(motion?.squash||1)+.24+Math.sin(elapsed)*.05,z);}
+      m.effect.visible=!!motion&&!reduced.matches&&motion.activity==='nap';
+      if(m.effect.visible){const texture=glyph('z z');if(m.effect.material.map!==texture){m.effect.material.map=texture;m.effect.material.needsUpdate=true;}m.effect.position.set(x,m.root.position.y+m.height*(motion?.squash||1)+.24+Math.sin(elapsed)*.05,z);}
       m.ripple.visible=motion?.activity==='splash'&&!reduced.matches;
       if(m.ripple.visible){const wave=(elapsed*.6+motion!.phase/22)%1;m.ripple.position.set(x,surfaceHeight(x,z)+.05,z);m.ripple.scale.setScalar(.7+wave*1.5);(m.ripple.material as T.MeshBasicMaterial).opacity=(1-wave)*.65;}
       paint(m,toy,id===selected&&preview?preview:toy.paint);

@@ -151,10 +151,9 @@ docker run -d --restart=always -p 3000:3000 --name netease-api \
 | 接口 | 缓存时长 | 理由 |
 |---|---|---|
 | `lyric` | 30 天 | 歌词几乎永远不变 |
-| `song/detail`、`album`、`artists` | 1 小时 | 元数据稳定 |
-| `search`、`toplist`、`banner` | 10~30 分 | 结果更新慢 |
-| `playlist/detail`、`playlist/track/all` | 10 分 | 歌单偶尔更新 |
-| `song/url`、`mv/url` | 3 分 | 签名 URL 5 分过期 |
+| `search` | 10 分 | 结果更新慢 |
+| `playlist/track/all` | 10 分 | 歌单偶尔更新 |
+| `song/url` | 3 分 | 签名 URL 5 分过期 |
 | `user/*`、`likelist`、`login/*` | **不缓存** | 用户私有数据 |
 | `personal_fm`、`recommend/songs` | **不缓存** | 个性化每次不同 |
 

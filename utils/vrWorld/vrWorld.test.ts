@@ -1,6 +1,6 @@
 import { buildGuestbookRoomTurn } from './prompts';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { chunkNovelText, chunkNovelTextAsync, getReadingWindow, buildNovel } from './novel';
+import { chunkNovelTextAsync, getReadingWindow, buildNovelAsync } from './novel';
 import { parseVROutput, parseMusicOutput, parseGuestbookOutput, parseGymOutput, parsePostOfficeOutput, parsePostOfficeReadOutput } from './prompts';
 import { signalActFor } from './constants';
 import { maskPen } from './postOffice';
@@ -13,6 +13,8 @@ const g = globalThis as any;
 if (typeof g.document === 'undefined') g.document = { visibilityState: 'hidden', addEventListener() {}, removeEventListener() {} };
 if (typeof g.window === 'undefined') g.window = { addEventListener() {}, removeEventListener() {} };
 
+const scheduleOf = (charId: string) => JSON.parse(localStorage.getItem('vr_schedules') || '{}')[charId];
+
 describe('VRScheduler.reconcile', () => {
     beforeEach(() => {
         localStorage.removeItem('vr_schedules');
@@ -22,8 +24,8 @@ describe('VRScheduler.reconcile', () => {
     it('补建 enabled 但缺调度的角色（导入备份后的核心场景）', () => {
         // 模拟导入后：角色在 IndexedDB 里 enabled，但 localStorage 调度表为空
         VRScheduler.reconcile([{ charId: 'c1', intervalMinutes: 120 }]);
-        expect(VRScheduler.isActiveFor('c1')).toBe(true);
-        expect(VRScheduler.getIntervalMinutes('c1')).toBe(120);
+        expect(scheduleOf('c1')).toBeDefined();
+        expect(scheduleOf('c1').intervalMs).toBe(120 * 60_000);
         // 首火时间从现在起算，不会立刻触发
         const lastFire = JSON.parse(localStorage.getItem('vr_last_fire')!).c1;
         expect(Date.now() - lastFire).toBeLessThan(2000);
@@ -33,8 +35,8 @@ describe('VRScheduler.reconcile', () => {
         VRScheduler.start('c1', 120);
         VRScheduler.start('c2', 60);
         VRScheduler.reconcile([{ charId: 'c1', intervalMinutes: 120 }]); // c2 不再 enabled
-        expect(VRScheduler.isActiveFor('c1')).toBe(true);
-        expect(VRScheduler.isActiveFor('c2')).toBe(false);
+        expect(scheduleOf('c1')).toBeDefined();
+        expect(scheduleOf('c2')).toBeUndefined();
         expect(JSON.parse(localStorage.getItem('vr_last_fire')!).c2).toBeUndefined();
     });
 
@@ -42,7 +44,7 @@ describe('VRScheduler.reconcile', () => {
         VRScheduler.start('c1', 120);
         const fireBefore = JSON.parse(localStorage.getItem('vr_last_fire')!).c1;
         VRScheduler.reconcile([{ charId: 'c1', intervalMinutes: 240 }]);
-        expect(VRScheduler.getIntervalMinutes('c1')).toBe(240);
+        expect(scheduleOf('c1').intervalMs).toBe(240 * 60_000);
         expect(JSON.parse(localStorage.getItem('vr_last_fire')!).c1).toBe(fireBefore);
     });
 });
@@ -58,12 +60,12 @@ describe('VRScheduler 熔断', () => {
         VRScheduler.start('c1', 120);
         for (let i = 1; i < VR_FAIL_LIMIT; i++) {
             expect(VRScheduler.report('c1', 'failed').tripped).toBe(false);
-            expect(VRScheduler.isActiveFor('c1')).toBe(true);
+            expect(scheduleOf('c1')).toBeDefined();
         }
         const last = VRScheduler.report('c1', 'failed');
         expect(last.tripped).toBe(true);
         expect(last.streak).toBe(VR_FAIL_LIMIT);
-        expect(VRScheduler.isActiveFor('c1')).toBe(false);
+        expect(scheduleOf('c1')).toBeUndefined();
     });
 
     it('中间成功一次，失败计数归零', () => {
@@ -73,33 +75,33 @@ describe('VRScheduler 熔断', () => {
         VRScheduler.report('c1', 'ok');
         expect(VRScheduler.getFailStreak('c1')).toBe(0);
         expect(VRScheduler.report('c1', 'failed').tripped).toBe(false);
-        expect(VRScheduler.isActiveFor('c1')).toBe(true);
+        expect(scheduleOf('c1')).toBeDefined();
     });
 
     it('压根没走到模型的轮次不算账（没书没歌、房间被别人占着）', () => {
         VRScheduler.start('c1', 120);
         for (let i = 0; i < VR_FAIL_LIMIT + 2; i++) VRScheduler.report('c1', 'skipped');
         expect(VRScheduler.getFailStreak('c1')).toBe(0);
-        expect(VRScheduler.isActiveFor('c1')).toBe(true);
+        expect(scheduleOf('c1')).toBeDefined();
     });
 
     it('重新启用会把上一轮的失败账清掉', () => {
         VRScheduler.start('c1', 120);
         for (let i = 0; i < VR_FAIL_LIMIT; i++) VRScheduler.report('c1', 'failed');
-        expect(VRScheduler.isActiveFor('c1')).toBe(false);
+        expect(scheduleOf('c1')).toBeUndefined();
 
         VRScheduler.start('c1', 120);   // 用户换了 API 重新开
         expect(VRScheduler.getFailStreak('c1')).toBe(0);
         expect(VRScheduler.report('c1', 'failed').tripped).toBe(false);
-        expect(VRScheduler.isActiveFor('c1')).toBe(true);
+        expect(scheduleOf('c1')).toBeDefined();
     });
 
     it('熔断只掐当事角色，不连累别人', () => {
         VRScheduler.start('c1', 120);
         VRScheduler.start('c2', 120);
         for (let i = 0; i < VR_FAIL_LIMIT; i++) VRScheduler.report('c1', 'failed');
-        expect(VRScheduler.isActiveFor('c1')).toBe(false);
-        expect(VRScheduler.isActiveFor('c2')).toBe(true);
+        expect(scheduleOf('c1')).toBeUndefined();
+        expect(scheduleOf('c2')).toBeDefined();
     });
 });
 
@@ -312,10 +314,10 @@ describe('decodeBytes', () => {
     });
 });
 
-describe('chunkNovelText', () => {
-    it('splits text into segments with sequential idx', () => {
+describe('chunkNovelTextAsync', () => {
+    it('splits text into segments with sequential idx', async () => {
         const text = Array.from({ length: 10 }, (_, i) => `这是第${i}个自然段，` + '字'.repeat(80)).join('\n\n');
-        const segs = chunkNovelText(text, 200);
+        const segs = await chunkNovelTextAsync(text, 200);
         expect(segs.length).toBeGreaterThan(1);
         segs.forEach((s, i) => {
             expect(s.idx).toBe(i);
@@ -323,24 +325,14 @@ describe('chunkNovelText', () => {
         });
     });
 
-    it('hard-splits an over-long paragraph', () => {
+    it('hard-splits an over-long paragraph', async () => {
         const huge = '甲'.repeat(2000);
-        const segs = chunkNovelText(huge, 300);
+        const segs = await chunkNovelTextAsync(huge, 300);
         expect(segs.length).toBeGreaterThanOrEqual(6);
     });
 
-    it('returns empty for blank input', () => {
-        expect(chunkNovelText('   \n\n  ')).toEqual([]);
-    });
-});
-
-describe('chunkNovelTextAsync', () => {
-    it('matches the sync chunker output', async () => {
-        const text = Array.from({ length: 50 }, (_, i) => `第${i}段` + '字'.repeat(120)).join('\n\n');
-        const sync = chunkNovelText(text, 300);
-        const async = await chunkNovelTextAsync(text, 300);
-        expect(async.map(s => s.text)).toEqual(sync.map(s => s.text));
-        expect(async.map(s => s.idx)).toEqual(sync.map(s => s.idx));
+    it('returns empty for blank input', async () => {
+        expect(await chunkNovelTextAsync('   \n\n  ')).toEqual([]);
     });
 
     it('reports progress and finishes at 1', async () => {
@@ -351,8 +343,8 @@ describe('chunkNovelTextAsync', () => {
 });
 
 describe('getReadingWindow', () => {
-    it('respects budget and advances from bookmark', () => {
-        const novel = buildNovel('测试', Array.from({ length: 20 }, (_, i) => '原文段'.repeat(100) + i).join('\n\n'));
+    it('respects budget and advances from bookmark', async () => {
+        const novel = await buildNovelAsync('测试', Array.from({ length: 20 }, (_, i) => '原文段'.repeat(100) + i).join('\n\n'));
         const w1 = getReadingWindow(novel, 0, 1000);
         expect(w1.from).toBe(0);
         expect(w1.to).toBeGreaterThan(0);
@@ -360,8 +352,8 @@ describe('getReadingWindow', () => {
         expect(w2.from).toBe(w1.to);
     });
 
-    it('always yields at least one segment and flags end', () => {
-        const novel = buildNovel('短', '只有一段');
+    it('always yields at least one segment and flags end', async () => {
+        const novel = await buildNovelAsync('短', '只有一段');
         const w = getReadingWindow(novel, 0, 1);
         expect(w.segments.length).toBe(1);
         expect(w.reachedEnd).toBe(true);

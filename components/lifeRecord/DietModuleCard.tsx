@@ -279,7 +279,6 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
             {/* 01 — 关注指标与当日汇总 */}
             <OrnateTicketPlaque>
                 <OrnateSectionTitle
-                    numeral="01"
                     title={`${dateLabel}三餐与关注营养`}
                     rightSlot={
                         <button
@@ -379,7 +378,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
             {/* 02 — 免打字快捷入口 + 手写录入 */}
             <OrnateFanCard className="space-y-3">
-                <OrnateSectionTitle numeral="02" title="记录餐食" />
+                <OrnateSectionTitle title="记录餐食" />
 
                 {/* 餐次选择（支持横滑） */}
                 <div {...slotDragProps} className="lf-drag-strip flex items-center gap-1">
@@ -525,7 +524,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
             {/* 03 — 当日餐食手札 */}
             <OrnateFanCard alt>
-                <OrnateSectionTitle numeral="03" title={`${dateLabel}已记餐食（${records.length}）`} />
+                <OrnateSectionTitle title={`${dateLabel}已记餐食（${records.length}）`} />
                 {records.length === 0 ? (
                     <p className="text-xs text-center py-4 italic" style={{ color: 'var(--lf-muted)' }}>
                         ✦ 尚无记录 · 拍张照片、扫个条码或和角色顺口提一句皆可 ✦

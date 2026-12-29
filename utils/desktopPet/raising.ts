@@ -35,7 +35,7 @@ export function postcardNote(card:Card) {
 export const cardKey=(card:Card)=>JSON.stringify([card.t,card.c[0]]);
 export const cardLimit=120;
 
-// Persist edition stamps against the original landmark index, never the gallery sort rank.
+// Persist edition stamps against the original landmark index.
 export const printId=(station:number,special:number)=>station*2+(special?1:0);
 function stamp(p:Pet,key:number){
     const prints=p.prints??=[];

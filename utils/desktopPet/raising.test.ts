@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {primaryPet,entryFor,personalEntry,replacePetSlot,emptyPets,togglePet,settle,startTask,parsePets} from './state';
+import {primaryPet,entryFor,personalEntry,replacePetSlot,emptyPets,togglePet,settle,parsePets} from './state';
 import {cardKey,dismissArrival,availableRegions,buyGear,pack,chooseIncident,depart,halfway,skills,titles,cardLimit} from './raising';
 import {petEvent} from './actions';
 import {trackEvent} from '../analytics';
@@ -117,7 +117,7 @@ describe('本地群岛养成',()=>{
         expect(s.cards?.[0].c).toEqual(busy?['a']:['a','b']);
     }
  });
- it('旧版差事结算、旧档无新增字段时默认初阶',()=>{const s=initial();startTask(s,a,'work',0);const copy=parsePets(JSON.stringify(s));expect(skills(copy.pets.a)).toEqual([1,1,1]);settle(copy,900000);expect(copy.coins).toBe(48);});
+ it('旧版差事结算、旧档无新增字段时默认初阶',()=>{const s=initial();s.pets.a.task={kind:'work',name:a.name,ends:900000};const copy=parsePets(JSON.stringify(s));expect(skills(copy.pets.a)).toEqual([1,1,1]);settle(copy,900000);expect(copy.coins).toBe(48);});
  it('进修解锁岗位，超时一次结算，插曲过半才可选',()=>{const s=initial();expect(()=>depart(s,a,'work',3)).toThrow();
     depart(s,a,'study',0,undefined,1);settle(s,600001);expect(titles(s.pets.a)).toContain('点心学徒');
     depart(s,a,'work',3,undefined,700000,()=>.15);const o=s.pets.a.outing!;

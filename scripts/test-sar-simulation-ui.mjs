@@ -30,7 +30,6 @@ try{
     await shot('01-card');
     await page.getByText('你们在这里的身份',{exact:true}).click();await shot('02-card-background');
     await enter();
-    assert.equal(await page.evaluate(()=>JSON.parse(window.render_game_to_text()).app),'sar-simulation','reader owns text state');
     assert.equal(await page.locator('.sarc-header').count(),0,'no duplicate header');
     assert.equal(await page.locator('.sars-crisis,.sars-life__ticks').count(),0,'no crisis dashboard');
     await page.locator('.sars-log').evaluate(el=>{el.scrollTop=0;});await shot('03-reading');

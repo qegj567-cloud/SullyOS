@@ -17,7 +17,6 @@ import { resolveAuxiliaryApi } from '../apiSlots';
 import { withReasoningEffort } from '../reasoningEffort';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { extractContent, safeFetchJson } from '../safeApi';
-import { throwIfAborted } from '../abortSignal';
 import type { ApiCallMeta } from '../apiCallLog';
 import { STAGE_BUBBLE_MAX } from './constants';
 import {
@@ -39,15 +38,15 @@ export async function resolveTheaterApi(apiConfig: APIConfig): Promise<TheaterAp
 async function chat(
     api: TheaterApi,
     messages: Array<{ role: string; content: any }>,
-    temperature = 0.9,
-    meta?: Partial<ApiCallMeta>,
+    temperature: number,
+    meta: Partial<ApiCallMeta> & { purpose: string },
     signal?: AbortSignal,
 ): Promise<string> {
     const data: any = await safeFetchJson(`${api.baseUrl}/chat/completions`, {
         method: 'POST', signal,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey}` },
         body: JSON.stringify(withReasoningEffort({ model: api.model, messages, temperature, stream: false }, api)),
-    }, 2, 0, { appId: 'vrworld', appName: '彼方', purpose: '夜间剧场', ...meta });
+    }, 2, 0, { appId: 'vrworld', appName: '彼方', ...meta });
     return extractContent(data);
 }
 
@@ -124,7 +123,7 @@ async function reviewByRole(script: VRScript, cast: VRCastAssign[], a: VRCastAss
         char, userProfile: ctx.userProfile, groups: ctx.groups, emojis: ctx.emojis, categories: ctx.categories,
         historyMsgs, contextLimit, recallQueryHint,
     });
-    const userTurn = buildActorReviewTurn(script.title, script.logline, script.body, a.roleName, castLineOf(cast), char.name);
+    const userTurn = buildActorReviewTurn(script.body, a.roleName, castLineOf(cast), char.name);
     const out = await chat(
         api,
         [{ role: 'system', content: payload.systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: userTurn }],
@@ -158,7 +157,7 @@ async function reviewBatch(script: VRScript, charAssigns: VRCastAssign[], ctx: T
 export async function collectActorNotes(script: VRScript, cast: VRCastAssign[], mode: VRStageMode, ctx: TheaterCtx, api: TheaterApi, { received = [], signal, onNote }: CollectNotesOptions = {}): Promise<void> {
     const pending = cast.filter(a => !a.isNpc && !received.some(isNoteOf(a)) && ctx.characters.some(c => c.id === a.actorId));
     if (pending.length === 0) return;
-    const deliver = async (note: VRActorNote) => { throwIfAborted(signal); await onNote?.(note); };
+    const deliver = async (note: VRActorNote) => { signal?.throwIfAborted(); await onNote?.(note); };
     if (mode === 'two-call') {
         const notes = await reviewBatch(script, pending, ctx, api, signal);
         for (const note of notes) await deliver(note);
@@ -170,7 +169,7 @@ export async function collectActorNotes(script: VRScript, cast: VRCastAssign[], 
         try {
             await deliver(await reviewByRole(script, cast, a, ctx.characters.find(c => c.id === a.actorId)!, ctx, api, signal));
         } catch (error) {
-            throwIfAborted(signal);
+            signal?.throwIfAborted();
             if (failures.length) console.warn('[Theater] 演员意见生成失败', error);
             failures.push(error);
         }

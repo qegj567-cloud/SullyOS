@@ -199,7 +199,6 @@ const defaults = {
     chatAvatarShape: 'circle',
     chatAvatarSize: 'medium',
     chatAvatarMode: 'grouped',
-    chatAvatarPlacement: 'beside',
     chatBubbleStyle: 'modern',
     chatMessageSpacing: 'default',
     chatShowTimestamp: 'always',
@@ -338,7 +337,6 @@ export default function ChatLayoutSettings({theme,updateTheme}:{theme:OSTheme;up
     const avatarShape = theme.chatAvatarShape || defaults.chatAvatarShape;
     const avatarSize = theme.chatAvatarSize || defaults.chatAvatarSize;
     const avatarMode = theme.chatAvatarMode || defaults.chatAvatarMode;
-    const avatarPlacement = theme.chatAvatarPlacement || defaults.chatAvatarPlacement;
     const bubbleStyle = theme.chatBubbleStyle || defaults.chatBubbleStyle;
     const messageSpacing = theme.chatMessageSpacing || defaults.chatMessageSpacing;
     const showTimestamp = theme.chatShowTimestamp || defaults.chatShowTimestamp;

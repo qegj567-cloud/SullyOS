@@ -18,12 +18,12 @@ import {
 describe('外部记忆搬家', () => {
     it('最多接收 5 万字，并优先按换行分批且不丢正文', () => {
         const paragraphs = [
-            '甲'.repeat(7_000),
-            '乙'.repeat(7_000),
-            '丙'.repeat(7_000),
+            '甲'.repeat(2_000),
+            '乙'.repeat(2_000),
+            '丙'.repeat(2_000),
         ];
         const source = paragraphs.join('\n');
-        const chunks = splitExternalMemoryText(source, 10_000);
+        const chunks = splitExternalMemoryText(source);
 
         expect(chunks).toEqual(paragraphs);
         expect(chunks.join('\n')).toBe(source);

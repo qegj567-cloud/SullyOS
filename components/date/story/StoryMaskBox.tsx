@@ -17,10 +17,9 @@ interface Props {
     onSave: (mask: StoryTheaterMask) => Promise<void> | void;
     onDelete: (mask: StoryTheaterMask) => Promise<void> | void;
     onBack: () => void;
-    locked?: boolean;
 }
 
-const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSelect, onSave, onDelete, onBack, locked = false }) => {
+const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSelect, onSave, onDelete, onBack }) => {
     const [draft, setDraft] = useState<StoryTheaterMask | null>(null);
     const [saving, setSaving] = useState(false);
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
@@ -47,7 +46,7 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
             <div className='h-16 px-4 flex items-center gap-3'>
                 <button onClick={onBack} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
                 <div><div className='text-[9px] tracking-[.24em] uppercase font-bold text-violet-500'>Mask box</div><h1 className='font-semibold'>面具箱</h1></div>
-                {!locked && <button onClick={() => setDraft(createStoryTheaterMaskDraft())} className='ml-auto h-9 px-3 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center gap-1'><Plus size={14} />原创人物</button>}
+                <button onClick={() => setDraft(createStoryTheaterMaskDraft())} className='ml-auto h-9 px-3 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center gap-1'><Plus size={14} />原创人物</button>
             </div>
         </header>
 
@@ -57,7 +56,6 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
                     <div className='text-[9px] tracking-[.22em] uppercase font-bold text-violet-500'>Who are you</div>
                     <h2 className='mt-1 text-2xl font-serif font-semibold'>这一条故事里，你是谁？</h2>
                     <p className='mt-2 text-xs leading-5 text-slate-500'>箱中身份仅改变本剧情中由你执笔的人物，不会修改你的档案或神经链接。</p>
-                    {locked && <div className='mt-4 py-3 border-y border-amber-200 text-xs text-amber-700'>剧情已经开始，当前身份不可更换。</div>}
                 </section>
 
                 <section className='mt-7'>

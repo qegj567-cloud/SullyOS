@@ -142,8 +142,7 @@ const JournalRichText: React.FC<{
     fontSize?: number;
     lineHeight?: string;
     fontFamily?: string;
-    italic?: boolean;
-}> = ({ text, opts = {}, fontSize = 13.5, lineHeight = '23px', fontFamily, italic }) => {
+}> = ({ text, opts = {}, fontSize = 13.5, lineHeight = '23px', fontFamily }) => {
     const lines = (text || '').split('\n');
     const headColor = opts.headColor || opts.color || '#3d2f3d';
     const blocks: React.ReactNode[] = [];
@@ -243,7 +242,6 @@ const JournalRichText: React.FC<{
                     lineHeight,
                     color: opts.color,
                     fontFamily,
-                    fontStyle: italic ? 'italic' : undefined,
                     whiteSpace: 'pre-wrap',
                     wordBreak: 'break-word',
                 }}

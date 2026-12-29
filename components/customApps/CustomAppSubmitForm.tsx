@@ -9,6 +9,7 @@ import { useInstalledCustomApps, type CustomAppSummary } from '../../utils/custo
 import { readCustomAppPackage } from '../../utils/customApps/package';
 import { buildCustomAppPackageExport } from '../../utils/customApps/packageExport';
 import { copyCustomAppInstallLink } from '../../utils/customApps/installLink';
+import { CUSTOM_APP_REVIEW_SCOPE } from '../../utils/customApps/review';
 import {
   CustomAppSubmitError, countCharacters, isCredentialError, prepareCustomAppScreenshot, runCustomAppSubmitJob,
   type CustomAppSubmitJob, type CustomAppSubmitOverview, type CustomAppSubmitProgress, type CustomAppSubmissionKind, type MyCustomApp,
@@ -313,6 +314,7 @@ export const CustomAppPackageForm: React.FC<{
       title: '提交审核？',
       message: <span className="block space-y-2 text-left">
         <span className="block">App 包（含源码）和宣传图将交由审核人查看。</span>
+        <span className="block">{CUSTOM_APP_REVIEW_SCOPE}</span>
         <span className="block">审核通过后，任何人均可凭链接下载此 App，宣传图和更新内容将公开显示。</span>
         {existing?.autoPublish && <span className="block">此版本审核通过后，将自动发布到官方 Discord 社区的论坛。</span>}
         {pendingVersion && <span className="block">正在审核的 {pendingVersion.version} 版将自动作废。</span>}

@@ -11,7 +11,6 @@ import {
     groupNpcAvatarSrc,
     groupNpcAvatarValue,
     groupSenderName,
-    isGroupNpcId,
     parseGeneratedGroupNpcs,
     reservedGroupNpcNames,
 } from './npc';
@@ -23,9 +22,8 @@ const characters = [{ id: 'c1', name: '聂廷' }];
 describe('群友名字与身份', () => {
     it('新群友的 id 带 npc_ 前缀', () => {
         const created = createGroupNpc('阿杰', '夜猫子', 7);
-        expect(isGroupNpcId(created.id)).toBe(true);
+        expect(created.id.startsWith('npc_')).toBe(true);
         expect(created).toMatchObject({ name: '阿杰', persona: '夜猫子', createdAt: 7 });
-        expect(isGroupNpcId('c1')).toBe(false);
     });
 
     it('在场群友不含墓碑；认名字时墓碑照样认得出', () => {

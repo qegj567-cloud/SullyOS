@@ -30,7 +30,7 @@ export async function recoverOwnership(request: Request, env: Env): Promise<Resp
         const existing = await env.DB.prepare('SELECT completed, retry_at, token FROM po_archive_recovery WHERE device = ? AND revision = ?').bind(device, revision).first<Recovery>();
         if (existing?.completed) return reply({ ok: true, completed: true });
         if (existing && existing.retry_at > now) return reply({ ok: true, completed: false, retryAfterMs: existing.retry_at - now }, 202);
-        const manifest = await env.DB.prepare('SELECT poem_count, line_count FROM po_archive_manifest WHERE revision = ?').bind(revision).first<{ poem_count: number; line_count: number }>();
+        const manifest = await env.DB.prepare('SELECT poem_count FROM po_archive_manifest WHERE revision = ?').bind(revision).first<{ poem_count: number }>();
         if (!manifest || manifest.poem_count < 1) return reply({ ok: false, error: 'archive not ready', retryAfterMs: RETRY_MS }, 503);
 
         // Bound attempts from newly minted identities without storing raw IP addresses.

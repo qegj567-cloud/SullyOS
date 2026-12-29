@@ -265,7 +265,7 @@ describe('useChatAI 的分流接缝', () => {
     expect(branch).toContain('sarModule: amsgSarSnapshot');
     // USER_SURFACE 目标必须和 buildChatRequestPayload 的 historyMsgs 是同一个变量，
     // 不然快照里的 id 和模型看到的列表对不上，外显会贴错消息。
-    expect(chatAiSrc).toMatch(/historyMsgs:\s*contextMsgs,\s*\n\s*recentMsgsHint:/);
+    expect(chatAiSrc).toMatch(/historyMsgs:\s*contextMsgs,\s*\n\s*contextLimit:/);
     expect(branch).toMatch(/historyMsgs:\s*contextMsgs/);
     // 重掷：效果照用、不推进回合，和本地路径那句 if (!skipEmotionInjection) 同一个值。
     expect(branch).toMatch(/reroll:\s*skipEmotionInjection/);
@@ -342,7 +342,7 @@ describe('Chat 界面的语音自动合成', () => {
 });
 
 describe('设置页那一道门', () => {
-  it('版本门槛只有这一处：探 /config-check 的 instantChat 标志', () => {
+  it('版本门槛只有这一处：探 /config-check 的能力标志', () => {
     expect(settingsSrc).toContain('probeInstantChatSupport');
     // 逐调用预检会让每发一条消息多一次网络往返，而且探失败时分不清是旧版还是网抖。
     expect(chatAiSrc).not.toContain('probeInstantChatSupport');

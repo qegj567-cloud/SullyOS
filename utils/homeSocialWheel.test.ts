@@ -33,9 +33,9 @@ it('hides the seated startle reaction while standing, and exposes it only while 
 });
 it('keeps pagination next to the wheel rather than in the bottom toolbar',async()=>{await render();expect(host.querySelector('.social-wheel-near-pages')).toBeTruthy();expect(host.querySelector('.social-wheel-footer [aria-label="下一组互动"]')).toBeNull();});
 it('offers a named summon on the self wheel and closes after summoning',async()=>{
- const summonOwner=vi.fn(()=>true);root=createRoot(host);
- await act(async()=>root.render(React.createElement(HomeSocialWheel,{editor:{summonOwner,getOwnerName:()=> 'Sully',getResidentAnchor:()=>({x:195,y:380,width:390,height:844})} as any,actor:'user',name:'自己',selfOnly:true,busy:false,status:'',available:()=>true,onPlay,onClose,onSettings,onStop:()=>{}})));
- await click('把大家叫过来');expect(summonOwner).toHaveBeenCalledOnce();expect(onClose).toHaveBeenCalledOnce();expect(onPlay).not.toHaveBeenCalled();
+ const summonAll=vi.fn();root=createRoot(host);
+ await act(async()=>root.render(React.createElement(HomeSocialWheel,{editor:{summonAll,getResidentAnchor:()=>({x:195,y:380,width:390,height:844})} as any,actor:'user',name:'自己',selfOnly:true,busy:false,status:'',available:()=>true,onPlay,onClose,onSettings,onStop:()=>{}})));
+ await click('把大家叫过来');expect(summonAll).toHaveBeenCalledOnce();expect(onClose).toHaveBeenCalledOnce();expect(onPlay).not.toHaveBeenCalled();
 });
 it('backs up a page beside the ring, then closes only at the root',async()=>{await render();await click('下一组互动');expect(host.querySelector('.social-wheel-navigation [aria-label="上一组互动"]')).toBeTruthy();await click('上一组互动');expect(host.textContent).toContain('亲密');expect(onClose).not.toHaveBeenCalled();await click('返回家园');expect(onClose).toHaveBeenCalledOnce();expect(onPlay).not.toHaveBeenCalled();});
 it('places category back beside the ring, not in the footer',async()=>{await render();await click('亲密');expect(host.querySelector('.social-wheel-navigation [aria-label="返回互动分类"]')).toBeTruthy();expect(host.querySelector('.social-wheel-footer [aria-label="返回互动分类"]')).toBeNull();await click('返回互动分类');expect(onClose).not.toHaveBeenCalled();});

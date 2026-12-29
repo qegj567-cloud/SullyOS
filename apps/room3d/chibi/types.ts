@@ -20,7 +20,7 @@ export function selectedHairAssets(state:unknown):Record<string,string>{
  return Object.fromEntries(['fronthair','earhair','back1','back2'].flatMap(key=>typeof selected?.[key]==='string'?[[key,selected[key] as string]]:[]));
 }
 export const defaultHairLayer:HairLayer={length:1,width:1,offsetY:0,distance:0,offsetX:0,offsetZ:0,puff:.16};
-export type Motion = 'wave-alternate-1' | 'wave-alternate-2' | 'dress-once' | 'yoga' | 'idle' | 'sit' | 'wave' | 'wave-cute' | 'wave-calm' | 'sleep' | 'angry' | 'walk' | 'dance' | 'water' | 'computer' | 'stream' | 'race' | 'rhythm' | 'eat' | 'hug' | 'coffee' | 'wash' | 'cook' | 'mirror-admire' | 'mirror-outfit' | 'bath-shower' | 'bath-soak' | 'bath-laundry' | 'bath-toilet';
+export type Motion = 'wave-alternate-1' | 'wave-alternate-2' | 'dress-once' | 'yoga' | 'idle' | 'wave' | 'wave-cute' | 'wave-calm' | 'sleep' | 'angry' | 'walk' | 'dance' | 'water' | 'computer' | 'stream' | 'race' | 'rhythm' | 'eat' | 'hug' | 'coffee' | 'wash' | 'cook' | 'mirror-admire' | 'mirror-outfit' | 'bath-shower' | 'bath-soak' | 'bath-laundry' | 'bath-toilet';
 export type Posture = 'standing' | 'seated' | 'lying';
 export interface ActivityPose {bedFootSurface?:[number,number][];bedMode?:import('./bedLeisure').BedLeisure;bedTime?:number;bedFrom?:import('./bedLeisure').BedLeisure;bedFromTime?:number;petCrouch?:number;socialHead?:number[]}
 

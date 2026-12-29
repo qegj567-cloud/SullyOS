@@ -3,9 +3,9 @@ export {ROOM_STEP} from './dimensions.js';
 import {ROOM_STEP} from './dimensions.js';
 export const OPPOSITE={left:'right',right:'left',front:'back',back:'front'};
 export const EDGE_NAMES={back:'后侧',left:'左侧',right:'右侧',front:'前侧'};
-export const WALL_VIEWS={cutaway:'默认',dollhouse:'娃娃屋',hidden:'无墙'};
+export const WALL_VIEWS=['cutaway','dollhouse','hidden'];
 export const DOOR_KINDS={door:'平开门',arch:'拱门',sliding:'推拉门',ribbon:'蝴蝶结心窗门',oak:'浅木镶板门',walnut:'深木镶板门',lattice:'木格推拉门'};
-export const MIN_DOOR_WIDTH=1.8;
+const MIN_DOOR_WIDTH=1.8;
 export function neighbor(home,room,edge){const e=ROOM_EDGES[edge];return home.rooms.find(r=>r.level===room.level&&r.x===room.x+(e.axis==='x'?Math.sign(e.at):0)&&r.z===room.z+(e.axis==='z'?Math.sign(e.at):0));}
 export function roomOffset(room,anchor){return [(room.x-anchor.x)*ROOM_STEP.x,(room.z-anchor.z)*ROOM_STEP.z];}
 export function boundary(room,edge){return room.boundaries?.[edge]??{kind:'wall_high'};}
@@ -22,13 +22,13 @@ export function roomBoundarySegments(room,edge,catalog){
  if(base.door){const {at,width}=base.door;result=result.flatMap(s=>subtractIntervals([[s.lo,s.hi]],at-width/2,at+width/2).map(([lo,hi])=>({...s,lo,hi})));}
  return result.filter(s=>s.hi>s.lo);
 }
-export function edgeGaps(room,edge,catalog,includeDoors=true){
+function edgeGaps(room,edge,catalog,includeDoors=true){
  let gaps=[[-ROOM_EDGES[edge].half,ROOM_EDGES[edge].half]];
  for(const s of roomBoundarySegments(room,edge,catalog))gaps=subtractIntervals(gaps,s.lo,s.hi);
  const door=boundary(room,edge).door;if(door&&!includeDoors)gaps=subtractIntervals(gaps,door.at-door.width/2,door.at+door.width/2);
  return gaps;
 }
-export function sharedGaps(home,room,edge,catalog,includeDoors=true){
+function sharedGaps(home,room,edge,catalog,includeDoors=true){
  const other=neighbor(home,room,edge),gaps=edgeGaps(room,edge,catalog,includeDoors);if(!other)return gaps;
  return gaps.flatMap(([a,b])=>edgeGaps(other,OPPOSITE[edge],catalog,includeDoors).map(([c,d])=>[Math.max(a,c),Math.min(b,d)]).filter(([lo,hi])=>hi-lo>.001));
 }

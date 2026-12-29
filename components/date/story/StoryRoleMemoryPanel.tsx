@@ -11,7 +11,8 @@ import type { StorySource } from '../../../utils/storyTheaterMemoryConversion';
 import { convertStoryArchiveToMemory } from '../../../utils/storyRoleMemoryConversion';
 import { trackStoryConversionResult } from '../../../utils/storyTheaterUsage';
 import { startStepTrace } from '../../../utils/taskTrace';
-import { throwIfAborted } from '../../../utils/abortSignal';
+import { useStoryTaskGuard } from '../../../hooks/useStoryTaskGuard';
+import { runStoryTask } from '../../../utils/storyTasks';
 import { isProviderConsentDeclined } from '../../../utils/providerConsent';
 import { SESSION_SPACE_ID } from '../../../utils/userSpaces';
 import GenerationStatus from '../../os/GenerationStatus';
@@ -38,7 +39,7 @@ export function resumeStoryMemoryBatch(entryId: string, actorIds: string[], sour
         if (!raw) return;
         const batch = JSON.parse(raw) as StoryMemoryBatch;
         if (!actorIds.includes(batch.charId) || typeof batch.asFiction !== 'boolean' || !batch.dates || typeof batch.dates !== 'object') return;
-        const available = sources.filter(source => !storyReceipt(source, batch.charId, 'memory'));
+        const available = sources.filter(source => source.summary?.trim() && !storyReceipt(source, batch.charId, 'memory'));
         const pending = available.filter(source => Object.hasOwn(batch.dates, source.id) && parseLocalDateKey(batch.dates[source.id]));
         if (!pending.length) return;
         // An explicit new selection takes precedence over the interrupted batch.
@@ -63,6 +64,7 @@ interface Props {
 
 export default function StoryRoleMemoryPanel({ entry, masks, sources, selected, resume, onSelect, generation, onBack, onUpdated }: Props) {
     const { characters, userProfile, apiConfig, memoryPalaceConfig, remoteVectorConfig } = useOS();
+    const { ensureStoryFree, storyTaskDialog } = useStoryTaskGuard();
     const actors = characters.filter(char => entry.characterIds.includes(char.id));
     const [charId, setCharId] = useState(resume?.charId ?? (actors.length === 1 ? actors[0].id : ''));
     const [dates, setDates] = useState<Record<string, string>>(resume?.dates ?? {});
@@ -84,17 +86,19 @@ export default function StoryRoleMemoryPanel({ entry, masks, sources, selected, 
     const clearNotice = () => { setNotice(''); generation.dismiss(); };
 
     const convert = async () => {
-        if (!ready || !recipient || busy) return;
+        if (!ready || !recipient || busy || !await ensureStoryFree(entry.id, '转为角色记忆')) return;
 
         setNotice('');
         let completed = 0;
-        const finished = await generation.run('正在转为角色记忆', async gen => {
+        const finished = await generation.run('正在转为角色记忆', gen => runStoryTask(entry.id, {
+            kind: 'roleMemory', label: '转为角色记忆', signal: gen.signal, stop: generation.stop,
+        }, async () => {
             saveBatch(entry.id, { charId, asFiction, dates: Object.fromEntries(pending.map(source => [source.id, dates[source.id]])) });
             const trace = startStepTrace('storyRoleMemory');
             try {
                 const llm = resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig);
                 for (const source of pending) {
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     trace.step('转为角色记忆', completed, pending.length, '项');
                     gen.progress('正在转化 ' + (completed + 1) + '/' + pending.length + ' · ' + source.label);
                     const result = await convertStoryArchiveToMemory({
@@ -113,7 +117,7 @@ export default function StoryRoleMemoryPanel({ entry, masks, sources, selected, 
             } finally {
                 trace.clear();
             }
-        });
+        }));
         if (finished) setNotice('已完成 ' + completed + ' 份，可在' + destination + '查看。');
         else if (completed) setNotice('已完成 ' + completed + ' 份。剩余档案保留所填日期，可以继续转化。');
     };
@@ -157,7 +161,7 @@ export default function StoryRoleMemoryPanel({ entry, masks, sources, selected, 
                     </div>
                     {sources.map(source => {
                         const receipt = storyReceipt(source, charId, 'memory');
-                        const checked = !receipt && selectedIds.has(source.id);
+                        const checked = !!source.summary?.trim() && !receipt && selectedIds.has(source.id);
                         return <section key={source.id} className="space-y-2 border-t border-slate-200 pt-2">
                             <label className="flex min-h-10 items-center gap-2">
                                 <input type="checkbox" aria-label={'选择' + source.label} checked={checked}
@@ -186,5 +190,6 @@ export default function StoryRoleMemoryPanel({ entry, masks, sources, selected, 
                 一键转为角色记忆{pending.length > 0 && '（' + pending.length + ' 份）'}
             </button>
         </footer>
+        {storyTaskDialog}
     </div>;
 }

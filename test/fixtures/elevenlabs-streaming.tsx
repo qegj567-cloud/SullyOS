@@ -105,7 +105,7 @@ function Lab() {
       {page === '聊天' && <Chat />}
       {page === '电话' && <CallApp />}
       {page === '群聊' && <GroupChat />}
-      {page === '见面' && <DateSession char={characters[0]} userProfile={userProfile} messages={[{ id: 90001, charId: characters[0].id, role: 'assistant', type: 'text', content: '[happy]“今天来读一段长故事。”\n故事的后半段也会接着读。', timestamp: 1 } as Message]} peekStatus="" onSendMessage={async () => ''} onReroll={async () => ''} onExit={() => setPage('基础')} onEditMessage={() => {}} onDeleteMessage={() => {}} onDeleteMessages={async () => {}} onSettings={() => {}} />}
+      {page === '见面' && <DateSession char={characters[0]} userProfile={userProfile} messages={[{ id: 90001, charId: characters[0].id, role: 'assistant', type: 'text', content: '[happy]“今天来读一段长故事。”\n故事的后半段也会接着读。', timestamp: 1 } as Message]} peekStatus="" onSendMessage={async () => ''} onReroll={async () => ''} onExit={() => setPage('基础')} onEditMessage={() => {}} onDeleteMessage={() => {}} onDeleteMessages={async () => {}} />}
     </main>
   </div>;
 }

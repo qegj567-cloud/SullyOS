@@ -84,7 +84,7 @@ function House({i=0,x=0,y=0,s=1}:{i?:number;x?:number;y?:number;s?:number}){
         <path d="M-47 0Q-50-7-26-3T0-2Q29-5 53-2V2H-47Z" fill="#ccdae2"/>
     </g>;
 }
-export function Night({wide=false}:{wide?:boolean}){
+export function Night(){
     return <svg viewBox="0 0 420 420" className="wn-night" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <defs>
             <linearGradient id="wn-sky" x2="0" y2="1"><stop stopColor="#0b1f39"/><stop offset=".51" stopColor="#4a627d"/><stop offset="1" stopColor="#c89873"/></linearGradient>
@@ -105,7 +105,7 @@ export function Night({wide=false}:{wide?:boolean}){
             <circle cy="-77" r="54" fill="url(#wn-lantern)"/><path d="M-7-84H7L5-69H-5Z" fill="#ffebaf"/>
             <path d="M-15-88L0-99 15-88Z" fill="#e0e8ed"/>
         </g>)}
-        {!wide&&<g opacity=".75"><path d="M-12 368Q130 345 299 383T425 357V420H0Z" fill="#90afc3"/><path fill="#ced7dd" d="M0 391Q137 345 370 399L420 403V420H0Z"/></g>}
+        <g opacity=".75"><path d="M-12 368Q130 345 299 383T425 357V420H0Z" fill="#90afc3"/><path fill="#ced7dd" d="M0 391Q137 345 370 399L420 403V420H0Z"/></g>
         {Array.from({length:106},(_,i)=><circle className="wn-snow" key={i} cx={(i*193+7)%421} cy={(i*i*89+i*67)%426-23} r={.7+(i%5)*.43} fill="#fff6df" style={{animationDelay:(-i*.713)+'s',animationDuration:(3+i%7)+'s'}} opacity={.3+i%6*.1}/>)}
     </svg>
 }

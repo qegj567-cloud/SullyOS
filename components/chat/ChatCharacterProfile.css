@@ -9,7 +9,7 @@
     --serif: "Baskervville", "Songti SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;
     --rail: 38px;
     width: min(352px, calc(100% - 32px));
-    height: min(510px, 76dvh, var(--visual-viewport-height, 100dvh));
+    height: min(510px, 76dvh);
     max-width: 100%;
     max-height: 100%;
     margin: auto;
@@ -18,7 +18,7 @@
     background: transparent;
     color: var(--ink);
 }
-.chat-profile-dialog[data-section="当前"] { height: fit-content; max-height: min(74dvh,var(--visual-viewport-height,100dvh)); }
+.chat-profile-dialog[data-section="当前"] { height: fit-content; max-height: 74dvh; }
 .chat-profile-dialog[data-section="当前"] .chat-profile-sheet { height: auto; max-height: inherit; min-height: 193px; }
 .chat-profile-dialog::backdrop { background: rgb(35 33 51 / 53%); }
 .chat-profile-sheet {
@@ -188,6 +188,5 @@
     .chat-profile-tabs button, .chat-profile-close { transition: color 140ms, background-color 140ms; }
     @keyframes chat-profile-appear { from { opacity: 0; } to { opacity: 1; } }
 }
-/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
-:where(html[data-sully-short] body.ios-keyboard-open) .chat-profile-dialog.chat-profile-dialog { margin-block: 0 auto; height: var(--visual-viewport-height, 100dvh); }
-:where(html[data-sully-short] body.ios-keyboard-open) .chat-profile-text-dialog[open] { height: var(--visual-viewport-height, 100dvh); }
+/* 横屏弹出键盘后只剩一百多像素：资料卡占满键盘上方（上限由 index.html 的公共规则管） */
+:where(html[data-sully-short] body.ios-keyboard-open) :is(.chat-profile-dialog.chat-profile-dialog, .chat-profile-text-dialog[open]) { height: 100%; }

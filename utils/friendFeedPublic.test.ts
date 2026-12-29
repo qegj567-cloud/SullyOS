@@ -3,13 +3,13 @@ import {DB} from './db';
 import {commentOnFriendPost, ensurePublicFriendFeed, friendPostsForCharacter, mutateFriendFeed, publishFriendPost, readFriendFeed, saveFriendCircle, saveFriendFeedSettings, updateFriendRelation} from './friendFeed';
 import {defaultFriendFeedSettings, resolveFriendFeedSettings} from './friendFeedSettings';
 import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction} from './friendFeedEmotion';
-import {refreshFriendFeed, weightedFriendPick} from './friendFeedRefresh';
+import {refreshFriendFeed} from './friendFeedRefresh';
 import {runImmediateFriendReplies} from './friendFeedReplies';
 import {friendAccountRef, knowsFriendAccount} from './friendFeedGraph';
 import {safeFetchJson} from './safeApi';
 import {syncWeibo,syncWeiboHome,readWeiboConnection} from './friendFeedWeibo';
 import type {CharacterProfile, APIConfig, UserProfile} from '../types';
-import {friendCommentPool} from './friendFeedCommunity';
+import {friendCommentPool, weightedFriendPick} from './friendFeedCommunity';
 import {saveFriendFeedApi, resolveFriendFeedApi} from './friendFeedApi';
 
 vi.mock('./safeApi', async original => ({...await original<typeof import('./safeApi')>(), safeFetchJson: vi.fn()}));

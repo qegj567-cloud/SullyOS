@@ -326,7 +326,7 @@ export const notionSearchUserNotes = async (
     }
 };
 
-/** 将 Notion blocks 转换为可读文本（readDiaryContent / readNoteContent 共用） */
+/** 将 Notion blocks 转换为可读文本（日记与笔记共用） */
 export function notionBlocksToText(blocks: any[]): string {
     const lines: string[] = [];
 

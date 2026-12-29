@@ -79,19 +79,13 @@ it('换人保留该位的放出状态，休息后不残留收回标记，旧记�
     expect(parsePetRecord(JSON.stringify({...s,recalledIds:'a'}))).not.toHaveProperty('recalledIds');
 });
 
-it('旧存档保留碎碎念开关，移除旧间隔，不改变自动借眼的授权或频率',async()=>{
+it('旧存档保留碎碎念开关，不改变自动借眼的授权或频率',async()=>{
     const s=emptyPets();
-    expect(s).not.toHaveProperty('cooldown');
     togglePet(s,'one');
     const observation={mode:'interval',charId:'one',minutes:15,apps:[AppID.Launcher]};
-    for(const cooldown of [3,8,15]){
-        const raw=JSON.stringify({...s,cooldown,auto:true,observation});
-        const saved=parsePets(raw);
-        expect(saved).toMatchObject({auto:true,observation});
-        expect(saved).not.toHaveProperty('cooldown');
-    }
-    expect(parsePets(JSON.stringify({...s,cooldown:3,auto:true})).observation).toBeUndefined();
-    vi.spyOn(DB,'getAsset').mockImplementation(async id=>id===PET_STATE_KEY?JSON.stringify({...s,cooldown:8}):null);
+    expect(parsePets(JSON.stringify({...s,auto:true,observation}))).toMatchObject({auto:true,observation});
+    expect(parsePets(JSON.stringify({...s,auto:true})).observation).toBeUndefined();
+    vi.spyOn(DB,'getAsset').mockImplementation(async id=>id===PET_STATE_KEY?JSON.stringify(s):null);
     expect((await petHelpSnapshot()).本地碎碎念).toBe('关');
     s.auto=true;
     expect((await petHelpSnapshot()).本地碎碎念).toBe('约每1分钟');

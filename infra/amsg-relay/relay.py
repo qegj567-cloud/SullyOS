@@ -175,7 +175,7 @@ REVIEW_COMMANDS = [
          *({"type": 11, "name": n, "description": "可选", "required": False} for n in ("截图2", "截图3", "截图4")),
      ]},
     # 下面两条在自己 App 的论坛帖子里用：按帖子找是哪个 App，只认作者本人
-    {**_GUILD_ONLY, "name": "应用简介", "description": "在自己 App 的论坛帖子内使用：修改帖子首楼和浏览页里的简介，审核通过后生效"},
+    {**_GUILD_ONLY, "name": "应用简介", "description": "在自己 App 的论坛帖子内使用：修改帖子首楼和应用市场里的简介，审核通过后生效"},
     {**_GUILD_ONLY, "name": "应用删除", "description": "在自己 App 的论坛帖子内使用：删除此 App，帖子保留"},
     {**_ADMIN, "name": "应用撤销", "description": "（审核）撤销某个 App 版本的审核", "options": [
          {"type": 3, "name": "指纹", "description": "要撤销的版本的指纹", "required": True},
@@ -185,7 +185,7 @@ REVIEW_COMMANDS = [
          {"type": 6, "name": "作者", "description": "要撤销的作者", "required": True},
          {"type": 3, "name": "原因", "description": "撤销原因，将原样显示给已安装相关 App 的用户", "required": True},
      ]},
-    {**_GUILD_ONLY, "name": "应用展示", "description": "设置自己过审的 App 是否在 SullyOS 应用管理的浏览页里展示", "options": [
+    {**_GUILD_ONLY, "name": "应用展示", "description": "设置自己过审的 App 是否在 SullyOS 应用市场里展示", "options": [
          {"type": 3, "name": "标识", "description": "App 的标识（manifest.json 里的 id）", "required": True},
          {"type": 5, "name": "展示", "description": "打开为展示，关闭为不展示", "required": True},
      ]},
@@ -267,8 +267,11 @@ REVIEW_PANEL_TEXT = (
     "- 点击下方「送审」，上传打包好的 .zip。压缩包根目录应直接包含 manifest.json 和 app.js，请勿外套文件夹。\n"
     "- 审核内容：代码是否经过混淆，是否藏有按日期或条件触发的行为；对申请联网的 App，逐条核对所登记请求的目标地址与发送内容。"
     "App 不得在自身界面中收集密码或密钥。无法理解的逻辑会被要求改写。功能完成度不在审核范围内。\n"
+    "- 审核主要检查恶意代码与用户数据安全。冒用他人商标或存在其他侵权内容的 App 将被退回，含敏感内容的将添加标签。"
+    "可能导致用户数据丢失或不符合开发文档要求的 App 同样会被退回，修改后可重新送审。\n"
+    "- App 由第三方作者制作，通过审核不代表开发组认同其内容或立场。\n"
     "- 审核结果由机器人私聊通知，请允许本服务器成员向你发送私信。通过后可选择发布到论坛。\n"
-    f"- 送审时可附最多 {REVIEW_SHOTS_MAX} 张截图（PNG、JPEG、WebP，每张不超过 5 MB），展示在浏览页和论坛帖子里。"
+    f"- 送审时可附最多 {REVIEW_SHOTS_MAX} 张截图（PNG、JPEG、WebP，每张不超过 5 MB），展示在应用市场和论坛帖子里。"
     "\n- 点击「管理我的 App」可以修改简介、更换截图、设置应用内展示和自动发布。简介和截图同样需要审核，不占送审次数。\n"
     f"- 每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次（临时提升）。\n"
     "- 更新版本需重新送审。上一版尚未审核完成时送审新版，上一版自动作废，以新版为准。"
@@ -1988,7 +1991,7 @@ class Relay:
         prefill = {"value": current[:REVIEW_DESCRIPTION_MAX]} if app_id and seen_app == app_id and current else {}
         await self.interaction_callback(it, {"type": 9, "data": {
             "custom_id": f"{REVIEW_PREFIX}desc_modal" + (f":{app_id}" if app_id else ""), "title": "修改 App 简介",
-            "components": [{"type": 18, "label": "新的简介", "description": "审核通过后替换论坛帖子首楼和浏览页里的简介",
+            "components": [{"type": 18, "label": "新的简介", "description": "审核通过后替换论坛帖子首楼和应用市场里的简介",
                             "component": {"type": 4, "custom_id": "description", "style": 2, "required": True,
                                           "max_length": REVIEW_DESCRIPTION_MAX, **prefill}}]}})
 
@@ -2041,7 +2044,7 @@ class Relay:
         return review_message(
             f"确定删除 **{md_text(row.get('name'))}** 吗？删除后：\n"
             "- 所有版本的审核将被撤销，已安装的用户打开时会看到「作者已删除此应用」，可以导出数据\n"
-            "- 从应用管理的浏览页里移除，托管的包、图标和截图一并删除，安装链接失效\n"
+            "- 从应用市场里移除，托管的包、图标和截图一并删除，安装链接失效\n"
             f"- 论坛帖子保留，首楼替换为「{APP_DELETED_TEXT}」\n"
             "删除后无法恢复。如需重新上架，请更换版本号后重新送审。",
             components=[{"type": 1, "components": [{"type": 2, "style": 4, "label": "确认删除",
@@ -2152,13 +2155,13 @@ class Relay:
                         publish = None
                 else:
                     publish_dm = "\n如需将之后过审的新版本自动发布到论坛，可通过 /应用管理 开启。"
-            # 发布到论坛和在应用内展示分开问：在社区里分享不等于同意出现在 App 的浏览页里
+            # 发布到论坛和在应用内展示分开问：在社区里分享不等于同意出现在应用市场里
             public = bool(result.get("publicListing"))
             buttons = [b for b in (publish, consent_button(str(result.get("appId")), public)) if b]
             consent_note = ("你已同意此 App 在应用内展示，但标识由其他作者先登记，目前不会展示。如需展示，请更换标识后重新送审。"
                             if result.get("unlistedReason") == "taken" else
                             "你已同意此 App 在应用内展示，新版本将自动替换旧版本。" if public else
-                            "同意在应用内展示后，此 App 及之后过审的新版本会出现在 SullyOS 应用管理的浏览页里；"
+                            "同意在应用内展示后，此 App 及之后过审的新版本会出现在 SullyOS 应用市场里；"
                             "可随时通过 /应用展示 关闭。发布到论坛不视为同意展示。")
             sent = await self.send_dm(author_id, review_message(
                 f"✅ 你送审的 {title} 已通过审核。{note_dm}\n{flag_line}安装链接：{url}\n指纹：{md_code(fingerprint)}\n"
@@ -2194,7 +2197,7 @@ class Relay:
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
                                json=review_message(with_result(
                                    message, f"\n\n✅ **已通过** · 审核人 {mention(reviewer_id)}{note_review}"), public=True, components=[]))
-            lines = [f"✅ 你提交的 {title} 已通过审核。如已同意在应用内展示，浏览页里的{noun}已更新。{note_dm}"]
+            lines = [f"✅ 你提交的 {title} 已通过审核。如已同意在应用内展示，应用市场里的{noun}已更新。{note_dm}"]
             # 简介更新不动帖子上的图；新截图取不到时不改首楼，免得留着旧图却说已更新
             files = await self.stored_shots(result.get("screenshots")) if kind == "shots" else None
             if kind == "shots" and files is None:
@@ -2685,7 +2688,7 @@ class Relay:
         if not public:
             return f"{name} 不再在应用内展示。", True
         if result.get("listed"):
-            return f"{name} 及之后过审的新版本会在 SullyOS 应用管理的浏览页里展示。如需取消，请使用 /应用展示 关闭。", True
+            return f"{name} 及之后过审的新版本会在 SullyOS 应用市场里展示。如需取消，请使用 /应用展示 关闭。", True
         if result.get("unlistedReason") == "revoked":
             return f"已记录同意。{name} 最新的版本审核已撤销，目前不会展示。", True
         return f"已记录同意。{name} 的标识由其他作者先登记，目前不会展示。如需展示，请更换标识后重新送审。", True

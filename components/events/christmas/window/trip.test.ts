@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initial, closeNight, brief, readBook, saveBook, finalize, type Trip, type Ending } from './trip';
-import { blank, partnerLead, replay, seed, stamp, companion, single, inspect } from './ink';
+import { appendReplay, blank, partnerLead, seed, stamp, companion, single, inspect } from './ink';
 import { arrival, ending, openingText, present, replySlip } from './WinterWords';
 
 describe('窗边的当事人',()=>{
@@ -18,7 +18,7 @@ describe('窗边的当事人',()=>{
         const ink=seed();
         expect(ink[0].paths).toHaveLength(2);
         expect(ink[0].paths.flatMap(p=>p.points).every(p=>p.x>.34&&p.x<.69)).toBe(true);
-        expect(inspect(replay(ink,'all'),ink)).toBe('exact');
+        expect(inspect(appendReplay([],ink,'all',0),ink)).toBe('exact');
     });
     it('点票根只预选，读档后仍可改选并确认',()=>{
         const t:Trip={...initial('demo'),stage:'zero',round:3,preview:'tomorrow'};
@@ -47,7 +47,7 @@ describe('窗边的当事人',()=>{
     it('独自复刻自己的一笔时，同伴不能冒领署名',()=>{
         const t=initial('solo','sully');
         t.first=stamp(blank(),'星',{x:.3,y:.4});
-        t.last=replay(t.first,'all');
+        t.last=appendReplay([],t.first,'all',0);
         expect(inspect(t.last,t.first)).toBe('exact');
         expect(single(t.first,'partner')).toBeUndefined();
         expect(arrival(t,'exact')).not.toContain('临时加戏');

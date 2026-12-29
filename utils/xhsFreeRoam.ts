@@ -8,10 +8,10 @@ import { loadCharacterContextMessages } from './chatContextRange';
  * 2. 调用 LLM 让角色决策（我想做什么）
  * 3. 根据决策调用 XHS Client (xiaohongshu-skills) 执行
  * 4. 把结果交给 LLM 让角色反应 / 选择保留的话题
- * 5. 每完成一步就落库并写进聊天，最后返回完整的活动记录
+ * 5. 每完成一步就落库并写进聊天
  */
 
-import { CharacterProfile, UserProfile, XhsActivityRecord, XhsFreeRoamSession, XhsOwnedPost, APIConfig, RealtimeConfig } from '../types';
+import { CharacterProfile, UserProfile, XhsActivityRecord, XhsOwnedPost, APIConfig, RealtimeConfig } from '../types';
 import { ContextBuilder } from './context';
 import { nowInTimeZone, resolveCharTimeZone } from './timezone';
 import {
@@ -23,7 +23,6 @@ import {
 } from './xhsMcpClient';
 import { DB } from './db';
 import { safeFetchJson, extractContent } from './safeApi';
-import { throwIfAborted } from './abortSignal';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import {
     collectOwnedPostsFromActivities,
@@ -161,7 +160,7 @@ export const buildFreeRoamSystemPrompt = (
             // 历史活动也报角色当地的钟点，跟上面的「现在」同一把尺子
             const d = nowInTimeZone(charTz, new Date(a.timestamp));
             const ts = `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${d.getMinutes().toString().padStart(2,'0')}`;
-            const actionLabel = { post: '发帖', browse: '刷首页', search: '搜索', comment: '评论', save_topic: '收藏话题', idle: '休息' }[a.actionType];
+            const actionLabel = { post: '发帖', browse: '刷首页', search: '搜索', comment: '评论', idle: '休息' }[a.actionType];
             return `[${ts}] ${actionLabel}: ${a.content.title || a.content.keyword || a.content.body || '无'} (${a.result})`;
         }).join('\n');
     }
@@ -305,7 +304,8 @@ const buildProfileReactionPrompt = (profileInfo: string, notes: any[]): string =
 
 ${profileInfo}
 
-${notes.length > 0 ? `你发过的帖子:\n${notesList}` : '你还没有发过帖子。'}
+你发过的帖子:
+${notesList}
 
 你怎么看自己的主页？有没有想去看看哪条帖子的评论区？
 
@@ -341,11 +341,9 @@ const getRecentChatContext = async (char: CharacterProfile): Promise<string> => 
 /** 做完一步就记一步：后面的步骤失败或页面被关，已经发生的事仍有记录，也会出现在聊天里。 */
 const recordActivity = async (
     char: CharacterProfile,
-    session: XhsFreeRoamSession,
     callbacks: FreeRoamCallbacks,
     activity: XhsActivityRecord,
 ): Promise<void> => {
-    session.activities.push(activity);
     await DB.saveXhsActivity(activity);
     callbacks.onActivity(activity);
 
@@ -433,12 +431,11 @@ const handleViewDetail = async (mcpUrl: string,
     noteTitle: string,
     contextNotes: any[],
     char: CharacterProfile,
-    session: XhsFreeRoamSession,
     callbacks: FreeRoamCallbacks,
     canInteract: boolean,
     signal?: AbortSignal,
 ): Promise<void> => {
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     callbacks.onStatus(`${char.name}正在查看帖子「${noteTitle}」的详情...`);
 
     // Find xsecToken from context notes
@@ -463,14 +460,7 @@ const handleViewDetail = async (mcpUrl: string,
     } else if (data) {
         // MCP 服务器返回数据可能嵌套在 data 层: { data: { note: {...}, comments: { list: [...] } } }
         const innerData = data.data && typeof data.data === 'object' ? data.data : null;
-        const noteObj = innerData?.note || data.note;
         noteContent = innerData?.note?.content || innerData?.note?.desc || data.content || data.desc || data.note?.content || data.note?.desc || '';
-        // 兼容多种 MCP 返回格式（包括 MCP 服务器的 data.comments.list 嵌套）
-        comments = innerData?.comments?.list || innerData?.comments
-            || data.comments?.list || data.comments
-            || data.comment_list || data.commentList
-            || noteObj?.comments?.list || noteObj?.comments || [];
-        if (!Array.isArray(comments)) comments = [];
         const normalized = normalizeXhsLiteDetail(data);
         comments = normalized.comments || [];
         commentsUnavailable = normalized.commentReadStatus === 'unavailable';
@@ -511,7 +501,7 @@ const handleViewDetail = async (mcpUrl: string,
         }
     } finally {
         // 看反应的请求失败时，看过这篇仍然记下来
-        await recordActivity(char, session, callbacks, detailRecord);
+        await recordActivity(char, callbacks, detailRecord);
     }
 
     // If character wants to reply to a comment
@@ -525,7 +515,7 @@ const handleViewDetail = async (mcpUrl: string,
         // 等几秒让 xsec_token 冷却，避免触发反爬。
         callbacks.onStatus(`${char.name}正在思考回复...`);
         await new Promise(r => setTimeout(r, 5000));
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         callbacks.onStatus(`${char.name}正在回复评论...`);
         const replyResult = await XhsMcpClient.replyComment(
             mcpUrl, noteId, xsecToken || '',
@@ -546,7 +536,7 @@ const handleViewDetail = async (mcpUrl: string,
             result: replyResult.success ? 'success' : 'failed',
             resultMessage: replyResult.success ? '回复评论成功' : (replyResult.error || '回复失败'),
         };
-        await recordActivity(char, session, callbacks, replyRecord);
+        await recordActivity(char, callbacks, replyRecord);
     }
 
     // If character wants to leave a new comment on the note
@@ -554,7 +544,7 @@ const handleViewDetail = async (mcpUrl: string,
         // 同上: 避免 xsec_token 重复访问触发反爬
         callbacks.onStatus(`${char.name}正在构思评论...`);
         await new Promise(r => setTimeout(r, 5000));
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         callbacks.onStatus(`${char.name}正在评论帖子...`);
         const commentResult = await XhsMcpClient.comment(mcpUrl, noteId, reaction.wantToComment.comment, xsecToken);
 
@@ -571,7 +561,7 @@ const handleViewDetail = async (mcpUrl: string,
             result: commentResult.success ? 'success' : 'failed',
             resultMessage: commentResult.success ? '评论成功' : (commentResult.error || '评论失败'),
         };
-        await recordActivity(char, session, callbacks, commentRecord);
+        await recordActivity(char, callbacks, commentRecord);
     }
 };
 
@@ -588,20 +578,12 @@ export const XhsFreeRoamEngine = {
         callbacks: FreeRoamCallbacks,
         /** 停在当前步：已经发出的帖子和评论照样记录，不再开始下一步 */
         signal?: AbortSignal,
-    ): Promise<XhsFreeRoamSession> => {
+    ): Promise<true> => {
         if (!apiConfig.baseUrl) throw new Error('尚未配置 API。请在设置中填写后重试。');
 
         const mcpUrl = realtimeConfig.xhsMcpConfig?.serverUrl;
         if (!mcpUrl) throw new Error('尚未配置小红书服务地址。请在设置中填写后重试。');
         XhsMcpClient.setCookie(realtimeConfig.xhsMcpConfig?.cookie); // lite Worker auth (no-op for local backends)
-
-        const sessionId = `xfr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        const session: XhsFreeRoamSession = {
-            id: sessionId,
-            characterId: char.id,
-            startedAt: Date.now(),
-            activities: [],
-        };
 
         // 0. Reset & initialize MCP session (fresh handshake each run)
         callbacks.onStatus('连接小红书 MCP Server...');
@@ -633,7 +615,7 @@ export const XhsFreeRoamEngine = {
         }
 
         callbacks.onThinking(decision.thinking);
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
 
         // 5. Execute based on decision
         if (decision.action === 'idle') {
@@ -647,7 +629,7 @@ export const XhsFreeRoamEngine = {
                 result: 'success',
                 resultMessage: `${char.name}决定休息一下`,
             };
-            await recordActivity(char, session, callbacks, idleRecord);
+            await recordActivity(char, callbacks, idleRecord);
         }
         else if (decision.action === 'post') {
             callbacks.onStatus(`${char.name}正在发帖: ${decision.title}...`);
@@ -711,7 +693,7 @@ export const XhsFreeRoamEngine = {
                 result: postResult.success ? 'success' : 'failed',
                 resultMessage: postResult.success ? '发帖成功' : (postResult.error || '发帖失败'),
             };
-            await recordActivity(char, session, callbacks, postRecord);
+            await recordActivity(char, callbacks, postRecord);
         }
         else if (decision.action === 'search' || decision.action === 'browse') {
             const isSearch = decision.action === 'search';
@@ -737,7 +719,7 @@ export const XhsFreeRoamEngine = {
                     result: 'failed',
                     resultMessage: mcpResult.error || '操作失败',
                 };
-                await recordActivity(char, session, callbacks, failRecord);
+                await recordActivity(char, callbacks, failRecord);
             } else {
                 // Parse notes from result (robust extraction) + normalize
                 const rawNotes: any[] = extractNotesFromMcpData(mcpResult.data);
@@ -773,7 +755,7 @@ export const XhsFreeRoamEngine = {
                     }
                 } finally {
                     // 看反应的请求失败时，逛过什么仍然记下来
-                    await recordActivity(char, session, callbacks, browseRecord);
+                    await recordActivity(char, callbacks, browseRecord);
                 }
 
                 // If character wants to view note detail (comments section)
@@ -782,7 +764,7 @@ export const XhsFreeRoamEngine = {
                     await handleViewDetail(mcpUrl, apiConfig, systemPrompt,
                         reaction.wantToViewDetail.noteId,
                         reaction.wantToViewDetail.title || '',
-                        notes, char, session, callbacks,
+                        notes, char, callbacks,
                         false, signal,
                     );
                 }
@@ -822,7 +804,7 @@ export const XhsFreeRoamEngine = {
                             profileRefreshError = profileResult.data?.notes_error || profileResult.data?.data?.notes_error || '';
                         } else {
                             // 只更新当前角色已经拥有的 note_id，忽略共享账号下其他角色的帖子。
-                            ownedNotes = mergeOwnedNotes(ownedNotes, remoteNotes, false);
+                            ownedNotes = mergeOwnedNotes(ownedNotes, remoteNotes);
                             const ownedPostById = new Map(ownedPosts.map(post => [post.noteId, post]));
                             await Promise.all(ownedNotes.map(async note => {
                                 const current = ownedPostById.get(note.noteId);
@@ -882,25 +864,18 @@ export const XhsFreeRoamEngine = {
                     }
                 }
             } finally {
-                await recordActivity(char, session, callbacks, profileRecord);
+                await recordActivity(char, callbacks, profileRecord);
             }
             if (reaction?.wantToViewDetail?.noteId) {
                 await handleViewDetail(mcpUrl, apiConfig, systemPrompt,
                     reaction.wantToViewDetail.noteId,
                     reaction.wantToViewDetail.title || '',
-                    notes, char, session, callbacks,
+                    notes, char, callbacks,
                     trustedOwnedNoteIds.has(reaction.wantToViewDetail.noteId), signal,
                 );
             }
         }
 
-        // 6. Finalize session
-        session.endedAt = Date.now();
-        session.summary = session.activities.map(a => {
-            const label: Record<string, string> = { post: '发帖', browse: '刷首页', search: '搜索', comment: '评论', save_topic: '收藏', idle: '休息' };
-            return `${label[a.actionType] || a.actionType}: ${a.content.title || a.content.keyword || a.thinking.slice(0, 50)} [${a.result}]`;
-        }).join(' → ');
-
-        return session;
+        return true;
     },
 };

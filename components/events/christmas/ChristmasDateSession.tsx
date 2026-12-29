@@ -19,7 +19,6 @@ import './ChristmasDate.css';
 
 type Props = {
     char:CharacterProfile; user:UserProfile; apiConfig:APIConfig;
-    sample?:{ memories:string[]; invite:string };
     onClose:()=>void;
     onSave:(book:DateBook)=>void|Promise<void>;
     confirmAttempt?:(id:string,slot:number)=>Promise<boolean>;
@@ -238,7 +237,7 @@ function DateGallery({book,old,read}:{book:DateBook;old:DateBook;read:(v:DateMem
     </div>;
 }
 
-export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onReturn,onToast,sample,confirmAttempt}:Props) {
+export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onReturn,onToast,confirmAttempt}:Props) {
     const [book,setBook]=useState(()=>readDateBook(char.specialMomentRecords?.christmas_2026));
     const [old]=useState(()=>readDateBook(char.specialMomentRecords?.christmas_2026,true));
     const savedGlass=useRef(book.glass);
@@ -254,13 +253,13 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
     const lock=useRef(false);
     const modal=useRef<HTMLDialogElement>(null);
     const previousFocus=useRef<HTMLElement|null>(null);
-    const ready=!!sample||isDialogueApiReady(apiConfig,char);
+    const ready=isDialogueApiReady(apiConfig,char);
     const sound=useChristmasSoundscape((!!view || !!credits || !!reading) && !glass && !epilogue);
     const found=endingKeys.filter(id=>book.routes[id]);
     const d=view?.run;
     const complete=view?.result;
     const interlude=d&&giftStep(d);
-    const card=d && !interlude && !complete && currentCard(d,char.name,!!sample);
+    const card=d && !interlude && !complete && currentCard(d,char.name);
     const held=layer==='resume' ? book.draft : undefined;
     const max=6-(held?.attempted.length||0);
     const history=reading ?? complete;
@@ -291,7 +290,7 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
         open(null);
         let recorded=false;
         let previousFailure=initial.failed;
-        const next=new DateDirector(initial,{char,user,globalApi:apiConfig,sample:!!sample,confirmAttempt},state=>{
+        const next=new DateDirector(initial,{char,user,globalApi:apiConfig,confirmAttempt},state=>{
             update(state);
             if(state.run.failed!==previousFailure) {
                 previousFailure=state.run.failed;
@@ -383,7 +382,7 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
         if(sound.musicPlaying) sound.toggleMusic();
         setGlass(true);
     }}>一起画玻璃</button>;
-    if(credits)return createPortal(<div className="xd-root"><Credits sample={!!sample} memory={credits} user={user.name} name={char.name} sound={sound} back={stopCredits}/></div>,document.body);
+    if(credits)return createPortal(<div className="xd-root"><Credits memory={credits} user={user.name} name={char.name} sound={sound} back={stopCredits}/></div>,document.body);
 
     return createPortal(<div className={'xd-root'+(d?' is-playing':'')} data-date-screen={complete?'result':waiting?'loading':d?'game':'cover'}>
         <SnowTown/>
@@ -398,20 +397,20 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
         </header>
         {d&& <div className="xd-cost">
             <button type="button" data-date="usage" onClick={()=>open('usage')} aria-live="polite">
-                {d.attempted.length?(sample?'模拟 ':'API ')+d.attempted.length+'/6':'0 次调用'} · {status}
+                {d.attempted.length?'API '+d.attempted.length+'/6':'0 次调用'} · {status}
                 {pending===undefined && d.failed!==undefined && <strong> · 有补写</strong>} ﹀
             </button>
-            {canStop && <button type="button" data-date="stop" onClick={shutOff}>{sample?'停止模拟':'停止调用'}</button>}
+            {canStop && <button type="button" data-date="stop" onClick={shutOff}>停止调用</button>}
         </div>}
         {noSave && <button type="button" className="xd-err" onClick={()=>save(book)}>未能保存 · 重试</button>}
         {!d && <section className="xd-cover">
             <p>SULLY CINEMA　✦　CHRISTMAS</p>
             <h1>第六分钟</h1>
-            <div className="xd-invite">{sample?.invite||'「还有五分钟，圣诞快乐。」'}<br/>这句话，你已经听了三遍。</div>
+            <div className="xd-invite">「还有五分钟，圣诞快乐。」<br/>这句话，你已经听了三遍。</div>
             <div className="xd-cover-actions">
                 {book.draft && <button type="button" className="xd-main" data-date="resume" onClick={()=>open('resume')}>继续约会　·　{book.draft.history.length>=12?'尾声':(book.draft.history.length+1)+' / 12'}</button>}
                 <button type="button" className={book.draft?'xd-link':'xd-main'} data-date="start" onClick={()=>open('start')}>
-                    {book.draft?'重新约一次':sample?'和萨利赴约':'一起出门吧'}　→</button>
+                    {book.draft?'重新约一次':'一起出门吧'}　→</button>
                 <div className="xd-result-links">{paintTogether}<span aria-hidden="true">✧</span>
                     <button type="button" data-date="gallery" onClick={()=>open('gallery')}>结局簿　{found.length} / 12</button>
                 </div>
@@ -420,9 +419,9 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
         {waiting && <section className="xd-loader" role="status">
             <div>✧</div><h2>{pending===5?'零点之后……':pending===0?'平安夜，23:55':'稍等，下一幕快好了'}</h2>
             <p>{char.name} 正在准备{pending===5?'今晚的结局':'接下来的剧情'}。</p>
-            <p>{sample?'预写剧情模拟 · 0 次 API 调用':'这一轮预计 '+expectation(job)+' 字，按实际用量计费。'}</p>
+            <p>这一轮预计 {expectation(job)} 字，按实际用量计费。</p>
         </section>}
-        {d&&interlude&&<TreeScene key={interlude} run={d} name={char.name} sample={!!sample}
+        {d&&interlude&&<TreeScene key={interlude} run={d} name={char.name}
             paint={pending===undefined?paintTogether:null} onGive={(gift,ornament)=>{sound.triggerCandleHarmony();director.current?.give(gift,ornament);}}
             onOpen={()=>director.current?.unwrap()}/>}
         {d&&card&&<DatePaper key={d.history.length} card={card} run={d} name={char.name}
@@ -445,7 +444,7 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
                 {complete.ending!=='secret'&&<button type="button" onClick={sound.toggleMusic}>{sound.musicPlaying?'停音乐':'八音盒'}</button>}
             </div>
             {complete.ending==='secret'&&<button className="xd-main" data-date="roll" onClick={()=>startCredits(complete)}>播放片尾　·　Silent Night　▶</button>}
-            <button type="button" className={complete.ending==='secret'?'xd-link':'xd-main'} data-date="chat" disabled={toChat} onClick={()=>void finish()}>{toChat?'写入中…':sample?'看看萨利发来的私聊':'把约会卡片和消息带回私聊'}</button>
+            <button type="button" className={complete.ending==='secret'?'xd-link':'xd-main'} data-date="chat" disabled={toChat} onClick={()=>void finish()}>{toChat?'写入中…':'把约会卡片和消息带回私聊'}</button>
             <button type="button" className="xd-link" data-date="again" onClick={home}>再约一次</button>
         </section>}
         {layer && <dialog ref={modal} className="xd-modal" aria-label={head} onCancel={e=>{e.preventDefault();hide();}}
@@ -456,10 +455,10 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
                     layer==='history' && d ? <Transcript run={d} turns={d.history} name={char.name} final={history}/> :
                     layer==='gallery'? <DateGallery old={old} book={book} read={read}/> :
                     layer==='usage'&&d ? <>
-                        <p>{sample?'预写试玩 · 0 次 API 调用。':'已发起 '+d.attempted.length+' 次生成。服务商按实际用量计费，停止不能撤销已发出的请求。'}章节字数含两边的反应，和计费 token 不同。</p>
+                        <p>已发起 {d.attempted.length} 次生成。服务商按实际用量计费，停止不能撤销已发出的请求。章节字数含两边的反应，和计费 token 不同。</p>
                         {requestNames.map((s,i)=>{
                             const source=i<4?d.episodes[i]?.source:i===4?d.giftSource:complete?.sources[5];
-                            return <p className="xd-job" key={i}><span>{s}<small>约 {expectation(i)} 字{source?' · 实际 '+chars(i)+' 字':''}</small></span><b>{d.pending===i||(i===4&&d.giftPending)?'生成中':source==='online'?(sample?'模拟完成':'模型已生成'):
+                            return <p className="xd-job" key={i}><span>{s}<small>约 {expectation(i)} 字{source?' · 实际 '+chars(i)+' 字':''}</small></span><b>{d.pending===i||(i===4&&d.giftPending)?'生成中':source==='online'?'模型已生成':
                                 source==='local' ? d.attempted.includes(i)?'本地补写':'本地剧情':d.online?'尚未开始':'已停用'}</b></p>;
                         })}
                         {d.failed!==undefined && <p>有请求中断、超时或返回内容不完整。相应部分采用本地剧情，没有重试。</p>}
@@ -467,20 +466,18 @@ export function ChristmasDateSession({char,user,apiConfig,onClose,onSave,onRetur
                         <p>和 {char.name} 在打烊前出门约会。左右划卡或点选，决定下一步去哪儿。时间如果倒退，留意有什么没变。</p>
                         {!held && book.draft && <p className="xd-warning">确认开始后，会替换未完成的这一局。已收集的结局保留。</p>}
                         {(held?.pending!==undefined||held?.giftPending) && <p>上次离开时没收到的那一段会用本地剧情补上，不会重复请求。</p>}
-                        {sample && (!held || held.attempted.length>0) && <><p className="xd-hint">萨利 × 小满　·　虚构记忆试玩<br/>这是预写的分章模拟，不读你的聊天，0 次 API 调用。</p>
-                            <details className="xd-hint"><summary>偷看一下萨利的糗事</summary>{sample.memories.map(s=><p key={s}>{s}</p>)}</details></>}
                         <p>四幕，每幕约 600–960 字，含两边反应。回礼另写约 100–200 字，结局约 350–650 字。</p>
-                        {sample? null : ready && max>0 && (!held || held.online) ? <p>角色版{held?'还会':'会'}向你的对话模型发送角色资料、启用的记忆、世界书、最近至多 8 条可见私聊文本、本局选择、礼物和挂饰，{held?'再':''}调用最多 <b>{max} 次</b>。第一章开场生成，前三章做完第一次选择后提前写下一幕。放下礼物后会另调一次准备回礼，最后单独写结局。玻璃画不额外调用。长文本按服务商用量计费，可随时停止，已发出的请求仍可能收费。</p>
+                        {ready && max>0 && (!held || held.online) ? <p>角色版{held?'还会':'会'}向你的对话模型发送角色资料、启用的记忆、世界书、最近至多 8 条可见私聊文本、本局选择、礼物和挂饰，{held?'再':''}调用最多 <b>{max} 次</b>。第一章开场生成，前三章做完第一次选择后提前写下一幕。放下礼物后会另调一次准备回礼，最后单独写结局。玻璃画不额外调用。长文本按服务商用量计费，可随时停止，已发出的请求仍可能收费。</p>
                             :<p>{ready?'本局将沿用已写好的内容。':'当前没有完整的对话 API 配置。'}离线游玩不会发出模型请求。</p>}
                     </>}
                 </div>
                 {(layer==='start'||layer==='resume') && <footer>
-                    {ready && max>0 && (!held || held.online) && <button type="button" data-date="online" className="xd-main" onClick={()=>start(true)}>{sample?(held?'继续萨利的约会':'和萨利出门 · 不扣费'):('同意并'+(held?'继续':'开始')+' · 最多 '+max+' 次 API')}</button>}
-                    <button type="button" data-date="offline" className="xd-secondary" onClick={()=>start(false)}>{held?'离线继续':sample?'直接玩 · 不模拟等待':'离线出发'} · 0 次调用</button>
+                    {ready && max>0 && (!held || held.online) && <button type="button" data-date="online" className="xd-main" onClick={()=>start(true)}>{'同意并'+(held?'继续':'开始')+' · 最多 '+max+' 次 API'}</button>}
+                    <button type="button" data-date="offline" className="xd-secondary" onClick={()=>start(false)}>{held?'离线继续':'离线出发'} · 0 次调用</button>
                 </footer>}
                 {reading && <footer>
                     {reading.ending==='secret'&&reading.exchange&&<button data-date="replay" className="xd-main" onClick={()=>startCredits(reading)}>重看片尾　·　Silent Night</button>}
-                    {!d&&<button type="button" className="xd-main" disabled={toChat} onClick={()=>void finish(reading)}>{sample?'看看散场后的私聊':'带回私聊 · 同一局只写入一次'}</button>}
+                    {!d&&<button type="button" className="xd-main" disabled={toChat} onClick={()=>void finish(reading)}>带回私聊 · 同一局只写入一次</button>}
                     <button type="button" className="xd-secondary" onClick={()=>void exportText(reading)}>保存这次约会的全文</button>
                 </footer>}
             </div>

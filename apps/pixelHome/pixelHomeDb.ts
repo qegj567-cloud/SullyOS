@@ -7,7 +7,6 @@
  */
 
 import type { PixelAsset, PixelRoomLayout, PixelHomeState } from './types';
-import type { MemoryRoom } from '../../utils/memoryPalace/types';
 import { ROOM_SLOTS, DEFAULT_ROOM_COLORS, ALL_ROOMS } from './roomTemplates';
 import type { PlacedFurniture } from './types';
 import { openDB } from '../../utils/db';
@@ -81,16 +80,6 @@ export const PixelAssetDB = {
     });
   },
 
-  async getById(id: string): Promise<PixelAsset | undefined> {
-    const db = await openDB();
-    const tx = db.transaction(STORE_ASSETS, 'readonly');
-    const req = tx.objectStore(STORE_ASSETS).get(id);
-    return new Promise((resolve, reject) => {
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  },
-
   async delete(id: string): Promise<void> {
     const db = await openDB();
     const tx = db.transaction(STORE_ASSETS, 'readwrite');
@@ -112,16 +101,6 @@ export const PixelLayoutDB = {
     return new Promise((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
-    });
-  },
-
-  async get(charId: string, roomId: MemoryRoom): Promise<PixelRoomLayout | undefined> {
-    const db = await openDB();
-    const tx = db.transaction(STORE_LAYOUTS, 'readonly');
-    const req = tx.objectStore(STORE_LAYOUTS).get([charId, roomId]);
-    return new Promise((resolve, reject) => {
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
     });
   },
 
@@ -205,7 +184,6 @@ async function trySeedDefaultHome(charId: string): Promise<boolean> {
     furniture: r.furniture || [],
     wallColor: r.wallColor,
     floorColor: r.floorColor,
-    ambiance: r.ambiance,
     wallFillMode: r.wallFillMode,
     wallOffsetX: r.wallOffsetX,
     wallOffsetY: r.wallOffsetY,
@@ -255,7 +233,6 @@ export async function getOrCreateHomeState(charId: string): Promise<PixelHomeSta
     return {
       charId,
       rooms: existing,
-      lastLLMDecoration: 0,
     };
   }
 
@@ -283,7 +260,6 @@ export async function getOrCreateHomeState(charId: string): Promise<PixelHomeSta
       furniture,
       wallColor: colors.wall,
       floorColor: colors.floor,
-      ambiance: '',
       lastUpdatedAt: Date.now(),
       lastDecoratedBy: 'character' as const,
     };
@@ -298,6 +274,5 @@ export async function getOrCreateHomeState(charId: string): Promise<PixelHomeSta
   return {
     charId,
     rooms: allRooms,
-    lastLLMDecoration: 0,
   };
 }

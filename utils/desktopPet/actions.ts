@@ -1,7 +1,6 @@
 import {DB} from '../db';
-import {AppID,type CharacterProfile} from '../../types';
+import {AppID} from '../../types';
 import type {useOS} from '../../context/OSContext';
-import {appShortcutLaunch} from '../appShortcutLaunch';
 import {trackEvent} from '../analytics';
 import {isSelfPet} from './self';
 import type {Line} from './state';
@@ -101,10 +100,6 @@ export function petChat(os:ChatNavigation,line:Line){
     }
     openPetChat(os,line.charId);
     if(!line.sentToChat)window.dispatchEvent(new CustomEvent('desktop-pet-chat-draft',{detail:line.charId}));
-}
-export function visitCare(os:Pick<ReturnType<typeof useOS>,'openApp'>,char:CharacterProfile){
-    appShortcutLaunch.request({appId:AppID.DesktopPet,entryId:'care',characterId:char.id});
-    os.openApp(AppID.DesktopPet);
 }
 
 export async function savePetCard(charId:string,role:'user'|'assistant',data:Record<string,unknown>){

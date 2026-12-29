@@ -12,10 +12,9 @@ describe('门廊留言簿（客人情报志）生成与解析', () => {
         { id: 'c2', name: '小禾' },
     ];
 
-    it('挑选串门角色时优先尊重指定人选，随机模式避开上一位访客', () => {
-        expect(pickGuestbookVisitor(chars, 'c1', undefined, 0.9)?.id).toBe('c2');
-        expect(pickGuestbookVisitor(chars, 'c1', 'c1', 0.9)?.id).toBe('c1');
-        expect(pickGuestbookVisitor([chars[0]], 'c1', undefined, 0.2)?.id).toBe('c1');
+    it('随机挑选串门角色时避开上一位访客', () => {
+        expect(pickGuestbookVisitor(chars, 'c1', 0.9)?.id).toBe('c2');
+        expect(pickGuestbookVisitor([chars[0]], 'c1', 0.2)?.id).toBe('c1');
         expect(pickGuestbookVisitor([], undefined)).toBeUndefined();
     });
 
@@ -31,7 +30,6 @@ describe('门廊留言簿（客人情报志）生成与解析', () => {
             menuNames: ['草莓鲜奶', '琥珀冰猫'],
             todayShift: {
                 title: '萌萌啾女仆与可颂教父',
-                genre: '女仆×黑道',
                 setup: '橡素扎着蕾丝杯垫遇上可颂帮。',
                 body: '橡素发动蛋包饭咒语收服了可颂家族。',
                 chosenIndex: 0,

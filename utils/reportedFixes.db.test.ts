@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { DB } from './db';
+import { DB, openDB } from './db';
+import { readScheduleCover } from './scheduleCover';
 import type { DailySchedule } from '../types';
 
 describe('日程头图跨日保留', () => {
@@ -7,7 +8,7 @@ describe('日程头图跨日保留', () => {
         const schedule = (date: string, coverImage?: string): DailySchedule => ({ id: `cover-test_${date}`, charId: 'cover-test', date, slots: [], generatedAt: Date.now(), coverImage });
         await DB.saveDailySchedule(schedule('2026-09-29', 'old-image'));
         await DB.saveDailySchedule(schedule('2026-09-30', 'new-image'));
-        expect(await DB.getScheduleCoverImage('cover-test')).toBe('new-image');
+        expect(await readScheduleCover(await openDB(), 'cover-test')).toBe('new-image');
         await DB.saveDailySchedule(schedule('2026-09-30'));
         await DB.saveDailySchedule(schedule('2026-10-01'));
         expect((await DB.getDailySchedule('cover-test', '2026-10-01'))?.coverImage).toBe('new-image');

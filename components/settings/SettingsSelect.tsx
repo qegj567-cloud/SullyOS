@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { onSoftKeyboardChange } from '../../utils/iosStandalone';
 import './settingsSelect.css';
 
 export default function SettingsSelect({ label, value, options, onChange }: {
@@ -15,10 +16,17 @@ export default function SettingsSelect({ label, value, options, onChange }: {
   const gesture = useRef({ x: 0, y: 0, moved: false });
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
-  const [position, setPosition] = useState<React.CSSProperties>({});
   const close = (restore = true) => { setOpen(false); if (restore) trigger.current?.focus({ preventScroll: true }); };
   useLocalBackHandler(() => { close(); return true; }, 110, open);
   const show = () => {
+    setIndex(Math.max(0, options.findIndex(option => option.value === value)));
+    setOpen(true);
+  };
+  const place = () => {
+    const style = menu.current!.style;
+    // 外壳、弹着键盘的 body 和原生弹窗都会成为 fixed 的定位范围，先放到左上角量出它的起点
+    Object.assign(style, { left: '0', top: '0', transform: '' });
+    const origin = menu.current!.getBoundingClientRect();
     const rect = trigger.current!.getBoundingClientRect();
     const viewport = window.visualViewport;
     const top = viewport?.offsetTop || 0;
@@ -27,23 +35,29 @@ export default function SettingsSelect({ label, value, options, onChange }: {
     const below = bottom - rect.bottom - 12;
     const above = rect.top - top - 12;
     const down = below >= Math.min(260, options.length * 52 + 12) || below >= above;
-    setPosition({ left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), width,
-      top: down ? rect.bottom + 6 : undefined,
-      bottom: down ? undefined : window.innerHeight - rect.top + 6,
-      maxHeight: Math.max(80, Math.min(300, down ? below : above)) });
-    setIndex(Math.max(0, options.findIndex(option => option.value === value)));
-    setOpen(true);
+    Object.assign(style, {
+      left: `${Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) - origin.left}px`,
+      top: `${(down ? rect.bottom + 6 : rect.top - 6) - origin.top}px`,
+      transform: down ? '' : 'translateY(-100%)',
+      width: `${width}px`,
+      maxHeight: `${Math.max(80, Math.min(300, down ? below : above))}px`,
+    });
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
+    place();
+    // 打开菜单会让输入框失焦、收起键盘，页面随之变高、滚动，菜单跟着按钮重摆；手指在菜单外滑动前先有按下，由 outside 关掉
+    let frame = 0;
+    const stopKeyboard = onSoftKeyboardChange(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(place); });
     menu.current?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) close(false); };
-    const resize = () => close();
-    const scroll = (event: Event) => { if (!menu.current?.contains(event.target as Node)) close(); };
     document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('scroll', scroll, true);
-    window.addEventListener('resize', resize);
-    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', resize); };
+    document.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      stopKeyboard(); cancelAnimationFrame(frame);
+      document.removeEventListener('pointerdown', outside, true); document.removeEventListener('scroll', place, true); window.removeEventListener('resize', place);
+    };
   }, [open]);
   useEffect(() => {
     if (open) menu.current?.children[index]?.scrollIntoView?.({ block: 'nearest' });
@@ -57,7 +71,7 @@ export default function SettingsSelect({ label, value, options, onChange }: {
       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m6 8 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open && <div ref={menu} id={id} role="listbox" aria-label={label} aria-activedescendant={`${id}-${index}`} tabIndex={0}
-      className="settings-select-menu" style={position}
+      className="settings-select-menu"
       onPointerDown={event => { gesture.current = { x: event.clientX, y: event.clientY, moved: false }; }}
       onPointerMove={event => { if (Math.hypot(event.clientX - gesture.current.x, event.clientY - gesture.current.y) > 8) gesture.current.moved = true; }}
       onPointerCancel={() => { gesture.current.moved = true; }}

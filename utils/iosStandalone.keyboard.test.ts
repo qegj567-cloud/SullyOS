@@ -196,6 +196,19 @@ describe('iOS 全屏 PWA 键盘态', () => {
         expect(pageTop()).toBe('0px');
     });
 
+    it('双指放大时可视区变小，不当成页面变矮；恢复后照常计算', async () => {
+        await install();
+        const before = appHeight();
+        Object.assign(visualViewport, { scale: 2 });
+        emitViewportResize(SCREEN_H / 2);
+        expect(appHeight()).toBe(before);
+        expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe(`${SCREEN_H}px`);
+        Object.assign(visualViewport, { scale: 1 });
+        focusTextarea().focus();
+        emitViewportResize(SCREEN_H - KEYBOARD_H);
+        expect(appHeight()).toBe(`${SCREEN_H - KEYBOARD_H}px`);
+    });
+
     it('可见范围变矮后，把正在输入的框滚回可见范围', async () => {
         await install();
         const textarea = focusTextarea();
@@ -616,6 +629,27 @@ describe('iOS 全屏 PWA 键盘态', () => {
             emitViewportResize(SCREEN_H);
             expect(inKeyboardMode()).toBe(false);
             expect(appHeight()).toBe('100dvh');
+        } finally {
+            vi.doUnmock('@capacitor/core');
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('安卓安装包的高度一直写着 100dvh，弹出键盘后照样把正在输入的框滚回来', async () => {
+        Object.defineProperty(navigator, 'userAgent', { value: 'Android', configurable: true });
+        vi.doMock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: () => false }, registerPlugin: () => ({}) }));
+        vi.stubGlobal('CSS', { supports: () => true });
+        try {
+            await install();
+            const textarea = focusTextarea();
+            textarea.focus();
+            textarea.scrollIntoView = vi.fn();
+            vi.mocked(window.requestAnimationFrame).mockImplementation(callback => { callback(0); return 1; });
+            window.innerHeight = SCREEN_H - KEYBOARD_H;
+            emitViewportResize(SCREEN_H - KEYBOARD_H);
+            expect(inKeyboardMode()).toBe(true);
+            expect(appHeight()).toBe('100dvh');
+            expect(textarea.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
         } finally {
             vi.doUnmock('@capacitor/core');
             vi.unstubAllGlobals();

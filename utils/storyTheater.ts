@@ -11,13 +11,9 @@ import type {
     UserProfile,
 } from '../types';
 import nightScreening from '../assets/presets/night-screening-v6.14.sully.json';
-import {
-    type WorldbookScanMessage,
-} from './worldbook';
 import { shareOrDownloadFile } from './shareExport';
 import { isOutputLimitReason } from './outputLimit';
 import { IS_IOS_PACKAGE } from './iosPackage';
-import { hasReliableMessageTimestamp } from './storyTheaterTimeline';
 import { storyFloorDate } from './storyChronology';
 import { storyMemorySettings } from './storyMemorySettings';
 
@@ -598,9 +594,9 @@ export const duplicateStoryPreset = (preset: StoryTheaterPreset, now = Date.now(
     return { ...preset, id: makeStoryTheaterId(), name, builtIn: false, sourceFileName: undefined, document: { ...preset.document, name, prompts: preset.document.prompts.map(prompt => ({ ...prompt })) }, createdAt: now, updatedAt: now };
 };
 
-export const getPresetPromptStats = (preset?: StoryTheaterPreset | null): { total: number; enabled: number; scripts: number } => {
-    if (!preset) return { total: 0, enabled: 0, scripts: 0 };
-    return { total: preset.document.prompts.length, enabled: preset.document.prompts.filter(prompt => prompt.enabled).length, scripts: 0 };
+export const getPresetPromptStats = (preset?: StoryTheaterPreset | null): { total: number; enabled: number } => {
+    if (!preset) return { total: 0, enabled: 0 };
+    return { total: preset.document.prompts.length, enabled: preset.document.prompts.filter(prompt => prompt.enabled).length };
 };
 
 export interface StoryPresetPromptGroup {
@@ -787,17 +783,6 @@ const escapeStoryXml = (value: string): string => value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
-
-/** 关系备注只随本轮用户输入送入模型，不混进可见正文。 */
-export const appendStoryAffinityInput = (content: string, input?: StoryAffinityInput): string => {
-    if (!input) return content;
-    const delta = Math.max(-100, Math.min(100, Math.round(Number(input.delta) || 0)));
-    const reason = String(input.reason || '').trim().slice(0, 200);
-    if (delta === 0 && !reason) return content;
-    const signed = delta >= 0 ? `+${delta}` : String(delta);
-    const awareness = input.awareness === 'noticed' ? 'noticed' : 'unnoticed';
-    return `${content}\n\n<u_affinity>\n<delta>${signed}</delta>\n<reason>${escapeStoryXml(reason || '未填写原因')}</reason>\n<awareness>${awareness}</awareness>\n</u_affinity>`;
-};
 
 /** 多人剧场使用带角色身份的独立 U→C 更新，禁止把几位角色共用成一个槽。 */
 export const appendStoryAffinityInputs = (content: string, inputs: StoryAffinityInput[]): string => {
@@ -1167,21 +1152,6 @@ export const dedupeTheaterWorldbooks = (characters: CharacterProfile[]): Mounted
     return output.sort((a, b) => (a.category || '').localeCompare(b.category || '', 'zh-CN') || a.title.localeCompare(b.title, 'zh-CN'));
 };
 
-export const buildStoryWorldbookScanMessages = (
-    history: WorldbookScanMessage[],
-    currentUserContent: string,
-    limit = 20,
-): WorldbookScanMessage[] => {
-    const safeLimit = Math.max(1, Math.floor(limit));
-    const current = currentUserContent.trim();
-    if (!current) return history.slice(-safeLimit);
-    const historyLimit = safeLimit - 1;
-    return [
-        ...(historyLimit > 0 ? history.slice(-historyLimit) : []),
-        { role: 'user', content: current },
-    ];
-};
-
 export const buildBareTheaterActorContext = (char: CharacterProfile): string => [
     `### 剧情角色：${char.name}`,
     `- 名字：${char.name}`,
@@ -1430,12 +1400,10 @@ export const formatActorRecentMessages = (
     messages: Message[],
     originalUserName?: string,
     currentIdentityName?: string,
-    options?: { includeTimestamps?: boolean },
 ): string => {
     if (messages.length === 0) return '';
     const originalUser = originalUserName?.trim() || '你';
     const currentIdentity = currentIdentityName?.trim() || originalUser;
-    const withTimestamps = options?.includeTimestamps === true && char.timeAwarenessEnabled !== false;
     const rows = messages.map(message => {
         const speaker = message.role === 'user' ? `记忆中的你（${originalUser}）` : message.role === 'assistant' ? char.name : '系统';
         const clean = String(message.content || '')
@@ -1443,10 +1411,7 @@ export const formatActorRecentMessages = (
             .replace(/data:[^\s]+/gi, '[媒体]')
             .trim()
             .slice(0, 4000);
-        const prefix = withTimestamps && hasReliableMessageTimestamp(message)
-            ? `[${new Date(message.timestamp).toLocaleString()}] `
-            : '';
-        return `- ${prefix}${speaker}：${clean}`;
+        return `- ${speaker}：${clean}`;
     });
     const identityReminder = currentIdentity === originalUser
         ? ''

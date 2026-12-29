@@ -50,7 +50,8 @@ try{
     await page.getByRole('combobox',{name:'仓库主人'}).selectOption('hub-nora');assert.equal(await page.getByTestId('sar-wallet-balance').innerText(),'0');await shot('06-empty');
     // An update from another tab refreshes the selected owner's actual balance and bag.
     const other=await context.newPage();await other.goto('http://127.0.0.1:5177/test/fixtures/kanata.html');
-    await other.evaluate(()=>{const s=JSON.parse(localStorage.getItem('vr_fishing_market_v1'));s.accounts['hub-nora']=37;localStorage.setItem('vr_fishing_market_v1',JSON.stringify(s));});
+    await other.getByRole('button',{name:'SAR',exact:true}).waitFor();
+    await other.evaluate(async()=>{const {mutateFishingMarket}=await import('/utils/vrWorld/fishingMarket.ts');await mutateFishingMarket(s=>({...s,accounts:{...s.accounts,'hub-nora':37}}));});
     await page.waitForFunction(()=>document.querySelector('[data-testid="sar-wallet-balance"]')?.textContent==='37');await other.close();
     await page.getByRole('combobox',{name:'仓库主人'}).selectOption('user');await button('模块').click();assert.equal(await page.locator('.sar-hub-item').count(),2);
     await page.setViewportSize({width:320,height:680});await button('全部').click();await shot('07-small-warehouse');

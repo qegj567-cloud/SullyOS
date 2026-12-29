@@ -126,8 +126,6 @@ describe('圣诞街 · 在当前角色的真实档案中分月取材', () => {
         const out = shortList(candidates);
         expect(out[0]).toEqual(candidates[0]);
         expect(JSON.stringify(out)).not.toMatch(/盒名不外发|标签不外发|familiar-box|红萝卜|贝壳照片|热度相近|accessCount/);
-        expect(shortList(candidates, JSON.stringify([candidates[0]]).length)).toEqual([candidates[0]]);
-        expect(shortList(candidates, 9000)).toEqual(out);
     });
 
     it('不凭冷门或旧盒名建立联系，双向绑定、角色、月份、私密性和归档状态同时有效才可带出', async () => {
@@ -278,14 +276,8 @@ describe('圣诞街 · 全街共用的候选清单', () => {
         expect(out.filter(c => c.month < '2026')).toHaveLength(2);
         expect(out[12].month).toBe('2024-08');
         expect(JSON.stringify(out).length).toBeLessThanOrEqual(9000);
-        expect(shortList(candidates, 24000)).toEqual(out);
         expect(JSON.stringify(candidates)).toBe(before);
         expect(shortList(candidates)).toEqual(out);
-        expect(shortList(candidates, 0)).toEqual([]);
-        expect(shortList(candidates, NaN)).toEqual([]);
-        for (const budget of [50, 100, 600, 1500]) {
-            expect(JSON.stringify(shortList(candidates, budget)).length).toBeLessThanOrEqual(budget);
-        }
     });
 
     it('重复叙述为别的经历让位，保留原始月内排名和各自编号', () => {

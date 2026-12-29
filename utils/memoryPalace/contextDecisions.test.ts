@@ -12,7 +12,6 @@ import { buildChatRequestPayload, type BuildChatPayloadInput } from '../chatRequ
 import { buildFirePack } from '../activeMsgClient';
 import {
     advanceConversationEngagement,
-    CONVERSATION_ENGAGEMENT_ENGINE_KEY,
 } from './conversationEngagement';
 import { analyzeLocalContext, renderLocalContextGuidance } from './recallRouter';
 import {
@@ -202,10 +201,6 @@ describe('管线：什么时候发、发几次', () => {
         ['演示模式', () => { configureDecision(DEMO_MODEL_BASE); configureFlags({ recallRouter: true, deepEngagement: true }); }, 'chat_app'],
         ['入口不在范围', () => { configureDecision(); configureFlags({ recallRouter: true, deepEngagement: true }); }, 'world_home'],
         ['聊天智能语境用途关着', () => { configureDecision(undefined, false); configureFlags({ recallRouter: true, deepEngagement: true }); }, 'chat_app'],
-        ['旧版深度引擎且只开谈话参与', () => {
-            configureDecision(); configureFlags({ deepEngagement: true });
-            localStorage.setItem(CONVERSATION_ENGAGEMENT_ENGINE_KEY, 'legacy');
-        }, 'chat_app'],
     ] as const)('%s时不发请求', async (_label, setup, entryPoint) => {
         setup();
         respondDecisions();

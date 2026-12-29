@@ -5,7 +5,7 @@ import { BUILTIN_SULLY_ID } from './sullyIdentity';
 import { SULLY_HELP_COMMAND, SULLY_HELP_PREVIEW } from './sullyHelpCommand';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { IS_IOS_PACKAGE } from './iosPackage';
-import { CharacterProfile, CharPlaylistSong, type Task } from '../types';
+import { CharPlaylistSong,type Task } from '../types';
 import { hasVisibleBubbleText, sanitizeForBubble } from './sanitize';
 import { extractTransferCommands } from './transferFormat';
 import { executeLifeDirectives } from './lifeRecords';

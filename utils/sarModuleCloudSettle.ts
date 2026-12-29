@@ -146,12 +146,6 @@ export interface SarCloudSettleInput {
 }
 
 export interface SarCloudSettleResult {
-    /** 写上外显的用户消息 id。 */
-    userSurfaceIds: number[];
-    /** 事件快照有没有写上。 */
-    eventsWritten: boolean;
-    /** 两侧的回合是否真的在 DB 里变了（没模块 / 重掷 / 对不上装载都算 false）。 */
-    advanced: { character: boolean; user: boolean };
     /** 有没有改过任何消息的 metadata（调用方据此让聊天界面重读一次）。 */
     messagesTouched: boolean;
 }
@@ -218,24 +212,22 @@ const withSarModule = <T extends { vrState?: { sarModule?: SARModuleRuntimeState
     return { ...owner, vrState };
 };
 
-const advanceCharacter = async (charId: string, requested: SARModuleSurfaceSource): Promise<boolean> => {
+const advanceCharacter = async (charId: string, requested: SARModuleSurfaceSource): Promise<void> => {
     const fresh = (await DB.getAllCharacters()).find(c => c.id === charId);
-    if (!fresh) return false;
+    if (!fresh) return;
     const current = fresh.vrState?.sarModule;
     const next = advanceSARModuleAfterReply(current, requested);
-    if (next === current) return false;
+    if (next === current) return;
     await DB.saveCharacter(withSarModule(fresh, next));
-    return true;
 };
 
-const advanceUser = async (requested: SARModuleSurfaceSource): Promise<boolean> => {
+const advanceUser = async (requested: SARModuleSurfaceSource): Promise<void> => {
     const fresh = await DB.getUserProfile();
-    if (!fresh) return false;
+    if (!fresh) return;
     const current = fresh.vrState?.sarModule;
     const next = advanceSARModuleAfterReply(current, requested);
-    if (next === current) return false;
+    if (next === current) return;
     await DB.saveUserProfile(withSarModule(fresh, next));
-    return true;
 };
 
 /**
@@ -246,24 +238,20 @@ const advanceUser = async (requested: SARModuleSurfaceSource): Promise<boolean> 
  */
 export const settleSarModuleAfterCloudReply = async (input: SarCloudSettleInput): Promise<SarCloudSettleResult> => {
     const { charId, snapshot } = input;
-    const result: SarCloudSettleResult = {
-        userSurfaceIds: [],
-        eventsWritten: false,
-        advanced: { character: false, user: false },
-        messagesTouched: false,
-    };
+    let userSurfaceIds: number[] = [];
+    let eventsWritten = false;
 
     try {
-        result.userSurfaceIds = await writeUserSurfaces(input);
+        userSurfaceIds = await writeUserSurfaces(input);
     } catch (error) {
         console.warn(`${LOG_PREFIX} 用户外显收尾失败`, { charId, error });
     }
     try {
-        result.eventsWritten = await writeEvents(snapshot);
+        eventsWritten = await writeEvents(snapshot);
     } catch (error) {
         console.warn(`${LOG_PREFIX} 事件快照收尾失败`, { charId, error });
     }
-    result.messagesTouched = result.userSurfaceIds.length > 0 || result.eventsWritten;
+    const result: SarCloudSettleResult = { messagesTouched: userSurfaceIds.length > 0 || eventsWritten };
 
     // 重掷是替换旧回合：效果照用，但不重复扣寿命（与本地路径一致）。
     if (snapshot.reroll) return result;
@@ -272,7 +260,7 @@ export const settleSarModuleAfterCloudReply = async (input: SarCloudSettleInput)
     // 对不上就原样不动。推没推成都派一次事件，让内存对齐 DB。
     if (snapshot.character) {
         try {
-            result.advanced.character = await advanceCharacter(charId, snapshot.character);
+            await advanceCharacter(charId, snapshot.character);
         } catch (error) {
             console.warn(`${LOG_PREFIX} 推进角色模块回合失败`, { charId, error });
         }
@@ -280,7 +268,7 @@ export const settleSarModuleAfterCloudReply = async (input: SarCloudSettleInput)
     }
     if (snapshot.user) {
         try {
-            result.advanced.user = await advanceUser(snapshot.user);
+            await advanceUser(snapshot.user);
         } catch (error) {
             console.warn(`${LOG_PREFIX} 推进用户模块回合失败`, { charId, error });
         }

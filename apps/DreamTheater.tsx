@@ -13,7 +13,6 @@ import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/d
 import { DB } from '../utils/db';
 import { cancelCloudGenJob } from '../utils/cloudGen/registry';
 import { submitCloudGeneration } from '../utils/cloudGen/run';
-import { throwIfAborted } from '../utils/abortSignal';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { getGenerationState } from '../utils/generationRuns';
@@ -64,7 +63,7 @@ const MONO = "'SF Mono','Roboto Mono',ui-monospace,monospace";
 //  ARCHETYPE THEMES — 每种梦决定底色、点缀、字体气质
 // ============================================================
 type Ambient = 'stars' | 'petals' | 'bubbles' | 'feathers' | 'dust' | 'sparkle' | 'none';
-interface DreamTheme { label: string; sub: string; accent: string; bg: string; ambient: Ambient; serif?: boolean; }
+interface DreamTheme { label: string; sub: string; accent: string; bg: string; ambient: Ambient; }
 
 const THEMES: Record<DreamArchetype, DreamTheme> = {
     loop:      { label: LOST_DREAMS.loop.label, sub: 'Loop', accent: '#b1dcff', bg: 'radial-gradient(ellipse at 70% 18%, #1b3351, #0c1224 68%, #080b15)', ambient: 'stars' },
@@ -74,19 +73,19 @@ const THEMES: Record<DreamArchetype, DreamTheme> = {
     crosstalk: { label: LOST_DREAMS.crosstalk.label, sub: 'Crosstalk', accent: '#ffafbc', bg: 'linear-gradient(160deg, #322233, #161629 55%, #0e0d1e)', ambient: 'dust' },
     vanish:    { label: LOST_DREAMS.vanish.label, sub: 'Vanishing', accent: '#c4d0dd', bg: 'linear-gradient(160deg, #253141, #101924 70%, #10121d)', ambient: 'dust' },
     eclipse:   { label: LOST_DREAMS.eclipse.label, sub: 'Eclipse', accent: '#ffdd9b', bg: 'radial-gradient(ellipse at 60% 30%, #3a2921, #171522 45%, #070714 90%)', ambient: 'stars' },
-    sweet:     { label: '甜梦',     sub: 'Sweet Dream',     accent: '#ffc2e0', bg: 'radial-gradient(130% 90% at 50% 20%, #3a2436 0%, #1c1620 60%, #120e16 100%)', ambient: 'sparkle', serif: true },
+    sweet:     { label: '甜梦',     sub: 'Sweet Dream',     accent: '#ffc2e0', bg: 'radial-gradient(130% 90% at 50% 20%, #3a2436 0%, #1c1620 60%, #120e16 100%)', ambient: 'sparkle' },
     nightmare: { label: '噩梦',     sub: 'Nightmare',       accent: '#ff5f6d', bg: 'radial-gradient(120% 100% at 50% 0%, #2a0f12 0%, #100608 55%, #050304 100%)', ambient: 'dust' },
-    flower:    { label: '花之梦',   sub: 'Flower Dream',    accent: '#a8e6a0', bg: 'radial-gradient(130% 90% at 50% 25%, #1f3326 0%, #15211a 60%, #0d130f 100%)', ambient: 'petals', serif: true },
-    flying:    { label: '飞翔之梦', sub: 'Flying Dream',    accent: '#9fd8ff', bg: 'radial-gradient(140% 100% at 50% 10%, #1d2c40 0%, #14202f 55%, #0b1018 100%)', ambient: 'feathers', serif: true },
+    flower:    { label: '花之梦',   sub: 'Flower Dream',    accent: '#a8e6a0', bg: 'radial-gradient(130% 90% at 50% 25%, #1f3326 0%, #15211a 60%, #0d130f 100%)', ambient: 'petals' },
+    flying:    { label: '飞翔之梦', sub: 'Flying Dream',    accent: '#9fd8ff', bg: 'radial-gradient(140% 100% at 50% 10%, #1d2c40 0%, #14202f 55%, #0b1018 100%)', ambient: 'feathers' },
     falling:   { label: '坠落之梦', sub: 'Falling Dream',   accent: '#9a8cff', bg: 'linear-gradient(180deg, #221c3a 0%, #15102a 45%, #0a0712 100%)', ambient: 'dust' },
-    starry:    { label: '星空之梦', sub: 'Starry Dream',    accent: '#cdd6ff', bg: 'radial-gradient(130% 110% at 50% 0%, #161a3a 0%, #0c0e22 55%, #05060f 100%)', ambient: 'stars', serif: true },
-    ocean:     { label: '海之梦',   sub: 'Ocean Dream',     accent: '#6fd3e0', bg: 'radial-gradient(130% 110% at 50% 80%, #103040 0%, #0a1d2a 55%, #060f16 100%)', ambient: 'bubbles', serif: true },
-    childhood: { label: '童年之梦', sub: 'Childhood Dream', accent: '#ffd98a', bg: 'radial-gradient(130% 95% at 50% 25%, #34281a 0%, #211a12 60%, #14100b 100%)', ambient: 'dust', serif: true },
+    starry:    { label: '星空之梦', sub: 'Starry Dream',    accent: '#cdd6ff', bg: 'radial-gradient(130% 110% at 50% 0%, #161a3a 0%, #0c0e22 55%, #05060f 100%)', ambient: 'stars' },
+    ocean:     { label: '海之梦',   sub: 'Ocean Dream',     accent: '#6fd3e0', bg: 'radial-gradient(130% 110% at 50% 80%, #103040 0%, #0a1d2a 55%, #060f16 100%)', ambient: 'bubbles' },
+    childhood: { label: '童年之梦', sub: 'Childhood Dream', accent: '#ffd98a', bg: 'radial-gradient(130% 95% at 50% 25%, #34281a 0%, #211a12 60%, #14100b 100%)', ambient: 'dust' },
     anxiety:   { label: '焦虑之梦', sub: 'Anxiety Dream',   accent: '#ff9a9a', bg: 'radial-gradient(120% 100% at 50% 50%, #2a1f22 0%, #181214 60%, #0d0a0b 100%)', ambient: 'none' },
-    forgotten: { label: '遗忘之梦', sub: 'Forgotten Dream', accent: '#c9cdd6', bg: 'radial-gradient(130% 100% at 50% 40%, #232529 0%, #16171a 60%, #0c0d0f 100%)', ambient: 'dust', serif: true },
-    prophetic: { label: '预言之梦', sub: 'Prophetic Dream', accent: '#c9a8ff', bg: 'radial-gradient(130% 100% at 50% 15%, #271a3a 0%, #181029 60%, #0d0816 100%)', ambient: 'sparkle', serif: true },
+    forgotten: { label: '遗忘之梦', sub: 'Forgotten Dream', accent: '#c9cdd6', bg: 'radial-gradient(130% 100% at 50% 40%, #232529 0%, #16171a 60%, #0c0d0f 100%)', ambient: 'dust' },
+    prophetic: { label: '预言之梦', sub: 'Prophetic Dream', accent: '#c9a8ff', bg: 'radial-gradient(130% 100% at 50% 15%, #271a3a 0%, #181029 60%, #0d0816 100%)', ambient: 'sparkle' },
     lucid:     { label: '清醒梦',   sub: 'Lucid Dream',     accent: '#7ef0d0', bg: 'radial-gradient(140% 110% at 50% 30%, #15302e 0%, #0e201f 55%, #081413 100%)', ambient: 'sparkle' },
-    deepsleep: { label: '深眠',     sub: 'Deep Sleep',      accent: '#e6ddcc', bg: 'radial-gradient(120% 120% at 50% 50%, #0a0b10 0%, #050608 70%, #000 100%)', ambient: 'none', serif: true },
+    deepsleep: { label: '深眠',     sub: 'Deep Sleep',      accent: '#e6ddcc', bg: 'radial-gradient(120% 120% at 50% 50%, #0a0b10 0%, #050608 70%, #000 100%)', ambient: 'none' },
 };
 
 const archetypeNo = (a: DreamArchetype): string => {
@@ -142,8 +141,8 @@ function SeriesSwitch({ current, onChange, album = false }: { current: DreamSeri
 }
 
 // 盲盒小猫图（带兜底背景，图未加载时不至于难看）
-const BoxCat: React.FC<{ archetype: DreamCatArchetype; size?: number; className?: string }> = ({ archetype, size = 128, className }) => (
-    <div className={`relative flex items-center justify-center ${className || ''}`} style={{ width: size, height: size }}>
+const BoxCat: React.FC<{ archetype: DreamCatArchetype; size?: number }> = ({ archetype, size = 128 }) => (
+    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
         <div className="absolute inset-0 rounded-2xl" style={{ background: `radial-gradient(circle at 50% 40%, ${THEMES[archetype].accent}22, transparent 70%)` }} />
         <img src={DREAM_BOX_ART[archetype]} alt={THEMES[archetype].label} loading="lazy"
             className="relative w-full h-full object-contain"
@@ -169,8 +168,7 @@ export async function buildDreamMessages(opts: {
 
     const msgs = await loadCharacterContextMessages(char);
     // 原文范围统一遵守角色的自适应 / 手动设置
-    const ctxLimit = Math.max(1, msgs.length);
-    const recent = msgs.slice(-ctxLimit).map(m => {
+    const recent = msgs.map(m => {
         const who = m.role === 'user' ? userProfile.name : char.name;
         const c = m.type === 'text' ? m.content : `[${m.type}]`;
         return `${who}: ${c}`;
@@ -639,7 +637,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
         const s = await generation.run('正在生成梦境', async gen => {
             try {
                 const messages = await buildDreamMessages({ char, userProfile, forcedArchetype: chosenArchetype });
-                throwIfAborted(gen.signal);
+                gen.signal.throwIfAborted();
                 // 交上了（或上一份还在云端跑、刚刚落地），结果回来由 cloudGen/landers/dream 放进「还没看的梦」；
                 // 没交上照原样在本机生成。
                 const jobId = await submitCloudGeneration({
@@ -712,7 +710,6 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             archetype: s.archetype,
             title: s.title,
             afterglow: s.afterglow,
-            fragmentsCount: s.fragments?.length || 0,
             timestamp: stamp,
             script: s,
         };

@@ -6,7 +6,7 @@ import {expect,it,vi} from 'vitest';
 import DesktopPetApp from '../../apps/DesktopPetApp';
 import {emptyPets,togglePet,PET_STATE_KEY} from './state';
 import {DB} from '../db';
-import {readPets} from './store';
+import {readPets} from './petSubscription';
 
 const {characters}=vi.hoisted(()=>({characters:[{
     id:'stage-a',name:'梨',avatar:'avatar.png',sprites:{chibi:'still.png'},

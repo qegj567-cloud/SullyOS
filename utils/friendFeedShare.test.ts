@@ -59,7 +59,6 @@ it('shares full public text, all local comments and ten originals once without g
     expect(context).toContain('完整本地评论34');expect(context).not.toContain('分享之后的评论');expect(context).toContain('你自己的账号');
     const api=ChatPrompts.buildMessageHistory(messages,50,char,user,[]).apiMessages;
     expect(api[0].role).toBe('user');expect(typeof api[0].content).toBe('string');expect(api[0].content).not.toContain('image_url');
-    expect(ChatPrompts.buildMessageHistory(messages,50,char,user,[],new Set([message.id])).apiMessages).toHaveLength(0);
 });
 it('stores opted-in images locally and uses the normal image request or cached independent vision descriptions',async()=>{
     await saveFriendFeedSettings({...defaultFriendFeedSettings(),shareImagesEnabled:true});
@@ -72,7 +71,7 @@ it('stores opted-in images locally and uses the normal image request or cached i
     vi.mocked(safeFetchJson).mockResolvedValue({choices:[{message:{content:'一只猫坐在窗边。'}}]});
     const config={enabled:true,baseUrl:'https://vision.test',model:'vision',apiKey:'test'};
     const described=await materializeVisionDescriptions(messages,config);
-    const textApi=ChatPrompts.buildMessageHistory(described,50,char,user,[],undefined,{useVisionDescriptions:true}).apiMessages;
+    const textApi=ChatPrompts.buildMessageHistory(described,50,char,user,[],{useVisionDescriptions:true}).apiMessages;
     expect(textApi[0].content).toContain('一只猫坐在窗边');expect(textApi[0].content).not.toContain('blobref:');
     await materializeVisionDescriptions(described,config);expect(safeFetchJson).toHaveBeenCalledTimes(1);
 });

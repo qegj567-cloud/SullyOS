@@ -62,8 +62,6 @@ export interface FetchFailureContext {
     pageProtocol?: string;
     /** 只含体积/结构，不含消息正文；用于比较“同 API、不同功能”的请求差异。 */
     requestSummary?: FetchRequestSummary;
-    /** 调用方显式标注的用途，例如“剧情见面生成”。 */
-    requestPurpose?: string;
     /** 调用方显式传入的完整归属（`__sullyMeta`）。 */
     explicitMeta?: ApiCallMeta;
     /** 发起时刻的前台界面快照（无显式归属时作参考）。 */
@@ -448,7 +446,7 @@ export const buildFetchFailureDetail = (
         lines.push(`页面状态: 全程前台 (${ctx.visibilityAtStart || 'visible'} → ${ctx.visibilityAtEnd || 'visible'})`);
     }
 
-    const purpose = ctx.requestPurpose || ctx.explicitMeta?.purpose;
+    const purpose = ctx.explicitMeta?.purpose;
     if (purpose) lines.push(`调用用途: ${purpose}`);
     if (ctx.explicitMeta && (ctx.explicitMeta.appName || ctx.explicitMeta.charName)) {
         const parts = [
@@ -552,8 +550,8 @@ export const probeOriginReachability = async (
     probeCooldown.set(target.origin, at);
 
     const timeoutMs = opts?.timeoutMs ?? 6000;
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         await fetchImpl(`${target.origin}/`, {
             method: 'GET',
@@ -561,14 +559,14 @@ export const probeOriginReachability = async (
             cache: 'no-store',
             credentials: 'omit',
             redirect: 'follow',
-            signal: controller?.signal,
+            signal: controller.signal,
         });
         return 'reachable';
     } catch (e) {
         const { name } = readError(e);
         return name === 'AbortError' ? 'timeout' : 'unreachable';
     } finally {
-        if (timer !== undefined) clearTimeout(timer);
+        clearTimeout(timer);
     }
 };
 
@@ -607,13 +605,11 @@ export const networkSelfCheckSteps = (isPackagedApp = false): string[] =>
 /**
  * 终端顶部是否展示「网络连接失败？按这个顺序自查」折叠卡片：
  * 只在确实存在连接层失败（不含 HTTP 4xx/5xx 业务报错与主动取消）时展示。
- * 兼容旧结构（没有 `context.failureKind` 时回退认 `source === 'Network'`）。
  */
 export const shouldShowNetworkSelfCheck = (logs: SystemLog[]): boolean => logs.some((log) => {
     if (log.type !== 'network') return false;
     const kind = log.context?.failureKind;
-    if (kind) return kind !== 'http-status' && kind !== 'aborted';
-    return log.source === 'Network';
+    return !!kind && kind !== 'http-status' && kind !== 'aborted';
 });
 
 const RELAY_ERROR_DESCRIPTIONS: Record<string, string> = {
@@ -922,7 +918,6 @@ export const buildFetchFailureSystemLog = (input: BuildFetchFailureSystemLogInpu
         pageOrigin: input.pageOrigin,
         pageProtocol: input.pageProtocol,
         requestSummary: summarizeFetchRequestBody(input.body),
-        requestPurpose: input.explicitMeta?.purpose,
         explicitMeta: input.explicitMeta,
         ambientMeta: input.ambientMeta,
         identity,

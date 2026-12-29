@@ -15,7 +15,6 @@ describe('memory palace M0 trace', () => {
             recallRouter: false,
             interactionAdaptation: false,
             deepEngagement: false,
-            epistemicState: false,
         });
         expect(snapshot.safeConfig.pipelineVersion).toBe(RECALL_PIPELINE_VERSION);
     });
@@ -98,7 +97,6 @@ describe('memory palace M0 trace', () => {
             recallRouter: false,
             interactionAdaptation: false,
             deepEngagement: false,
-            epistemicState: false,
         });
     });
 

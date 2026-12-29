@@ -105,3 +105,17 @@ it('sends one recording after release and discards late transcripts after closin
     cb.onRecording?.(wav); cb.onFinal?.('晚到');
     expect(cancel).toHaveBeenCalledOnce(); expect(send).toHaveBeenCalledOnce();
 });
+
+it('tells the recorder whether an unfinished start was released or discarded', async () => {
+    let callbacks!: SttCallbacks;
+    vi.mocked(startStt).mockImplementation((_lang, cb) => { callbacks = cb; return new Promise(() => {}); });
+    await act(async () => root.render(React.createElement(ChatVoiceInput, { config: { sttProvider: 'elevenlabs', elevenLabsApiKey: 'k' } as APIConfig, onSend: vi.fn(), onClose: vi.fn() })));
+    const hold = document.querySelector('.chat-voice-hold')!;
+    const key = (type: string) => act(async () => { hold.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true })); });
+    await key('keydown');
+    expect(callbacks.ended!()).toBeUndefined();
+    await key('keyup');
+    expect(callbacks.ended!()).toBe('finished');
+    await act(async () => root.render(null));
+    expect(callbacks.ended!()).toBe('cancelled');
+});

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { amsgHooks, amsgFireSettled, offloadOversizedPush, runFireRenewTool, runFireScheduleTool } from './index';
 import { buildXhsSessionPayload } from './agentic';
-import { parseInstantInputRef } from './instantInput';
+import { INSTANT_INPUT_NAMESPACE, parseInstantInputRef } from './instantInput';
 import { buildToolConfig, buildToolPack, AMSG_TOOL_CONFIG_KEY, AMSG_TOOL_PACK_KEY } from '../../../utils/amsgToolPack';
 import { AMSG_FIRE_PACK_KEY, AMSG_SELF_LOG_KEY, FIRE_PACK_VERSION, createSelfLog, appendSelfLogTask, unpackStateValue } from '../../../utils/amsgFirePack';
 import { AMSG_LIMITS_KEY } from '../../../utils/amsgLimits';
@@ -21,7 +21,7 @@ const makeTask = (index: number, at: number) => ({
 
 async function start(over: {
   enabled?: boolean; config?: any; pending?: any[]; selfLog?: any; sharedValue?: string;
-  builtAt?: number; limits?: Record<string, unknown>; chatMessages?: any[]; nowMs?: number; task?: any; remote?: any[];
+  builtAt?: number; limits?: Record<string, unknown>; chatMessages?: any[]; nowMs?: number; task?: any; remote?: any[]; boundInput?: any;
 } = {}) {
   const nowMs = over.nowMs ?? now;
   const pack = {
@@ -50,6 +50,8 @@ async function start(over: {
     cancelTask: vi.fn(async () => ({ cancelled: true })),
     readState: vi.fn(async (namespace: string) => namespace.startsWith('amsg:char:') ? rows : [
       { key: AMSG_TOOL_CONFIG_KEY, value: JSON.stringify(over.config ?? buildToolConfig(undefined)) },
+      ...(over.boundInput && namespace === INSTANT_INPUT_NAMESPACE
+        ? [{ key: uuid, value: JSON.stringify({ v: 1, charId, packedFirePack: JSON.stringify(over.boundInput) }) }] : []),
     ]),
     writeState: vi.fn(async () => ({ upserted: 1, skipped: 0, deleted: 0 })),
   };
@@ -108,7 +110,8 @@ describe('amsg2 audit regressions', () => {
     const base = await start();
     const bound = { ...base.pack, builtAt: now, template: 'LATEST_SCHEDULED_HISTORY', lastUserMessageAt: now,
       chat: { builtAt: now, messages: [{ role: 'user', content: 'BOUND_INSTANT_INPUT' }] } };
-    const next = await start({ task: { ...base.ctx.task, taskInput: { firePack: bound, firePackUpdatedAt: now } } });
+    const next = await start({ boundInput: bound,
+      task: { ...base.ctx.task, taskInput: { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: uuid }, firePackUpdatedAt: now } } });
     expect(JSON.stringify(next.plan.messages)).toContain('BOUND_INSTANT_INPUT');
     const writes = next.ctx.writeState.mock.calls.flatMap((call: any[]) => call[1]);
     const shared = writes.find((entry: any) => entry.key === AMSG_FIRE_PACK_KEY);
@@ -120,8 +123,8 @@ describe('amsg2 audit regressions', () => {
   it('a corrupt shared snapshot cannot reject an intact bound instant input', async () => {
     const base = await start();
     const bound = { ...base.pack, chat: { builtAt: now, messages: [{ role: 'user', content: 'INTACT_BOUND_INPUT' }] } };
-    const next = await start({ sharedValue: 'gz1:not-valid-gzip',
-      task: { ...base.ctx.task, taskInput: { firePack: bound } } });
+    const next = await start({ sharedValue: 'gz1:not-valid-gzip', boundInput: bound,
+      task: { ...base.ctx.task, taskInput: { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: uuid } } } });
     expect(JSON.stringify(next.plan.messages)).toContain('INTACT_BOUND_INPUT');
     expect(next.ctx.writeState.mock.calls.flatMap((call: any[]) => call[1]).some((entry: any) => entry.key.startsWith('chat_fail:'))).toBe(false);
   });
@@ -137,8 +140,8 @@ describe('amsg2 audit regressions', () => {
     const base = await start();
     const old = { ...base.pack, builtAt: now - 120_000,
       chat: { builtAt: now - 120_000, messages: [{ role: 'user', content: 'OLDER_BOUND_INPUT' }] } };
-    const next = await start({ enabled: false, builtAt: now,
-      task: { ...base.ctx.task, taskInput: { firePack: old, firePackUpdatedAt: now - 120_000 } } });
+    const next = await start({ enabled: false, builtAt: now, boundInput: old,
+      task: { ...base.ctx.task, taskInput: { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: uuid }, firePackUpdatedAt: now - 120_000 } } });
     expect(JSON.stringify(next.plan.messages)).toContain('OLDER_BOUND_INPUT');
     expect(next.plan.tools).toBeUndefined();
     expect(next.ctx.writeState.mock.calls.flatMap((call: any[]) => call[1]).some((entry: any) => entry.key === AMSG_FIRE_PACK_KEY)).toBe(false);

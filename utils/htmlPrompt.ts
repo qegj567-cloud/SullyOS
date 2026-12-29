@@ -151,14 +151,3 @@ export function extractHtmlBlocks(content: string): {
   cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
   return { blocks, cleanedContent: cleaned };
 }
-
-/**
- * 把"看上去像 HTML 但没被 [html] 包裹"的内容也兜一层底，避免 LLM 偶尔忘了加标签。
- * 启发式：以 \`<div\`、\`<html\` 开头 + 含闭合标签。仅在 htmlMode 开启时由调用方决定要不要走这条兜底。
- */
-export function looksLikeBareHtml(text: string): boolean {
-  const t = text.trim();
-  if (!t) return false;
-  if (!/^<(div|html|section|article)\b/i.test(t)) return false;
-  return /<\/(div|html|section|article)>\s*$/i.test(t);
-}

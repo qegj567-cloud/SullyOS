@@ -217,7 +217,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                     onClick={openCreateModal}
                     className="px-3.5 py-1.5 text-xs font-bold flex items-center gap-1 lf-btn-primary"
                 >
-                    {LifeIcons.plus ? LifeIcons.plus('currentColor') : '+'}
+                    {LifeIcons.plus('currentColor')}
                     <span>新建待办</span>
                 </button>
             </div>

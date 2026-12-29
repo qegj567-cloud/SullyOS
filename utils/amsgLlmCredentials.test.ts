@@ -10,11 +10,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  ALL_CREDENTIAL_PURPOSES,
   buildCharChatCredRow,
   buildCharEmotionCredRow,
   buildCharInstantCredRow,
   charCredId,
-  charCredIds,
   chunkCredRows,
   forgetAllCredIds,
   forgetCredIds,
@@ -53,7 +53,7 @@ describe('credId 起名', () => {
     expect(charCredId('c1', 'instant')).toBe('char:c1/instant');
     expect(charCredId('c1', 'emotion')).toBe('char:c1/emotion');
     expect(charCredId('c1', 'memory')).toBe('char:c1/memory');
-    expect(charCredIds('c1')).toEqual([
+    expect(ALL_CREDENTIAL_PURPOSES.map((purpose) => charCredId('c1', purpose))).toEqual([
       'char:c1/chat', 'char:c1/instant', 'char:c1/emotion', 'char:c1/memory',
       'char:c1/gen-schedule', 'char:c1/gen-persona-sim', 'char:c1/gen-dream', 'char:c1/gen-date', 'char:c1/gen-memory-extract', 'char:c1/gen-memory-compress', 'char:c1/gen-memory-digest', 'char:c1/gen-memory-plate',
       'char:c1/gen-friend-feed', 'char:c1/gen-friend-reply', 'char:c1/gen-check-phone',
@@ -64,11 +64,11 @@ describe('credId 起名', () => {
     expect(parseCharCredId('char:c1/gen-memory-extract')).toEqual({ charId: 'c1', purpose: 'gen-memory-extract' });
   });
 
-  // 回归守卫：删角色时按 charCredIds 清云端凭据行。用途表漏了一档，那一行就永远留在
+  // 回归守卫：删角色时按 ALL_CREDENTIAL_PURPOSES 清云端凭据行。用途表漏了一档，那一行就永远留在
   // 云端 —— 角色删了，他那份副 API 的 Key 还在别人的 D1 里躺着。
   it('新增用途必须同时进 ALL_CREDENTIAL_PURPOSES 和 parseCharCredId', () => {
-    for (const credId of charCredIds('c1')) {
-      expect(parseCharCredId(credId)).not.toBeNull();
+    for (const purpose of ALL_CREDENTIAL_PURPOSES) {
+      expect(parseCharCredId(charCredId('c1', purpose))).not.toBeNull();
     }
   });
 
@@ -100,7 +100,7 @@ describe('凭据行取值', () => {
   });
 
   it('定时消息那行：没开单独 API → 全局聊天 API', () => {
-    const row = buildCharChatCredRow(CHAR, { enabled: true } as any, API);
+    const row = buildCharChatCredRow(CHAR, API);
     expect(row).toEqual({
       credId: 'char:char-1/chat',
       value: { apiUrl: 'https://api.example.dev/v1/chat/completions', apiKey: 'sk-global', primaryModel: 'gpt-global' },
@@ -109,7 +109,7 @@ describe('凭据行取值', () => {
 
   it('旧备份带单独 API 时，定时消息仍使用主 API', () => {
     const row = buildCharChatCredRow(
-      CHAR, { enabled: true, useSecondaryApi: true, secondaryApi: SECONDARY } as any, API,
+      { ...CHAR, activeMsg2Config: { enabled: true, useSecondaryApi: true, secondaryApi: SECONDARY } }, API,
     );
     expect(row?.value).toEqual({
       apiUrl: 'https://api.example.dev/v1/chat/completions', apiKey: 'sk-global', primaryModel: 'gpt-global',
@@ -118,7 +118,7 @@ describe('凭据行取值', () => {
 
   it('定时消息那行：开关开着但单独 API 没填地址 → 回落全局（口径同排程时的 resolveApiConfig）', () => {
     const row = buildCharChatCredRow(
-      CHAR, { enabled: true, useSecondaryApi: true, secondaryApi: { baseUrl: '', apiKey: '', model: '' } } as any, API,
+      { ...CHAR, activeMsg2Config: { enabled: true, useSecondaryApi: true, secondaryApi: { baseUrl: '', apiKey: '', model: '' } } }, API,
     );
     expect(row?.value.primaryModel).toBe('gpt-global');
   });
@@ -146,7 +146,7 @@ describe('凭据行取值', () => {
 });
 
 describe('指纹门控', () => {
-  const row = () => buildCharChatCredRow(CHAR, { enabled: true } as any, API)!;
+  const row = () => buildCharChatCredRow(CHAR, API)!;
 
   it('没传过 → 要传；传过且值没变 → 不再传', () => {
     expect(pickChangedCredRows([row()])).toHaveLength(1);
@@ -156,13 +156,13 @@ describe('指纹门控', () => {
 
   it('换了 Key → 重新算成「要传」（不然云端永远是旧 Key，已排任务到点 401）', () => {
     rememberCredRows([row()]);
-    const rotated = buildCharChatCredRow(CHAR, { enabled: true } as any, { ...API, apiKey: 'sk-new' })!;
+    const rotated = buildCharChatCredRow(CHAR, { ...API, apiKey: 'sk-new' })!;
     expect(pickChangedCredRows([rotated])).toHaveLength(1);
   });
 
   it('换了模型也算变（同一把 Key 不同模型是两份不同的凭据）', () => {
     rememberCredRows([row()]);
-    const remodeled = buildCharChatCredRow(CHAR, { enabled: true } as any, { ...API, model: 'gpt-new' })!;
+    const remodeled = buildCharChatCredRow(CHAR, { ...API, model: 'gpt-new' })!;
     expect(pickChangedCredRows([remodeled])).toHaveLength(1);
   });
 

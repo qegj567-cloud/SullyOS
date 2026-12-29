@@ -51,8 +51,7 @@ export default function FeedbackInvitation({ ready, blocked }: { ready: boolean;
     return <FeedbackInvitationDialog onClose={() => setOpen(false)} />;
 }
 
-/** 独立展示组件，预览与正式弹窗共用，不在预览中修改邀请资格。 */
-export function FeedbackInvitationDialog({ onClose }: { onClose: () => void }) {
+function FeedbackInvitationDialog({ onClose }: { onClose: () => void }) {
     const button = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         const previous = document.activeElement as HTMLElement | null;

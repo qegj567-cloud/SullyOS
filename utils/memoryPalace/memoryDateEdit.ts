@@ -30,10 +30,6 @@ export const EMPTY_PARTIAL_DATE_DRAFT: PartialDateDraft = {
     day: '',
 };
 
-export function hasAnyPartialDateInput(draft: PartialDateDraft): boolean {
-    return Boolean(draft.year.trim() || draft.month.trim() || draft.day.trim());
-}
-
 export function formatLocalDateKey(timestamp: number): string | null {
     const d = new Date(timestamp);
     if (Number.isNaN(d.getTime())) return null;

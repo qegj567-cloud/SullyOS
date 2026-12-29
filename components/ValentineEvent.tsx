@@ -5,10 +5,9 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
  * 情人节特别推送模块 (2026.2.14)
  *
  * 独立模块，不修改任何已有结构。
- * - 弹窗提示 → 查看 / 没兴趣 / 先检查API
  * - 特殊页面：向AI发送情人节提示词，DateApp风格立绘展示
  * - 对话存入 chat/date 通用上下文
- * - 降级入口：桌面第三页 "特别时光" app
+ * - 入口：桌面 "特别时光" app
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -22,9 +21,6 @@ import { getGenerationState } from '../utils/generationRuns';
 import { AppID, CharacterProfile, SpecialMomentRecord } from '../types';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import TokenImg from './os/TokenImg';
-import ApiSlotEditor from './settings/ApiSlotEditor';
-import { pickDialogueApi } from '../utils/characterApi';
-import { isImageValue } from '../utils/blobRef';
 import { WhiteDaySession, isWhiteDayEventAvailable, WHITEDAY_RECORD_KEY } from './WhiteDayEvent';
 import { Like520Session, isLike520EventAvailable, isLike520Past, LIKE520_RECORD_KEY } from './Like520Event';
 import {
@@ -39,7 +35,6 @@ import {
     CHRISTMAS_RECORD_KEY,
     type ChristmasReplaySnapshot,
 } from './events/christmas/ChristmasVigilEvent';
-import { CHRISTMAS_BUNDLE_STORAGE_PREFIX } from '../utils/christmas2026/prompts';
 import { WindowSession } from './events/christmas/window/WindowSession';
 import { FifthSession } from './events/christmas/fifth/FifthSession';
 import { FifthPresence } from './events/christmas/fifth/FifthPresence';
@@ -65,7 +60,7 @@ import { isYearReviewOpen, YEAR_REVIEW_YEAR } from '../utils/yearReview/opening'
 const YearReviewSession = React.lazy(() => import('./yearReview/YearReviewSession'));
 
 // ============================================================
-// 情人节立绘 Sprite 映射 (占位 emoji，等图片整理好后替换为图床URL)
+// 情人节立绘 Sprite 映射
 // ============================================================
 const VALENTINE_SPRITES: Record<string, string> = {
     happy:   'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/Vha.png',
@@ -76,30 +71,11 @@ const VALENTINE_SPRITES: Record<string, string> = {
     love:    'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/VBl.png',
 };
 
-// localStorage keys
-const VALENTINE_DISMISSED_KEY = 'sullyos_valentine_2026_dismissed';
-const VALENTINE_COMPLETED_KEY = 'sullyos_valentine_2026_completed';
 const VALENTINE_RECORD_KEY = 'valentine_2026';
 
 // ============================================================
 // 工具函数
 // ============================================================
-
-/** 判断今天是否是情人节 (2026-02-14) */
-const isValentineDay = (): boolean => {
-    const now = new Date();
-    return now.getFullYear() === 2026 && now.getMonth() === 1 && now.getDate() === 14;
-};
-
-/** 判断是否应该显示弹窗 */
-export const shouldShowValentinePopup = (): boolean => {
-    if (!isValentineDay()) return false;
-    try {
-        if (localStorage.getItem(VALENTINE_DISMISSED_KEY)) return false;
-        if (localStorage.getItem(VALENTINE_COMPLETED_KEY)) return false;
-    } catch { /* ignore */ }
-    return true;
-};
 
 /** 判断情人节活动是否当前可用（2026年2月） */
 export const isValentineEventAvailable = (): boolean => {
@@ -138,12 +114,6 @@ export const parseValentineDialogue = (raw: string): ValentineDialogueLine[] => 
         if (tagMatch) {
             currentEmotion = tagMatch[1].toLowerCase();
             content = tagMatch[2];
-        } else {
-            const standaloneTag = line.match(/^\[([a-zA-Z0-9_\-]+)\]$/);
-            if (standaloneTag) {
-                currentEmotion = standaloneTag[1].toLowerCase();
-                continue;
-            }
         }
         if (content) {
             results.push({ text: content, emotion: currentEmotion });
@@ -176,15 +146,13 @@ const getAvailableEmotions = (char: CharacterProfile): string[] => {
 };
 
 /** 获取情绪对应的立绘 */
-const getSpriteForEmotion = (emotion: string, char?: CharacterProfile): { type: 'image' | 'emoji', value: string } => {
-    if (!char) {
-        return { type: 'emoji', value: VALENTINE_SPRITES['normal'] };
-    }
+const getSpriteForEmotion = (emotion: string, char?: CharacterProfile): string | undefined => {
+    if (!char) return undefined;
 
     const isSully = isSullyChar(char);
 
     if (isSully) {
-        // Sully: 优先情人节专属立绘占位，未来会替换为图床URL
+        // Sully: 使用情人节专属立绘
         const valentineMap: Record<string, string> = {
             happy: 'happy', sad: 'sad', normal: 'normal',
             angry: 'angry', shy: 'shy', love: 'love',
@@ -192,122 +160,18 @@ const getSpriteForEmotion = (emotion: string, char?: CharacterProfile): { type: 
             embarrassed: 'shy', joyful: 'happy', tender: 'love',
         };
         const mapped = valentineMap[emotion] || 'normal';
-        const spriteUrl = VALENTINE_SPRITES[mapped];
-        // 当占位emoji被替换为URL后，这里会自动识别为 image 类型
-        if (isImageValue(spriteUrl)) {
-            return { type: 'image', value: spriteUrl };
-        }
-        return { type: 'emoji', value: spriteUrl || VALENTINE_SPRITES['normal'] };
+        return VALENTINE_SPRITES[mapped];
     }
 
     // 非 Sully 角色：使用角色自己的见面立绘（和 DateApp 一致）
     if (char.sprites) {
         const sprite = char.sprites[emotion] || char.sprites['normal'];
         if (sprite) {
-            return { type: 'image', value: sprite };
+            return sprite;
         }
     }
     // 最终降级到头像
-    return { type: 'image', value: char.avatar };
-};
-
-// ============================================================
-// 情人节弹窗组件
-// ============================================================
-interface ValentinePopupProps {
-    onView: () => void;
-    onDismiss: () => void;
-    onCheckApi: () => void;
-}
-
-export const ValentinePopup: React.FC<ValentinePopupProps> = ({ onView, onDismiss, onCheckApi }) => {
-    return (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up short:max-h-full short:overflow-y-auto">
-                {/* 装饰性心形背景 */}
-                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-pink-100/60 to-transparent rounded-bl-full pointer-events-none" />
-                <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-red-50/40 to-transparent rounded-tr-full pointer-events-none" />
-
-                {/* Header */}
-                <div className="pt-8 pb-4 short:pt-5 px-6 text-center relative">
-                    <div className="text-4xl mb-3 short:hidden animate-bounce">💌</div>
-                    <h2 className="text-lg font-extrabold text-slate-800">Sully好像有话对你说？</h2>
-                    <p className="text-[11px] text-pink-400 mt-1.5 font-medium">2026 Valentine's Day Special</p>
-                    <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">想听其他角色的心声？可以在桌面「特别时光」中找到</p>
-                </div>
-
-                {/* Buttons */}
-                <div className="px-6 pb-8 pt-2 short:pb-4 space-y-3 relative">
-                    <button
-                        onClick={onView}
-                        className="w-full py-3.5 bg-gradient-to-r from-pink-500 to-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-pink-200 active:scale-95 transition-transform text-sm flex items-center justify-center gap-2"
-                    >
-                        <span>查看</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.638L10.23 5.29a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.158-3.96H3.75A.75.75 0 0 1 3 10Z" clipRule="evenodd" /></svg>
-                    </button>
-
-                    <button
-                        onClick={onCheckApi}
-                        className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform text-sm"
-                    >
-                        我先检查API！
-                    </button>
-
-                    <button
-                        onClick={onDismiss}
-                        className="w-full py-2.5 text-slate-400 text-xs font-medium active:scale-95 transition-transform"
-                    >
-                        没兴趣
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-};
-
-// ============================================================
-// API 配置内联组件
-// ============================================================
-const InlineApiSetup: React.FC<{ onDone: () => void; onBack: () => void }> = ({ onDone, onBack }) => {
-    const { apiConfig, updateApiConfig } = useOS();
-
-    return (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up max-h-[85vh] flex flex-col">
-                <div className="px-6 pt-6 pb-2 text-center shrink-0">
-                    <div className="text-2xl mb-1">🔧</div>
-                    <h3 className="text-lg font-bold text-slate-800">API 配置</h3>
-                    <p className="text-[11px] text-slate-400 mt-1">配置完成后即可查看情人节特别推送</p>
-                </div>
-
-                <div className="px-6 py-4 overflow-y-auto no-scrollbar flex-1">
-                    <div className="bg-white rounded-2xl p-4 text-slate-800 shadow-sm">
-                        <ApiSlotEditor
-                            slotName="节日活动"
-                            allowFollow={false}
-                            value={pickDialogueApi(apiConfig)}
-                            onCommit={(next) => {
-                                if (next) updateApiConfig(next);
-                            }}
-                            helperText="此处直接修改全局主对话 API，自动保存生效。"
-                            meta={{ appId: 'event', appName: '节日活动' }}
-                        />
-                    </div>
-                </div>
-
-                <div className="px-6 pb-6 pt-2 flex gap-3 shrink-0">
-                    <button onClick={onBack} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform text-sm">
-                        返回
-                    </button>
-                    <button onClick={onDone} className="flex-1 py-3 bg-gradient-to-r from-pink-500 to-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-pink-200 active:scale-95 transition-transform text-sm">
-                        前往查看 💌
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
+    return char.avatar;
 };
 
 // ============================================================
@@ -342,7 +206,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     const [displayedText, setDisplayedText] = useState('');
     const [isAnimating, setIsAnimating] = useState(false);
     const [currentEmotion, setCurrentEmotion] = useState('normal');
-    const [fullContent, setFullContent] = useState('');
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const recordRef = useRef<HTMLDivElement>(null);
@@ -389,7 +252,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     };
 
     const hydrateSessionFromContent = (content: string) => {
-        setFullContent(content);
         const lines = parseValentineDialogue(content);
         if (lines.length === 0) {
             setDialogueLines([{ text: content.replace(/\[.*?\]/g, '').trim(), emotion: 'normal' }]);
@@ -584,9 +446,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
             }
         }));
 
-        // 标记已完成
-        try { localStorage.setItem(VALENTINE_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
-
     });
 
     /** 点击屏幕推进对话 */
@@ -764,7 +623,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
     // ----- 正片：情人节特别对话界面 -----
     const currentLine = dialogueLines[currentLineIndex];
-    const spriteInfo = getSpriteForEmotion(currentEmotion, char);
+    const spriteUrl = getSpriteForEmotion(currentEmotion, char);
     const isLastLine = currentLineIndex >= dialogueLines.length - 1;
     const isFinished = isLastLine && !isAnimating;
 
@@ -863,25 +722,16 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
             {/* 立绘区域 - 高度填满设备，等比缩放，多余宽度裁掉 */}
             <div className="absolute inset-0 overflow-hidden flex items-end justify-center z-10 pointer-events-none">
-                {spriteInfo.type === 'image' ? (
-                    <TokenImg
-                        value={spriteInfo.value}
-                        hideOnError
-                        className="h-full w-auto max-w-none drop-shadow-[0_10px_30px_rgba(236,72,153,0.3)] transition-all duration-500"
-                        style={{
-                            transform: `scale(${localSpriteScale}) translate(${localSpriteX}%, ${localSpriteY}%)`,
-                            objectFit: 'cover',
-                        }}
-                        alt=""
-                    />
-                ) : (
-                    <div
-                        className="text-[120px] drop-shadow-2xl transition-all duration-500 animate-pulse"
-                        style={{ transform: `scale(${localSpriteScale}) translate(${localSpriteX}%, ${localSpriteY}%)` }}
-                    >
-                        {spriteInfo.value}
-                    </div>
-                )}
+                <TokenImg
+                    value={spriteUrl}
+                    hideOnError
+                    className="h-full w-auto max-w-none drop-shadow-[0_10px_30px_rgba(236,72,153,0.3)] transition-all duration-500"
+                    style={{
+                        transform: `scale(${localSpriteScale}) translate(${localSpriteX}%, ${localSpriteY}%)`,
+                        objectFit: 'cover',
+                    }}
+                    alt=""
+                />
             </div>
 
             {/* 对话框。iOS 全屏时外壳比屏幕多画一段底部安全区（--standalone-safe-area-bottom），这里要连同安全区一起让开 */}
@@ -1027,49 +877,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
             {confirmDialog}
         </div>
     );
-};
-
-// ============================================================
-// 情人节主控制器 - 管理弹窗 → API设置 → 会话 的流转
-// ============================================================
-interface ValentineControllerProps {
-    onClose: () => void;
-}
-
-export const ValentineController: React.FC<ValentineControllerProps> = ({ onClose }) => {
-    const { characters } = useOS();
-    const [stage, setStage] = useState<'popup' | 'api' | 'session'>('popup');
-
-    // 找到 Sully 角色ID（弹窗直接进Sully）
-    const sullyChar = characters.find(c => isSullyChar(c));
-    const sullyId = sullyChar?.id || characters[0]?.id || '';
-
-    const handleDismiss = () => {
-        try { localStorage.setItem(VALENTINE_DISMISSED_KEY, Date.now().toString()); } catch { /* */ }
-        onClose();
-    };
-
-    if (stage === 'popup') {
-        return (
-            <ValentinePopup
-                onView={() => setStage('session')}
-                onDismiss={handleDismiss}
-                onCheckApi={() => setStage('api')}
-            />
-        );
-    }
-
-    if (stage === 'api') {
-        return (
-            <InlineApiSetup
-                onDone={() => setStage('session')}
-                onBack={() => setStage('popup')}
-            />
-        );
-    }
-
-    // 从弹窗进入时，直接给 Sully 的 charId，跳过角色选择
-    return <ValentineSession charId={sullyId} onClose={onClose} />;
 };
 
 // ============================================================
@@ -1243,9 +1050,6 @@ export const SpecialMomentsApp: React.FC = () => {
                 delete records[CHRISTMAS_RECORD_KEY];
                 return { specialMomentRecords: records };
             });
-            try {
-                localStorage.removeItem(`${CHRISTMAS_BUNDLE_STORAGE_PREFIX}${cId}`);
-            } catch { /* ignore */ }
             addToast(`已删除 ${targetChar?.name || ''} 的圣诞活动记录`, 'success');
         } catch {
             addToast('删除失败', 'error');

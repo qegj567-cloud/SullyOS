@@ -115,9 +115,6 @@
   background: var(--collab-accent) !important;
   color: var(--collab-accent-ink) !important;
 }
-.collab-ui-root:where(.collab-ui-dark) :is(.collab-brand-mark, .collab-assistant-mark, .collab-empty-brand, .collab-mode-brand) {
-  color: var(--collab-accent-ink) !important;
-}
 .collab-ui-root:where(.collab-ui-dark) :is(.collab-action-dialog, .collab-settings-panel, .collab-file-library) {
   background: var(--collab-panel) !important;
 }

@@ -4,7 +4,7 @@
  * 用 SVG 在卡片表面叠一层"手绘"标记 — 下划波浪线、圈、箭头、星、tick。
  * 颜色是马克笔风(略半透明)。位置由 seed 决定,同一 seed 永远长一样。
  *
- * 用法: <CardAnnotations seed="frag-id" intensity="light|medium" />
+ * 用法: <CardAnnotations seed="frag-id" intensity="light" />
  */
 
 import React from 'react';
@@ -25,41 +25,19 @@ const ALL_KINDS: MarkKind[] = ['underline', 'circle', 'arrow', 'star', 'tick', '
 
 interface Props {
     seed: string;
-    intensity?: 'none' | 'light' | 'medium' | 'busy';
-    /** 限制可用颜色 — 默认全部 */
-    palette?: string[];
+    intensity?: 'none' | 'light';
 }
 
-const CardAnnotations: React.FC<Props> = ({ seed, intensity = 'light', palette }) => {
+const CardAnnotations: React.FC<Props> = ({ seed, intensity = 'light' }) => {
     if (intensity === 'none') return null;
 
-    const colors = palette && palette.length > 0 ? palette : PEN_COLORS;
-
-    const count = intensity === 'busy' ? 3 : intensity === 'medium' ? 2 : 1;
-    const marks: React.ReactNode[] = [];
-
-    for (let i = 0; i < count; i++) {
-        const kindIdx = Math.floor(seedFloat(seed, i * 11 + 1) * ALL_KINDS.length);
-        const kind = ALL_KINDS[kindIdx];
-        const color = colors[Math.floor(seedFloat(seed, i * 11 + 2) * colors.length)];
-        const top = seedRange(seed, i * 11 + 3, 8, 80);    // % 容器高度
-        const left = seedRange(seed, i * 11 + 4, 4, 80);
-        const widthPct = seedRange(seed, i * 11 + 5, 22, 50);
-        const rotate = seedCentered(seed, i * 11 + 6, 8);
-
-        marks.push(
-            <Mark
-                key={i}
-                kind={kind}
-                color={color}
-                topPct={top}
-                leftPct={left}
-                widthPct={widthPct}
-                rotate={rotate}
-                seed={`${seed}-${i}`}
-            />
-        );
-    }
+    const kindIdx = Math.floor(seedFloat(seed, 1) * ALL_KINDS.length);
+    const kind = ALL_KINDS[kindIdx];
+    const color = PEN_COLORS[Math.floor(seedFloat(seed, 2) * PEN_COLORS.length)];
+    const top = seedRange(seed, 3, 8, 80);    // % 容器高度
+    const left = seedRange(seed, 4, 4, 80);
+    const widthPct = seedRange(seed, 5, 22, 50);
+    const rotate = seedCentered(seed, 6, 8);
 
     return (
         <div
@@ -67,7 +45,15 @@ const CardAnnotations: React.FC<Props> = ({ seed, intensity = 'light', palette }
             style={{ zIndex: 5 }}
             aria-hidden
         >
-            {marks}
+            <Mark
+                kind={kind}
+                color={color}
+                topPct={top}
+                leftPct={left}
+                widthPct={widthPct}
+                rotate={rotate}
+                seed={`${seed}-0`}
+            />
         </div>
     );
 };

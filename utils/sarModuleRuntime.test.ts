@@ -3,12 +3,12 @@ import type { CharacterProfile, Message, UserProfile } from '../types';
 import { buildSARMemoryBoundaryInstruction, normalizeMessageContent } from './messageFormat';
 import {
     SAR_MODULE_AFTERGLOW_TURNS,
-    alignSARChatSurfaceChunks,
     advanceSARModuleRuntime,
     advanceSARModuleAfterReply,
     buildAmsgSarModuleSnapshot,
     endSARModuleRuntime,
     buildSARModulePrompt,
+    consumeSARChatSurfaceChunk,
     createSARModuleEventMeta,
     createSARModuleSurfaceMeta,
     formatSARModuleEventsForContext,
@@ -25,6 +25,15 @@ import { selectSARUserSurfaceTargets } from './vrWorld/sarUserSurface';
 const module = SAR_MODULE_CATALOG[0];
 const baseChar = { id: 'c1', name: '凯', vrState: { enabled: true, intervalMinutes: 120 } } as CharacterProfile;
 const baseUser = { name: 'U', avatar: '', bio: '', vrState: { enabled: true } } as UserProfile;
+/** 和聊天落库一样，逐泡取对应的外显。 */
+const consumeAll = (canonicalChunks: string[], surfaceChunks: string[]) => {
+    let index = 0;
+    return canonicalChunks.map(canonical => {
+        const { surface, nextIndex } = consumeSARChatSurfaceChunk(canonical, surfaceChunks, index);
+        index = nextIndex;
+        return surface;
+    });
+};
 
 describe('SAR module runtime', () => {
     it('uses 10 successful turns for character and 5 for user', () => {
@@ -54,7 +63,7 @@ describe('SAR module runtime', () => {
         }
         const bilingual = '(╥﹏╥)\n%%BILINGUAL%%\n(╥﹏╥)';
         for (const action of [[], ['（抬头）']]) {
-            expect(alignSARChatSurfaceChunks(['（抬头）', '别走', '好吧'], [...action, bilingual, '(T_T)']))
+            expect(consumeAll(['（抬头）', '别走', '好吧'], [...action, bilingual, '(T_T)']))
                 .toEqual([undefined, bilingual, '(T_T)']);
         }
     });
@@ -150,8 +159,8 @@ describe('SAR module runtime', () => {
         expect(parsed.canonical).toBe('这么晚了，你怎么还不睡？');
         expect(parsed.assistantSurface).toBe('夜都深了，你怎么还不歇息？');
         expect(createSARModuleSurfaceMeta(runtime, parsed.assistantSurface!)).toMatchObject({
-            canonicalField: 'content',
-            surfaceField: 'metadata.sarModuleSurface.surface',
+            version: 1,
+            surface: '夜都深了，你怎么还不歇息？',
         });
     });
 
@@ -182,14 +191,14 @@ describe('SAR module runtime', () => {
             '此言并非吾之本意。',
         ];
         expect(isSARChatActionOnlyChunk(canonical[0])).toBe(true);
-        expect(alignSARChatSurfaceChunks(canonical, surfaceWithoutAction)).toEqual([
+        expect(consumeAll(canonical, surfaceWithoutAction)).toEqual([
             undefined,
             surfaceWithoutAction[0],
             surfaceWithoutAction[1],
         ]);
 
         const copiedAction = ['（盯着屏幕看了两秒。）', ...surfaceWithoutAction];
-        expect(alignSARChatSurfaceChunks(canonical, copiedAction)).toEqual([
+        expect(consumeAll(canonical, copiedAction)).toEqual([
             undefined,
             surfaceWithoutAction[0],
             surfaceWithoutAction[1],

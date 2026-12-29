@@ -192,7 +192,6 @@ describe('/netease/* 上游请求地址不带用户数据', () => {
     ['user/playlist', { uid: 32953014 }],
     ['login/status', {}],
     ['captcha/sent', { phone: '13800001234', ctcode: '86' }],
-    ['captcha/verify', { phone: '13800001234', captcha: '8264' }],
     ['login/cellphone', { phone: '13800001234', captcha: '8264', countrycode: '86' }],
     ['login/cellphone', { phone: '13800001234', password: 'hunter2pass', md5_password: 'md5secrethash' }],
   ];

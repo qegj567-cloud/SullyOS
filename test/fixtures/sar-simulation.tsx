@@ -19,7 +19,7 @@ async function boot(){
         await DB.saveMessage({...base,role:'user',content:'先不管别的了，陪我待一会儿。',metadata:{source:'sar_simulation',sarRunId:runId,sarTurn:2,sarMode:'offline'}});
         await DB.saveMessage({...base,role:'assistant',content:'“好。”\n\n他应得很快，伸手把半开的窗合上。雨声隔着一层玻璃，忽然变得很远。\n\n阿岚重新坐回你身边，将你的手放进自己的口袋里。',metadata:{source:'sar_simulation',sarRunId:runId,sarTurn:2,sarMode:'offline',sarWorldNarration:'',sarDirectorState:{sceneFacts:['两人在修伞铺相伴，只过去几分钟'],openThreads:['送信人未到；邻居稍后会顺路询问'],offscreenFacts:['HIDDEN_QA_FACT：邻居尚未出发'],declinedHooks:['用户此刻不想追问送信人的事'],revealedFacts:['雨夜里送信人还没出现']}}});
     }
-    createRoot(document.getElementById('root')!).render(<SARAssemblyCabinetOverlay onClose={()=>{}} characters={[char]} userProfile={{name:'我'} as any} groups={[]} apiConfig={{baseUrl:'',model:''} as any}/>);
+    createRoot(document.getElementById('root')!).render(<SARAssemblyCabinetOverlay onClose={()=>{}} characters={[char]} userProfile={{name:'我'} as any} apiConfig={{baseUrl:'',model:''} as any}/>);
     // The official game client can inspect the reader without a canvas click target.
     if(new URLSearchParams(location.search).get('open')==='story'){
         let step=0;

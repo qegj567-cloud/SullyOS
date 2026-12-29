@@ -58,6 +58,15 @@ describe('verified archive ownership recovery', () => {
         expect(feed.poems[0].lines[0]).toMatchObject({ seq: 3, mine: true });
         expect(feed.poems[0].lines[0]).not.toHaveProperty('device');
     });
+    it('mine=1 只返回本机参与过的诗，booklet 只返回该册的诗', async () => {
+        sqlite.exec("INSERT INTO po_poems (id,booklet_id,title,target_lines,line_count,status,created_at) VALUES ('other','b2','别人的诗',4,1,'sealed',2)");
+        sqlite.exec("INSERT INTO po_poem_lines VALUES ('l2','other','b2',1,'device-z','笔名','别人的句子',2)");
+        sqlite.exec("UPDATE po_poem_lines SET device='device-a' WHERE id='l'");
+        const ids = async (query: string) => ((await (await worker.fetch(new Request(`https://bifang.test/po/poem/feed?${query}`), env)).json()) as any).poems.map((poem: any) => poem.id).sort();
+        expect(await ids('device=device-a')).toEqual(['other', 'p']);
+        expect(await ids('device=device-a&mine=1')).toEqual(['p']);
+        expect(await ids('booklet=b2')).toEqual(['other']);
+    });
     it('ignores forged client claims and completes a legitimate empty response', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true, poems: [] })));
         expect(await (await worker.fetch(req('device-a', { claims: [{ poemId: 'p', seq: 3, mine: true }] }), env)).json()).toMatchObject({ completed: true });

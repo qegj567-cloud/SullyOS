@@ -12,7 +12,6 @@ const { filesystemMocks, installerMocks } = vi.hoisted(() => ({
     getInstalledInfo: vi.fn(),
     verifyApk: vi.fn(),
     installApk: vi.fn(),
-    openInstallPermissionSettings: vi.fn(),
   },
 }));
 

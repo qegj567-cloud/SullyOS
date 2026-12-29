@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
-import { StudyCourse, StudyChapter, CharacterProfile, Message, UserProfile, APIConfig, DialogueApiConfig, StudyTutorPreset, QuizQuestion, QuizSession, QuizQuestionNote } from '../types';
+import { StudyCourse, CharacterProfile, APIConfig, DialogueApiConfig, StudyTutorPreset, QuizQuestion, QuizSession, QuizQuestionNote } from '../types';
 import { ContextBuilder } from '../utils/context';
 import Modal from '../components/os/Modal';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
@@ -200,11 +200,8 @@ const BlackboardRenderer: React.FC<{ text: string, isTyping?: boolean, katexRend
         .map(cell => cell.trim());
 
     const renderTable = (rows: string[], index: number) => {
-        if (rows.length < 2) return renderBlock(rows[0], index, storedMath, storedCode);
-
         const header = splitTableCells(rows[0]);
-        const hasSeparator = rows[1] ? isTableSeparator(rows[1]) : false;
-        const bodyRows = (hasSeparator ? rows.slice(2) : rows.slice(1)).map(splitTableCells);
+        const bodyRows = rows.slice(2).map(splitTableCells);
 
         return (
             <div key={`table-${index}`} className="my-4 overflow-x-auto rounded-xl border border-white/10 bg-black/25">
@@ -1073,7 +1070,7 @@ ${chunkText.substring(0, 10000)}
         trackEvent('交卷让老师批改');
         setQuizLoading('正在批改试卷...');
         try {
-            // 先判完对错并存下来（填空题可能经决策模型复核），评语请求拿到的是最终结果；交卷按钮在 quizLoading 期间一直禁用。
+            // 先判完对错并存下来（填空题可能经决策模型复核），评语请求拿到的是最终结果；交卷按钮在 quizLoading 期间不显示。
             const questions = await gradeQuizQuestions(quizSession.questions, quizUserAnswers, apiConfig);
             const graded = await DB.updateQuiz(quizId, current => ({
                 ...current,
@@ -1493,7 +1490,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                             </div>
                         )}
                     </div>
-                ) : quizSession ? (
+                ) : (
                     <>
                         {/* Questions */}
                         <div className="flex-1 overflow-y-auto no-scrollbar p-6 pb-32">
@@ -1553,14 +1550,13 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         <div className="absolute bottom-0 left-0 w-full bg-[#fdfbf7]/95 backdrop-blur-xl border-t border-slate-200 p-4 short:pt-2 short-kb:hidden pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] z-30 pb-safe">
                             <button
                                 onClick={submitQuiz}
-                                disabled={!!quizLoading}
-                                className="w-full h-12 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-bold shadow-lg shadow-emerald-200 active:scale-95 transition-all disabled:opacity-50"
+                                className="w-full h-12 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-bold shadow-lg shadow-emerald-200 active:scale-95 transition-all"
                             >
-                                {quizLoading ? quizLoading : `交卷 (${Object.keys(quizUserAnswers).length}/${quizSession.questions.length})`}
+                                {`交卷 (${Object.keys(quizUserAnswers).length}/${quizSession.questions.length})`}
                             </button>
                         </div>
                     </>
-                ) : null}
+                )}
                 {confirmDialog}
             </div>
         );

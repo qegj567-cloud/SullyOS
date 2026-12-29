@@ -62,10 +62,10 @@
 
 整体行为：
 
-- 不鉴权、不限速。CORS 把请求的 Origin 原样回写，没有 Origin 时给 `*`（`worker/index.js:295-303`）。
+- 不鉴权、不限速。CORS 把请求的 Origin 原样回写，没有 Origin 时给 `*`（`worker/index.js:285-293`）。
 - 没有绑定 KV、D1、R2。用到的存储只有边缘缓存和 isolate 内存。
-- 全文件 8 处 console 输出，都不打凭据、请求体和目标地址。`/webdav`、`/github`、`/cf-api`、`/fetch-webpage` 只记路由、方法、上游状态码和正文长度；其余几处记的是回退原因和上游报错的文字。
-- 读三个可选环境变量作为运营方凭据兜底：`XHS_COOKIE`（`:2767`）、`RNOTE_API_KEY`（`:2241`、`:2292`）、`JINA_API_KEY`（`:3082`）。线上配没配，代码看不出。
+- 全文件 7 处 console 输出，都不打凭据、请求体和目标地址。`/webdav`、`/github`、`/cf-api`、`/fetch-webpage` 只记路由、方法、上游状态码和正文长度；其余几处记的是回退原因和上游报错的文字。
+- 读三个可选环境变量作为运营方凭据兜底：`XHS_COOKIE`（`:2220`）、`RNOTE_API_KEY`（`:1627`、`:1678`）、`JINA_API_KEY`（`:2535`）。线上配没配，代码看不出。
 
 各路由（客户端什么时候调、带了什么、Worker 转给谁）：
 
@@ -88,11 +88,11 @@
 | `/cf-api` | 网页版一键部署自定义 App 的联网代理（不走大陆中转） | 用户的 Cloudflare API Token；上传的脚本里带新生成的代理密钥 | Cloudflare API | 无 |
 | `/amsg-bundle` | 一键部署 | 不带用户数据 | GitHub raw | 120 秒缓存 |
 
-代码位置：路由在 `worker/index.js:164-277`（微博）、`:897-1152` 与 `:4458-4562`（网易云）、`:1163-2782`（小红书）、`:2785-2858`（WebDAV）、`:2868-2996`（一键部署）、`:3001-3131`（链接）、`:3136-3204`（GitHub）、`:3207-3408`（Notion、飞书）、`:4118-4374`（作曲与语音）、`:4380-4420`（点单）、`:4564-4602`（搜索）。客户端调用处在 `utils/elevenLabsTts.ts:304-326`、`utils/elevenLabsStream.ts:85-88`、`utils/fishAudioTts.ts:322`、`utils/speechToText.ts:279-310`、`utils/aceStepApi.ts:26`、`utils/realtimeFetchCore.ts:80-89`、`:149-155`、`:405-410`、`utils/mcdMcpClient.ts:20`、`utils/luckinMcpClient.ts:25`、`context/MusicContext.tsx:108`、`:243-246`、`utils/friendFeedWeibo.ts:95-119`、`utils/realtimeContext.ts:115-125`、`utils/xhsMcpClient.ts:153-158`、`apps/Chat.tsx:285-292`、`utils/webpageExtractor.ts:80`、`utils/webdavClient.ts:46-47`、`utils/githubClient.ts:114-118`、`utils/cfProvision.ts:426-439`。
+代码位置：路由在 `worker/index.js:164-277`（微博）、`:365-582` 与 `:3209-3314`（网易云）、`:593-2098` 与 `:2199-2234`（小红书）、`:2237-2311`（WebDAV）、`:2321-2449`（一键部署）、`:2454-2584`（链接）、`:2589-2657`（GitHub）、`:2660-2861`（Notion、飞书）、`:2869-3125`（作曲与语音）、`:3131-3204`（点单）、`:3316-3354`（搜索）。客户端调用处在 `utils/elevenLabsTts.ts:304-326`、`utils/elevenLabsStream.ts:85-88`、`utils/fishAudioTts.ts:322`、`utils/speechToText.ts:279-310`、`utils/aceStepApi.ts:26`、`utils/realtimeFetchCore.ts:80-89`、`:149-155`、`:405-410`、`utils/mcdMcpClient.ts:20`、`utils/luckinMcpClient.ts:25`、`context/MusicContext.tsx:108`、`:243-246`、`utils/friendFeedWeibo.ts:95-119`、`utils/realtimeContext.ts:115-125`、`utils/xhsMcpClient.ts:153-158`、`apps/Chat.tsx:285-292`、`utils/webpageExtractor.ts:80`、`utils/webdavClient.ts:46-47`、`utils/githubClient.ts:114-118`、`utils/cfProvision.ts:426-439`。
 
 几个细节：
 
-- 网易云边缘缓存（`worker/index.js:1051-1095`、`:4487-4489`）：缓存键去掉了 Cookie，播放直链、歌单详情与歌单曲目按 Cookie 的哈希前 16 位分桶，其余接口不分用户，共用一个桶。歌词存 30 天，播放直链 180 秒，搜索 600 秒，其他 300 到 3600 秒。登录、验证码、用户信息不缓存。
+- 网易云边缘缓存（`worker/index.js:475-517`、`:3239-3241`）：缓存键去掉了 Cookie，播放直链与歌单曲目按 Cookie 的哈希前 16 位分桶，其余接口不分用户，共用一个桶。歌词存 30 天，播放直链 180 秒，搜索与歌单曲目 600 秒。登录、验证码、用户信息不缓存。
 - 网页版的 WebDAV 备份所有请求都经 `/webdav`（`utils/webdavClient.ts:46-47`）；原生包的读写直连，只有列目录和建目录经代理（`:69-73`）。个人云备份固定带上主动消息的后端连接，里面有主密钥和服务端令牌（`context/OSContext.tsx:3226-3227`）。所以网页版用 WebDAV 备份时，这些密钥连同整份备份经过官方主代理，只转发，不落盘。
 - 用户自己的主动消息 Worker 在后台调搜索、Notion、飞书、小红书工具时，用的也是这个代理，带着对应凭据（`worker/amsg/src/index.ts:3350-3361`）。
 - 删除：Worker 不持久化用户数据，没有删除接口；边缘缓存等到期自动失效。
@@ -248,7 +248,7 @@ iOS 包：保留。重新签名的包来源相同，转发点分不出来，靠�
 - **Discord 登录**：`POST /login/start` 要登录编号，这一步不落库。用户在浏览器里打开 Discord 的授权页（第三方），授权范围只有 `identify`。审核 Worker 随后向 `discord.com` 发三个请求：用授权码换访问令牌，带令牌读账号信息，再把令牌作废。账号信息里只取用户 ID 和名称，访问令牌不落库、不交给应用。用户在登录页确认后，应用用 `POST /login/result` 凭编号取结果，10 分钟内重复取得到同一张凭证。
 - **登录记录**（D1）：登录编号的哈希、状态、确认按钮编号的哈希、Discord 用户 ID 和名称、时间。10 分钟过期，应用取走结果时删掉里面的 ID 和名称，整行由每天的定时任务删。
 - **送审凭证**：应用存在本机（`sullyos_notice_custom_app_submit_session_v1`，不进备份）；审核 Worker 只存哈希、对应的 Discord 用户 ID 和到期时间。7 天有效，退出登录时删，过期的由每天的定时任务删。
-- **上传**：包和截图由应用直接传给审核 Worker（`PUT /uploads/<编号>/…`），不经过中转，存在 R2，提交时包换成规范包；从 Discord 送审的包和截图由审核 Worker 自己存进来。D1 里记凭单编号、查看编号、作者的 Discord ID、种类、张数、各文件的哈希和时间。没提交的一到两天内由每天的定时任务删掉，提交过的随送审记录保留，处理过的 90 天后和记录一起删。
+- **上传**：包和截图由应用直接传给审核 Worker（`PUT /uploads/<编号>/…`），不经过中转，存在 R2，提交时包换成规范包；从 Discord 送审的包和截图由审核 Worker 自己存进来。D1 里记凭单编号、查看编号、作者的 Discord ID、种类、张数、各文件的哈希、从包里读出来的 manifest 和代码指纹，以及时间。没提交的一到两天内由每天的定时任务删掉，提交过的随送审记录保留，处理过的 90 天后和记录一起删。
 - **下单和管理**：换凭单、提交、改简介、开关、发布、删除都经中转（见「主动消息中转」的「应用内送审」）。
 - **送到 Discord 的**：合计不超过 4 MB 的包和截图，由机器人作为附件传到私密审核频道。超过的只在消息上放审核 Worker 的下载地址，截图由 Discord 的服务器来取。地址里是随机编号，只写进审核频道，送审记录删掉后失效。
 
@@ -264,6 +264,7 @@ iOS 包：TestFlight 构建保留，五个读取请求都发；没有送审入�
 
 - 网页版加载远程 `script.js`（`utils/analytics.ts:342-379`），上报页面路径（不含查询串和 `#` 后内容）、版本标签、事件名和固定枚举属性、页面性能耗时；浏览器自带的 UA、语言、屏幕、来源域名。
 - 原生包直接 `POST /api/send`（`utils/analytics.ts:246-283`），带屏幕尺寸、语言、页面标题、固定主机名（`sullyos-ios` 或 `sullyos-android`）、路径、版本标签、事件，`credentials: 'omit'`。不发页面性能。
+- 数据规模快照带浏览器内核的版本档位（`utils/browserEngine.ts`），只报区间，不报完整版本号；另有几条事件带构建日期，只到天。
 - 事件属性只用代码里写死的枚举，不含对话、设定、输入文字、配置内容和报错原文（`docs/analytics.md`「永远不会收集」）。
 - 求助卡片的出现次数（`utils/selfHarmNoticeCount.ts`）：只有真的读到商店地区是美国、从 App Store 正式下载的 iOS 包上报，每次出现发一个不带属性的 `显示求助卡片`。这一项不受使用统计开关和告知弹窗控制，由 `sendSelfHarmCardCount()` 单独发送，请求正文只有网站编号、固定主机名、路径 `/`、事件名和一个所有设备相同的 `id`，不带会话令牌、屏幕、语言和版本号，对不上同一设备的其他事件（见 `docs/analytics.md`「求助卡片」）。原文、判断结果的细节、退避记录和商店地区都不出设备；商店地区只用来决定报不报。
 
@@ -287,7 +288,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 
 ### `api/` serverless 函数
 
-`api/elevenlabs`、`api/fishaudio`、`api/minimax` 只在 Vercel 类部署上生效；官方网页版属于静态部署，不走这里（`utils/staticWebDeployment.ts:1-8`）。函数只转发，不持久化。配了环境变量时会用运营方的 Key 兜底（`api/elevenlabs/tts.ts:43-44`、`api/fishaudio/tts.ts:34-35`、`api/minimax/t2a.ts:51-56`）。会进函数日志的内容：MiniMax 合成打待合成文本的前 80 字、voice_id、group_id（`api/minimax/t2a.ts:68-79`）；Fish Audio 打 reference_id 和文本长度（`api/fishaudio/tts.ts:48-53`）；MiniMax 音色上传与克隆打 voice_id、file_id 和上游返回的前 200 到 300 字（`api/minimax/upload.ts:68`、`api/minimax/voice-clone.ts:56-60`、`:72`）。`api/elevenlabs/stt.ts:36` 允许把 Key 放在 URL 参数里。有没有官方的 Vercel 部署在用这些函数，见最后一节。
+`api/elevenlabs`、`api/fishaudio`、`api/minimax` 只在 Vercel 类部署上生效；官方网页版属于静态部署，不走这里（`utils/staticWebDeployment.ts:1-8`）。函数只转发，不持久化。配了环境变量时会用运营方的 Key 兜底（`api/elevenlabs/tts.ts:43-44`、`api/fishaudio/tts.ts:34-35`、`api/minimax/t2a.ts:51-56`）。会进函数日志的内容：MiniMax 合成打待合成文本的前 80 字、voice_id、group_id（`api/minimax/t2a.ts:68-79`）；Fish Audio 打 reference_id 和文本长度（`api/fishaudio/tts.ts:48-53`）。有没有官方的 Vercel 部署在用这些函数，见最后一节。
 
 ## 用户自己部署的后端
 
@@ -405,7 +406,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 
 续玩之前采用六次请求的进度时沿用原有批次，选材单独调用。生成失败或中断后不会自动重发。顶部与双人票里的手动重试共用单步确认，可能另计费用。未完成的场次可按步骤保留固定错误分类与 HTTP 状态码，重试该步或完成场次后移除。复制错误信息只向本机剪贴板写入步骤、分类、固定说明和可用的状态码，不附带原始报错、模型内容、凭据或角色标识，不新增上报。并发已满时只在本次会话排队，停止或关闭后不自动重发。选材未完成时重试会重发候选。选材完成后只为缺少的店发送对应材料。只缺开场邀请时会附上已有的百货商品名。停止生成或清除进度无法收回已发出的请求。
 
-接话选择、画作和黑幕选择不会发给模型。候选清单只在内存中。商品包装与各店插画在本机匹配，火漆挂饰随新票配好，确认交换礼物时才把挂饰名称交给模型。进度、店内选项与成稿随角色备份，主动带回私聊只写路线卡和祝福。界面和动画在本机呈现，独立试玩使用专用样例，不发起上述模型请求。
+接话选择、画作和黑幕选择不会发给模型。候选清单只在内存中。商品包装与各店插画在本机匹配，火漆挂饰随新票配好，确认交换礼物时才把挂饰名称交给模型。进度、店内选项与成稿随角色备份，主动带回私聊只写路线卡和祝福。界面和动画在本机呈现。
 
 选角搜索和筛选仅在当前页面内存中处理。每次完成的《第五分钟》按角色与玩家身份分别留存，直到用户清除。私聊票根只按原消息的场次编号在当前身份下重开收藏，不复制信或画，不向模型请求回放。
 
@@ -493,7 +494,7 @@ iOS 包：保留。
 | `cubism.live2d.com` | 网页版本地没有 Live2D 核心库时加载远程脚本；iOS 包只用包内文件 | `utils/live2dCore.ts:54-58`、`:80-82` |
 | 统计脚本 | 网页版加载，见「使用统计」 | `utils/analytics.ts:342` |
 
-Service Worker 刷新缓存时会重新请求上面白名单里的字体和素材（`worker/staticCache.ts:27-37`），白名单里还有 `unpkg.com/katex`，代码里没找到实际引用。KaTeX、html2canvas、Tailwind 都打进包里，不从 CDN 取。
+Service Worker 刷新缓存时会重新请求上面白名单里的字体和素材（`worker/staticCache.ts:27-37`）。KaTeX、html2canvas、Tailwind 都打进包里，不从 CDN 取。
 
 ## 没能从代码确认的
 

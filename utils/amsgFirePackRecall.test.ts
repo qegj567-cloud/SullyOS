@@ -24,6 +24,8 @@ vi.mock('./memoryPalace/pipeline', async (importOriginal) => ({
 import { buildFirePack } from './activeMsgClient';
 import { BILINGUAL_TAIL_REMINDER } from './chatOutputStylePrompt';
 import { DB } from './db';
+import { palaceRecallInputKey } from './memoryPalace/smartContext';
+import { createRecallTrace } from './memoryPalace/trace';
 import { spaceDatabaseName } from './userSpaces';
 
 const userProfile = { name: '小明' } as any;
@@ -67,8 +69,17 @@ describe('fire_pack 召回', () => {
   });
 
   it('即时对话递来本轮召回时直接复用，不再检索第二遍', async () => {
-    const pack = await buildFirePack(palaceChar('recall-reuse'), userProfile, [], undefined, emptyEmojis, {
-      palaceRecall: { memoryPalaceInjection: 'TURN_RECALL', roomPlatesInjection: 'TURN_PLATE' },
+    const char = palaceChar('recall-reuse');
+    const pack = await buildFirePack(char, userProfile, [], undefined, emptyEmojis, {
+      palaceRecall: {
+        memoryPalaceInjection: 'TURN_RECALL',
+        roomPlatesInjection: 'TURN_PLATE',
+        trace: createRecallTrace({
+          charId: char.id, entryPoint: 'chat_app', recentMessageCount: 0, hasQueryHint: false,
+          clearedPreviousMemory: false, clearedPreviousRoomPlates: false,
+        }),
+        inputKey: palaceRecallInputKey(char, [], userProfile.name),
+      },
     });
     expect(recallCalls).toHaveLength(0);
     expect(pack.template).toContain('TURN_RECALL');

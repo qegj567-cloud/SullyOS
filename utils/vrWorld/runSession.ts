@@ -409,9 +409,8 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             guestbook = await DB.getVRGuestbook();
             let hotTopics: string[] = [];
             try {
-                const snap: any = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
-                const items: any[] = snap?.items || snap?.list || [];
-                hotTopics = items.map(it => it?.title || it?.name || it?.desc).filter(Boolean);
+                const snap = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
+                hotTopics = (snap?.items || []).map(it => it.title || it.desc || '').filter(Boolean);
             } catch { /* 热点拉不到就不聊 */ }
             occupantsOf('guestbook').forEach(n => recallNames.add(n));
             (guestbook?.messages || []).slice(-50).forEach(m => { if (m.authorId !== char.id && !m.kind) recallNames.add(m.authorName); });
@@ -422,9 +421,8 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             // 写新信时可借的新闻热点（让"分享新闻/锐评热点"这类信有真实素材，否则模型只能瞎编）
             let poHotTopics: string[] = [];
             try {
-                const snap: any = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
-                const items: any[] = snap?.items || snap?.list || [];
-                poHotTopics = items.map(it => it?.title || it?.name || it?.desc).filter(Boolean);
+                const snap = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
+                poHotTopics = (snap?.items || []).map(it => it.title || it.desc || '').filter(Boolean);
             } catch { /* 热点拉不到就不聊 */ }
             // 优先：认领自己寄出、已收到回信、还没读过的信 → 读回信、写感触、封存
             poReadTarget = letters.find(l => l.box === 'outbox' && l.status === 'archived'
@@ -663,7 +661,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             // 乐评落入角色音乐人格（continuity）
             if (parsed.review && curSong && char.musicProfile) {
                 const review: CharMusicReview = {
-                    id: genId('rev'), targetType: 'song', targetId: String(curSong.song.id),
+                    id: genId('rev'), targetId: String(curSong.song.id),
                     targetTitle: `${curSong.song.name} - ${curSong.song.artists}`, content: parsed.review, createdAt: Date.now(),
                 };
                 await updateCharacter(char.id, ({ musicProfile: mp }) => mp
@@ -681,7 +679,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             if (parsed.review && songLabel) cardLines.push(`评《${songLabel}》：${parsed.review}`);
             if (queuedLabel) cardLines.push(`点了《${queuedLabel}》排进队列`);
             if (parsed.behavior) cardLines.push(`· ${parsed.behavior}`);
-            meta = { vrCard: true, room: 'music', activity, songLabel, queuedLabel, behavior: parsed.behavior };
+            meta = { vrCard: true, room: 'music', activity, songLabel, behavior: parsed.behavior };
         } else if (room.id === 'guestbook') {
             // === 留言簿：发帖/回帖落墙 ===
             const parsed = parseGuestbookOutput(aiContent);
@@ -716,7 +714,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             cardLines = [`「彼方 · ${room.name}」`, nameLine(char.name, activity)];
             // 把角色在留言墙上说的每句话原样带进 1v1 聊天/记忆（不再只截一句小总结）
             for (const m of mine) cardLines.push(m.replyToName ? `回复 ${m.replyToName}：${m.content}` : `留言：${m.content}`);
-            meta = { vrCard: true, room: 'guestbook', activity, boardPost: firstPost, boardReplyToName: firstReplyName, boardPosts: mine };
+            meta = { vrCard: true, room: 'guestbook', activity, boardPosts: mine };
         } else if (room.id === 'gym') {
             // === 娱乐室：纯造谣行为 ===
             const parsed = parseGymOutput(aiContent);
@@ -790,7 +788,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             await recordVisit({ currentRoom: 'sar', sarActivity: sarMode });
             meta = { vrCard: true, room: 'sar', activity, behavior: note, marketActivity: true,
                 ...(share === 'dm' && words ? { privateWords: words } : {}),
-                ...(share === 'guestbook' && words ? { boardPost: words, boardPosts: [{ content: words }] } : {}) };
+                ...(share === 'guestbook' && words ? { boardPosts: [{ content: words }] } : {}) };
             try { await flushMarketReceipts(characters); }
             catch { cardLines.push('交易与鱼获已保存；部分角色事件回执待本地同步，下次进入水域重试。'); }
         } else if (room.id === 'sar' && sarMode === 'module-shop' && sarShopModule) {

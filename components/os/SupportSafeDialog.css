@@ -2,6 +2,8 @@
 dialog.support-safe-dialog {
     --dialog-top: calc(var(--chrome-top, var(--safe-top, 0px)) + 8px);
     --dialog-bottom: calc(var(--safe-bottom, 0px) + 8px);
+    /* 键盘弹出时的限高要和上面的 top 对上，否则内容多时弹窗底部会伸到键盘后面 */
+    --dialog-top-gap: var(--dialog-top);
     --dialog-viewport: min(100dvh, var(--app-visible-height, 100dvh));
     --dialog-height: calc(var(--dialog-viewport) - var(--dialog-top) - var(--dialog-bottom));
     position: fixed;

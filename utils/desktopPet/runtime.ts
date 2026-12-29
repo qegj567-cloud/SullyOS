@@ -11,8 +11,6 @@ export type QuickLookSummary = {
     body: '01' | '02' | 'original';
 };
 
-export type PetExpression = 'normal' | 'happy' | 'sleepy' | 'pout' | 'dizzy' | 'blush';
-
 export type PetAct = {id:string;label:string;count:number;duration:number};
 const subframes=(['lift','pat','wave','walk'] as const).flatMap(name=>{
     const stride=name==='lift'||name==='pat'?3:2;
@@ -39,7 +37,6 @@ export type PetPlayer = {
     prepareDrag?: () => (()=>void) | undefined;
     play: (motion: string, dir?: number, onStride?: (fraction:number)=>void, onEnd?:()=>void, song?: SongReader) => boolean | void;
     setTalking: (value: boolean) => void;
-    setExpression?: (expr: PetExpression) => void;
     dispose: () => void;
 };
 

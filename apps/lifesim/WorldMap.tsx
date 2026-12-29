@@ -3,21 +3,18 @@
  * Fits inside retro-window frame, cleaner layout
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { LifeSimState } from '../../types';
 import {
     getFamilyMembers, getIndependentNPCs, getMoodLabel,
     getProfessionInfo, getFamilyAtmosphere,
-    SEASON_INFO, WEATHER_INFO,
 } from '../../utils/lifeSimEngine';
 import { getTileSet, houseForFamily, TileSet } from '../../utils/tinyTownTiles';
 import { NPCAvatar, IconRaindrop, IconSnowflake, IconLightning, IconFlame, IconExplosion, IconCrush } from '../../utils/styledIcons';
 
 const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
     const [tiles, setTiles] = useState<TileSet | null>(null);
-    const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null);
     const [zoomedFamilyId, setZoomedFamilyId] = useState<string | null>(null);
-    const mapRef = useRef<HTMLDivElement>(null);
     const season = gameState.season ?? 'spring';
     const { chaosLevel } = gameState;
 
@@ -25,7 +22,6 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
         setTiles(getTileSet(season));
     }, [season]);
 
-    const selectedFamily = selectedFamilyId ? gameState.families.find(f => f.id === selectedFamilyId) : null;
     const independentNPCs = getIndependentNPCs(gameState);
     const zoomedFamily = zoomedFamilyId ? gameState.families.find(f => f.id === zoomedFamilyId) : null;
     const zoomedMembers = zoomedFamily ? getFamilyMembers(gameState, zoomedFamily.id) : [];
@@ -41,17 +37,15 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
     const handleFamilyClick = (familyId: string) => {
         if (zoomedFamilyId === familyId) {
             setZoomedFamilyId(null);
-            setSelectedFamilyId(null);
         } else {
             setZoomedFamilyId(familyId);
-            setSelectedFamilyId(familyId);
         }
     };
 
     return (
         <div style={{ position: 'relative' }}>
             {/* Main map area */}
-            <div ref={mapRef} className={zoomedFamilyId ? 'short:!h-[180px]' : 'short:!h-[110px]'} style={{
+            <div className={zoomedFamilyId ? 'short:!h-[180px]' : 'short:!h-[110px]'} style={{
                 position: 'relative',
                 height: zoomedFamilyId ? '280px' : '160px',
                 overflow: 'hidden',
@@ -250,7 +244,6 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                         onClick={(e) => {
                             if (e.target === e.currentTarget) {
                                 setZoomedFamilyId(null);
-                                setSelectedFamilyId(null);
                             }
                         }} />
                 )}
@@ -282,7 +275,7 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                     </p>
                                 </div>
                             </div>
-                            <button onClick={() => { setZoomedFamilyId(null); setSelectedFamilyId(null); }}
+                            <button onClick={() => setZoomedFamilyId(null)}
                                 className="relative before:absolute before:-inset-[9px] before:content-[''] retro-btn" style={{ padding: '2px 6px', fontSize: 12 }}>
                                 ✕
                             </button>

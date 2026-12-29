@@ -1,7 +1,6 @@
 import { ApiInput, ApiSecretInput } from '../components/settings/ApiInput';
 import { INIT_SQL, getVectorSyncProgress, subscribeVectorSync, syncLocalToRemote, testConnection } from '../utils/memoryPalace/supabaseVector';
 import { ContextBuilder } from '../utils/context';
-import { formatUnknownError } from '../utils/errorSelfCheck';
 
 import MemoryMaintenancePanel from '../components/chat/MemoryMaintenancePanel';
 import MemoryTidyPausedNotice from '../components/MemoryTidyPausedNotice';
@@ -28,7 +27,7 @@ import SearchField from '../components/os/SearchField';
 import { memorySearchSummary, useMemorySearch } from '../hooks/useMemorySearch';
 import Switch from '../components/os/Switch';
 import {
-    MemoryRoom, MemoryNode, ROOM_CONFIGS, ROOM_LABELS, ROOM_COLORS, ROOM_TEXT_COLORS, getRoomLabel,
+    MemoryRoom, MemoryNode, ROOM_CONFIGS, ROOM_COLORS, ROOM_TEXT_COLORS, getRoomLabel,
     MemoryNodeDB, AnticipationDB, MemoryLinkDB, EventBoxDB,
     migrateOldMemories, runCognitiveDigestion, AUTO_DIGEST_ROUNDS, getDigestRoundCount,
     getAvailableMonths, getAvailableChunks,
@@ -39,7 +38,7 @@ import {
     wipeAllMemoryPalace,
     exportMemoryPalace, importMemoryPalace, isMemoryPalaceExportFile,
     DigestReportDB, PLATE_TITLES,
-    bootstrapPlatesFromHistory, markPlateBootstrapDone,
+    bootstrapPlatesFromHistory,
     getBootstrapResume, setBootstrapResume, clearBootstrapResume,
     updateStoredMemoryNode,
     regenerateEventBoxSummary,
@@ -52,7 +51,7 @@ import {
     batchUpdateMemoryDates,
 } from '../utils/memoryPalace';
 import type { RangeProcessResult } from '../utils/memoryPalace/pipeline';
-import type { Anticipation, MigrationProgress, DigestResult, MemoryLink, EventBox, DigestReport, PartialDateDraft, PersonalityStyle } from '../utils/memoryPalace';
+import type { Anticipation, MigrationProgress, EventBox, DigestReport, PartialDateDraft, PersonalityStyle } from '../utils/memoryPalace';
 import { confirmExportSafety } from '../utils/exportGuard';
 import type { CharacterAccommodationPolicy, CharacterProfile, MemoryPalaceWaterlinePreset, Message } from '../types';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
@@ -176,8 +175,6 @@ type LinkedMemoryUI = {
     id: string;
     /** 关系类型：box 兄弟（live / summary / archived）或 legacy causal link */
     relation: 'box_live' | 'box_summary' | 'box_archived' | 'legacy_causal';
-    /** 所属 EventBox（box 关系时非 null） */
-    box?: EventBox | null;
     node: MemoryNode;
 };
 
@@ -268,11 +265,11 @@ const RoomIcon: React.FC<{ room: MemoryRoom; size?: number; style?: React.CSSPro
 };
 
 /** 通用 UI 图标，避免再用 emoji 当图标 */
-const Icon: React.FC<{ name: string; size?: number; style?: React.CSSProperties }> = ({ name, size = 16, style }) => {
+const Icon: React.FC<{ name: string; size?: number }> = ({ name, size = 16 }) => {
     const p = {
         width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
         stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const,
-        style: { display: 'inline-block', verticalAlign: 'middle', flexShrink: 0, ...style },
+        style: { display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 },
     };
     switch (name) {
         case 'palace': // 记忆宫殿总图标：大脑 + 圆顶
@@ -281,13 +278,6 @@ const Icon: React.FC<{ name: string; size?: number; style?: React.CSSProperties 
                     <path d="M12 3a7 7 0 0 0-7 7v8h14v-8a7 7 0 0 0-7-7Z" />
                     <path d="M9 18v3M15 18v3M5 18h14" />
                     <path d="M12 9v6M9 12h6" />
-                </svg>
-            );
-        case 'search':
-            return (
-                <svg {...p}>
-                    <circle cx="11" cy="11" r="7" />
-                    <path d="m20 20-3.5-3.5" />
                 </svg>
             );
         case 'settings':
@@ -449,12 +439,6 @@ const Icon: React.FC<{ name: string; size?: number; style?: React.CSSProperties 
                     <path d="M13 2 3 14h9l-1 8 10-12h-9Z" />
                 </svg>
             );
-        case 'arrow-left':
-            return (
-                <svg {...p}>
-                    <path d="M19 12H5M12 19l-7-7 7-7" />
-                </svg>
-            );
         case 'document':
             return (
                 <svg {...p}>
@@ -525,13 +509,6 @@ const Icon: React.FC<{ name: string; size?: number; style?: React.CSSProperties 
                     <path d="M12 3v3M18 6l-2 2M18 11h3" />
                 </svg>
             );
-        case 'hourglass':
-            return (
-                <svg {...p}>
-                    <path d="M6 3h12M6 21h12" />
-                    <path d="M6 3v5l6 4 6-4V3M6 21v-5l6-4 6 4v5" />
-                </svg>
-            );
         default:
             return null;
     }
@@ -547,13 +524,13 @@ const parseStatusPrefix = (msg: string | null | undefined): { status: 'ok' | 'wa
 };
 
 /** 渲染带状态图标的结果消息 */
-const StatusMessage: React.FC<{ msg: string | null | undefined; style?: React.CSSProperties }> = ({ msg, style }) => {
+const StatusMessage: React.FC<{ msg: string | null | undefined }> = ({ msg }) => {
     const { status, text } = parseStatusPrefix(msg);
     if (!text) return null;
     const iconName = status === 'ok' ? 'check' : status === 'warn' ? 'warning' : status === 'err' ? 'x' : null;
     const iconColor = status === 'ok' ? '#16a34a' : status === 'warn' ? '#d97706' : status === 'err' ? '#dc2626' : '#6b7280';
     return (
-        <span style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 6, ...style }}>
+        <span style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 6 }}>
             {iconName && <span style={{ color: iconColor, flexShrink: 0, marginTop: 2 }}><Icon name={iconName} size={12} /></span>}
             <span>{text}</span>
         </span>
@@ -864,7 +841,6 @@ export default function MemoryPalaceApp() {
     const [deleting, setDeleting] = useState(false);
     const [roomNodes, setRoomNodes] = useState<MemoryNode[]>([]);
     const [totalCount, setTotalCount] = useState(0);
-    const [linkCount, setLinkCount] = useState(0);
     const [boxCount, setBoxCount] = useState(0);
     const [anticipations, setAnticipations] = useState<Anticipation[]>([]);
     const [pinnedNodes, setPinnedNodes] = useState<MemoryNode[]>([]);
@@ -989,7 +965,6 @@ export default function MemoryPalaceApp() {
             });
             // 停在半路也要记进度，已整理的批次不再重来
             if (result.complete) {
-                markPlateBootstrapDone(char.id);
                 clearBootstrapResume(char.id);
             } else if (result.totalLines > 0) {
                 setBootstrapResume(char.id, result.nextBatch, result.failedBatches);
@@ -1050,8 +1025,6 @@ export default function MemoryPalaceApp() {
         charName: string;
         unprocessedCount: number;
         minutes: number;
-        mpEmb: any;
-        mpLLM: any;
     } | null>(null);
 
     // 记忆编辑状态
@@ -1241,13 +1214,6 @@ export default function MemoryPalaceApp() {
         // 加载便利贴置顶记忆
         const now = Date.now();
         setPinnedNodes(allNodes.filter(n => n.pinnedUntil && n.pinnedUntil > now));
-
-        let links = 0;
-        for (const node of allNodes.slice(0, 5)) {
-            const nodeLinks = await MemoryLinkDB.getByNodeId(node.id);
-            links += nodeLinks.length;
-        }
-        setLinkCount(links);
     }, [char]);
 
     useEffect(() => { loadStats(); }, [loadStats]);
@@ -1586,7 +1552,7 @@ export default function MemoryPalaceApp() {
                     if (box.summaryNodeId && box.summaryNodeId !== nodeId) {
                         const s = await MemoryNodeDB.getById(box.summaryNodeId);
                         if (s) results.push({
-                            id: `eb-summary-${box.id}`, relation: 'box_summary', box, node: s,
+                            id: `eb-summary-${box.id}`, relation: 'box_summary', node: s,
                         });
                     }
                     // live 兄弟
@@ -1594,7 +1560,7 @@ export default function MemoryPalaceApp() {
                         if (id === nodeId) continue;
                         const n = await MemoryNodeDB.getById(id);
                         if (n) results.push({
-                            id: `eb-live-${box.id}-${id}`, relation: 'box_live', box, node: n,
+                            id: `eb-live-${box.id}-${id}`, relation: 'box_live', node: n,
                         });
                     }
                     // archived 兄弟（展示但视觉上弱化）
@@ -1602,7 +1568,7 @@ export default function MemoryPalaceApp() {
                         if (id === nodeId) continue;
                         const n = await MemoryNodeDB.getById(id);
                         if (n) results.push({
-                            id: `eb-arch-${box.id}-${id}`, relation: 'box_archived', box, node: n,
+                            id: `eb-arch-${box.id}-${id}`, relation: 'box_archived', node: n,
                         });
                     }
                 }
@@ -1983,8 +1949,6 @@ export default function MemoryPalaceApp() {
             charName: target.name,
             unprocessedCount,
             minutes,
-            mpEmb,
-            mpLLM,
         });
     };
 
@@ -2313,7 +2277,6 @@ export default function MemoryPalaceApp() {
                 char.id,
                 char.name,
                 oldMemories,
-                char.refinedMemories,
                 { ...lightApi, signal: gen.signal },
                 { ...emb, signal: gen.signal },
                 p => gen.progress(migrationLabel(p)),
@@ -4227,7 +4190,7 @@ export default function MemoryPalaceApp() {
                     {rvTestResult && (
                         <div style={{
                             marginTop: 8, fontSize: 12, textAlign: 'center', fontWeight: 600,
-                            color: rvTestResult.startsWith('[ok]') ? '#15803d' : rvTestResult.startsWith('[warn]') ? '#b45309' : '#dc2626',
+                            color: rvTestResult.startsWith('[ok]') ? '#15803d' : '#dc2626',
                         }}>
                             <StatusMessage msg={rvTestResult} />
                         </div>
@@ -4412,7 +4375,7 @@ export default function MemoryPalaceApp() {
                     </button>
                 </div>
 
-                {!isGlobal && char && <div style={{ marginTop: 16 }}>
+                <div style={{ marginTop: 16 }}>
                     <button type="button" onClick={() => setShowHistoryCleanup(true)} className="w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-sm font-bold text-red-700">清理指定范围 / 保留最近 N 条</button>
                     <p className="mt-2 text-center text-xs text-slate-500">无需副 API。永久删除前需确认两次。</p>
                     {showHistoryCleanup && <ChatHistoryCleanupModal key={char.id} character={char} onClose={() => setShowHistoryCleanup(false)} onDeleted={() => {
@@ -4423,10 +4386,10 @@ export default function MemoryPalaceApp() {
                         setRangeModalOpen(false); setRangeMessages([]); setRangeStartId(null); setRangeEndId(null);
                         addToast('选中的聊天原文已清理，已有记忆保留', 'success');
                     }} />}
-                </div>}
+                </div>
 
                 {/* 手动总结：区间选择弹窗（浏览聊天记录 → 点选起点/终点 → 总结） */}
-                {rangeModalOpen && char && (() => {
+                {rangeModalOpen && (() => {
                     const bothSet = rangeStartId != null && rangeEndId != null;
                     const hasEndpoint = rangeStartId != null || rangeEndId != null;
                     const lo = bothSet ? Math.min(rangeStartId!, rangeEndId!) : null;
@@ -4436,7 +4399,6 @@ export default function MemoryPalaceApp() {
 
                     return (
                         <div
-                            className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]"
                             style={{
                                 position: 'fixed', inset: 0, zIndex: 210,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -4595,7 +4557,7 @@ export default function MemoryPalaceApp() {
                                     {renderRun(rangeRun, memoryRunKey.chatRange(char.id), retryRange)}
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                                         <span style={{ fontSize: 12, color: '#64748b' }}>
-                                            {bothSet ? '已选区间（包含起点与终点）' : getRangeSelectionHint(rangeStartId, rangeEndId, 0)}
+                                            {bothSet ? '已选区间（包含起点与终点）' : getRangeSelectionHint(rangeStartId, rangeEndId)}
                                         </span>
                                         <button className="relative before:absolute before:-top-3 before:-bottom-2 before:-inset-x-2 before:content-['']"
                                             onClick={() => { setRangeStartId(null); setRangeEndId(null); }}
@@ -4698,11 +4660,6 @@ export default function MemoryPalaceApp() {
                                         </div>
                                     );
                                 })}
-                                {rangeResultData.memories.length === 0 && (
-                                    <div style={{ textAlign: 'center', fontSize: 12, color: '#64748b', padding: 16 }}>
-                                        本次未提取到新记忆{rangeResultData.skipped > 0 ? '（该段对话的记忆此前已存在）' : ''}
-                                    </div>
-                                )}
                             </div>
 
                             <div style={{ padding: '8px 24px 22px' }}>
@@ -5159,7 +5116,7 @@ export default function MemoryPalaceApp() {
                         </div>
 
                         {importResult && (
-                            <div style={{ fontSize: 12, marginBottom: 8, color: importResult.startsWith('[err]') ? '#dc2626' : importResult.startsWith('[warn]') ? '#b45309' : '#15803d' }}>
+                            <div style={{ fontSize: 12, marginBottom: 8, color: importResult.startsWith('[err]') ? '#dc2626' : '#15803d' }}>
                                 <StatusMessage msg={importResult} />
                             </div>
                         )}
@@ -5416,7 +5373,6 @@ export default function MemoryPalaceApp() {
                         </div>
                         {pinnedNodes.map(node => {
                             const daysLeft = Math.ceil((node.pinnedUntil! - Date.now()) / (24 * 60 * 60 * 1000));
-                            const color = ROOM_COLORS[node.room];
                             return (
                                 <div key={node.id} style={{
                                     padding: '10px 12px', borderRadius: 10, marginBottom: 6,
@@ -5591,7 +5547,6 @@ export default function MemoryPalaceApp() {
                                 setAnticipationDraft('');
                             }
                         }}
-                        className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]"
                         style={{
                             position: 'fixed', inset: 0, zIndex: 120,
                             background: 'rgba(15,23,42,0.42)', backdropFilter: 'blur(4px)',

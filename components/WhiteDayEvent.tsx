@@ -4,12 +4,11 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
  * 白色情人节特别活动模块 (2026.3.14)
  *
  * 独立模块，不修改任何已有结构。
- * - 弹窗提示 → 开始答题
  * - Q&A 7题，答对5题解锁装饰功能
  * - 角色逐题评阅（可根据性格放水）
  * - DIY：底层巧克力 + 中间用户自定义照片 + 顶层巧克力覆盖
  * - 导出明信片 / 发送到角色小屋
- * - 降级入口：桌面"特别时光" app
+ * - 入口：桌面"特别时光" app
  */
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
@@ -21,7 +20,6 @@ import { ContextBuilder } from '../utils/context';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
 import { useGeneration } from '../hooks/useGeneration';
 import { getGenerationState } from '../utils/generationRuns';
-import { throwIfAborted } from '../utils/abortSignal';
 import type { RequestFailure } from '../utils/requestFailure';
 import { createLocalId } from '../utils/localId';
 import GenerationStatus from './os/GenerationStatus';
@@ -29,8 +27,6 @@ import { CharacterProfile } from '../types';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import TokenImg from './os/TokenImg';
-import ApiSlotEditor from './settings/ApiSlotEditor';
-import { pickDialogueApi } from '../utils/characterApi';
 import { dataUrlToBlob, isImageValue, putImageBlob, resolveRefToDataUrl } from '../utils/blobRef';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import chocolateBottom from '../assets/whiteday/chocolate-bottom.webp';
@@ -54,10 +50,8 @@ export const WHITEDAY_FALLBACK_ASSETS: typeof WHITEDAY_ASSETS = {
 };
 
 // ============================================================
-// localStorage keys
+// 记录 key 与答题参数
 // ============================================================
-const WHITEDAY_DISMISSED_KEY = 'sullyos_whiteday_2026_dismissed';
-const WHITEDAY_COMPLETED_KEY = 'sullyos_whiteday_2026_completed';
 export const WHITEDAY_RECORD_KEY = 'whiteday_2026';
 const QUIZ_PASS_SCORE = 5;
 const QUIZ_TOTAL = 7;
@@ -84,7 +78,6 @@ interface ReviewLine {
     emotion: string;
     dialogue: string;
     isFinal?: boolean;
-    isChocolate?: boolean;
 }
 
 interface WhiteDayReviewData {
@@ -119,20 +112,6 @@ type Phase =
 // ============================================================
 // 工具函数
 // ============================================================
-export const isWhiteDay = (): boolean => {
-    const now = new Date();
-    return now.getFullYear() === 2026 && now.getMonth() === 2 && now.getDate() === 14;
-};
-
-export const shouldShowWhiteDayPopup = (): boolean => {
-    if (!isWhiteDay()) return false;
-    try {
-        if (localStorage.getItem(WHITEDAY_DISMISSED_KEY)) return false;
-        if (localStorage.getItem(WHITEDAY_COMPLETED_KEY)) return false;
-    } catch { /* ignore */ }
-    return true;
-};
-
 export const isWhiteDayEventAvailable = (): boolean => {
     const now = new Date();
     return now.getFullYear() === 2026 && now.getMonth() === 2;
@@ -182,114 +161,6 @@ export const extractJSON = (text: string): any => {
     } catch {
         return null;
     }
-};
-
-// ============================================================
-// 判断是否为 Sully 角色
-// ============================================================
-const isSullyChar = (char?: CharacterProfile): boolean => {
-    if (!char) return false;
-    return char.name.toLowerCase().includes('sully');
-};
-
-// ============================================================
-// 初始弹窗（风格与情人节弹窗一致）
-// ============================================================
-interface WhiteDayPopupProps {
-    onView: () => void;
-    onDismiss: () => void;
-    onCheckApi: () => void;
-    sullyName?: string;
-}
-
-const WhiteDayPopup: React.FC<WhiteDayPopupProps> = ({ onView, onDismiss, onCheckApi, sullyName }) => {
-    return (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-amber-200/50 overflow-hidden animate-slide-up short:max-h-full short:overflow-y-auto">
-                {/* 装饰性背景 */}
-                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-amber-100/60 to-transparent rounded-bl-full pointer-events-none" />
-                <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-orange-50/40 to-transparent rounded-tr-full pointer-events-none" />
-
-                {/* Header */}
-                <div className="pt-8 pb-4 short:pt-5 px-6 text-center relative">
-                    <div className="text-4xl mb-3 short:hidden animate-bounce">🍫</div>
-                    <h2 className="text-lg font-extrabold text-slate-800">{sullyName || 'Sully'}好像有事找你？</h2>
-                    <p className="text-[11px] text-amber-400 mt-1.5 font-medium">2026 White Day Special</p>
-                    <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">想听其他角色的心声？可以在桌面「特别时光」中找到</p>
-                </div>
-
-                {/* Buttons */}
-                <div className="px-6 pb-8 pt-2 short:pb-4 space-y-3 relative">
-                    <button
-                        onClick={onView}
-                        className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-amber-200 active:scale-95 transition-transform text-sm flex items-center justify-center gap-2"
-                    >
-                        <span>查看</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.638L10.23 5.29a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.158-3.96H3.75A.75.75 0 0 1 3 10Z" clipRule="evenodd" /></svg>
-                    </button>
-
-                    <button
-                        onClick={onCheckApi}
-                        className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform text-sm"
-                    >
-                        我先切换API！
-                    </button>
-
-                    <button
-                        onClick={onDismiss}
-                        className="w-full py-2.5 text-slate-400 text-xs font-medium active:scale-95 transition-transform"
-                    >
-                        没兴趣
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-};
-
-// ============================================================
-// API 配置内联组件（白色情人节版）
-// ============================================================
-const WhiteDayApiSetup: React.FC<{ onDone: () => void; onBack: () => void }> = ({ onDone, onBack }) => {
-    const { apiConfig, updateApiConfig } = useOS();
-
-    return (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up max-h-[85vh] flex flex-col">
-                <div className="px-6 pt-6 pb-2 text-center shrink-0">
-                    <div className="text-2xl mb-1">🔧</div>
-                    <h3 className="text-lg font-bold text-slate-800">API 配置</h3>
-                    <p className="text-[11px] text-slate-400 mt-1">配置完成后即可查看白色情人节特别活动</p>
-                </div>
-
-                <div className="px-6 py-4 overflow-y-auto no-scrollbar flex-1">
-                    <div className="bg-white rounded-2xl p-4 text-slate-800 shadow-sm">
-                        <ApiSlotEditor
-                            slotName="节日活动"
-                            allowFollow={false}
-                            value={pickDialogueApi(apiConfig)}
-                            onCommit={(next) => {
-                                if (next) updateApiConfig(next);
-                            }}
-                            helperText="此处直接修改全局主对话 API，自动保存生效。"
-                            meta={{ appId: 'event', appName: '节日活动' }}
-                        />
-                    </div>
-                </div>
-
-                <div className="px-6 pb-6 pt-2 flex gap-3 shrink-0">
-                    <button onClick={onBack} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform text-sm">
-                        返回
-                    </button>
-                    <button onClick={onDone} className="flex-1 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-amber-200 active:scale-95 transition-transform text-sm">
-                        前往查看 🍫
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
 };
 
 // ============================================================
@@ -445,7 +316,7 @@ interface WhiteDaySessionProps {
 }
 
 export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClose }) => {
-    const { characters, activeCharacterId, apiConfig, userProfile, addToast, virtualTime, updateCharacter } = useOS();
+    const { characters, activeCharacterId, apiConfig, userProfile, addToast, updateCharacter } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true, zIndex: 10010 });
 
     const [selectedCharId, setSelectedCharId] = useState<string>(charId || activeCharacterId || '');
@@ -581,7 +452,6 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
                 emotion: reviewData.finalEmotion,
                 dialogue: reviewData.chocolateDialogue,
                 isFinal: true,
-                isChocolate: true,
             });
         }
         return lines;
@@ -882,8 +752,6 @@ ${answerSummary}
                     },
                 },
             }));
-            // 标记为已完成，避免重新打开 App 时再次弹出活动弹窗
-            try { localStorage.setItem(WHITEDAY_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
             return parsed;
         });
         if (!review) return;
@@ -909,7 +777,7 @@ ${answerSummary}
                 useCORS: true,
                 logging: false,
             });
-            throwIfAborted(gen.signal);
+            gen.signal.throwIfAborted();
             const imageBase64 = canvas.toDataURL('image/png');
             setPhase('loading_comment');
 
@@ -1260,7 +1128,6 @@ ${answerSummary}
                     },
                 });
             }
-            try { localStorage.setItem(WHITEDAY_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
             addToast('导出成功！', 'success');
         } catch (e: any) {
             console.error('Export failed:', e);
@@ -2067,48 +1934,4 @@ ${answerSummary}
     }
 
     return null;
-};
-
-// ============================================================
-// Controller（状态机）
-// ============================================================
-interface WhiteDayControllerProps {
-    onClose: () => void;
-}
-
-export const WhiteDayController: React.FC<WhiteDayControllerProps> = ({ onClose }) => {
-    const { characters } = useOS();
-    const [stage, setStage] = useState<'popup' | 'api' | 'session'>('popup');
-
-    // 找到 Sully 角色（弹窗直接进 Sully）
-    const sullyChar = characters.find(c => isSullyChar(c));
-    const sullyId = sullyChar?.id || characters[0]?.id || '';
-
-    const handleDismiss = () => {
-        try { localStorage.setItem(WHITEDAY_DISMISSED_KEY, Date.now().toString()); } catch { /* */ }
-        onClose();
-    };
-
-    if (stage === 'popup') {
-        return (
-            <WhiteDayPopup
-                onView={() => setStage('session')}
-                onDismiss={handleDismiss}
-                onCheckApi={() => setStage('api')}
-                sullyName={sullyChar?.name}
-            />
-        );
-    }
-
-    if (stage === 'api') {
-        return (
-            <WhiteDayApiSetup
-                onDone={() => setStage('session')}
-                onBack={() => setStage('popup')}
-            />
-        );
-    }
-
-    // 从弹窗进入时，直接给 Sully 的 charId，跳过角色选择
-    return <WhiteDaySession charId={sullyId} onClose={onClose} />;
 };

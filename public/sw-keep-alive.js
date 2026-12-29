@@ -1948,11 +1948,11 @@ function isPublicExternalAsset(url) {
   if (url.hostname === "fonts.googleapis.com") return url.pathname === "/css2";
   if (url.hostname === "fonts.gstatic.com") return url.pathname.startsWith("/s/");
   if (["cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"].includes(url.hostname)) {
-    return url.pathname.startsWith("/gh/qegj567-cloud/SullyOS-assets@") || /^\/npm\/katex@0\.16\.(9|11)\/dist\//.test(url.pathname);
+    return url.pathname.startsWith("/gh/qegj567-cloud/SullyOS-assets@");
   }
   if (url.hostname === "raw.githubusercontent.com") return url.pathname.startsWith("/qegj567-cloud/SullyOS-assets/");
   if (url.hostname === "cdn.statically.io") return url.pathname.startsWith("/gh/qegj567-cloud/SullyOS-assets/");
-  return url.hostname === "unpkg.com" && url.pathname.startsWith("/katex@0.16.9/dist/");
+  return false;
 }
 function createStaticCache(deps) {
   const { manifest, caches } = deps;
@@ -2560,7 +2560,6 @@ async function notifyClients(data) {
   traceSw("notify-clients", void 0, {
     type: data.type,
     charId: data.charId,
-    sessionId: data.sessionId,
     count: clients.length,
     posted,
     targets: clients.map((client) => ({
@@ -2706,14 +2705,7 @@ async function saveContentToInbox(payload) {
     });
   });
   traceSw("inbox-content-saved", payload, { bodyChars: body.length });
-  await notifyClients({
-    type: "active-msg-received",
-    charId,
-    charName,
-    body: previewBody,
-    avatarUrl: payload?.avatarUrl,
-    sentAt
-  });
+  await notifyClients({ type: "active-msg-received", charId });
 }
 async function saveEmotionUpdateToInbox(payload) {
   const charId = payload?.metadata?.charId;
@@ -2736,7 +2728,7 @@ async function saveEmotionUpdateToInbox(payload) {
     });
   });
   traceSw("inbox-emotion-saved", payload, { emotionChars: String(emotionRaw).length });
-  await notifyClients({ type: "active-msg-received", charId, charName: payload?.contactName || "", body: "", emotionUpdate: true });
+  await notifyClients({ type: "active-msg-received", charId });
 }
 async function saveIncomingActiveMessage(payload) {
   const messageKind = payload?.messageKind ?? "content";
@@ -2756,8 +2748,6 @@ async function saveIncomingActiveMessage(payload) {
       });
       await notifyClients({
         type: "active-msg-error",
-        code: payload?.code,
-        message: payload?.message,
         charId: payload?.metadata?.charId,
         metadata: payload?.metadata
       });
@@ -2776,12 +2766,10 @@ sw.addEventListener("pushsubscriptionchange", (event) => {
     hadOldSubscription: Boolean(e.oldSubscription)
   });
   e.waitUntil((async () => {
-    let resubscribed = false;
     try {
       const applicationServerKey = e.oldSubscription?.options?.applicationServerKey;
       if (applicationServerKey) {
         await sw.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
-        resubscribed = true;
       }
     } catch (err) {
       console.warn("[amsg] pushsubscriptionchange \u91CD\u8BA2\u5931\u8D25\uFF08\u4E3B\u7EBF\u7A0B\u7A0D\u540E\u4F1A\u8D70\u5B8C\u6574\u8BA2\u9605\u6D41\u7A0B\uFF09", err);
@@ -2790,13 +2778,13 @@ sw.addEventListener("pushsubscriptionchange", (event) => {
       await withInboxTx(ACTIVE_MSG_KV_STORE, "readwrite", (store) => {
         store.put({
           id: PUSH_SUBSCRIPTION_CHANGED_KV_ID,
-          value: { changedAt: Date.now(), resubscribed }
+          value: { changedAt: Date.now() }
         });
       });
     } catch (err) {
       console.warn("[amsg] \u5199\u8BA2\u9605\u53D8\u5316\u6807\u8BB0\u5931\u8D25", err);
     }
-    await notifyClients({ type: "active-msg-subscription-change", resubscribed });
+    await notifyClients({ type: "active-msg-subscription-change" });
   })());
 });
 sw.addEventListener("notificationclick", (event) => {

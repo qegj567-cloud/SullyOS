@@ -305,9 +305,9 @@ describe('写入的 AI 判断', () => {
 
   // 公共层认出「达到上限、没写出正文」后抛带标记的错误，这里只认这个标记，不自己再比结束原因
   it('达到输出上限没写出正文：判断单独认出来，App 的 generate 拿到 output_limit', async () => {
-    mocks.safeFetchJson.mockRejectedValueOnce(createOutputLimitError({ finishReason: 'length', maxTokens: 8000 }));
+    mocks.safeFetchJson.mockRejectedValueOnce(createOutputLimitError({ maxTokens: 8000 }));
     await expect(host().judgeWrite(confirm(), new AbortController().signal)).rejects.toBeInstanceOf(ModelOutputTruncatedError);
-    mocks.safeFetchJson.mockRejectedValueOnce(createOutputLimitError({ finishReason: 'max_tokens' }));
+    mocks.safeFetchJson.mockRejectedValueOnce(createOutputLimitError());
     const error = await host().generate(request()).catch((e: unknown) => e);
     expect(error).toEqual(new HostApiError('output_limit'));
     expect((error as Error).message).toBe('output_limit');

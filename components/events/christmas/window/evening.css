@@ -48,15 +48,13 @@
 .wn-note{color:#ffedd1;position:relative;padding:6px 10px 6px 15px;border-left:2px solid #e4ad6891;background:linear-gradient(90deg,#f7d4990c,transparent)}
 .wn-note .wn-words{text-wrap:pretty;line-height:1.78}
 .wn-soft{font-size:.89rem;color:var(--mist);line-height:1.65;text-wrap:pretty}
-.wn-actions,.wn-invite,.wn-actors,.wn-forks,.wn-duo{display:grid;gap:10px}
-.wn-actors,.wn-forks,.wn-duo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.wn-actions,.wn-invite,.wn-forks,.wn-duo{display:grid;gap:10px}
+.wn-forks,.wn-duo{grid-template-columns:repeat(2,minmax(0,1fr))}
 .wn-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
 .wn-line .wn-btn.sub{flex:1 0 4.3em}
 .wn-btn{display:block;border:1px solid var(--rim);border-radius:12px;padding:10px 12px;font-size:1rem;line-height:1.55;min-height:46px;background:#243758;color:#fff2d5;letter-spacing:.04em;transition:filter .18s,translate .18s}
 .wn-btn.primary{color:#39291d;border:1px solid #ffe1ab;background:linear-gradient(165deg,#ffebc0,#ebc48d);box-shadow:0 5px 14px #0a12245c,inset 0 0 0 3px #6336120f;font-weight:bold}
-.wn-actors .wn-btn{font-size:.92rem}
 .wn-btn.link{background:transparent;color:#e7ce9d;border-color:transparent;font-size:.9rem;padding:5px 9px;text-decoration:underline;text-underline-offset:5px;text-decoration-color:#e7ce9d45}
-.wn-cast .wn-btn{margin:auto}
 .wn-btn:active{translate:0 2px;filter:brightness(.93)}
 .wn-btn:hover:not(:disabled){filter:brightness(1.13)}
 .wn-frame{--pane-h:clamp(245px,47dvh,415px);position:relative;width:100%;margin-block:11px;isolation:isolate}
@@ -128,7 +126,7 @@
 .wn-go{position:absolute;right:0;bottom:env(safe-area-inset-bottom);padding:12px;color:#ffdfab;background:#050a0bcd;font-size:.85rem}
 @keyframes wn-rolling{to{transform:translateY(calc(-100% - 80dvh))}}
 @media(max-height:690px){.wn-root[data-stage=fog] .wn-main{gap:4px;padding-top:5px;padding-bottom:10px}.wn-root[data-stage=fog] .wn-frame{--pane-h:clamp(218px,43dvh,275px)}.wn-root[data-stage=fog] .wn-soft{display:none}.wn-main{gap:11px;padding-block-start:12px}.wn-brand{gap:4px}.wn-brand h1{font-size:2rem}}
-@media(max-width:345px){.wn-actors,.wn-forks{grid-template-columns:1fr}.wn-brand small{letter-spacing:.08em}.wn-nav button{font-size:.77rem}}
+@media(max-width:345px){.wn-forks{grid-template-columns:1fr}.wn-brand small{letter-spacing:.08em}.wn-nav button{font-size:.77rem}}
 @media(prefers-reduced-motion:reduce){
     .wn-root *{animation:none!important;transition:none!important}
     .wn-film{overflow-y:auto}.wn-film>div{position:static;padding:25px 15px 70px}.wn-go{position:fixed}

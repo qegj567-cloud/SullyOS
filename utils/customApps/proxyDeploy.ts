@@ -4,7 +4,6 @@
 // Token 只在这次调用里用，不保存、不写进 Worker。密钥在本地生成，随上传脚本的同一次请求写入，
 // 代理从上线那一刻起就只认带密钥的请求。
 import proxySource from '../../worker/mcp-proxy/worker.js?raw';
-import { throwIfAborted } from '../abortSignal';
 import {
   MAIN_MODULE,
   cfApi,
@@ -60,9 +59,9 @@ async function waitForProxyReady(url: string, key: string, signal?: AbortSignal)
       lastError = error;
       streak = 0;
     }
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     await new Promise((resolve) => setTimeout(resolve, delay));
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     delay = Math.min(delay * 1.5, 5000);
   }
   console.warn('[custom-app proxy] 等地址生效超时', lastError ?? '回应不是预期的状态码');
@@ -74,7 +73,7 @@ export async function deployNetworkProxy(input: DeployNetworkProxyInput): Promis
   const { signal } = input;
   const token = input.token.trim();
   const report = (step: ProvisionStepId, message: string) => {
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     input.onProgress?.({ step, message });
   };
 

@@ -1,8 +1,7 @@
 // 备份压缩包的流式写入：打开 → 一项一项顺序加入 → 关闭。每项交给 zip.js 压完写出就释放，不攒到最后；
 // 输出直接写进 OPFS 临时文件，不可用时退回内存里的 Blob 片段。设计见 docs/backup-pipeline.md「写入：顺序写进临时文件」。
 // 调用方给了 nativeFile 时改写 App 的 Documents 目录（iOS 自动备份，见 docs/auto-backup.md）。
-import { throwIfAborted } from './abortSignal';
-import { checkBackupSpace, createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } from './backupTempFile';
+import { createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } from './backupTempFile';
 import { DEVICE } from './platformWording';
 
 export type BackupArchiveEntryData = string | Uint8Array | Blob | ReadableStream<Uint8Array>;
@@ -50,16 +49,13 @@ export interface BackupArchiveWriter<F = BackupArchiveFile> {
 }
 
 export interface OpenBackupArchiveWriterOptions {
-    /** 预估的压缩包大小，只用来决定小文件在估算放不下时改写内存；不给就按大文件处理。 */
-    estimatedSize?: number;
-    limitMemoryFallback?: boolean;
     signal?: AbortSignal;
     onProgress?: (progress: BackupArchiveProgress) => void;
     /** 给了就写原生文件，不碰 OPFS（连能力探测也不做：iOS 上每次 OPFS 写入都会在 tmp 留一份同样大的文件）。 */
     nativeFile?: NativeBackupFileTarget;
 }
 
-/** 估算说放不下时，不超过这个大小的备份才退回内存（与 backupDownload 同一口径）。 */
+/** 写内存时整份备份的大小上限，超过就整次失败。 */
 const MEMORY_FALLBACK_LIMIT = 256 * 1024 * 1024;
 /** 内存降级时的输出片段大小。 */
 const OUTPUT_PART_BYTES = 1024 * 1024;
@@ -162,20 +158,16 @@ export function openBackupArchiveWriter(options: OpenBackupArchiveWriterOptions 
 export function openBackupArchiveWriter(options?: OpenBackupArchiveWriterOptions & { nativeFile?: undefined }): Promise<BackupArchiveWriter>;
 export function openBackupArchiveWriter(options?: OpenBackupArchiveWriterOptions): Promise<BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>>;
 export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOptions = {}): Promise<BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>> {
-    const { estimatedSize, onProgress } = options;
+    const { onProgress } = options;
     const { ZipWriter, BlobReader, Uint8ArrayReader, configure } = await import('@zip.js/zip.js');
     // Worker 和 WASM 都随应用打包，离线也能使用。
     const { default: wasmURI } = await import('@zip.js/zip.js/dist/zip-module.wasm?url');
     const { default: workerURI } = await import('@zip.js/zip.js/dist/zip-web-worker.js?url');
     configure({ wasmURI, workerURI, chunkSize: CODEC_CHUNK_BYTES });
 
-    // estimate() 在 Safari 上是随写入次数虚增的账面数，只用来把小文件挪进内存，不用来拦大文件；
-    // 大文件真放不下，由写入时的配额错误报出（见 docs/backup-pipeline.md「平台事实」）。
+    // 磁盘真放不下，由写入时的配额错误报出（见 docs/backup-pipeline.md「平台事实」）。
     const native = options.nativeFile ? await openNativeFileSink(options.nativeFile) : undefined;
-    const onDisk = !!native || await isBackupTempFileSupported()
-        && (estimatedSize === undefined
-            || estimatedSize > MEMORY_FALLBACK_LIMIT
-            || (await checkBackupSpace(estimatedSize))?.enough !== false);
+    const onDisk = !!native || await isBackupTempFileSupported();
 
     let written = 0;
     let temp: BackupTempFile | undefined;
@@ -241,7 +233,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
         output = new WritableStream<Uint8Array<ArrayBuffer>>({
             write(chunk) {
                 written += chunk.byteLength;
-                if (options.limitMemoryFallback && written > MEMORY_FALLBACK_LIMIT) throw new Error(`当前${DEVICE}无法使用磁盘临时文件，不能生成超过 256 MiB 的备份。可改用「纯文字备份」，并在「视频模型 · 单独备份」中导出模型；升级系统后可生成完整备份。`);
+                if (written > MEMORY_FALLBACK_LIMIT) throw new Error(`当前${DEVICE}无法使用磁盘临时文件，不能生成超过 256 MiB 的备份。可改用「纯文字备份」，并在「视频模型 · 单独备份」中导出模型；升级系统后可生成完整备份。`);
                 for (let offset = 0; offset < chunk.byteLength;) {
                     const length = Math.min(OUTPUT_PART_BYTES - pendingBytes, chunk.byteLength - offset);
                     // 压缩库可能复用输出缓冲，留下的必须是自己的一份。
@@ -280,7 +272,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
         onDisk,
         async add(name, data, entryOptions) {
             assertOpen();
-            throwIfAborted(options.signal);
+            options.signal?.throwIfAborted();
             if (names.has(name)) throw new Error(`备份文件重复：${name}`);
             names.add(name);
             state = 'busy';
@@ -309,9 +301,9 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
             assertOpen();
             state = 'busy';
             try {
-                throwIfAborted(options.signal);
+                options.signal?.throwIfAborted();
                 await zip.close(); // 写末尾目录并关掉 output；不关流 OPFS 不会提交内容
-                throwIfAborted(options.signal);
+                options.signal?.throwIfAborted();
                 if (native) {
                     const file = await native.commit(written);
                     state = 'closed';

@@ -32,7 +32,7 @@ describe('writer persona identity and worldbook request', () => {
     it('keeps character identity, user profile and private impression in their own sections', async () => {
         const fetchMock = mockApi();
         const update = vi.fn();
-        await generateWriterPersonaDeep(char(), user, api, update, true);
+        await generateWriterPersonaDeep(char(), user, api, update);
         const request = JSON.parse(fetchMock.mock.calls[0][1].body);
         const core = request.messages[0].content as string;
         const identity = core.split('### 你的身份 (Character)')[1].split('### 世界观与设定')[0];
@@ -62,7 +62,7 @@ describe('writer persona identity and worldbook request', () => {
             book('instructions-only', {constant: false, key: ['专业术语']}),
             book('triggered', {constant: false, key: ['写作风格']}),
         ]};
-        await generateWriterPersonaDeep(character, user, api, vi.fn(), true);
+        await generateWriterPersonaDeep(character, user, api, vi.fn());
         const {messages} = JSON.parse(fetchMock.mock.calls[0][1].body);
         expect(messages[1]).toEqual({role: 'assistant', content: 'WB_before'});
         expect(messages[2].content).toContain('请分析角色甲');
@@ -76,8 +76,8 @@ describe('writer persona identity and worldbook request', () => {
         const fetchMock = mockApi();
         const update = vi.fn();
         const character = {...char(), writerPersona: 'OLD_REPORT', writerPersonaGeneratedAt: Date.now()};
-        await generateWriterPersonaDeep(character, user, api, update, true);
-        await generateWriterPersonaDeep({...character, mountedWorldbooks: [book('changed-user')]}, user, api, update, true);
+        await generateWriterPersonaDeep(character, user, api, update);
+        await generateWriterPersonaDeep({...character, mountedWorldbooks: [book('changed-user')]}, user, api, update);
         const second = JSON.stringify(JSON.parse(fetchMock.mock.calls[1][1].body).messages);
         expect(second).toContain('WB_changed-user');
         expect(second).not.toContain('用户乙是温柔的画家');
@@ -86,22 +86,13 @@ describe('writer persona identity and worldbook request', () => {
         expect(update).toHaveBeenCalledTimes(2);
     });
 
-    it('leaves a cached or hand-edited profile intact until regeneration is requested', async () => {
-        const fetchMock = mockApi();
-        const update = vi.fn();
-        const character = {...char(), writerPersona: '手动保留的风格', writerPersonaGeneratedAt: Date.now()};
-        expect(await generateWriterPersonaDeep(character, user, api, update)).toBe('手动保留的风格');
-        expect(fetchMock).not.toHaveBeenCalled();
-        expect(update).not.toHaveBeenCalled();
-    });
-
     it.each(['', null, undefined])('does not overwrite a saved profile with an empty analysis (%s)', async content => {
         mockApi(content === undefined ? undefined : content);
         // The helper has a default argument, so explicitly replace it for a missing field.
         if (content === undefined) vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({choices: [{message: {}}]}))));
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const update = vi.fn();
-        await expect(generateWriterPersonaDeep({...char(), writerPersona: '保留'}, user, api, update, true)).rejects.toThrow('未返回有效内容');
+        await expect(generateWriterPersonaDeep({...char(), writerPersona: '保留'}, user, api, update)).rejects.toThrow('未返回有效内容');
         expect(update).not.toHaveBeenCalled();
     });
 
@@ -109,7 +100,7 @@ describe('writer persona identity and worldbook request', () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('offline', {status: 504})));
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const update = vi.fn();
-        await expect(generateWriterPersonaDeep(char(), user, api, update, true)).rejects.toThrow('504');
+        await expect(generateWriterPersonaDeep(char(), user, api, update)).rejects.toThrow('504');
         expect(update).not.toHaveBeenCalled();
     });
 });

@@ -448,10 +448,9 @@ export async function deleteVector(config: RemoteVectorConfig, memoryId: string)
 /**
  * 获取远程向量数量（用于 UI 显示）
  */
-export async function getVectorCount(config: RemoteVectorConfig, charId?: string): Promise<number | null> {
+export async function getVectorCount(config: RemoteVectorConfig): Promise<number | null> {
     try {
-        const filter = charId ? `&char_id=eq.${encodeURIComponent(charId)}` : '';
-        const res = await fetch(restUrl(config, `/memory_vectors?select=memory_id${filter}`), {
+        const res = await fetch(restUrl(config, '/memory_vectors?select=memory_id'), {
             method: 'HEAD', signal: AbortSignal.timeout(15000),
             headers: {
                 ...headers(config),

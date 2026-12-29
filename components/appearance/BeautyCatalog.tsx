@@ -76,7 +76,7 @@ function CatalogDetail({entry,onClose,onReceive}:{entry:BeautyCatalogEntry;onClo
 
 export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{initialCategory?:BeautyCategory;onBack:()=>void;onReceive:(pack:unknown,share:BeautyShare)=>Promise<void>}){
   const [entries,setEntries]=useState<BeautyCatalogEntry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
-  const [category,setCategory]=useState<BeautyCategory>(initialCategory==='chat'?'all':initialCategory),[query,setQuery]=useState(''),[search,setSearch]=useState(false),[page,setPage]=useState(0);
+  const [category,setCategory]=useState<BeautyCategory>(initialCategory),[query,setQuery]=useState(''),[search,setSearch]=useState(false),[page,setPage]=useState(0);
   const [selected,setSelected]=useState<BeautyCatalogEntry>();
   const [lastClaim,setLastClaim]=useState<{name:string}>();
   useEffect(()=>{

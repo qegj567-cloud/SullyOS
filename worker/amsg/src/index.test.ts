@@ -17,7 +17,7 @@ import worker, {
 import * as workerEntry from './index';
 import { DEFAULT_TOOL_ITERATIONS, MCP_MAX_TOOL_ITERATIONS } from './agentic';
 import { configureSkipDiagnostics } from './skipDiagnostics';
-import { MAX_PUSH_PAYLOAD_BYTES } from '@rei-standard/amsg-server/cloudflare';
+import { deriveUserEncryptionKey, encryptForStorage, MAX_PUSH_PAYLOAD_BYTES } from '@rei-standard/amsg-server/cloudflare';
 import { amsgEmotionUpdateKey, EMOTION_EVAL_RIDE_ALONG_MS } from './emotionEval';
 import { INSTANT_TOTAL_TIMEOUT_MS } from './instantChat';
 import {
@@ -2233,7 +2233,7 @@ describe('云端工具痕迹随末条 push 回客户端', () => {
   const fireWithTools = async (opts: {
     instant: boolean;
     tools: Array<{ name: string; args: Record<string, unknown> }>;
-    /** 给了才注入取消能力（不给的话取消工具会以 not_supported 打回，测不出别的）。 */
+    /** 用例里要调取消工具时给。 */
     cancelTask?: (uuid: string) => Promise<{ cancelled: boolean }>;
   }) => {
     const store = makeFireStore(opts.instant ? CHAT_MESSAGES : undefined);
@@ -2937,7 +2937,6 @@ describe('自排后续任务', () => {
     charId: CHAR_ID,
     tz: { tzId: 'Asia/Shanghai' },
     taskUuid: TASK_UUID,
-    taskRowId: '42',
     instant: false,
     // 上限相关：单测夹具默认全放开，上限行为由各自那组用例单独钉。
     limits: looseLimits(),
@@ -3353,12 +3352,6 @@ describe('自排后续任务', () => {
     expect(out.reason).toBe('schedule_rejected');
     expect(String(out.message)).toContain('60 秒');
   });
-
-  it('老部署没有这个口子 → 明确告诉角色排不了，别让它承诺了又没下文', async () => {
-    const out = await runFireScheduleTool(makeStash(), undefined, { send_at: sendAt }, NOW_MS);
-    expect(out.ok).toBe(false);
-    expect(out.reason).toBe('not_supported');
-  });
 });
 
 describe('attachScheduledTasks', () => {
@@ -3415,7 +3408,6 @@ describe('fire 侧取消 / 改期任务', () => {
     charId: CHAR_ID,
     tz: { tzId: 'Asia/Shanghai' },
     taskUuid: TASK_UUID,
-    taskRowId: '42',
     instant: false,
     limits: looseLimits(),
     lastSelfSendAt: null,
@@ -3607,11 +3599,6 @@ describe('fire 侧取消 / 改期任务', () => {
     expect(out.ok).toBe(true);
     expect(out.already_gone).toBe(true);
     expect(stash.cancelledTasks).toEqual([]);
-  });
-
-  it('老部署没有 ctx.cancelTask → not_supported，一句能照做的话', async () => {
-    const out = await runFireCancelTool(makeStash({ pendingTasks: [taskRec('u-x')] }), undefined, {}, NOW_MS);
-    expect(out.reason).toBe('not_supported');
   });
 
   it('一次性任务改期：ctx.renewTask 原地换时间，账记进 renewedTasks、selfLog 跟着改', async () => {
@@ -4470,17 +4457,10 @@ describe('splitSchemaMissing', () => {
 // /debug 是隔着屏幕帮别人看部署时用的：对方只会截图或者把 JSON 贴过来，所以它既要
 // 说得足够多（配置、schema、cron），又不能带出任何一样不该外传的东西——它不设防。
 describe('classifySchemaProbeError — 自查挂了归到哪一档', () => {
-  // 分档的意义全在「用户该做什么」上：unsupported 点一下更新就好，denied 点什么都没用
+  // 分档的意义全在「用户该做什么」上：denied 点什么都没用
   // （后端自己的毛病），timeout 再体检一次多半就过。混成一句「查不了」等于什么都没说。
   it('D1 的授权器拒了 → denied', () => {
     expect(classifySchemaProbeError(new Error('D1_ERROR: not authorized: SQLITE_AUTH'))).toBe('denied');
-  });
-
-  it('后端太旧、压根没这个方法 → unsupported', () => {
-    expect(classifySchemaProbeError(new TypeError('upstream.getSchemaVersion is not a function')))
-      .toBe('unsupported');
-    expect(classifySchemaProbeError(new Error('[amsg-server] 这个数据库适配器不支持 schema 自查（没实现 describeSchema）。')))
-      .toBe('unsupported');
   });
 
   it('库没在时限内回话 → timeout', () => {
@@ -5444,7 +5424,6 @@ describe('即时对话的接线', () => {
   it('/config-check 带包装层能力标志（设置页拿它当唯一的版本门槛）', async () => {
     const response = await call('https://w.example/config-check');
     const body = await response.json();
-    expect(body.data.instantChat).toBe(true);
     expect(body.data.anthropicMessages).toBe(true);
   });
 
@@ -5453,14 +5432,13 @@ describe('即时对话的接线', () => {
    *
    * 自更新是由用户那台 Worker 上的**旧代码**执行的，而旧代码不认识 Durable Object——
    * 它传上去的新 bundle 不带 INSTANT_TICK 绑定。于是有个中间态：代码是新的、
-   * workerVersion 也对上了，`/instant-chat` 却只能回 503。只报 instantChat / 版本号的话，
+   * workerVersion 也对上了，`/instant-chat` 却只能回 503。只报版本号的话，
    * 前端会一边说「已经是最新版」一边发一条挂一条。前端的能力门槛认的就是这个字段。
    */
   it('/config-check 单独报起跳器接没接上：没绑定就是 false', async () => {
     const body = await (await call('https://w.example/config-check')).json();
     expect(body.data.instantTick).toBe(false);
-    // 中间态的长相：路由在、版本号也是新的，唯独这条路跑不动。
-    expect(body.data.instantChat).toBe(true);
+    // 中间态的长相：版本号是新的，唯独这条路跑不动。
     expect(typeof body.data.workerVersion).toBe('string');
   });
 
@@ -5647,12 +5625,14 @@ describe('即时对话终态失败的直发 error push', () => {
 
   const makeErrorPushDeps = () => {
     const sent: Array<{ subscription: any; body: any }> = [];
-    const row = {
+    const masterKey = 'a'.repeat(64);
+    const first = vi.fn(async () => ({
       user_id: 'u1',
-      // 明文兜底路径：解密失败 → 按明文 JSON 再试（老部署的订阅行）
-      subscription: JSON.stringify({ endpoint: 'https://push.example/e1', keys: {} }),
-    };
-    const first = vi.fn(async () => row);
+      subscription: await encryptForStorage(
+        JSON.stringify({ endpoint: 'https://push.example/e1', keys: {} }),
+        await deriveUserEncryptionKey('u1', masterKey),
+      ),
+    }));
     const deps = {
       webpush: {
         sendNotification: vi.fn(async (subscription: unknown, body: string) => {
@@ -5660,7 +5640,7 @@ describe('即时对话终态失败的直发 error push', () => {
         }),
       },
       db: { prepare: vi.fn(() => ({ bind: vi.fn(() => ({ first })), first })) },
-      masterKey: 'a'.repeat(64),
+      masterKey,
     };
     return { deps, sent };
   };
@@ -5693,7 +5673,7 @@ describe('即时对话终态失败的直发 error push', () => {
     // 这一轮到此为止，横幅是唯一会去叫人的东西：不带 renotify 它会悄悄顶掉刚才那条回复
     expect(payload.notification.renotify).toBe(true);
     expect(payload.messageId).toBe(`err_${TASK_UUID}`);
-    // 订阅行按 user_id 查、明文兜底解出来
+    // 订阅行按 user_id 查、解密出来
     expect((sent[0].subscription as any).endpoint).toBe('https://push.example/e1');
   });
 

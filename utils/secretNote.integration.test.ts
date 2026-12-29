@@ -38,7 +38,7 @@ it('stores one semantic row hidden from normal chat; history and extraction see 
     expect(normalizeMessageContent(note,char.name,user.name)).toContain(text);
     let range=await loadCharacterContextRange(char);
     expect(range.messages).toHaveLength(3);
-    expect(JSON.stringify(ChatPrompts.buildMessageHistory(range.messages,3,char,user,[],undefined,{contextHighWaterMark:0}).apiMessages)).toContain(text);
+    expect(JSON.stringify(ChatPrompts.buildMessageHistory(range.messages,3,char,user,[],{contextHighWaterMark:0}).apiMessages)).toContain(text);
     localStorage.setItem('mp_lastMsgId_'+char.id,String(note.id));
     range=await loadCharacterContextRange(char);
     expect(range.messages).toEqual([]);

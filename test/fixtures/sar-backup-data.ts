@@ -7,8 +7,7 @@ import { ensureDinosaurGarden, editDino, gardenResidents } from '../../utils/vrW
 import { freshFamiliarity } from '../../utils/vrWorld/sarFamiliarity/storageTypes';
 import { ensureSARCommerce, drawSARModuleWithPayment } from '../../utils/vrWorld/sarCommerce';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../../utils/chatInputPreferences';
-import { ANNIVERSARY_SEEN_KEY, ANNIVERSARY_WALLPAPERS, createAnniversaryTheme } from '../../utils/anniversaryGifts';
-import { SAR_UPDATE_KEY } from '../../utils/sarUpdate';
+import { ANNIVERSARY_FRAME_STYLE, ANNIVERSARY_SEEN_KEY } from '../../utils/anniversaryGifts';
 import { SAR_MODULE_CATALOG } from '../../utils/vrWorld/sarModuleShop';
 import { installSARModuleOnCharacter } from '../../utils/vrWorld/sarModuleRuntime';
 
@@ -17,13 +16,13 @@ export async function seedSARBackup(os: any) {
     const at = 1790000000000;
     const photo = await putImageBlob(dataUrlToBlob(png));
     const runtime = installSARModuleOnCharacter(SAR_MODULE_CATALOG[0], at);
-    const theme = createAnniversaryTheme({ id:'qa-base', name:'QA', ai:{}, user:{} } as any, 'qa-sar-backup');
-    const char = { ...os.characters[0], id:'qa-sar-backup', name:'备份测试角色', chatBackground:ANNIVERSARY_WALLPAPERS[1].url, bubbleStyle:theme.id,
+    const theme = { id:'anniversary-frame-qa-sar-backup', name:'一周年 · 尊贵猫猫', type:'custom', user:{ ...ANNIVERSARY_FRAME_STYLE }, ai:{ ...ANNIVERSARY_FRAME_STYLE } } as any;
+    const char = { ...os.characters[0], id:'qa-sar-backup', name:'备份测试角色', chatBackground:'./anniversary/cake-lattice.jpg', bubbleStyle:theme.id,
         vrState:{ enabled:false, currentRoom:'sar', sarActivity:'garden', title:'测试称号', sarModule:runtime } };
     await DB.saveCharacter(char);
     await DB.saveTheme(theme);
     await DB.saveUserProfile({ ...os.userProfile, name:'备份测试用户', vrState:{ enabled:false, currentRoom:'sar', title:'测试称号', sarModule:runtime } });
-    await os.updateTheme({ wallpaper:ANNIVERSARY_WALLPAPERS[0].url });
+    await os.updateTheme({ wallpaper:'./anniversary/cake-stripes.jpg' });
     await DB.saveMessage({ charId:char.id, role:'assistant', type:'text', content:'真意', timestamp:at, metadata:{ sarModuleSurface:{ moduleId:runtime.moduleId, moduleTitle:runtime.moduleTitle, surface:'表面说法', trueText:'真意' } } } as any);
     const actor = { id:'user', name:'我', kind:'user' as const };
     let market = ensureDinosaurGarden(ensureActorAccounts(createFishingMarketState(42),[actor]),actor,at);
@@ -42,7 +41,6 @@ export async function seedSARBackup(os: any) {
     localStorage.setItem('vr_sar_session_theme_v1','light');
     localStorage.setItem('sar-garden-guide-v1','done');
     localStorage.setItem(ANNIVERSARY_SEEN_KEY,'1');
-    localStorage.setItem(SAR_UPDATE_KEY,'1');
     saveChatInputPreferences({sendButtonGenerates:true,enterToSend:false,autoReply:true,emojiSuggestions:true,voiceInMenuOnly:true});
 }
 export async function readSARBackup() {
@@ -57,7 +55,7 @@ export async function readSARBackup() {
         sar, input:loadChatInputPreferences(), char:(await DB.getAllCharacters()).find(c=>c.id==='qa-sar-backup'),
         user:await DB.getUserProfile(), themes:(await DB.getThemes()).filter(t=>t.id==='anniversary-frame-qa-sar-backup'),
         messages:await DB.getRecentMessagesByCharId('qa-sar-backup',20),
-        flags:{anniversary:localStorage.getItem(ANNIVERSARY_SEEN_KEY),release:localStorage.getItem(SAR_UPDATE_KEY)},
+        flags:{anniversary:localStorage.getItem(ANNIVERSARY_SEEN_KEY)},
         photoBytes:await imageBytes(draft?.photo), legacyBytes:await imageBytes(draft?.legacyPhoto),
     };
 }

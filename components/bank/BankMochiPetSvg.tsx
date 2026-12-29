@@ -58,50 +58,41 @@ export const MOCHI_STAFF_PROPS: Array<{ id: BankMochiPetConfig['staffProp']; lab
     { id: 'head_berry', label: '头顶红草莓' },
 ];
 
-export const MOCHI_PRESET_TEMPLATES: Array<{ name: string; roleLabel: string; config: BankMochiPetConfig }> = [
+export const MOCHI_PRESET_TEMPLATES: Array<{ name: string; config: BankMochiPetConfig }> = [
     {
         name: '三花店长团',
-        roleLabel: '看板三花猫',
         config: { bodyColor: 'cream', pattern: 'calico', ears: 'cat', face: 'whiskers', fantasyBack: 'none', staffProp: 'bowtie' },
     },
     {
         name: '糯米白团兔',
-        roleLabel: '甜点试吃员',
         config: { bodyColor: 'cream', pattern: 'solid', ears: 'bunny', face: 'bean', fantasyBack: 'angel_wings', staffProp: 'maid_headband' },
     },
     {
         name: '圆滚小熊猫',
-        roleLabel: '烘豆学徒',
         config: { bodyColor: 'cream', pattern: 'panda', ears: 'bear', face: 'panda_eyes', fantasyBack: 'none', staffProp: 'head_berry' },
     },
     {
         name: '豆眉小柴犬',
-        roleLabel: '外带跑腿员',
         config: { bodyColor: 'apricot', pattern: 'shiba', ears: 'cat', face: 'bean', fantasyBack: 'shiba_tail', staffProp: 'chef_hat' },
     },
     {
         name: '灰羽小企鹅',
-        roleLabel: '制冰担当',
         config: { bodyColor: 'cream', pattern: 'penguin', ears: 'chick_tuft', face: 'beak', fantasyBack: 'none', staffProp: 'bowtie' },
     },
     {
         name: '呆毛小肥啾',
-        roleLabel: '早班报晓员',
         config: { bodyColor: 'custard', pattern: 'solid', ears: 'chick_tuft', face: 'beak', fantasyBack: 'angel_wings', staffProp: 'halo' },
     },
     {
         name: '卷角云朵羊',
-        roleLabel: '打奶泡大师',
         config: { bodyColor: 'cream', pattern: 'sheep_wool', ears: 'sheep_horns', face: 'bean', fantasyBack: 'star_wand_tail', staffProp: 'none' },
     },
     {
         name: '泡芙小刺猬',
-        roleLabel: '可可筛粉师',
         config: { bodyColor: 'cream', pattern: 'hedgehog_puff', ears: 'bear', face: 'bean', fantasyBack: 'none', staffProp: 'chef_hat' },
     },
     {
         name: '墨镜夜行喵',
-        roleLabel: '镇店隐藏大佬',
         config: { bodyColor: 'sesame', pattern: 'solid', ears: 'cat', face: 'pixel_shades', fantasyBack: 'devil_wings', staffProp: 'halo' },
     },
 ];

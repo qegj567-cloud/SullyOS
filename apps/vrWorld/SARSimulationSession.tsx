@@ -12,7 +12,6 @@ import {
     archiveSARSimulationRun,
     buildSARArchiveMarkdown,
     getSARArchiveFilename,
-    getSARSimulationPhase,
     getSARWorldNarration,
     loadSARSimulationMessages,
     resolveSARWorldlineProfile,
@@ -75,11 +74,9 @@ export const SARSimulationSession: React.FC<{
     const [sharing, setSharing] = useState(false);
     const logRef = useRef<HTMLDivElement>(null);
     const draftRef = useRef<HTMLTextAreaElement>(null);
-    const textStateRef = useRef('');
     const active = run.status === 'active' && run.interactionsUsed < run.maxInteractions;
 
     const worldline = useMemo(() => resolveSARWorldlineProfile(card), [card]);
-    const phase = useMemo(() => getSARSimulationPhase(run.interactionsUsed), [run.interactionsUsed]);
 
     useLayoutEffect(() => {
         const input = draftRef.current;
@@ -98,44 +95,6 @@ export const SARSimulationSession: React.FC<{
         observer.observe(input);
         return () => observer.disconnect();
     }, [draft, page, active]);
-
-    textStateRef.current = JSON.stringify({
-        app: 'sar-simulation',
-        identity: card.profile.title,
-        character: card.charName,
-        world: worldline.worldName,
-        storyPhase: phase.label,
-        page,
-        activeCrisis: worldline.activeCrisis,
-        sharedObjective: worldline.sharedObjective,
-        countdown: worldline.countdown,
-        status: run.status,
-        archiveReason: run.archiveReason || null,
-        progress: { used: run.interactionsUsed, max: run.maxInteractions },
-        interactionMode: 'offline',
-        readingTheme: theme,
-        sending,
-        archiveConfirm,
-        archiveActions: active ? [] : ['reread', 'download', run.sharedAt ? 'shared' : 'share-to-character'],
-        visibleMessages: messages.slice(-4).map(message => ({ role: message.role, scene: messageScene(message), worldNarration: getSARWorldNarration(message).slice(0, 140) || null, text: message.content.slice(0, 180) })),
-        input: { enabled: active && Boolean(char) && !sending, draftLength: draft.length },
-    });
-
-    useEffect(() => {
-        const target = window as Window & { render_game_to_text?: () => string; advanceTime?: (ms: number) => void };
-        const previous = target.render_game_to_text;
-        const previousAdvance = target.advanceTime;
-        const renderState = () => textStateRef.current;
-        target.render_game_to_text = renderState;
-        target.advanceTime = () => undefined;
-        return () => {
-            if (target.render_game_to_text === renderState) {
-                if (previous) target.render_game_to_text = previous;
-                else delete target.render_game_to_text;
-            }
-            target.advanceTime = previousAdvance;
-        };
-    }, []);
 
     useEffect(() => {
         try { localStorage.setItem(SAR_SESSION_THEME_KEY, theme); } catch { /* 主题持久化失败不影响阅读。 */ }

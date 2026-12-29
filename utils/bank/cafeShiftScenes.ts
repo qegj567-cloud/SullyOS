@@ -2226,7 +2226,7 @@ export function composeShift(
     lead: Actor,
     partner: Actor,
     past: CafeShiftStory[],
-): Pick<CafeShiftStory, 'genre' | 'title' | 'prologue' | 'setup' | 'banter' | 'choices' | 'body'> {
+): Pick<CafeShiftStory, 'title' | 'prologue' | 'setup' | 'banter' | 'choices' | 'body'> {
     const seed = JSON.stringify([date, mood, lead.id, partner.id]);
     const moodHistory = past.filter((s) => s.mood === mood).map((s) => s.title);
     const lastTitle = moodHistory[0];
@@ -2322,7 +2322,6 @@ export function composeShift(
     });
 
     return {
-        genre: scene.genre,
         title: scene.title,
         prologue,
         setup,

@@ -1,7 +1,6 @@
 import { ApiSecretInput } from '../components/settings/ApiInput';
 import { SAR_NPC_PREFERENCE_EVENT } from '../utils/vrWorld/sarNpcPreference';
 import { closeSARFacilityGuide } from '../utils/vrWorld/sarFacilityGuides';
-import { sarLaunch } from '../utils/sarUpdate';
 import { trackSARFeature } from '../utils/sarAnalytics';
 import { SARFamiliarityDialog } from './vrWorld/SARFamiliarityDialog';
 import { SARClimate } from './vrWorld/SARClimate';
@@ -11,13 +10,14 @@ import { flushMarketReceipts } from '../utils/vrWorld/fishingCharacter';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import {
-    ArrowLeft, Plus, Trash, BookOpen, Planet, Clock, Play, CaretRight, X,
+    ArrowLeft, Trash, BookOpen, Planet, Play, CaretRight, X,
     UploadSimple, PencilSimple, FlipHorizontal, CaretLeft, Sparkle,
     CircleNotch, Pause, MusicNotes, Queue, Question, Check, Gear, Package, Eye, EyeSlash, Camera,
-    SpeakerHigh, SpeakerSlash, MagnifyingGlass, ShieldCheck, MagicWand,
+    SpeakerHigh, SpeakerSlash, ShieldCheck, MagicWand,
 } from '@phosphor-icons/react';
 import TheaterPanel from './theater/TheaterPanel';
-import { SARCaianDialogue, SARClubStage, SARUpdateModal } from './vrWorld/SARClubEvent';
+import { SARCaianDialogue, SARUpdateModal } from './vrWorld/SARClubEvent';
+import SARClubRoom from './vrWorld/SARClubRoom';
 import { SARGachaOverlay } from './vrWorld/SARGacha';
 import { SARAssemblyCabinetOverlay } from './vrWorld/SARAssemblyCabinet';
 import { SARModuleShopOverlay } from './vrWorld/SARModuleShop';
@@ -56,13 +56,10 @@ import { stripLeakedAttrs } from '../utils/vrWorld/leakedAttrs';
 import { PostOffice, MAX_LETTER_CHARS, exportIdentity, importIdentity, getAdminToken, setAdminToken, type RemoteReply, type RemoteLetterStat, type RemoteAdminLetter } from '../utils/vrWorld/postOffice';
 import { SIGNAL_OWNERSHIP_RECOVERED } from '../utils/vrWorld/signalRecovery';
 import { IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
-import { PAGE } from '../utils/platformWording';
 import { Signal, getMyAuthorship, type SignalState } from '../utils/vrWorld/signal';
 import type { SignalPoem, SignalBooklet } from '../types';
-import { getRawVRApiSlot, getVRApi, setVRApi, getVRApiLog, clearVRApiLog, type VRApiCall } from '../utils/vrWorld/vrApi';
-import { resolveEffectiveSlot } from '../utils/apiSlots';
+import { getRawVRApiSlot, setVRApi, getVRApiLog, clearVRApiLog, type VRApiCall } from '../utils/vrWorld/vrApi';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
-import { safeResponseJson } from '../utils/safeApi';
 import {
     patchSARClubState,
     readSARClubState,
@@ -124,7 +121,7 @@ const stripSelfName = (text: string | undefined, name: string | undefined): stri
     }
     return text;
 };
-import type { CharacterProfile, UserProfile, VRWorldNovel, VRWorldNovelSummary, VRCardMeta, VRRoomId, VRMusicRoomState, CharPlaylistSong, VRGuestbookState, VRGuestbookMessage, VRLetter, ApiPreset, APIConfig, DialogueApiConfig } from '../types';
+import type { CharacterProfile, UserProfile, VRWorldNovel, VRWorldNovelSummary, VRCardMeta, VRRoomId, VRMusicRoomState, CharPlaylistSong, VRGuestbookState, VRGuestbookMessage, VRLetter, APIConfig, DialogueApiConfig } from '../types';
 
 // ============ chibi 形象解析（vrState.chibi → 立绘 → 头像） ============
 import { getChibi } from '../utils/vrWorld/chibi';
@@ -183,7 +180,7 @@ const VRWorldApp: React.FC = () => {
     const holidaySaving = useRef(false);
     const [holidayCharacter, setHolidayCharacter] = useState<CharacterProfile | null>(null);
     useEffect(() => { if (!holiday) setHolidayCharacter(null); }, [holiday]);
-    const { closeApp, characters, characterGroups, updateCharacter, addToast, registerBackHandler, userProfile, updateUserProfile, apiPresets, apiConfig, groups, realtimeConfig, memoryPalaceConfig } = useOS();
+    const { closeApp, characters, characterGroups, updateCharacter, addToast, registerBackHandler, userProfile, updateUserProfile, apiConfig, groups, realtimeConfig, memoryPalaceConfig } = useOS();
     useEffect(() => {
         const flush = () => { void flushFishingDeliveries(characters).then(() => flushMarketReceipts(characters)).catch(() => {}); };
         flush();
@@ -192,8 +189,7 @@ const VRWorldApp: React.FC = () => {
     }, [characters]);
 
     const userName = userProfile?.name || '我';
-    const [tab, setTab] = useState<Tab>(() => sarLaunch.peek() ? 'sar' : 'world');
-    useEffect(() => { sarLaunch.consume(); }, []);
+    const [tab, setTab] = useState<Tab>('world');
     const [novels, setNovels] = useState<VRWorldNovelSummary[]>([]);
     const [feed, setFeed] = useState<FeedItem[]>([]);
     const [poBadge, setPoBadge] = useState<{ toSend: number; toCollect: number }>({ toSend: 0, toCollect: 0 });
@@ -392,7 +388,6 @@ const VRWorldApp: React.FC = () => {
             sar: {
                 npcPreference: sarState.npcPreference,
                 caianMet: sarState.caianMet,
-                labelsHidden: !!sarState.labelsHidden,
                 roomView: sarRoomView(sarState),
                 worldPage,
             },
@@ -422,15 +417,13 @@ const VRWorldApp: React.FC = () => {
             //   · 角色记忆归档把旧聊天标记为"对 AI 隐藏" → 这些动态依旧存在，用户仍要能回看；
             //   · 聊天攒多了把旧 vr_card 挤出最近窗口 → 不该因此从动态流消失。
             // （清空聊天会真删消息，删掉就没了——那是预期行为，逻辑不变。）
+            // 用户在留言簿的发言会广播进每个角色的 vr_card（供 LLM 上下文用），
+            // 但它不是"角色自己的动态"——不进动态流，也不当作 chibi 气泡。
             const msgs = await DB.getVRCardsByCharId(c.id, 50, m => !m.metadata?.userBoardPost);
             if (generation !== feedLoadGeneration.current) return;
             if (!msgs.length) continue;
             for (const m of msgs) {
-                // 用户在留言簿的发言会广播进每个角色的 vr_card（供 LLM 上下文用），
-                // 但它不是"角色自己的动态"——不进动态流，也不当作 chibi 气泡。
-                if (!m.metadata?.userBoardPost) {
-                    items.push({ msgId: m.id, charId: c.id, charName: c.name, avatar: c.avatar, timestamp: m.timestamp, meta: m.metadata as VRCardMeta, content: m.content });
-                }
+                items.push({ msgId: m.id, charId: c.id, charName: c.name, avatar: c.avatar, timestamp: m.timestamp, meta: m.metadata as VRCardMeta, content: m.content });
             }
             items.sort((a, b) => b.timestamp - a.timestamp);
             items.length = Math.min(items.length, 50);
@@ -569,8 +562,6 @@ const VRWorldApp: React.FC = () => {
                     room: 'guestbook',
                     userBoardPost: true,
                     activity,
-                    boardPost: t,
-                    boardReplyToName: replyTo?.authorName,
                 },
             } as any);
         }
@@ -685,7 +676,7 @@ const VRWorldApp: React.FC = () => {
                     <div className="text-center text-white/60 text-[13px] tracking-[0.2em] py-12" style={{ fontFamily: `'Noto Serif SC',serif` }}>载入彼方…</div>
                 ) : tab === 'sar' ? (
                     <SARWorldPage occupants={occupantsByRoom.sar || []} npcEnabled={sarState.npcPreference === 'show'} caianMet={sarState.caianMet}
-                        roomView={sarRoomView(sarState)} onToggleLabels={() => {const view=nextSARRoomView(sarRoomView(sarState));setSarState(patchSARClubState({roomView:view,labelsHidden:view==='text-hidden'}));}}
+                        roomView={sarRoomView(sarState)} onToggleLabels={() => {const view=nextSARRoomView(sarRoomView(sarState));setSarState(patchSARClubState({roomView:view}));}}
                         onTalkToCaian={() => talkTo('caian')} onTalkToAiven={() => talkTo('aiven')}
                         onPhoto={photoAvailable && !christmas?.photo ? () => setPhotoOpen(true) : undefined}
                         onSelectCharacter={char => { if (holiday) { setHolidayCharacter(char); return; } setSarModuleTargetCharId(char.id); setShowSarModuleShop(true); }}
@@ -714,7 +705,7 @@ const VRWorldApp: React.FC = () => {
                             onEditReadingPreference={(char) => setReadingPreferenceCharId(char.id)} />
                     </div>
                 ) : (
-                    <VRApiSettings apiPresets={apiPresets} chatApi={apiConfig} addToast={addToast} characters={characters} />
+                    <VRApiSettings chatApi={apiConfig} addToast={addToast} characters={characters} />
                 )}
             </div>
 
@@ -768,7 +759,7 @@ const VRWorldApp: React.FC = () => {
             {showSarGacha && <SARGachaOverlay onClose={() => setShowSarGacha(false)} />}
             {showSarCabinet && userProfile && (
                 <SARAssemblyCabinetOverlay onClose={() => setShowSarCabinet(false)} characters={characters} characterGroups={characterGroups}
-                    apiConfig={apiConfig} userProfile={userProfile} groups={groups} realtimeConfig={realtimeConfig} />
+                    apiConfig={apiConfig} userProfile={userProfile} />
             )}
             {showSarModuleShop && (
                 <SARModuleShopOverlay
@@ -900,116 +891,23 @@ const RoomBackground: React.FC<{ roomId: VRRoomId; className?: string }> = ({ ro
             </div>
         );
     }
-    if (roomId === 'signal') {
-        // 信号坠落处：深空里坠落的信号竖线 + 微弱底噪扫描线
-        return (
-            <div className={`absolute inset-0 overflow-hidden ${className || ''}`} style={{ background: 'linear-gradient(180deg,#0c1030 0%,#0a0a26 55%,#06061a 100%)' }}>
-                {/* 坠落的信号竖线 */}
-                <div className="absolute inset-0 flex justify-between px-4 opacity-60">
-                    {Array.from({ length: 14 }).map((_, i) => (
-                        <div key={i} className="w-px" style={{
-                            height: `${30 + (Math.sin(i * 2.1) + 1) * 28}%`,
-                            marginTop: `${(i % 3) * 6}%`,
-                            background: 'linear-gradient(180deg, transparent, rgba(140,150,255,.55), transparent)',
-                            animation: `vrwave ${1.6 + (i % 4) * 0.3}s ${i * 0.07}s ease-in-out infinite alternate`,
-                        }} />
-                    ))}
-                </div>
-                {/* 扫描横纹（低电量底噪感） */}
-                <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(180deg, rgba(180,190,255,.9) 0 1px, transparent 1px 4px)' }} />
-                <div className="absolute left-0 right-0 bottom-0 h-[26%]" style={{ background: 'linear-gradient(180deg,#0a0a24,#06061a)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'library') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#3a2a1c 0%,#2a1d12 60%,#1c130b 100%)' }}>
-                {/* 暖光窗 */}
-                <div className="absolute top-[8%] right-[10%] w-20 h-28 rounded-md" style={{ background: 'linear-gradient(180deg,rgba(255,224,150,.55),rgba(255,180,90,.2))', boxShadow: '0 0 50px 18px rgba(255,200,120,.35)' }} />
-                {/* 书架 */}
-                <div className="absolute left-0 right-0 top-[20%] bottom-[28%]" style={{
-                    backgroundImage: 'repeating-linear-gradient(90deg, #6b4a2b 0 4px, #8a5a30 4px 7px, #5a3a22 7px 14px, #9a6a3a 14px 18px, #4a2f1c 18px 22px)',
-                    opacity: 0.85,
-                }} />
-                {/* 隔板 */}
-                {[28, 44, 60].map(t => <div key={t} className="absolute left-0 right-0 h-1.5" style={{ top: `${t}%`, background: 'linear-gradient(180deg,#3a2615,#1c120a)' }} />)}
-                {/* 地板 */}
-                <div className="absolute left-0 right-0 bottom-0 h-[28%]" style={{ background: 'linear-gradient(180deg,#46301c,#241608)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'music') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#2a1140 0%,#16082a 70%,#0a0418 100%)' }}>
-                <div className="absolute inset-x-0 top-[18%] flex items-end justify-center gap-1 h-[40%] px-6 opacity-70">
-                    {Array.from({ length: 22 }).map((_, i) => (
-                        <div key={i} className="flex-1 rounded-t" style={{ height: `${30 + (Math.sin(i * 1.7) + 1) * 35}%`, background: 'linear-gradient(180deg,#ff7bd5,#7b5bff)', animation: `vrwave 1.2s ${i * 0.05}s ease-in-out infinite alternate` }} />
-                    ))}
-                </div>
-                <div className="absolute left-0 right-0 bottom-0 h-[26%]" style={{ background: 'linear-gradient(180deg,#1a0a30,#0a0418)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'guestbook') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#103050 0%,#0a2038 70%,#06121f 100%)' }}>
-                <div className="absolute left-0 right-0 top-[14%] bottom-[28%]" style={{ background: 'linear-gradient(180deg,rgba(120,200,255,.10),rgba(80,160,230,.04))', boxShadow: 'inset 0 0 60px rgba(120,200,255,.2)' }}>
-                    {[[18, 22, -6], [44, 30, 5], [68, 20, -3], [30, 55, 4], [60, 60, -5], [80, 48, 6]].map(([l, t, r], i) => (
-                        <div key={i} className="absolute w-10 h-10 rounded-sm shadow-lg text-[7px] p-1 text-stone-700"
-                            style={{ left: `${l}%`, top: `${t}%`, transform: `rotate(${r}deg)`, background: ['#fff7a8', '#ffd6e7', '#c8f7d4', '#cfe3ff'][i % 4] }} />
-                    ))}
-                </div>
-                <div className="absolute left-0 right-0 bottom-0 h-[26%]" style={{ background: 'linear-gradient(180deg,#0c2236,#06121f)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'postoffice') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#2a2418 0%,#1c1810 60%,#100d08 100%)' }}>
-                {/* 一墙信格 */}
-                <div className="absolute left-[6%] right-[6%] top-[16%] h-[42%] rounded-sm" style={{
-                    backgroundImage: 'repeating-linear-gradient(90deg, #4a3a22 0 2px, transparent 2px 56px), repeating-linear-gradient(0deg, #4a3a22 0 2px, transparent 2px 40px)',
-                    background: 'rgba(70,52,28,0.25)', boxShadow: 'inset 0 0 30px rgba(0,0,0,.4)',
-                }} />
-                {[20, 44, 68].map((l, i) => (
-                    <div key={i} className="absolute w-6 h-4 rounded-[1px]" style={{ left: `${l}%`, top: `${22 + (i % 2) * 14}%`, transform: `rotate(${i % 2 ? -4 : 5}deg)`, background: ['#f3e7c8', '#e8dcc0', '#efe2c4'][i % 3], boxShadow: '0 2px 5px rgba(0,0,0,.4)' }} />
-                ))}
-                {/* 暖光台灯 */}
-                <div className="absolute top-[10%] right-[14%] w-16 h-16 rounded-full" style={{ background: 'radial-gradient(circle,rgba(255,214,140,.4),transparent 70%)', filter: 'blur(8px)' }} />
-                <div className="absolute left-0 right-0 bottom-0 h-[30%]" style={{ background: 'linear-gradient(180deg,#3a2c18,#160f08)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'sar') {
-        return (
-            <div className={`absolute inset-0 overflow-hidden ${className || ''}`} style={{ background: 'linear-gradient(180deg,#20243a 0%,#151827 58%,#0b0d16 100%)' }}>
-                {/* 美术素材接入前的活动室底稿：墙面、窗光、地板和社团横幅分层保留，之后可直接替换 ROOM_BG。 */}
-                <div className="absolute left-[7%] top-[13%] h-[37%] w-[48%]" style={{ background: 'linear-gradient(150deg,rgba(177,197,232,.17),rgba(85,100,132,.04))', border: '1px solid rgba(210,220,255,.09)', boxShadow: '0 0 45px rgba(126,154,205,.08)' }} />
-                <div className="absolute right-[8%] top-[17%] h-[33%] w-[26%] rounded-sm" style={{ background: 'rgba(7,8,15,.28)', border: '1px solid rgba(255,255,255,.08)' }} />
-                <div className="absolute left-[10%] top-[20%] text-[18px] tracking-[0.28em] text-white/12" style={{ fontFamily: `'Noto Serif SC',serif` }}>SAR</div>
-                <div className="absolute inset-x-0 bottom-0 h-[38%]" style={{ background: 'linear-gradient(180deg,#26263a,#11121c)' }} />
-                <div className="absolute inset-x-0 bottom-[23%] h-px bg-white/[0.07]" />
-                <div className="absolute inset-0" style={{ background: 'radial-gradient(90% 70% at 50% 38%,transparent,rgba(5,6,14,.55))' }} />
-            </div>
-        );
-    }
-    if (roomId === 'cafe') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#3a2a1e 0%,#271c14 60%,#160f0a 100%)' }}>
-                <div className="absolute top-[20%] left-[18%] w-10 h-12 rounded-t-full" style={{ background: 'radial-gradient(circle at 50% 30%,rgba(255,210,150,.25),transparent 70%)', filter: 'blur(4px)' }} />
-                <div className="absolute top-[24%] right-[22%] w-8 h-10 rounded-t-full" style={{ background: 'radial-gradient(circle at 50% 30%,rgba(255,190,130,.2),transparent 70%)', filter: 'blur(4px)' }} />
-                <div className="absolute left-0 right-0 bottom-0 h-[32%]" style={{ background: 'linear-gradient(180deg,#4a3322,#1a110a)' }} />
-            </div>
-        );
-    }
-    // gym
+    // 信号坠落处：深空里坠落的信号竖线 + 微弱底噪扫描线
     return (
-        <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#0a3a30 0%,#08261f 65%,#041511 100%)' }}>
-            <div className="absolute left-0 right-0 bottom-0 h-[45%]" style={{
-                backgroundImage: 'repeating-linear-gradient(90deg, transparent 0 38px, rgba(120,255,200,.18) 38px 40px), repeating-linear-gradient(0deg, transparent 0 38px, rgba(120,255,200,.12) 38px 40px)',
-                transform: 'perspective(300px) rotateX(58deg)', transformOrigin: 'bottom',
-            }} />
-            <div className="absolute top-[14%] left-1/2 -translate-x-1/2 w-32 h-10 rounded-full" style={{ background: 'radial-gradient(ellipse,rgba(120,255,200,.3),transparent)' }} />
+        <div className={`absolute inset-0 overflow-hidden ${className || ''}`} style={{ background: 'linear-gradient(180deg,#0c1030 0%,#0a0a26 55%,#06061a 100%)' }}>
+            {/* 坠落的信号竖线 */}
+            <div className="absolute inset-0 flex justify-between px-4 opacity-60">
+                {Array.from({ length: 14 }).map((_, i) => (
+                    <div key={i} className="w-px" style={{
+                        height: `${30 + (Math.sin(i * 2.1) + 1) * 28}%`,
+                        marginTop: `${(i % 3) * 6}%`,
+                        background: 'linear-gradient(180deg, transparent, rgba(140,150,255,.55), transparent)',
+                        animation: `vrwave ${1.6 + (i % 4) * 0.3}s ${i * 0.07}s ease-in-out infinite alternate`,
+                    }} />
+                ))}
+            </div>
+            {/* 扫描横纹（低电量底噪感） */}
+            <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(180deg, rgba(180,190,255,.9) 0 1px, transparent 1px 4px)' }} />
+            <div className="absolute left-0 right-0 bottom-0 h-[26%]" style={{ background: 'linear-gradient(180deg,#0a0a24,#06061a)' }} />
         </div>
     );
 };
@@ -1073,9 +971,9 @@ const SHORT_CARD = 'short:max-h-full short:overflow-y-auto short:overscroll-cont
 
 const ConfirmDialog: React.FC<{
     open: boolean; title: string; message?: string;
-    confirmText?: string; cancelText?: string; zIndex?: number;
+    confirmText?: string; zIndex?: number;
     onConfirm: () => void; onCancel: () => void;
-}> = ({ open, title, message, confirmText = '删除', cancelText = '取消', zIndex = 300, onConfirm, onCancel }) => {
+}> = ({ open, title, message, confirmText = '删除', zIndex = 300, onConfirm, onCancel }) => {
     const root=useRef<HTMLDivElement>(null);
     useEffect(()=>{if(!open)return;const prior=document.activeElement as HTMLElement|null;root.current?.focus();return()=>prior?.focus();},[open]);
     if (!open) return null;
@@ -1086,7 +984,7 @@ const ConfirmDialog: React.FC<{
                 <div className="text-[14px] font-semibold text-white tracking-wide" style={{ fontFamily: `'Noto Serif SC',serif` }}>{title}</div>
                 {message && <p className="text-xs text-white/70 mt-1.5 leading-relaxed whitespace-pre-wrap">{message}</p>}
                 <div className="flex gap-2 mt-4">
-                    <button onClick={onCancel} className="flex-1 rounded-full py-2 text-[12.5px] text-white/75 active:bg-white/5" style={{ border: '1px solid rgba(255,255,255,.16)' }}>{cancelText}</button>
+                    <button onClick={onCancel} className="flex-1 rounded-full py-2 text-[12.5px] text-white/75 active:bg-white/5" style={{ border: '1px solid rgba(255,255,255,.16)' }}>取消</button>
                     <button onClick={onConfirm} className="flex-1 rounded-full py-2 text-[12.5px] font-semibold text-white active:opacity-85" style={{ background: 'linear-gradient(120deg,#f43f5e,#e11d48)' }}>{confirmText}</button>
                 </div>
             </div>
@@ -1483,7 +1381,7 @@ const SARWorldPage: React.FC<{
             </div>
         </div>
 
-        <SARClubStage roomView={roomView} occupants={occupants} npcEnabled={npcEnabled} caianMet={caianMet} onTalkToCaian={onTalkToCaian} onTalkToAiven={onTalkToAiven} onSelectCharacter={onSelectCharacter} onOpenGacha={onOpenGacha} onOpenCabinet={onOpenCabinet} onOpenModuleShop={onOpenModuleShop} onOpenFishingMarket={onOpenFishingMarket} fullPage />
+        <SARClubRoom roomView={roomView} occupants={occupants} npcEnabled={npcEnabled} caianMet={caianMet} onTalkToCaian={onTalkToCaian} onTalkToAiven={onTalkToAiven} onSelectCharacter={onSelectCharacter} onOpenGacha={onOpenGacha} onOpenCabinet={onOpenCabinet} onOpenModuleShop={onOpenModuleShop} onOpenFishingMarket={onOpenFishingMarket} />
 
     </section>
 );
@@ -2901,7 +2799,7 @@ const RoomScene: React.FC<{
                             <div className="rounded-2xl p-2.5 flex items-center gap-3 backdrop-blur-md"
                                 style={{ background: 'rgba(20,8,40,0.6)', border: '1px solid rgba(255,123,213,0.35)', boxShadow: '0 6px 20px rgba(120,40,160,.4)' }}>
                                 {np.song.albumPic
-                                    ? <TokenImg value={np.song.albumPic} className={`h-14 w-14 rounded-xl object-cover ${npPlaying ? 'animate-spin-slow' : ''}`} style={npPlaying ? { animation: 'spin 8s linear infinite' } : {}} alt="" />
+                                    ? <TokenImg value={np.song.albumPic} className="h-14 w-14 rounded-xl object-cover" style={npPlaying ? { animation: 'spin 8s linear infinite' } : {}} alt="" />
                                     : <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center"><MusicNotes size={22} weight="fill" className="text-white/80" /></div>}
                                 <div className="flex-1 min-w-0">
                                     <div className="text-[11px] text-pink-200/70 tracking-wide flex items-center gap-1"><MusicNotes size={9} weight="fill" /> NOW PLAYING · {np.charName} 点的</div>
@@ -3269,7 +3167,7 @@ const UploadModal: React.FC<{
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50" onClick={busy ? undefined : onClose}>
-            <div className="w-full max-w-md rounded-t-2xl p-4 max-h-[88vh] short-kb:max-h-full overflow-y-auto vr-reader-scroll" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+            <div className="w-full max-w-md rounded-t-2xl p-4 max-h-[88vh] overflow-y-auto vr-reader-scroll" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center mb-3">
                     <span className="text-[15px] font-bold text-white">上传小说</span>
                     {!busy && <button onClick={onClose} className="relative before:absolute before:-inset-[7px] before:content-[''] ml-auto p-1 text-indigo-300/60"><X size={18} /></button>}
@@ -3360,7 +3258,6 @@ const ChibiEditor: React.FC<{
     const [img, setImg] = useState<string>(existing?.img || '');
     const [state, setState] = useState<any>(existing?.state);
     const [scale, setScale] = useState<number>(existing?.scale ?? 1);
-    const [offsetY, setOffsetY] = useState<number>(existing?.offsetY ?? 0);
     const [flip, setFlip] = useState<boolean>(!!existing?.flip);
 
     const isSully = (char.name || '').toLowerCase().includes('sully');
@@ -3370,7 +3267,7 @@ const ChibiEditor: React.FC<{
     const onConfirm = (r: ChibiResult) => {
         setImg(r.transparentDataUrl);
         setState(r.state);
-        setScale(1); setOffsetY(0); setFlip(false);
+        setScale(1); setFlip(false);
         setCreating(false);
     };
 
@@ -3404,7 +3301,7 @@ const ChibiEditor: React.FC<{
 
                 <div className="relative rounded-xl h-48 overflow-hidden mb-3 flex items-end justify-center short:[zoom:0.55]" style={{ background: 'linear-gradient(180deg,#2a2350,#15132b)' }}>
                     <div className="absolute inset-0 opacity-50" style={{ backgroundImage: 'radial-gradient(1.5px 1.5px at 30% 30%, rgba(255,255,255,.5), transparent), radial-gradient(1.5px 1.5px at 70% 50%, rgba(200,220,255,.4), transparent)' }} />
-                    {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1}) translateY(${offsetY}px)`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
+                    {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1})`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
                     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-[50%]" style={{ width: 76, height: 17, background: 'radial-gradient(ellipse,rgba(0,0,0,.5),transparent)' }} />
                 </div>
 
@@ -3422,7 +3319,7 @@ const ChibiEditor: React.FC<{
                     </button>
                 </div>
 
-                <button onClick={() => { if (img) onSave({ img, state, scale, offsetY, flip }); }} disabled={!img}
+                <button onClick={() => { if (img) onSave({ img, state, scale, offsetY: 0, flip }); }} disabled={!img}
                     className="w-full rounded-xl py-2.5 text-[13px] font-bold text-white disabled:opacity-40" style={{ background: 'linear-gradient(120deg, rgba(150,168,255,.92), rgba(188,168,255,.85) 55%, rgba(150,212,204,.9))' }}>
                     保存形象{char.vrState?.enabled ? '' : ' 并接入'}
                 </button>
@@ -3442,13 +3339,12 @@ const UserChibiEditor: React.FC<{
     const [img, setImg] = useState<string>(existing?.img || '');
     const [state, setState] = useState<any>(existing?.state);
     const [scale, setScale] = useState<number>(existing?.scale ?? 1);
-    const [offsetY, setOffsetY] = useState<number>(existing?.offsetY ?? 0);
     const [flip, setFlip] = useState<boolean>(!!existing?.flip);
     const presets = existing?.state?.selected;
 
     const onConfirm = (r: ChibiResult) => {
         setImg(r.transparentDataUrl); setState(r.state);
-        setScale(1); setOffsetY(0); setFlip(false); setCreating(false);
+        setScale(1); setFlip(false); setCreating(false);
     };
 
     if (creating) {
@@ -3477,7 +3373,7 @@ const UserChibiEditor: React.FC<{
                 </div>
                 <p className="text-balance text-xs leading-relaxed text-indigo-300/80 mb-3">这个 Q 版小人就是「你」在彼方里的化身，会站在你挂着的房间里。</p>
                 <div className="relative rounded-xl h-48 overflow-hidden mb-3 flex items-end justify-center short:[zoom:0.55]" style={{ background: 'linear-gradient(180deg,#2a2350,#15132b)' }}>
-                    {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1}) translateY(${offsetY}px)`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
+                    {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1})`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
                     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-[50%]" style={{ width: 76, height: 17, background: 'radial-gradient(ellipse,rgba(0,0,0,.5),transparent)' }} />
                 </div>
                 <button onClick={() => setCreating(true)} className="w-full rounded-lg border border-indigo-300/40 py-2 mb-3 text-[12px] text-indigo-100 flex items-center justify-center gap-1.5 active:bg-white/5">
@@ -3492,7 +3388,7 @@ const UserChibiEditor: React.FC<{
                         <FlipHorizontal size={13} /> 水平翻转
                     </button>
                 </div>
-                <button onClick={() => { if (img) onSave({ img, state, scale, offsetY, flip }); }} disabled={!img}
+                <button onClick={() => { if (img) onSave({ img, state, scale, offsetY: 0, flip }); }} disabled={!img}
                     className="w-full rounded-xl py-2.5 text-[13px] font-bold text-white disabled:opacity-40" style={{ background: 'linear-gradient(120deg, rgba(150,168,255,.92), rgba(188,168,255,.85) 55%, rgba(150,212,204,.9))' }}>
                     保存形象
                 </button>
@@ -3784,12 +3680,10 @@ const SettingsView: React.FC<{
 
 // ============ 彼方 · API 设置 + 调用记录 ============
 const VRApiSettings: React.FC<{
-    apiPresets: ApiPreset[];
     chatApi: APIConfig;
     addToast?: (m: string, t?: any) => void;
     characters: CharacterProfile[];
-    onChange?: (cfg: APIConfig | null) => void;
-}> = ({ chatApi, addToast, characters, onChange }) => {
+}> = ({ chatApi, addToast, characters }) => {
     const [rawSlot, setRawSlot] = useState<DialogueApiConfig | null>(null);
     const [log, setLog] = useState<VRApiCall[]>([]);
     const [snapshot, setSnapshot] = useState<string | null>(null);   // 排障快照正文
@@ -3844,7 +3738,6 @@ const VRApiSettings: React.FC<{
                     onCommit={async (next) => {
                         setRawSlot(next ?? null);
                         await setVRApi((next as APIConfig) ?? null);
-                        onChange?.(next ? (resolveEffectiveSlot(next) as APIConfig) : null);
                     }}
                     followButtonLabel="跟随角色与全局设置"
                     helperText="彼方角色活动较频繁，可单独绑定低价预设或填写独立接口；未配置时角色活动跟随『角色独立 API → 全局主 API』，系统任务使用全局主 API。"
@@ -3928,7 +3821,6 @@ const VRStyleTag: React.FC = () => (
         @keyframes vrdance { 0%{transform:translateY(0) rotate(-5deg)} 25%{transform:translateY(-9px) rotate(3deg)} 50%{transform:translateY(0) rotate(5deg)} 75%{transform:translateY(-9px) rotate(-3deg)} 100%{transform:translateY(0) rotate(-5deg)} }
         @keyframes vraurora { 0%,100%{transform:translate(0,0) scale(1);opacity:.75} 50%{transform:translate(6%,4%) scale(1.14);opacity:1} }
         @keyframes vrtwinkle { 0%,100%{opacity:.5} 50%{opacity:.85} }
-        @keyframes sarquest { 0%,100%{transform:translate(-50%,0)} 50%{transform:translate(-50%,-6px)} }
         /* 信号坠落处 · 电子卫星轨道（纯 transform/opacity，GPU 合成，手机友好） */
         @keyframes sigorbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes sigpulse { 0%,100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.12); opacity: 1; } }

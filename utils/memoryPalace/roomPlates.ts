@@ -36,7 +36,6 @@ import { safeFetchJson } from '../safeApi';
 import { withMemoryLlmParams } from './requestParams';
 import { describeOutputLimit } from '../outputLimit';
 import { isStillBusy } from '../requestFailure';
-import { throwIfAborted } from '../abortSignal';
 import { runExclusive } from '../webLock';
 import { getLocalDateKey } from '../localDate';
 import { isExplicitEmptyArray } from './jsonUtils';
@@ -53,8 +52,6 @@ import {
 // 提示词拼装、回复解析、合并语义在 roomPlateCore，这里是「读库 → 调用 → 落库」的编排。
 export {
     isPlateRoom,
-    parseSubmissionLine,
-    violatesBedroomRule,
 } from './roomPlateCore';
 export type { PlateLLMItem, PlateMaterial } from './roomPlateCore';
 import type { PlateLLMItem, PlateMaterial } from './roomPlateCore';
@@ -301,7 +298,7 @@ async function consolidatePlatesUnlocked(
 
     if (beforeWrite) {
         if (!(await beforeWrite())) throw new Error('整理期间有记忆被删除或修改');
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
     }
 
     const updated = await writePlateItems(charId, items, snapshot, snapshotAt);
@@ -502,25 +499,10 @@ export function collectBootstrapNodes(
     return { nodes: dropped > 0 ? candidates.slice(dropped) : candidates, dropped };
 }
 
-export function collectBootstrapLines(
-    nodes: MemoryNode[],
-    room: PlateRoom,
-    maxLines: number = BOOTSTRAP_MAX_LINES_PER_ROOM,
-): { lines: string[]; dropped: number } {
-    const { nodes: kept, dropped } = collectBootstrapNodes(nodes, room, maxLines);
-    return {
-        lines: kept.map(n => n.content.replace(/\s+/g, ' ').trim().slice(0, MATERIAL_LINE_MAX_CHARS)),
-        dropped,
-    };
-}
-
 /**
  * 从历史记忆回填门牌：把四个门牌房间的全部积压分批过整理 LLM。
  *
- * 触发方式：
- *   - 自动：消化尾声发现"门牌全空但历史可观"时跑一次（批数受 maxBatches 限制，
- *     控制后台成本；没扫完的部分等手动触发补完）
- *   - 手动：记忆宫殿 App「从历史记忆重建门牌」按钮（全量批次 + 进度回调）
+ * 触发方式：记忆宫殿 App「整理历史记忆到门牌」按钮（批数受 maxBatches 限制，没扫完的下次接着跑）
  *
  * 幂等性：合并语义天然幂等——重复回填同样的历史，条目被去重/合并而非翻倍。
  *
@@ -534,8 +516,6 @@ export async function bootstrapPlatesFromHistory(
     llmConfig: LightLLMConfig,
     options: {
         maxBatches?: number;
-        /** 历史总行数低于此值直接跳过（常规整理足以覆盖小历史，不值得跑回填） */
-        minLines?: number;
         /** 断点续传：从第几批开始（0 起）。历史近似 append-only + 稳定排序，批次边界跨次稳定 */
         startBatch?: number;
         /** 之前失败、还没补上的批次号，排在 startBatch 之前重试 */
@@ -567,7 +547,7 @@ export async function bootstrapPlatesFromHistory(
         byRoom.set(room, kept);
         totalLines += kept.length;
     }
-    if (totalLines === 0 || totalLines < (options.minLines ?? 0)) {
+    if (totalLines === 0) {
         return { updated: [], batches: 0, totalLines, neededBatches: 0, nextBatch: 0, failures: [], failedBatches: [], complete: false };
     }
 
@@ -654,22 +634,6 @@ export function setBootstrapResume(charId: string, nextBatch: number, failedBatc
 }
 export function clearBootstrapResume(charId: string): void {
     try { localStorage.removeItem(BOOTSTRAP_PROGRESS_KEY(charId)); } catch {}
-}
-
-/** 门牌是否全空（自动回填的触发判据之一） */
-export async function arePlatesEmpty(charId: string): Promise<boolean> {
-    const plates = await RoomPlateDB.getByCharId(charId);
-    return plates.every(p => p.entries.length === 0);
-}
-
-// 回填完成标记：防"LLM 判定无可立牌"时每次消化都重扫历史的成本循环。
-// 自动路径查/设；手动全量回填完成后也设（并可无视它强制重跑）。
-const BOOTSTRAP_FLAG_KEY = (charId: string) => `mp_plateBootstrapped_${charId}`;
-export function isPlateBootstrapDone(charId: string): boolean {
-    try { return !!localStorage.getItem(BOOTSTRAP_FLAG_KEY(charId)); } catch { return false; }
-}
-export function markPlateBootstrapDone(charId: string): void {
-    try { localStorage.setItem(BOOTSTRAP_FLAG_KEY(charId), String(Date.now())); } catch {}
 }
 
 // ─── 注入：格式化为常驻 System Prompt 段落 ───────────

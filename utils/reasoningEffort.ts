@@ -6,6 +6,7 @@
  */
 import { isAnthropicEndpoint } from './llmEndpoint';
 import { isAdaptiveThinkingClaude } from './thinkingCompat';
+import { effortBlockedByTools } from './thinkingGate';
 
 /** 从低到高；不在这里面的值（含「自动」）一律按没设处理。 */
 export const REASONING_EFFORTS = ['min', 'low', 'medium', 'high', 'max'] as const;
@@ -135,16 +136,17 @@ export function reasoningFields(value: unknown, input: {
   };
 }
 
-/** 给一份拼好的 Chat Completions 请求体加上强度字段。带工具的请求不加。 */
+/** 给一份拼好的 Chat Completions 请求体加上强度字段。带工具时加不加见 effortBlockedByTools。 */
 export function withReasoningEffort<T extends Record<string, any>>(
   body: T,
   api: { baseUrl: string; reasoningEffort?: unknown },
 ): T {
+  const model = String(body.model ?? '');
   const fields = reasoningFields(api.reasoningEffort, {
-    model: String(body.model ?? ''),
+    model,
     baseUrl: api.baseUrl,
     maxTokens: body.max_tokens ?? 8000,
-    blockedByTools: !!body.tools?.length,
+    blockedByTools: effortBlockedByTools({ model, toolModeActive: !!body.tools?.length }),
   });
   if (!fields) return body;
   const next: Record<string, any> = { ...body, ...fields.body };

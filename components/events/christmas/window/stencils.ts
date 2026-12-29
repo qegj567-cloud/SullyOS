@@ -65,9 +65,6 @@ function samples(d:string) {
 type Part = {color:Color; points:XY[]};
 export type Asset = {
     groups:Part[];
-    entry:XY;
-    exit:XY;
-    bounds:{left:number;right:number;top:number;bottom:number};
     accessories:readonly Motif[];
     scale:[number,number];
 };
@@ -81,11 +78,8 @@ export function asset(name:Motif):Asset {
         const color=inks[n===0?1:n===1?2:4];
         for(const d of part.split(/(?=M)/).filter(Boolean)) groups.push({color,points:samples(d)});
     });
-    const points=groups.flatMap(g=>g.points);
-    const xx=points.map(p=>p.x), yy=points.map(p=>p.y);
     const result:Asset = {
-        groups, entry:points[0], exit:points[points.length-1],
-        bounds:{left:Math.min(...xx),right:Math.max(...xx),top:Math.min(...yy),bottom:Math.max(...yy)},
+        groups,
         accessories:name==='小屋'||name==='圣诞树' ? ['雪花','铃铛'] :
             name==='咖啡杯'||name==='热可可' ? ['姜饼人','甜甜圈'] : ['流星','雪花'],
         scale:[.12,.46],

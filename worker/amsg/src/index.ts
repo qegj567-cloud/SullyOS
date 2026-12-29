@@ -72,7 +72,6 @@ import { AMSG_BUNDLE_VERSION } from '../../../utils/amsgBundleVersion';
 // 「上一次推送被判订阅失效」的形状，跟前端体检共用一个类型定义（那份是零依赖纯叶子；
 // 往里加任何浏览器依赖都会连累这个 bundle）。这里只产出事实，红绿灯和文案归前端。
 import type { AmsgPushGoneFailure } from '../../../utils/amsgDiagnostics';
-import type { UserProfile } from '../../../types';
 import { AMSG_JOB_NAMESPACE, AMSG_JOB_TTL_DAYS, classifyTaskRow } from '../../../utils/amsgTaskKinds';
 import {
   FIRE_KIND_HANDLERS,
@@ -218,8 +217,7 @@ import {
 } from '../../../utils/agenticToolFeedback';
 import { setProxyWorkerUrlOverride } from '../../../utils/proxyWorker';
 import { XhsMcpClient } from '../../../utils/xhsMcpClient';
-// type-only：编译期擦除，classifier 的实现不会因为这行被拉进 bundle。
-import { DATA_TOOL_NAMES, type ToolCall } from './classifier';
+import { DATA_TOOL_NAMES } from './classifier';
 import {
   appendFinalRoundNotice,
   classifyNativeToolCalls,
@@ -336,7 +334,7 @@ interface FireCtx {
     /** 上游的分钟级重试已经排到第几轮，第一轮是 0。 */
     retryCount?: number;
     metadata?: Record<string, unknown>;
-    taskInput?: { firePack?: unknown; packedFirePack?: unknown; firePackRef?: unknown; firePackUpdatedAt?: unknown } | null;
+    taskInput?: { firePackRef?: unknown; firePackUpdatedAt?: unknown } | null;
     /**
      * 凭据引用（`{ <用途>: <cred_id> }`）。聊天那一路由上游自己解析后直接喂给 LLM，
      * 宿主碰不到也不必碰；这里只用得上别的用途——现在只有 `emotion`（情绪评估的副 API）。
@@ -359,9 +357,9 @@ interface FireCtx {
    */
   readState: (namespace: string, options?: { key?: string; keys?: string[] }) => Promise<Array<{ key: string; value: string }>>;
   /** 与每轮 sessionCtx 上那个是同一套写口（到点跳过时用它留一句原因）。 */
-  writeState?: WriteState;
+  writeState: WriteState;
   /** 与每轮 sessionCtx 上那个是同一个出口（到点跳过时用它把「这次没发」送回客户端）。 */
-  emitResult?: EmitResult;
+  emitResult: EmitResult;
   storeAttachment?: StoreAttachment;
   listTasks?: (options: { status: 'pending'; limit: number; offset: number; includeMetadata: true }) => Promise<{
     tasks: Array<{ uuid: string; charId?: string; clientTaskId?: string; status?: string; nextSendAt?: string; recurrenceType?: string; messageType?: string; messageSubtype?: string; metadata?: Record<string, unknown>; createdAt?: string }>;
@@ -446,18 +444,18 @@ interface SessionCtx {
   metadata: Record<string, unknown>;
   scratch?: Record<string, unknown>;
   readState: (namespace: string, options?: { key: string }) => Promise<Array<{ key: string; value: string }>>;
-  writeState?: WriteState;
-  storeAttachment?: StoreAttachment;
-  scheduleTask?: ScheduleTask;
-  cancelTask?: CancelTask;
-  renewTask?: RenewTask;
+  writeState: WriteState;
+  storeAttachment: StoreAttachment;
+  scheduleTask: ScheduleTask;
+  cancelTask: CancelTask;
+  renewTask: RenewTask;
   /**
    * 往客户端送一条**不是聊天内容**的结果（amsg-server 2.6.0-next.21+）。
    * 一条结果落进 message_outbox（到达的保证：客户端下次 `GET /outbox?since=` 一定
    * 拿得到），并按通知策略决定要不要顺带发一条 Web Push（及时性）。
-   * `resultKind` 是唯一必填字段，其余形状由宿主定。老部署上整个方法不存在。
+   * `resultKind` 是唯一必填字段，其余形状由宿主定。
    */
-  emitResult?: (payload: Record<string, unknown>) => Promise<{ messageId: string; pushed: boolean }>;
+  emitResult: (payload: Record<string, unknown>) => Promise<{ messageId: string; pushed: boolean }>;
   /** 本次 fire 的第几轮 LLM（0-based）。最后一轮不再放行工具请求，预算在 scratch.fire。 */
   iteration?: number;
   /** 任务行 id；没有任务行的 in-server instant 路径为 null。 */
@@ -475,7 +473,7 @@ interface FireStash {
   thinkingChainEnabled?: boolean;
   actionResultCommitted?: boolean;
   firePack?: AmsgFirePack;
-  writeState?: WriteState;
+  writeState: WriteState;
   scheduledTaskInput?: Record<string, unknown>;
   allowedToolNames?: Set<string>;
   session: FireSessionState;
@@ -576,8 +574,6 @@ interface FireStash {
   tz: AmsgTzRef;
   /** 任务行 uuid（skip 留痕要对上是哪一条；拿不到为 null）。 */
   taskUuid: string | null;
-  /** 任务行 id（字符串化）；日志与自排任务的 metadata 用。 */
-  taskRowId: string | null;
   /** 客户端给这条任务起的归属键，self_log 的条目 id 用它。 */
   clientTaskId: string;
   /**
@@ -698,7 +694,6 @@ const buildToolCtx = (
   return {
     toolCtx: {
       char,
-      userProfile: {} as UserProfile,
       // AmsgToolConfig 的凭据字段就是 AgenticToolRealtimeConfig，结构化直接满足——
       // 不用逐字段抄一遍再强转，那样 buildToolConfig 加字段这里不会报错。
       realtimeConfig: config,
@@ -917,11 +912,10 @@ export const offloadOversizedPush = async (
  * best-effort：写不进去不能连累这次 skip 本身——闸该拦还是要拦，少一句解释而已。
  */
 const writeLastSkip = async (
-  writeState: WriteState | undefined,
+  writeState: WriteState,
   charId: string,
   skip: AmsgLastSkip,
 ): Promise<void> => {
-  if (typeof writeState !== 'function') return;
   try {
     await writeState(amsgStateNamespace(charId), [
       { key: AMSG_LAST_SKIP_KEY, value: JSON.stringify(skip) },
@@ -958,7 +952,7 @@ const hasPartialStashUsage = (
  * 客户端上线拉到后给角色留一条回执。best-effort：送不出去只是角色少知道一件事。
  */
 const emitFireSkip = async (
-  emitResult: EmitResult | undefined,
+  emitResult: EmitResult,
   args: {
     charId: string;
     taskUuid: string | null | undefined;
@@ -969,7 +963,7 @@ const emitFireSkip = async (
     proactiveKind?: AmsgProactiveKind;
   },
 ): Promise<void> => {
-  if (!args.taskUuid || (!shouldReportFireSkip(args.reason) && !args.usage) || typeof emitResult !== 'function') return;
+  if (!args.taskUuid || (!shouldReportFireSkip(args.reason) && !args.usage)) return;
   try {
     await emitResult({
       ...buildFireSkipResult({ ...args, taskUuid: args.taskUuid }),
@@ -1123,8 +1117,7 @@ const instantErrorNotificationBody = (reason: string, outputLimit?: boolean): st
  * 跟弹不弹横幅互不影响。发不出去只 warn——客户端 60s 点名读 chat_fail 的兜底路径原样
  * 保留，这条 push 只是把感知从分钟级提到秒级。
  *
- * 订阅行是加密存的（encryptForStorage 的 iv:authTag:data 格式）；个别老部署可能存的是
- * 明文 JSON，解密失败时按明文再试一次，都不行才放弃。
+ * 订阅行是加密存的（encryptForStorage 的 iv:authTag:data 格式）。
  */
 const sendInstantErrorPush = async (args: {
   charId: string;
@@ -1147,13 +1140,8 @@ const sendInstantErrorPush = async (args: {
     const stored = row?.subscription;
     const userId = row?.user_id;
     if (typeof stored !== 'string' || !stored || typeof userId !== 'string' || !userId) return;
-    let subscription: unknown;
-    try {
-      const userKey = await deriveUserEncryptionKey(userId, deps.masterKey);
-      subscription = JSON.parse(await decryptFromStorage(stored, userKey));
-    } catch {
-      subscription = JSON.parse(stored);
-    }
+    const userKey = await deriveUserEncryptionKey(userId, deps.masterKey);
+    const subscription: unknown = JSON.parse(await decryptFromStorage(stored, userKey));
     const payload = {
       messageKind: 'error',
       messageType: 'instant',
@@ -1214,7 +1202,7 @@ export const amsgFireSettled = async (
      * 老版本上没有——那样每日计数里就只有「发了几次」，没有「调了几次模型」。
      */
     llmCalls?: unknown;
-    emitResult?: EmitResult;
+    emitResult: EmitResult;
     /**
      * 这一批有没有整批落进服务端收件箱（上游 amsg-server 新版才报）。落进去了就说明内容
      * 已经定了：推送这一跳就算没成，上游重试时只会原样补推、不会重新生成，客户端上线
@@ -1266,7 +1254,7 @@ export const amsgFireSettled = async (
         ...(typeof status === 'number' ? { status } : {}),
       }));
     }
-    if (calls.length && info.emitResult) {
+    if (calls.length) {
       try {
         await info.emitResult({ resultKind: INSTANT_API_CALLS_RESULT_KIND, charId: stash.charId,
           charName: stash.toolCtx.char.name, taskUuid: stash.taskUuid, calls, notification: { show: false } });
@@ -1461,7 +1449,7 @@ export const amsgStaleSkip = async (
     skippedCount: number;
     nextSendAt: string | null;
     writeState: WriteState;
-    emitResult?: EmitResult;
+    emitResult: EmitResult;
   },
 ): Promise<void> => {
   const meta = (info.metadata ?? {}) as Record<string, unknown>;
@@ -1662,16 +1650,11 @@ const selfScheduleBusyTimes = (stash: FireStash, nowMs: number, excludeUuid?: st
  */
 export const runFireScheduleTool = async (
   stash: FireStash,
-  scheduleTask: ScheduleTask | undefined,
+  scheduleTask: ScheduleTask,
   args: Record<string, unknown>,
   nowMs: number,
 ): Promise<Record<string, unknown>> => {
   if (stash.selfScheduleAllowed === false) return { ok: false, reason: 'schedule_disabled', message: '用户已关闭自主排程。' };
-  if (typeof scheduleTask !== 'function') {
-    // 老 worker 部署（amsg-server < 2.6.0-next.9）没有这个口子。设置页的版本门槛会提示
-    // 重新粘贴，这里只需要让角色别以为排上了。
-    return { ok: false, reason: 'not_supported', message: '当前后台版本还不支持给自己排后续，这次就把话说完吧。' };
-  }
   // 连发上限·排程闸（用户主权）：已经算进额度的（口径见 countCommittedSelfSends）加上
   // 这条会超就打回。到点兜底闸（onBeforeFire）是它的另一半——先排满再触发的在那边拦。
   //
@@ -1744,18 +1727,13 @@ export const runFireScheduleTool = async (
     if (stash.firePack && !stash.scheduledTaskInput) {
       const { chat: _chat, ...scheduledPack } = stash.firePack;
       const packedFirePack = await packStateValue(JSON.stringify(scheduledPack));
-      if (stash.writeState) {
-        const key = crypto.randomUUID();
-        const written = await stash.writeState(INSTANT_INPUT_NAMESPACE, [{
-          key, value: JSON.stringify({ v: 1, charId: stash.charId, packedFirePack }),
-          owner: { type: 'character', id: stash.charId }, kind: 'instant-input', updatedAt: nowMs,
-        }]);
-        if (written.upserted !== 1) throw new Error('后续任务的输入未能保存');
-        stash.scheduledTaskInput = { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key } };
-      } else {
-        // 旧 SDK 没有写状态入口时保留压缩后的小包，正常部署始终使用独立引用。
-        stash.scheduledTaskInput = { packedFirePack };
-      }
+      const key = crypto.randomUUID();
+      const written = await stash.writeState(INSTANT_INPUT_NAMESPACE, [{
+        key, value: JSON.stringify({ v: 1, charId: stash.charId, packedFirePack }),
+        owner: { type: 'character', id: stash.charId }, kind: 'instant-input', updatedAt: nowMs,
+      }]);
+      if (written.upserted !== 1) throw new Error('后续任务的输入未能保存');
+      stash.scheduledTaskInput = { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key } };
     }
     result = await scheduleTask({
       firstSendTime: parsed.sendAt,
@@ -1876,14 +1854,11 @@ const patchSelfLogTask = (
  */
 export const runFireCancelTool = async (
   stash: FireStash,
-  cancelTask: CancelTask | undefined,
+  cancelTask: CancelTask,
   args: Record<string, unknown>,
   nowMs: number,
 ): Promise<Record<string, unknown>> => {
   if (stash.selfScheduleAllowed === false) return { ok: false, reason: 'schedule_disabled', message: '用户已关闭自主排程。' };
-  if (typeof cancelTask !== 'function') {
-    return { ok: false, reason: 'not_supported', message: '当前后台版本还不支持取消任务，先当它会照常响，把要说的话说清楚。' };
-  }
   const resolved = resolveFireTargetTask(liveTaskView(stash), args.task_id, nowMs, stash.tz);
   if ('ok' in resolved) return resolved as unknown as Record<string, unknown>;
   const target = resolved.task;
@@ -1916,14 +1891,11 @@ export const runFireCancelTool = async (
  */
 export const runFireRenewTool = async (
   stash: FireStash,
-  fireCtx: { renewTask?: RenewTask; scheduleTask?: ScheduleTask },
+  fireCtx: { renewTask: RenewTask; scheduleTask: ScheduleTask },
   args: Record<string, unknown>,
   nowMs: number,
 ): Promise<Record<string, unknown>> => {
   if (stash.selfScheduleAllowed === false) return { ok: false, reason: 'schedule_disabled', message: '用户已关闭自主排程。' };
-  if (typeof fireCtx.renewTask !== 'function') {
-    return { ok: false, reason: 'not_supported', message: '当前后台版本还不支持改期，要么取消重排，要么先当它会照常响。' };
-  }
   const resolved = resolveFireTargetTask(liveTaskView(stash), args.task_id, nowMs, stash.tz);
   if ('ok' in resolved) return resolved as unknown as Record<string, unknown>;
   const target = resolved.task;
@@ -2083,22 +2055,13 @@ export const amsgHooks = {
     // 不拦 throw；挂 stash 之后的失败会被收尾那份用最后一跳的原因覆盖，语义不变。
     const fail = (reason: string, extra?: Record<string, unknown>) => {
       ctx.throwIfCancelled?.();
-      if (instant && instantInputKey && typeof ctx.writeState === 'function') {
+      if (instant && instantInputKey) {
         const keyToDelete = instantInputKey;
         instantInputKey = null;
         void ctx.writeState(INSTANT_INPUT_NAMESPACE, [{ key: keyToDelete, value: null }]).catch(() => {});
       }
       if (instant && typeof ctx.task.uuid === 'string' && ctx.task.uuid) {
-        // writeState 在老版本上游的 FireCtx 上可能不存在——那就退回没有留痕的老行为。
-        if (typeof ctx.writeState === 'function') {
-          void writeChatFail(ctx.writeState, charId, {
-            uuid: ctx.task.uuid,
-            reason,
-            retryCount: typeof (ctx.task as { retry_count?: unknown }).retry_count === 'number'
-              ? (ctx.task as { retry_count: number }).retry_count
-              : 0,
-          });
-        }
+        void writeChatFail(ctx.writeState, charId, { uuid: ctx.task.uuid, reason, retryCount: 0 });
         // fireStateError 一律 permanent：上游一跳就把任务行标 failed（终态），而这批失败
         // 都发生在挂 stash 之前——收尾那份（amsgFireSettled）因读不到 stash 提前走人，
         // 一条通知都发不出，用户会对着「正在输入…」干等到超时。终态失败的 error push
@@ -2248,8 +2211,6 @@ export const amsgHooks = {
     let boundJson = '';
     // 定时任务只在没有有效共享快照时读兜底输入；输入的 TTL 不限制长期循环任务寿命。
     if (instant || !sharedPack) {
-      boundJson = input?.firePack ? JSON.stringify(input.firePack) : '';
-      if (typeof input?.packedFirePack === 'string') boundJson = await unpackOrFail('taskInput', input.packedFirePack);
       if (input?.firePackRef !== undefined) {
         const ref = parseInstantInputRef(input.firePackRef);
         if (!ref) throw fail('即时输入引用格式无效');
@@ -2266,7 +2227,7 @@ export const amsgHooks = {
     // 即时任务只读自己的输入；定时任务优先最新共享快照，首次离线自排以绑定模板兜底。
     const pack = instant ? boundPack ?? sharedPack : sharedPack ?? boundPack;
     if (!pack) throw fail(`fire_pack 解析失败：${describeFirePackVersion(boundJson || sharedJson)}`);
-    if (instant && boundPack && (!packRow || sharedPack) && ctx.writeState && !charRows.some(row => row.key === stoppedReplyKey(ctx.task.uuid || ''))) {
+    if (instant && boundPack && (!packRow || sharedPack) && !charRows.some(row => row.key === stoppedReplyKey(ctx.task.uuid || ''))) {
       const inputStamp = typeof input?.firePackUpdatedAt === 'number' ? input.firePackUpdatedAt : boundPack.builtAt;
       if (!sharedPack || sharedPack.builtAt <= boundPack.builtAt) {
         const { chat: _boundChat, ...scheduledPack } = boundPack;
@@ -2461,7 +2422,7 @@ export const amsgHooks = {
     // 连发记录（entries）只在用户开口时清零；tasks 只按客户端明确带回的 UUID 去重。
     // 仅换了模板不能证明排程已经认领，见 reconcileSelfLogWithPack。
     if (instant && ctx.task.uuid && charRows.some(row => row.key === stoppedReplyKey(ctx.task.uuid!))) {
-      if (instantInputKey && typeof ctx.writeState === 'function') {
+      if (instantInputKey) {
         const keyToDelete = instantInputKey;
         instantInputKey = null;
         await ctx.writeState(INSTANT_INPUT_NAMESPACE, [{ key: keyToDelete, value: null }]).catch(() => {});
@@ -2676,7 +2637,6 @@ export const amsgHooks = {
       charId,
       tz,
       taskUuid: typeof ctx.task.uuid === 'string' ? ctx.task.uuid : null,
-      taskRowId: ctx.task.id != null ? String(ctx.task.id) : null,
       clientTaskId,
       selfLogTexts: null,
       // 跟下面 renderFirePack 填「你此刻在听」用的是同一个时刻、同一份 scene、同一个种子
@@ -3188,7 +3148,6 @@ export const amsgHooks = {
 
     if (decision.decision === 'skip-push' && decision.sideEffects) {
       // 没有聊天正文仍可能有有效卡片/动作。可靠落账后再让任务消费；失败抛出走原重试链。
-      if (typeof ctx.emitResult !== 'function') throw new Error('AMSG2_RESULT_UNSUPPORTED: 请更新 Worker 以接收动作结果');
       const sideEffectUsage = readStashUsage(stash);
       const metadata = {
         ...stripSarSnapshot(stripEmotionEvalSpec(ctx.metadata)),
@@ -3237,37 +3196,27 @@ export const amsgHooks = {
       // 这一轮没有正文，所以整条不发；但角色顺手改的日程要送到客户端去，不然它下一次
       // 读到的还是那条旧安排（见 agentic.ts 里 skip-push 那处注释）。走 emitResult：
       // 落服务端收件箱，客户端下次拉 outbox 一定拿得到，不用为它硬发一条空推送。
-      //
-      // 老部署上 emitResult 整个方法不存在（amsg-server 2.6.0-next.21 才有），那种情况
-      // 只留一行日志——没有这条通道时，丢掉仍然比发一条空白横幅强。
       if (decision.scheduleChanges?.length) {
-        if (typeof ctx.emitResult === 'function') {
-          try {
-            await ctx.emitResult({
-              ...buildScheduleChangeResult({
-                charId: stash.charId,
-                // 说出口的时刻用真实的此刻：模型刚照着本次 fire 的那个钟写完这批改动，
-                // 客户端也该照着同一个钟判「隔天了没有」。名义时刻 occurrenceMs 在这里
-                // 不能用——cron 延迟或者重试梯子把 23:50 的任务拖到 00:05 才跑时，两者
-                // 会分处两个日历日，整批改动会被客户端的隔天闸白白丢掉。取值跟同一段里的
-                // skippedAt、以及 self_log 的 entry.at 一致（fire ctx 上那个 now 只在
-                // onBeforeFire 里拿得到，每轮的 sessionCtx 没有这个字段）。
-                spokenAt: Date.now(),
-                directives: decision.scheduleChanges,
-              }),
-              // 角色一个字都没说，这一轮本来就不该惊动用户。show:false 的 payload 上游
-              // 只落收件箱、不发推送——既不会弹出一条空白横幅，也不占推送配额（订阅是
-              // 按 userVisibleOnly 建的，收了不弹浏览器要记账）。
-              notification: { show: false },
-            });
-          } catch (error) {
-            console.warn('[amsg:schedule-change] 日程改动没能送出去（这一轮的改动丢了）', error);
-          }
-        } else {
-          console.warn('[amsg:schedule-change] 这台 Worker 还没有 emitResult，日程改动没处送', {
-            sessionId: ctx.sessionId,
-            changes: decision.scheduleChanges.length,
+        try {
+          await ctx.emitResult({
+            ...buildScheduleChangeResult({
+              charId: stash.charId,
+              // 说出口的时刻用真实的此刻：模型刚照着本次 fire 的那个钟写完这批改动，
+              // 客户端也该照着同一个钟判「隔天了没有」。名义时刻 occurrenceMs 在这里
+              // 不能用——cron 延迟或者重试梯子把 23:50 的任务拖到 00:05 才跑时，两者
+              // 会分处两个日历日，整批改动会被客户端的隔天闸白白丢掉。取值跟同一段里的
+              // skippedAt、以及 self_log 的 entry.at 一致（fire ctx 上那个 now 只在
+              // onBeforeFire 里拿得到，每轮的 sessionCtx 没有这个字段）。
+              spokenAt: Date.now(),
+              directives: decision.scheduleChanges,
+            }),
+            // 角色一个字都没说，这一轮本来就不该惊动用户。show:false 的 payload 上游
+            // 只落收件箱、不发推送——既不会弹出一条空白横幅，也不占推送配额（订阅是
+            // 按 userVisibleOnly 建的，收了不弹浏览器要记账）。
+            notification: { show: false },
           });
+        } catch (error) {
+          console.warn('[amsg:schedule-change] 日程改动没能送出去（这一轮的改动丢了）', error);
         }
       }
       // ⑤ 没发出去也留痕：模型返回空/纯拒答、或者只做了副作用没说话时，上游把任务
@@ -3300,7 +3249,7 @@ export const amsgHooks = {
       // 即时对话被 skip：一次性行会被上游当成功消费删掉，客户端点名只能看到「行没了、
       // outbox 也空」，落下的说明是「回复没能取回」——把「没生成出来」说成了「取不回」。
       // 也写一份 chat_fail（认 uuid），客户端 gone 分支读回后能照实说「模型这轮没说话」。
-      if (stash.instant && stash.taskUuid && ctx.writeState) {
+      if (stash.instant && stash.taskUuid) {
         await writeChatFail(ctx.writeState, stash.charId, {
           uuid: stash.taskUuid,
           reason: decision.reason,
@@ -3854,17 +3803,17 @@ type CfScheduledEvent = { scheduledTime: number; cron: string };
 type SchemaProbe = Awaited<ReturnType<typeof upstream.getSchemaVersion>> | null;
 
 /**
- * schema 自查查不动时的归类代号。**只有这四个字面量会进 /debug 回执**，异常原文一个
+ * schema 自查查不动时的归类代号。**只有这三个字面量会进 /debug 回执**，异常原文一个
  * 字都不带——那上面可能挂着 SQL 片段，而这个端点是不设防的。
  *
- * 分这几档是因为用户该做的事完全不同：`unsupported` 点一下「更新 Worker」就好，
- * `denied` 是后端自己的毛病、点什么都没用，`timeout` 再体检一次多半就过了。
+ * 分这几档是因为用户该做的事完全不同：`denied` 是后端自己的毛病、点什么都没用，
+ * `timeout` 再体检一次多半就过了。
  * 混成一句「查不了」的话，界面只能说一句谁都用不上的废话。
  */
-export type AmsgSchemaProbeError = 'unsupported' | 'denied' | 'timeout' | 'other';
+export type AmsgSchemaProbeError = 'denied' | 'timeout' | 'other';
 
 /**
- * 把 schema 自查抛出来的异常归到上面四档里。
+ * 把 schema 自查抛出来的异常归到上面三档里。
  *
  * `denied` 排在最前面，因为它的特征串最硬（D1 的授权器只会报这一种）。2026-08-09
  * 真机上撞到的就是它：新建的 D1 库里自带一张 Cloudflare 内部表 `_cf_KV`，上游遍历
@@ -3874,8 +3823,6 @@ export const classifySchemaProbeError = (error: unknown): AmsgSchemaProbeError =
   const message = error instanceof Error ? error.message : String(error ?? '');
   const name = error instanceof Error ? error.name : '';
   if (/SQLITE_AUTH/i.test(message) || /not authorized/i.test(message)) return 'denied';
-  // 老 bundle 里压根没有 getSchemaVersion，或者适配器没实现 describeSchema。
-  if (/is not a function/i.test(message) || /不支持 schema 自查/.test(message)) return 'unsupported';
   if (name === 'AbortError' || name === 'TimeoutError' || /timed? ?out/i.test(message)) return 'timeout';
   return 'other';
 };
@@ -4188,13 +4135,12 @@ export default {
       // 刻意不校验 X-Client-Token：worker 配了口令而前端没填正是要诊断的情形之一，
       // 校验了就查不出来。作为交换，这里只回「配没配」，不回任何值。
       //
-      // 三个能力标志，各答各的问题，前端全都要：
+      // 两个标志，各答各的问题，前端全都要：
       //
-      //   instantChat  这份代码里有没有 /instant-chat 这条路由。老 bundle 没有这个字段。
       //   instantTick  起跳器（INSTANT_TICK 绑定）接上了没有——**即时对话真正能不能用**看它。
       //   workerVersion 这份 bundle 自己的版本，跟前端编译进去的同一个常量比，不一样就该更新。
       //
-      // 为什么「有路由」和「能用」得分开报：自更新是由**用户当前那台 Worker 上的旧代码**
+      // 为什么「版本对上了」和「能用」得分开报：自更新是由**用户当前那台 Worker 上的旧代码**
       // 执行的，而旧代码不认识 Durable Object，所以它传上去的新 bundle 是不带 INSTANT_TICK
       // 绑定的——代码是新的、版本号也对上了，`/instant-chat` 却只能回 503。这中间态没有
       // 单独的信号的话，前端会一边说「已经是最新版」一边发一条挂一条。再点一次更新（这次
@@ -4206,7 +4152,6 @@ export default {
         success: true,
         data: {
           ...inspectWorkerEnv(env),
-          instantChat: true,
           anthropicMessages: true,
           instantTick: !!env.INSTANT_TICK,
           // 这份代码认不认识「后台任务」（metadata.amsgKind → handler，见 fireKinds.ts）。
@@ -4229,7 +4174,6 @@ export default {
           // 这份代码认不认识用药和饮水提醒（metadata.amsgLifeReminder，见 lifeReminderFire.ts）。
           // 前端据此决定能不能开提醒；报的是这份代码有没有，不是版本号。
           lifeReminder: true,
-          thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,
           // 自动更新：有没有这个能力（配没配 CF_API_TOKEN，不回值）+ 最近一次检查的结果。
@@ -4462,13 +4406,8 @@ export default {
             error: { code: 'SUBSCRIPTION_NOT_FOUND', message: '云端尚未登记推送订阅，请先保存或登记推送配置。' },
           });
         }
-        let subscription: unknown;
-        try {
-          const userKey = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY.trim());
-          subscription = JSON.parse(await decryptFromStorage(stored, userKey));
-        } catch {
-          subscription = JSON.parse(stored);
-        }
+        const userKey = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY.trim());
+        const subscription: unknown = JSON.parse(await decryptFromStorage(stored, userKey));
         const payload = {
           messageKind: 'test-push',
           messageType: 'instant',

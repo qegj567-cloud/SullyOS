@@ -1,4 +1,4 @@
-/* 卡片版（BeautyConfirmDialog）的外观来自 ConfirmDialogCard；下面这套整框样式给直接套 .beauty-confirm-dialog 的公告和协议编辑框，圆角、配色和遮罩与确认卡片一致 */
+/* 卡片版（BeautyConfirmDialog）的外观来自 ConfirmDialogCard；下面这套整框样式给直接套 .beauty-confirm-dialog 的协议编辑框，圆角、配色和遮罩与确认卡片一致 */
 .beauty-confirm-dialog:not(.beauty-confirm-card){border:0;border-radius:24px;padding:24px;width:min(420px,calc(100vw - 32px));max-height:85dvh;background:#fff;color:#1e293b;box-shadow:0 25px 50px -12px #00000040}.beauty-confirm-dialog::backdrop{background:rgba(0,0,0,.4)}.beauty-confirm-dialog:not(.beauty-confirm-card) h3{margin:0 0 16px;font-size:18px;font-weight:700}.beauty-confirm-body{font-size:14px;line-height:1.7;overflow-wrap:anywhere}.beauty-confirm-dialog:not(.beauty-confirm-card) footer{display:flex;justify-content:flex-end;gap:12px;margin-top:24px}.beauty-confirm-dialog:not(.beauty-confirm-card) footer button{padding:10px 18px;border-radius:12px;min-height:44px;border:0;background:#f1f5f9;color:#475569;font-weight:700}.beauty-confirm-dialog:not(.beauty-confirm-card) footer button:last-child{background:var(--primary-fill);color:var(--on-primary)}.beauty-confirm-dialog:not(.beauty-confirm-card) footer button:disabled{opacity:.5}.beauty-confirm-dialog:not(.beauty-confirm-card) [role=alert]{color:#dc2626;font-size:13px}.beauty-confirm-dialog input{display:block;width:100%;border:1px solid #ddd;border-radius:10px;padding:10px;margin-top:8px}
 
 .beauty-confirm-dialog input[type=checkbox]{display:inline-block;width:16px;height:16px;padding:0;vertical-align:middle;margin:0 8px 0 0}.beauty-confirm-dialog label{display:block;margin-block:12px}
@@ -8,6 +8,5 @@
 
 /* 卡片自带的 max-h-full 是给定高遮罩用的；<dialog> 高度随内容，WebKit 会把这个百分比算成 0，整张卡片塌没、只剩灰色背景。限高交给 <dialog>，卡片在竖向 flex 里照样收缩、正文内滚 */
 .beauty-confirm-card[open]>*{max-height:none}
-/* 横屏键盘弹出时，弹窗贴着屏幕上沿、只到键盘为止，整张滚动。 */
-html[data-sully-short] body.ios-keyboard-open .beauty-confirm-dialog.beauty-confirm-dialog{margin-top:4px;max-height:calc(var(--visual-viewport-height,100dvh) - 8px);overflow-y:auto}
-html[data-sully-short] body.ios-keyboard-open .beauty-confirm-card[open]{display:block}
+/* 横屏键盘弹出时，卡片整张滚动。 */
+html[data-sully-short] body.ios-keyboard-open .beauty-confirm-card[open]{display:block;overflow-y:auto}

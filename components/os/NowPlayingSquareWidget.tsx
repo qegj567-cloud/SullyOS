@@ -246,12 +246,12 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
         {/* 进度条 */}
         <div className="flex flex-col gap-0.5">
           <div className="h-[3px] w-full rounded-full overflow-hidden"
-            style={{ background: acnh ? 'rgba(94,72,59,0.15)' : palette.trackBg }}>
+            style={{ background: palette.trackBg }}>
             <div className="h-full rounded-full transition-[width] duration-150"
               style={{
                 width: `${pct}%`,
-                background: acnh ? 'linear-gradient(90deg, #82D5BB, #6fba2c)' : paper ? 'linear-gradient(90deg, #a66f52, #788369)' : 'linear-gradient(90deg, #60a5fa, #c084fc)',
-                boxShadow: acnh || paper ? 'none' : '0 0 6px rgba(192,132,252,0.55)',
+                background: paper ? 'linear-gradient(90deg, #a66f52, #788369)' : 'linear-gradient(90deg, #60a5fa, #c084fc)',
+                boxShadow: paper ? 'none' : '0 0 6px rgba(192,132,252,0.55)',
               }} />
           </div>
           <div className="flex justify-between text-[7.5px] uppercase font-medium opacity-50" style={{ letterSpacing: '0.15em' }}>

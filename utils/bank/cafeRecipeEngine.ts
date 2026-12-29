@@ -181,7 +181,6 @@ export function generateDailyOrders(
                 (critic ? '带着银勺的试味客' : storm ? '深夜乐队贝斯手' : i === 4 ? '收银夹旁的邮差' : name),
             critic,
             charId: char?.id,
-            isCharacter: !!char,
             category,
             preference,
             hintLabel: categoryNames[category] + ' · ' + preference,

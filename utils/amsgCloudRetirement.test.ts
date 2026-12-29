@@ -18,9 +18,9 @@ beforeEach(() => {
 });
 
 describe('删除角色交由云端停用和清理', () => {
-  it('无需本地任务编号，云端接受后返回操作编号，不把pending称作清完', async () => {
+  it('无需本地任务编号，云端接受后不把pending称作清完', async () => {
     const result = await retireCloudCharacter({ id: 'c1', name: '小满' });
-    expect(result).toMatchObject({ status: 'accepted', operationId: 'op1', completed: false });
+    expect(result).toMatchObject({ status: 'accepted', completed: false });
     expect(session.prepare).toHaveBeenCalledWith({ mode: 'retire-owner', owner: { type: 'character', id: 'c1', label: '小满' } });
   });
   it('只有明确不支持才走旧路，网络失败保留为失败', async () => {

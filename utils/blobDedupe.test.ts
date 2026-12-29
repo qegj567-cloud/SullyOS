@@ -140,7 +140,6 @@ describe('全引用面改写', () => {
         expect((await readRow('songs', 's1')).coverImage).toBe(keep);
         expect(JSON.parse((await DB.getAsset('appearance_preset_1'))!).theme.wallpaper).toBe(keep);
         expect(localStorage.getItem('acnh_wallpaper_backup')).toBe(keep);
-        expect(r.rewrittenRows).toBe(3);
         expect(r.rewrittenLocalKeys).toBe(1);
     });
 
@@ -150,7 +149,7 @@ describe('全引用面改写', () => {
         await seedStore('characters', [{ id: 'c1', avatar: '普通头像' }]);
 
         const r = await rewriteBlobRefs(new Map([[dup, keep]]));
-        expect(r.rewrittenRows).toBe(0);
+        expect((await readRow('characters', 'c1')).avatar).toBe('普通头像');
         expect(r.scannedRows).toBeGreaterThan(0);
         // 映射里有它、库里也确实有两份一样的 Blob，但没人引用 dup —— 这一轮什么都没合并成。
         // 按映射条数报账就会虚报出一笔并不存在的收益（合并后的孤儿 Blob 会一直被重复扫出来）。
@@ -169,7 +168,7 @@ describe('全引用面改写', () => {
 
     it('空映射直接返回，不扫库', async () => {
         const r = await rewriteBlobRefs(new Map());
-        expect(r).toEqual({ rewrittenRows: 0, rewrittenLocalKeys: 0, scannedRows: 0, mergedRefs: new Set() });
+        expect(r).toEqual({ rewrittenLocalKeys: 0, scannedRows: 0, mergedRefs: new Set() });
     });
 });
 
@@ -303,22 +302,19 @@ describe('不参与合并的令牌（裸删字段）', () => {
 });
 
 describe('合并计划', () => {
-    const g = (canonical: string, duplicates: string[], wastedBytes = 100) => ({
-        canonical, duplicates, wastedBytes, size: duplicates.length ? wastedBytes / duplicates.length : wastedBytes,
-    });
+    const g = (canonical: string, duplicates: string[], size = 100) => ({ canonical, duplicates, size });
 
     it('普通重复组收敛成一跳映射', () => {
         const plan = buildMergePlan([g('t_a', ['t_b', 't_c'])], new Set());
         expect([...plan.mapping]).toEqual([['t_b', 't_a'], ['t_c', 't_a']]);
         expect(plan.skippedGroups).toBe(0);
-        expect(plan.reclaimableBytes).toBe(100);
+        expect([...plan.bytesByToken]).toEqual([['t_b', 100], ['t_c', 100]]);
     });
 
     it('保留方被裸删字段引用 → 整组跳过', () => {
         const plan = buildMergePlan([g('t_a', ['t_b'])], new Set(['t_a']));
         expect(plan.mapping.size).toBe(0);
         expect(plan.skippedGroups).toBe(1);
-        expect(plan.reclaimableBytes).toBe(0);
     });
 
     it('被合并方被裸删字段引用 → 同样整组跳过（只剔掉它并不能让剩下的变安全）', () => {
@@ -334,7 +330,7 @@ describe('合并计划', () => {
         );
         expect([...plan.mapping]).toEqual([['t_b', 't_a']]);
         expect(plan.skippedGroups).toBe(1);
-        expect(plan.reclaimableBytes).toBe(100);
+        expect([...plan.bytesByToken]).toEqual([['t_b', 100]]);
     });
 
     it('空 duplicates 的组直接忽略', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { glassView } from './glassView';
-import { companion, isSheet, joinStamp, partnerLead, replay, renderKey, stamp, writeText, textWidth } from './ink';
+import { appendReplay, companion, isSheet, joinStamp, partnerLead, renderKey, stamp, writeText, textWidth } from './ink';
 
 describe('full-window glass',()=>{
     it.each([[390,844],[320,568],[844,390],[1280,720],[1600,900],[1024,1024]])('aligns both plates and visible controls at %i × %i',(w,h)=>{
@@ -21,7 +21,7 @@ describe('full-window glass',()=>{
             expect(p.x>=view.visible.left&&p.x<=view.visible.right&&p.y>=view.visible.top&&p.y<=view.visible.bottom).toBe(true);
         }
         expect(isSheet(all)).toBe(true);
-        expect(renderKey(replay(all,'all'))).toBe(renderKey(all));
+        expect(renderKey(appendReplay([],all,'all',0))).toBe(renderKey(all));
         const [name]=writeText([],'送你一座冬天的雪镇',{x:1,y:1},0,view.safe);
         expect(name.paths[0].points[0].x+textWidth(name)/2).toBeLessThanOrEqual(view.visible.right);
         expect(name.paths[0].points[0].y).toBeLessThanOrEqual(view.safe.bottom);

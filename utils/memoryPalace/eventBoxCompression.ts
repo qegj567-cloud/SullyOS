@@ -33,7 +33,6 @@ import { bulkSetArchived } from './supabaseVector';
 import { safeFetchJson, extractContent, extractJson } from '../safeApi';
 import { withMemoryLlmParams } from './requestParams';
 import { isStillBusy } from '../requestFailure';
-import { throwIfAborted } from '../abortSignal';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { CLOUD_WAIT_LABEL, hasPendingResult } from './cloudWork';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
@@ -248,7 +247,7 @@ export const isIncompleteSummaryResponse = (data: any): boolean =>
 export function parseCompressionResponse(data: any, box: EventBox): CompressionLLMResult | null {
     if (isIncompleteSummaryResponse(data)) throw new Error(COMPRESSION_INCOMPLETE_MESSAGE);
     // 统一剥除 <think> 块并兼容分段 content / reasoning-only 中转。
-    // 未标记的推理泄漏由 hasSummaryReasoningLeak 在手动重整路径继续拦截。
+    // 未标记的推理泄漏由调用方用 hasSummaryReasoningLeak 拦截。
     const reply = extractContent(data);
     let parsed: any = extractJson(reply);
     const parseFailed = !parsed || typeof parsed !== 'object';
@@ -647,7 +646,7 @@ async function regenerateEventBoxSummaryUnlocked(
     let result: CompressionLLMResult | null = null;
     let requestError: unknown;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         requestError = undefined;
         const candidate = await callCompressionLLM(
             box,
@@ -661,15 +660,12 @@ async function regenerateEventBoxSummaryUnlocked(
                 requestError = error;
             },
         );
-        if (candidate && !hasSummaryReasoningLeak(candidate.content)) {
+        if (candidate) {
             result = candidate;
             break;
         }
-        if (candidate) {
-            console.error(`🧹 [Compression] ${box.id} 第 ${attempt} 次重新整合混入推理过程，已拒绝保存`);
-        }
     }
-    throwIfAborted(llmConfig.signal);
+    llmConfig.signal?.throwIfAborted();
     if (!result) {
         // 请求本身失败（密钥、额度、超时…）和回复不能用分开说
         throw requestError ?? new Error('副 API 两次均未返回有效的整合回忆。原内容已保留，请重试或更换模型。');
@@ -725,7 +721,7 @@ async function regenerateEventBoxSummaryUnlocked(
         remoteCfg,
         { skipDedup: true, commit: async entries => {
             if (entries.length !== 1) throw new Error('整合回忆向量不完整，原内容已保留');
-            throwIfAborted(llmConfig.signal);
+            llmConfig.signal?.throwIfAborted();
             committed = await EventBoxDB.commitRegeneration(
                 box, sourceNodes, entries[0], result.name, now, undefined,
                 box.liveMemoryIds.filter(id => !sourceIdSet.has(id)),
@@ -832,19 +828,4 @@ export async function maybeCompressEventBoxes(
         console.log(`🗜️ [Compression] 本轮完成：压缩 ${compressed} 个 box，跳过 ${skipped} 个`);
     }
     return { compressed, skipped, error, cloudJobId };
-}
-
-/**
- * 全角色扫一遍，触发所有满足阈值的 box 压缩（手动维护接口）。
- */
-export async function compressAllEligibleBoxes(
-    charId: string,
-    llmConfig: LightLLMConfig,
-    embeddingConfig: EmbeddingConfig,
-    charName: string,
-    userName?: string,
-): Promise<{ compressed: number; skipped: number }> {
-    const allBoxes = await EventBoxDB.getByCharId(charId);
-    const eligible = allBoxes.filter(b => b.liveMemoryIds.length >= EVENT_BOX_COMPRESSION_THRESHOLD);
-    return maybeCompressEventBoxes(eligible.map(b => b.id), llmConfig, embeddingConfig, charName, userName);
 }

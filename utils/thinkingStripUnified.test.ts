@@ -6,7 +6,8 @@ import { normalizeAssistantCompletion, readAssistantThinking } from './assistant
 import { parseCallAssistantMessage } from './callReplyFormat';
 import { toCloudGenResponse } from './cloudGen/results';
 import { extractAssistantText, parseEmotionEvalOutput } from './emotionApply';
-import { extractContent, parseSseToCompletion, safeResponseJson } from './safeApi';
+import { extractContent, safeResponseJson } from './safeApi';
+import { parseSseToCompletion } from './sseCompletion';
 import { toolTurnContinuation } from './toolCallCompat';
 import { extractJson as extractWorldJson } from './worldHome/prompts';
 
