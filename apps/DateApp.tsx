@@ -1,5 +1,5 @@
 import { hasSeenDateEntryGuide, markDateEntryGuideSeen } from '../utils/dateEntryGuide';
-import { resolveDialogueApi } from '../utils/characterApi';
+import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
 import { useDateMessageHistory } from '../utils/useDateMessageHistory';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
@@ -466,14 +466,9 @@ const DateApp: React.FC = () => {
                 model: dialogueApi.model,
                 messages,
                 temperature,
-                // max_tokens 是 Claude 原生 API 的必填字段；缺了它，糯米机/Csy 等
-                // OpenAI→Claude 中转会被上游打回，再包成 502 / bad_response_status_code。
-                // 与私聊 (useChatAI.ts) 对齐，统一带 8000。
-                max_tokens: 8000,
+                max_tokens: dialogueMaxTokens(dialogueApi),
                 stream: dialogueApi.stream ?? false,
             }, dialogueApi)),
-            // 上限写死在这里，用户调不了：没写出正文时报短版文案
-            __sullyFixedOutputLimit: true,
         } as SafeFetchInit, 0, 0, { appId: 'date', appName: '见面', charId: speaker?.id, charName: speaker?.name, purpose }));
         // 思考型渠道会把正文塞进 reasoning_content、content 留空——直接取 content
         // 会拿到空串且不报错：感知页黑屏卡死（无按钮可退），会话里则落库空消息。
@@ -496,7 +491,7 @@ const DateApp: React.FC = () => {
         const outcome = await generateDateReplyInCloud({
             purpose: 'date', char: speaker, messages, api, subject: dateSubject(context.kind, context.replacesMessageId ?? context.userMessageId),
             context: { ...context, scene: buildDateCloudScene({ cameFromChat, openingMode, experience, state: snapshotRef.current }) },
-            params: { temperature, max_tokens: 8000, stream: api.stream ?? false },
+            params: { temperature, max_tokens: dialogueMaxTokens(api), stream: api.stream ?? false },
             apiMeta: { appId: 'date', appName: '见面', charId: speaker.id, charName: speaker.name, purpose: generation.purpose },
             notifyCopy: { title: speaker.name, body: '见面回复已生成', target: noticeTarget({ kind: 'date', charId: speaker.id }) },
             dateRerollReplaces,

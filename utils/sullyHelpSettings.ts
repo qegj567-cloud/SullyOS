@@ -26,7 +26,7 @@ import { readBallAppearanceUsage } from './navigationSettingsAnalytics';
 import { clampManualContextLimit, resolveContextRangeMode } from './chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from './characterApi';
 import { describeReasoningEffort } from './reasoningEffort';
-import { isBlankApiSlot, readStoredPresets, inspectSlotPresetBinding, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
+import { isBlankApiSlot, readStoredPresets, inspectSlotPresetBinding, resolveMemoryApi, resolveGlobalMainApi } from './apiSlots';
 import { llmApiType } from './llmEndpoint';
 import { resolveMemoryPalaceWaterline } from './memoryPalace/waterline';
 import { ActiveMsgStore, isInstantChatSwitchedOn } from './activeMsgStore';
@@ -155,7 +155,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     }
     const effectiveMain = resolveGlobalMainApi(apiConfig);
     const recording = recordingAvailability(apiConfig);
-    const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
+    const effectiveMemoryLight = resolveMemoryApi(memoryPalaceConfig.lightLLM, effectiveMain);
     const appLockSettings = readAppLockSettings();
     return {
         随行桌宠: await import('./desktopPet/snapshot').then(m=>m.petHelpSnapshot()).catch(()=>'未能读取'),
@@ -209,7 +209,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             私聊语音键位置: input.voiceInMenuOnly ? '仅在＋菜单最后一页' : '输入框和＋菜单最后一页' },
         共用心象提示词模式: os.userProfile?.thinkingChainPrompt?.mode === 'replace' ? '替换默认提示词' : '追加',
         全局记忆服务: {
-            副API: { ...endpointFields(effectiveMemoryLight), 来源: isBlankApiSlot(memoryPalaceConfig.lightLLM) ? '回退主对话' : '独立配置' }, Embedding: endpointFields(memoryPalaceConfig.embedding),
+            副API: { ...endpointFields(effectiveMemoryLight), 输出上限: effectiveMemoryLight.maxTokens ?? '按任务默认', 来源: isBlankApiSlot(memoryPalaceConfig.lightLLM) ? '回退主对话' : '独立配置' }, Embedding: endpointFields(memoryPalaceConfig.embedding),
             重排开关: !!memoryPalaceConfig.rerank?.enabled,
             重排额外名额: memoryPalaceConfig.rerank?.enabled ? Math.max(1, Math.min(20, memoryPalaceConfig.rerank.topN ?? 5)) : undefined,
             远程向量: os.remoteVectorConfig?.enabled ? (os.remoteVectorConfig.initialized ? '已配置' : '待验证') : '关闭',

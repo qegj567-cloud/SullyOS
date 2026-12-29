@@ -20,7 +20,7 @@ import type {
     CharacterProfile, UserProfile, GroupProfile, RealtimeConfig, APIConfig, DialogueApiConfig,
     WorldProfile, WorldEpisode, WorldCharBeat, WorldCardMeta, WorldRelationship, WorldSeed,
 } from '../../types';
-import { resolveAuxiliaryApi, resolveEffectiveSlot } from '../apiSlots';
+import { resolveMemoryApi, resolveEffectiveSlot } from '../apiSlots';
 import { resolveDialogueApi } from '../characterApi';
 import { throwIfAborted } from '../abortSignal';
 import type { GenerationTurn } from '../generationRuns';
@@ -614,7 +614,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
             // 记忆管线（fire-and-forget，逐角色）
             try {
                 const mpEmb = memoryPalaceConfig?.embedding;
-                const mpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+                const mpLLM = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
                 if (mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM.baseUrl) {
                     for (const beat of beats) {
                         const char = members.find(m => m.id === beat.charId);

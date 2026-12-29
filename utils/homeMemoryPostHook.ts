@@ -1,6 +1,6 @@
 import type {CharacterProfile, APIConfig} from '../types';
 import {DB} from './db';
-import {resolveAuxiliaryApi} from './apiSlots';
+import {resolveMemoryApi} from './apiSlots';
 import {homeRecords} from './homeRecords';
 import {homeSegmentMessages as homeTurnMessages} from './homeContextSegments';
 import {processNewMessagesWithAutoArchive} from './memoryPalace/autoArchive';
@@ -35,7 +35,7 @@ function processHomeRecordMemory(charId:string,previous:HomeRecord[],records:Hom
  while(seen.size>2000)seen.delete(seen.values().next().value!);
  const task=(chains.get(charId)||Promise.resolve()).catch(()=>{}).then(async()=>{
   const live=await DB.getCharacter(charId),emb=config.embedding;
-  const llm=resolveAuxiliaryApi(config.lightLLM,api);
+  const llm=resolveMemoryApi(config.lightLLM,api);
   if(!live?.memoryPalaceEnabled||!emb?.baseUrl||!emb.apiKey||!hasRunnableMemoryPalaceLlm(llm))return;
   // The shared pipeline reads the full persisted timeline and the character's own waterline.
   await processNewMessagesWithAutoArchive([],live.id,live.name,emb,llm,userName,false);

@@ -47,6 +47,7 @@ export interface AmsgWorkerE2e {
 /** 起一台并登记推送订阅。`llm` 收请求体，返回模型回复的正文（可以拖着不返回）。 */
 export const startAmsgWorker = async (
   config: { workerUrl: string; userId: string; serverToken: string }, llm: (body: string) => string | Promise<string>,
+  runtime = { worker, InstantTickDO },
 ): Promise<AmsgWorkerE2e> => {
   const { d1, db } = createSqliteD1();
   await createD1Adapter(d1).initSchema();
@@ -62,7 +63,7 @@ export const startAmsgWorker = async (
     const url = new URL(request.url);
     if (url.origin === config.workerUrl) {
       requests.push(`${request.method} ${url.pathname}`);
-      return (worker as any).fetch(request, env, { waitUntil: () => {} });
+      return (runtime.worker as any).fetch(request, env, { waitUntil: () => {} });
     }
     if (url.hostname === 'llm.test') {
       const reply = llm(await request.text());
@@ -89,7 +90,7 @@ export const startAmsgWorker = async (
     db, requests,
     fire: async (uuid) => {
       const storage = new Map<string, unknown>([['uuid', uuid]]);
-      await new InstantTickDO({ storage: {
+      await new runtime.InstantTickDO({ storage: {
         get: async (k: string) => storage.get(k), put: async (k: string, v: unknown) => { storage.set(k, v); },
         delete: async (k: string) => { storage.delete(k); }, deleteAll: async () => { storage.clear(); },
         getAlarm: async () => null, setAlarm: async () => {},

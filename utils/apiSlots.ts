@@ -233,6 +233,7 @@ export function resolveGlobalMainApi(
   return {
     ...globalApi,
     ...fromPreset,
+    maxTokens: fromPreset.maxTokens,
     apiType: llmApiType(fromPreset),
   };
 }
@@ -251,6 +252,21 @@ export function resolveAuxiliaryApi(
 ): APIConfig {
   const main = resolveGlobalMainApi(globalApi, presets);
   const resolved = resolveEffectiveSlot(slot, presets);
+  return mergeAuxiliarySlot(main, resolved, resolved?.maxTokens ?? main.maxTokens);
+}
+
+/** 记忆任务只读实际发请求的槽位；独立槽位未填时，各任务保留自己的默认额度。 */
+export function resolveMemoryApi(
+  slot: Partial<DialogueApiConfig> | null | undefined,
+  globalApi: APIConfig,
+  presets: readonly ApiPreset[] = readStoredPresets(),
+): APIConfig {
+  const main = resolveGlobalMainApi(globalApi, presets);
+  const resolved = resolveEffectiveSlot(slot, presets);
+  return mergeAuxiliarySlot(main, resolved, resolved ? resolved.maxTokens : main.maxTokens);
+}
+
+function mergeAuxiliarySlot(main: APIConfig, resolved: DialogueApiConfig | null, maxTokens?: number): APIConfig {
   if (!resolved) return main.reasoningEffort ? { ...main, reasoningEffort: undefined } : main;
   return {
     ...main,
@@ -260,7 +276,7 @@ export function resolveAuxiliaryApi(
     model: resolved.model,
     ...(typeof resolved.stream === 'boolean' ? { stream: resolved.stream } : {}),
     ...(typeof resolved.temperature === 'number' ? { temperature: resolved.temperature } : {}),
-    ...(typeof resolved.maxTokens === 'number' ? { maxTokens: resolved.maxTokens } : {}),
+    maxTokens,
     reasoningEffort: resolved.reasoningEffort,
     presetId: resolved.presetId,
     presetFp: resolved.presetFp,

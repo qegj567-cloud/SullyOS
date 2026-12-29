@@ -64,11 +64,6 @@ describe('单日记忆归档 / 批量总结：撞上限的那天不存，结束�
 });
 
 describe('上限写死的功能声明给公共层，报短版文案', () => {
-    it('见面', () => {
-        const date = read('../apps/DateApp.tsx');
-        const call = date.slice(date.indexOf('const callLLM = '), date.indexOf('// 每次进入独立记次'));
-        expect(call).toContain('__sullyFixedOutputLimit: true');
-    });
     it('日记归档总结', () => {
         expect(requestFor(read('../apps/JournalApp.tsx'), "purpose: '日记归档总结'")).toContain('__sullyFixedOutputLimit: true');
     });

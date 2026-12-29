@@ -198,7 +198,8 @@ function getLocalDateKey(date = /* @__PURE__ */ new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  const yearText = year >= 0 ? String(year).padStart(4, "0") : String(year);
+  return `${yearText}-${month}-${day}`;
 }
 function parseLocalDateKey(key) {
   const match = DATE_KEY_RE.exec(key);
@@ -206,7 +207,8 @@ function parseLocalDateKey(key) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const parsed = new Date(year, month - 1, day, 0, 0, 0, 0);
+  if (year === 0) return null;
+  const parsed = /* @__PURE__ */ new Date(key + "T00:00:00");
   if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
   return parsed;
 }
@@ -217,15 +219,9 @@ function addLocalDays(key, amount) {
   return getLocalDateKey(parsed);
 }
 function getCalendarDayDifference(fromKey, toKey) {
-  const fromMatch = DATE_KEY_RE.exec(fromKey);
-  const toMatch = DATE_KEY_RE.exec(toKey);
-  if (!fromMatch || !toMatch || !parseLocalDateKey(fromKey) || !parseLocalDateKey(toKey)) return null;
-  const utcDay = (match) => Date.UTC(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3])
-  );
-  return Math.round((utcDay(toMatch) - utcDay(fromMatch)) / 864e5);
+  if (!parseLocalDateKey(fromKey) || !parseLocalDateKey(toKey)) return null;
+  const utcDay = (key) => Date.parse(key + "T00:00:00Z");
+  return Math.round((utcDay(toKey) - utcDay(fromKey)) / 864e5);
 }
 
 // utils/medSchedule.ts
@@ -16416,7 +16412,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-27.3";
+var AMSG_BUNDLE_VERSION = "2026-12-29";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -18369,6 +18365,188 @@ var cn_2026_default = {
   ]
 };
 
+// presets/holidays/cn-2027.json
+var cn_2027_default = {
+  $schema: "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/schema.json",
+  $id: "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/2027.json",
+  year: 2027,
+  papers: [
+    "https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm"
+  ],
+  days: [
+    {
+      name: "\u5143\u65E6",
+      date: "2027-01-01",
+      isOffDay: true
+    },
+    {
+      name: "\u5143\u65E6",
+      date: "2027-01-02",
+      isOffDay: true
+    },
+    {
+      name: "\u5143\u65E6",
+      date: "2027-01-03",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-01-31",
+      isOffDay: false
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-05",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-06",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-07",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-08",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-09",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-10",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-11",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-12",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-13",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2027-02-14",
+      isOffDay: false
+    },
+    {
+      name: "\u6E05\u660E\u8282",
+      date: "2027-04-03",
+      isOffDay: true
+    },
+    {
+      name: "\u6E05\u660E\u8282",
+      date: "2027-04-04",
+      isOffDay: true
+    },
+    {
+      name: "\u6E05\u660E\u8282",
+      date: "2027-04-05",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2027-05-01",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2027-05-02",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2027-05-03",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2027-05-04",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2027-05-05",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2027-05-08",
+      isOffDay: false
+    },
+    {
+      name: "\u7AEF\u5348\u8282",
+      date: "2027-06-09",
+      isOffDay: true
+    },
+    {
+      name: "\u4E2D\u79CB\u8282",
+      date: "2027-09-15",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-09-26",
+      isOffDay: false
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-10-01",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-10-02",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-10-03",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-10-04",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-10-05",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-10-06",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-10-07",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2027-10-09",
+      isOffDay: false
+    }
+  ]
+};
+
 // utils/malaysiaHolidayRegions.ts
 var MALAYSIA_HOLIDAY_REGIONS = [
   { sourceCode: "JHR", code: "MY-01", name: "\u67D4\u4F5B", english: "Johor" },
@@ -18406,6 +18584,11 @@ var retryAfter = /* @__PURE__ */ new Map();
 var DAY = 864e5;
 var cleanName = (name) => typeof name === "string" ? name.replace(/[\r\n\x00-\x1f]/g, " ").slice(0, 80).trim() : "";
 var validDate = (date) => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+var chinaSchedules = new Map([cn_2026_default, cn_2027_default].map((schedule) => [schedule.year, schedule]));
+function bundledCalendar(country, year, now) {
+  const schedule = country === "CN" && chinaSchedules.get(year);
+  return schedule ? parseHolidayCalendar(country, year, schedule, now) : null;
+}
 function parseHolidayCalendar(country, year, raw, now) {
   if (country === "MY") {
     if (raw?.meta?.year !== year || !Array.isArray(raw.data) || !raw.data.length) return null;
@@ -18455,7 +18638,8 @@ ${prompt.slice(bioEnd + 2)}`;
 }
 async function loadHolidayCalendar(country, year, cache, now = Date.now()) {
   if (!HOLIDAY_COUNTRIES.some((c) => c.countryCode === country) || !Number.isInteger(year) || year < 2e3 || year > 2200) return null;
-  if (country === "CN" && year === 2026) return parseHolidayCalendar(country, year, cn_2026_default, now);
+  const bundled = bundledCalendar(country, year, now);
+  if (bundled) return bundled;
   const key = `${HOLIDAY_CACHE_PREFIX}${country}_${year}`;
   let saved = memory.get(key);
   if (!saved && cache) {
@@ -20463,8 +20647,11 @@ var bridgePost = async (serverUrl, endpoint, body = {}, signal) => {
       return { success: false, error: errMsg || `HTTP ${resp.status}` };
     }
     let data = await resp.json();
-    if (data.error) {
+    if (data?.error) {
       return { success: false, error: formatUnknownError(data.error, "\u5C0F\u7EA2\u4E66\u63A5\u53E3\u62A5\u9519") };
+    }
+    if (endpoint === "get-feed-detail" && !hasNoteDetail(data)) {
+      return { success: false, error: "\u5C0F\u7EA2\u4E66\u672A\u8FD4\u56DE\u7B14\u8BB0\u8BE6\u60C5" };
     }
     const detectedPlatform = data?.platform || data?.data?.platform;
     if (detectedPlatform === "xhs" || detectedPlatform === "rednote") {
@@ -20898,7 +21085,11 @@ var XhsMcpClient = {
       args.load_all_comments = true;
       args.click_more_replies = true;
     }
-    return mcpCallTool(serverUrl, "get_note_detail", args, signal);
+    const result = await mcpCallTool(serverUrl, "get_note_detail", args, signal);
+    if (result.success && !hasNoteDetail(result.data, true)) {
+      return { success: false, error: "\u5C0F\u7EA2\u4E66\u672A\u8FD4\u56DE\u7B14\u8BB0\u8BE6\u60C5" };
+    }
+    return result;
   },
   publishNote: async (serverUrl, params, signal) => {
     signal?.throwIfAborted();
@@ -21050,21 +21241,20 @@ var extractNotesFromMcpData = (data) => {
   console.warn("[XHS] extractNotes: \u672A\u627E\u5230\u7B14\u8BB0\u6570\u7EC4, data keys:", Object.keys(data));
   return [];
 };
-var parseXhsCount = (value) => {
+var readXhsCount = (value) => {
   if (typeof value === "number") {
-    return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+    return Number.isFinite(value) && value >= 0 ? Math.round(value) : void 0;
   }
-  if (typeof value !== "string") return 0;
-  const normalized = value.trim().replace(/[,\s+]/g, "");
-  if (!normalized) return 0;
-  const match = normalized.match(/^(-?\d+(?:\.\d+)?)(万|億|亿|千|[kKmMwW])?/);
-  if (!match) return 0;
-  const base = Number(match[1]);
-  if (!Number.isFinite(base) || base < 0) return 0;
+  if (typeof value !== "string") return void 0;
+  const match = value.trim().match(/^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(万|億|亿|千|[kKmMwW])?\+?$/);
+  if (!match) return void 0;
+  const base = Number(match[1].replace(/,/g, ""));
   const unit = match[2]?.toLowerCase();
   const multiplier = unit === "\u4E07" || unit === "w" ? 1e4 : unit === "\u5104" || unit === "\u4EBF" ? 1e8 : unit === "\u5343" || unit === "k" ? 1e3 : unit === "m" ? 1e6 : 1;
-  return Math.round(base * multiplier);
+  const count2 = Math.round(base * multiplier);
+  return Number.isFinite(count2) ? count2 : void 0;
 };
+var parseXhsCount = (value) => readXhsCount(value) ?? 0;
 var firstArray = (...values) => {
   for (const value of values) {
     if (Array.isArray(value)) return value;
@@ -21113,11 +21303,11 @@ var normalizeXhsComments = (payload) => {
 };
 var normalizeNote = (n) => {
   const card = n.noteCard || n.note_card || n.notecard;
-  const coverObj = card?.cover || n.cover || n.image_list?.[0] || card?.image_list?.[0];
-  const rawCoverUrl = typeof coverObj === "string" ? coverObj : coverObj?.urlDefault || coverObj?.url_default || coverObj?.url || coverObj?.urlPre || coverObj?.info_list?.[0]?.url || void 0;
-  const coverUrl = rawCoverUrl?.replace(/^http:\/\//, "https://");
+  const coverObj = card?.cover || n.cover || n.coverUrl || n.image_list?.[0] || n.imageList?.[0] || card?.image_list?.[0] || card?.imageList?.[0];
+  const rawCoverUrl = typeof coverObj === "string" ? coverObj : coverObj?.urlDefault || coverObj?.url_default || coverObj?.url || coverObj?.urlPre || coverObj?.info_list?.[0]?.url || coverObj?.infoList?.[0]?.url || void 0;
+  const coverUrl = typeof rawCoverUrl === "string" ? rawCoverUrl.trim().replace(/^http:\/\//, "https://") : void 0;
   const interact = n.interact_info || n.interactInfo || card?.interact_info || card?.interactInfo || {};
-  const likesRaw = n.likes ?? n.liked_count ?? interact.liked_count ?? interact.likedCount ?? 0;
+  const likes = n.likesKnown === false ? void 0 : readXhsCount(n.likes ?? n.liked_count ?? n.likedCount ?? interact.liked_count ?? interact.likedCount);
   const collectsRaw = n.collects ?? n.collected_count ?? interact.collected_count ?? interact.collectedCount ?? 0;
   const commentCountRaw = n.commentCount ?? n.comment_count ?? interact.comment_count ?? interact.commentCount ?? 0;
   const shareCountRaw = n.shareCount ?? n.share_count ?? interact.share_count ?? interact.shareCount ?? 0;
@@ -21135,11 +21325,12 @@ var normalizeNote = (n) => {
   });
   return {
     noteId,
-    title: n.title || n.display_title || n.displayTitle || card?.display_title || card?.displayTitle || "",
-    desc: (n.desc || n.description || n.content || card?.desc || card?.description || card?.title || "").slice(0, 500),
-    author: n.author || n.nickname || n.user?.nickname || n.user?.name || card?.user?.nickname || card?.user?.name || "",
-    authorId: n.authorId || n.author_id || n.user?.user_id || n.user?.userId || card?.user?.user_id || card?.user?.userId || "",
-    likes: parseXhsCount(likesRaw),
+    title: firstNoteText(n.title, n.display_title, n.displayTitle, card?.display_title, card?.displayTitle, card?.title),
+    desc: firstNoteText(n.desc, n.description, n.content, card?.desc, card?.description).slice(0, 500),
+    author: firstNoteText(n.author, n.author?.nickname, n.nickname, n.user?.nickname, n.user?.name, card?.user?.nickname, card?.user?.name),
+    authorId: firstNoteText(n.authorId, n.author_id, n.user?.user_id, n.user?.userId, card?.user?.user_id, card?.user?.userId),
+    likes: likes ?? 0,
+    likesKnown: likes !== void 0,
     collects: parseXhsCount(collectsRaw),
     commentCount: parseXhsCount(commentCountRaw),
     shareCount: parseXhsCount(shareCountRaw),
@@ -21151,9 +21342,29 @@ var normalizeNote = (n) => {
     type: n.type || card?.type || void 0
   };
 };
+var firstNoteText = (...fields) => fields.find((value) => typeof value === "string" && value.trim().length > 0) || "";
+var detailNote = (payload) => {
+  const root = payload?.data !== void 0 ? payload.data : payload;
+  if (typeof root === "string") return { desc: root };
+  if (root?.note !== void 0) return root.note || {};
+  return payload?.note ?? root ?? {};
+};
+var detailReadStatus = (payload, note, hasComments = false, allowMcpText = true) => {
+  if (!payload || [payload, payload.data].some((value) => value?.success === false || value?.error || typeof value?.code === "number" && value.code !== 0 && value.code !== 200)) return "unavailable";
+  const root = payload.data !== void 0 ? payload.data : payload;
+  if (typeof root === "string") {
+    const text2 = root.trim();
+    if (!allowMcpText || !text2 || /^(?:https?:\/\/\S+|[a-f\d]{24}|ok|success|失败|成功|null|undefined)$/i.test(text2) || /^(?:error\b|failed\b|(?:note )?not found\b|(?:获取|读取|查询)?(?:小红书)?笔记(?:详情)?失败|<!doctype\b|<html\b)/i.test(text2)) return "unavailable";
+  }
+  if (note.desc || note.coverUrl) return "loaded";
+  if (!note.title) return "unavailable";
+  const namedAuthor = note.author && note.author.trim() !== "\u5C0F\u7EA2\u4E66\u7528\u6237";
+  return namedAuthor || note.authorId || note.likesKnown || note.collects || note.shareCount || note.commentCount || hasComments ? "loaded" : "title_only";
+};
+var hasNoteDetail = (payload, allowMcpText = false) => detailReadStatus(payload, normalizeNote(detailNote(payload)), false, allowMcpText) !== "unavailable";
 var normalizeXhsLiteDetail = (payload, commentLimit = 15) => {
   const root = payload?.data && typeof payload.data === "object" ? payload.data : payload || {};
-  const note = normalizeNote(root.note || payload?.note || payload || {});
+  const note = normalizeNote(detailNote(payload));
   const comments = [];
   const appendComments = (items) => {
     for (const item of items) {
@@ -21180,7 +21391,12 @@ var normalizeXhsLiteDetail = (payload, commentLimit = 15) => {
   const explicitStatus = root.comments_status || root.comment_read_status || payload?.comments_status;
   const commentError = root.comments_error || payload?.comments_error;
   const commentReadStatus = comments.length > 0 || explicitStatus === "loaded" ? "loaded" : explicitStatus === "unavailable" || commentError ? "unavailable" : rawCommentArray ? "empty" : "not_requested";
-  return comments.length ? { ...note, comments, commentReadStatus } : { ...note, commentReadStatus };
+  return {
+    ...note,
+    commentReadStatus,
+    detailReadStatus: detailReadStatus(payload, note, comments.length > 0),
+    ...comments.length ? { comments } : {}
+  };
 };
 
 // utils/agenticTools.ts
@@ -21557,20 +21773,20 @@ async function runXhsDetail(args, ctx) {
       }
     }
     if (ctx.lastXhsNotesRef) {
-      const detailNote = normalizeXhsLiteDetail(d);
+      const detailNote2 = normalizeXhsLiteDetail(d);
       const matched = ctx.lastXhsNotesRef.current.find((n) => n.noteId === args.noteId);
       const enriched = {
         ...matched,
-        ...detailNote,
-        noteId: detailNote.noteId || args.noteId,
-        title: detailNote.title || matched?.title || "",
-        desc: detailNote.desc || matched?.desc || "",
-        author: detailNote.author || matched?.author || "",
-        authorId: detailNote.authorId || matched?.authorId || "",
-        xsecToken: detailNote.xsecToken || detailToken || xsecToken || matched?.xsecToken,
-        url: matched?.url || detailNote.url,
-        xsecSource: matched?.xsecSource || detailNote.xsecSource,
-        comments: detailNote.comments || matched?.comments
+        ...detailNote2,
+        noteId: detailNote2.noteId || args.noteId,
+        title: detailNote2.title || matched?.title || "",
+        desc: detailNote2.desc || matched?.desc || "",
+        author: detailNote2.author || matched?.author || "",
+        authorId: detailNote2.authorId || matched?.authorId || "",
+        xsecToken: detailNote2.xsecToken || detailToken || xsecToken || matched?.xsecToken,
+        url: matched?.url || detailNote2.url,
+        xsecSource: matched?.xsecSource || detailNote2.xsecSource,
+        comments: detailNote2.comments || matched?.comments
       };
       const index = ctx.lastXhsNotesRef.current.findIndex((n) => n.noteId === args.noteId);
       if (index >= 0) {

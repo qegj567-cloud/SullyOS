@@ -18,7 +18,7 @@ import { DB } from '../../db';
 import { MeetingGeneration } from '../../meetingGeneration';
 import { sortMessagesChronologically } from '../../dateHistory';
 import { loadCharacterContextMessages } from '../../chatContextRange';
-import { outputLimitMessageFixed } from '../../outputLimit';
+import { outputLimitMessage } from '../../outputLimit';
 import { installSARModuleOnCharacter, installSARModuleOnUser } from '../../vrWorld/sarModuleRuntime';
 import { SAR_MODULE_CATALOG } from '../../vrWorld/sarModuleShop';
 import { askCloudGenSlot, CLOUD_GEN_LOST, closeCloudGenJob, getCloudGenJobById, markCloudGenJobFailed, putCloudGenJob } from '../registry';
@@ -352,7 +352,7 @@ describe('发起新的一轮之前问到上一份已经好了（从账本到落�
 
 describe('内容不合格按失败收尾，报的错与本机一致', () => {
   it.each([
-    ['达到输出上限、只有思考', reply('', { reasoning: '想了很久', finish: 'length' }), outputLimitMessageFixed(8000)],
+    ['达到输出上限、只有思考', reply('', { reasoning: '想了很久', finish: 'length' }), outputLimitMessage()],
     ['空回复', reply(''), '模型返回了空回复，请重试或检查渠道/模型设置'],
     ['只有行动建议', reply('⟦ACTIONS⟧\ndaily｜接过书。\n⟦/ACTIONS⟧'), '模型未返回角色正文，请重试'],
   ])('%s', async (_, response, message) => {
