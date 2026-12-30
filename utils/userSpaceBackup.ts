@@ -1,6 +1,7 @@
 import { bankMediaRow, restoreBankMedia } from './bank/cafeBackupMedia';
 import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from './homeWidgetMedia';
 import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } from './backupReminder';
+import { TRUNCATED_BACKUP_NOTICE_KEY } from './truncatedBackupNotice';
 import { restoreGalleryMedia, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { isLargeValueReadError } from './indexedDbRead';
@@ -162,6 +163,7 @@ const legacyMediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix
 // 向模型服务商发送内容的同意（utils/providerConsent.ts）是这台设备上的确认，换一台设备要重新同意。写成字面量的理由同审核名单；providerConsentGate.test.ts 核对两边一致。
 // 系统样式的待确认记录（utils/systemStyleState.ts）是这台设备上还没点「保留」的那一次，别的设备没有对应的操作可退回。写成字面量的理由同审核名单；systemStyleState.test.ts 核对两边一致。
 // 求助卡片的退避记录（utils/selfHarmNoticePolicy.ts）和手动选的显示地区（utils/selfHarmRegion.ts）是这台设备上的状态。后一个写成字面量：那个模块带着原生插件；selfHarmNoticeSession.test.ts 核对两边一致。
+// 旧备份可能不完整的提示点没点过（utils/truncatedBackupNotice.ts）说的是在这台设备上导出过的备份。
 // 应用内送审的登录凭证（utils/customApps/submit.ts）等同密码，7 天过期，重新登录即可。写成字面量的理由同审核名单；submit.test.ts 核对两边一致。
 // 今天停止过日程生成的角色（utils/scheduleFeature.ts）记的是在这台设备上点过停止，过一天就作废。
 // 主动消息 2.0 的 amsg 开头的键都是这台设备和它连着的 Worker 之间的往来：待发凭据和指纹、时钟水位、收件和清理进度、推送令牌、
@@ -182,7 +184,7 @@ const DEVICE_STATE_KEYS = new Set(['chat_stopped_reply_uuids_v1', 'vr_schedules'
     'year_review_intro_2026_v1', 'year_review_guide_2026_v1', 'year_review_bgm_muted_v1']);
 export const privateLocalExcluded = (key: string) => isDisposableLocalKey(key) || !!parseLegacyCreatorDraftKey(key) || key === NAV_APPEARANCE_KEY
     || key === CHAT_UNREAD_KEY
-        || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg') && !AMSG_PORTABLE_KEYS.has(key) || key.startsWith('sullyos.devDebug.') || DEVICE_STATE_KEYS.has(key) || key === APP_LOCKS_KEY || key === SCHEDULE_STOPPED_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === 'sullyos_notice_custom_app_submit_session_v1' || key === AMSG_TASK_REFRESH_MARKS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_apple_health_v1' || key === 'sullyos_system_style_state_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || key === 'sullyos_notice_provider_consent_v1' || key === SELF_HARM_BACKOFF_KEY || key === 'sullyos_notice_self_harm_region_v1' || isPrivateLocationKey(key) || isDataMarkKey(key) || /user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+        || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg') && !AMSG_PORTABLE_KEYS.has(key) || key.startsWith('sullyos.devDebug.') || DEVICE_STATE_KEYS.has(key) || key === APP_LOCKS_KEY || key === SCHEDULE_STOPPED_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === 'sullyos_notice_custom_app_submit_session_v1' || key === AMSG_TASK_REFRESH_MARKS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_apple_health_v1' || key === 'sullyos_system_style_state_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || key === 'sullyos_notice_provider_consent_v1' || key === TRUNCATED_BACKUP_NOTICE_KEY || key === SELF_HARM_BACKOFF_KEY || key === 'sullyos_notice_self_harm_region_v1' || isPrivateLocationKey(key) || isDataMarkKey(key) || /user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 /** 把备份里的设置写回本机，值为 null 的清掉。没列出的键保留本机的。 */
 export function writeRestoredSettings(entries: Record<string, string | null>, storage: Pick<Storage, 'setItem' | 'removeItem'>): void {
     for (const [key, value] of Object.entries(entries)) {
@@ -375,7 +377,13 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
     const started = Date.now();
     let entries = 0;
     let written = 0;
-    const zip = await openBackupArchiveWriter({ signal, nativeFile, onProgress: progress => { entries = progress.entries; written = progress.bytes; } });
+    let lastVerifyReport = 0;
+    const zip = await openBackupArchiveWriter({ signal, nativeFile, onProgress: progress => { entries = progress.entries; written = progress.bytes; },
+        onVerify: (done, total) => {
+            if (done < total && performance.now() - lastVerifyReport < 250) return;
+            lastVerifyReport = performance.now();
+            onProgress?.(`正在核对备份（${Math.floor(100 * done / total)}%）`, 99);
+        } });
     // 只有闪退、被系统杀掉这类走不到 finally 的情况会把留痕留下来。自动备份自己记「中断」，不留这份。
     const trace = createExportTrace({ mode, scope, onDisk: zip.onDisk, startedAt: started }, nativeFile ? DISCARD_TRACE_STORAGE : undefined);
     const writes = overlapArchiveWrites(zip);
@@ -821,6 +829,7 @@ async function writeUserSpaces(zip: OverlappedArchiveWrites, archive: BackupArch
     for (const entry of manifest.blobs) entry.size = files.get(entry.path)!;
     await zip.add('user-spaces.json', JSON.stringify(manifest));
     await zip.settle();
+    trace.written(writtenBytes()); trace.verify();
     return { archive: await archive.close(), missing, tables: tableStats };
 }
 

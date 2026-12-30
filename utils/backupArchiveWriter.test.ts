@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
+import { constants, gzipSync } from 'node:zlib';
 
 // 假临时文件：每次写入隔一拍才落盘（模拟磁盘 IO），可整体暂停；落盘时复制一份，原片即可释放。
 const temp = vi.hoisted(() => ({
@@ -9,6 +10,8 @@ const temp = vi.hoisted(() => ({
     persisted: 0,
     files: [] as Array<{ chunks: Uint8Array[]; closed: boolean; removed: boolean }>,
     onWrite: undefined as (() => void) | undefined,
+    /** 关流后磁盘上的内容变成什么样，用来模拟写坏 */
+    damage: undefined as ((bytes: Uint8Array<ArrayBuffer>) => void) | undefined,
 }));
 vi.mock('./backupTempFile', () => ({
     isBackupTempFileSupported: async () => temp.supported,
@@ -35,13 +38,18 @@ vi.mock('./backupTempFile', () => ({
             },
             async getFile() {
                 if (!state.closed) throw new Error('getFile before close');
-                return new File(state.chunks as BlobPart[], 'export-test.tmp');
+                const file = new File(state.chunks as BlobPart[], 'export-test.tmp');
+                if (!temp.damage) return file;
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                temp.damage(bytes);
+                return new File([bytes], 'export-test.tmp');
             },
             async remove() { state.removed = true; },
         };
     },
 }));
 
+import { configure } from '@zip.js/zip.js';
 import { openBackupArchiveWriter } from './backupArchiveWriter';
 import { openBackupZip } from './backupZipReader';
 
@@ -75,6 +83,7 @@ beforeEach(() => {
     temp.persisted = 0;
     temp.files = [];
     temp.onWrite = undefined;
+    temp.damage = undefined;
 });
 
 describe('写入器有界', () => {
@@ -249,4 +258,108 @@ it('重名条目报错，不影响继续写', async () => {
     expect(await reader.file('x.json')!.async('string')).toBe('original');
     expect(await reader.file('y.json')!.async('string')).toBe('next');
     await expect(writer.add('z.json', 'late')).rejects.toThrow('已写完');
+});
+
+/**
+ * iOS / Safari 16.4、16.5 的 CompressionStream（WebKit 254021）：收尾时只交出前 16 KiB，剩下的丢掉，不报错。
+ * Z_NO_FLUSH 的输出就是收尾之前已经交出的部分。
+ */
+class Safari164CompressionStream {
+    readable: ReadableStream<Uint8Array>;
+    writable: WritableStream<Uint8Array>;
+    constructor() {
+        const chunks: Uint8Array[] = [];
+        const stream = new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk) { chunks.push(chunk.slice()); },
+            flush(controller) {
+                const input = Buffer.concat(chunks);
+                const before = gzipSync(input, { level: 5, finishFlush: constants.Z_NO_FLUSH }).length;
+                controller.enqueue(new Uint8Array(gzipSync(input, { level: 5 }).subarray(0, before + 16 * 1024)));
+            },
+        });
+        this.readable = stream.readable;
+        this.writable = stream.writable;
+    }
+}
+
+describe('系统压缩丢尾巴', () => {
+    // WebKit 修复这个问题时用的样本：压缩后的最后一块超过 16 KiB。
+    const sample = JSON.stringify(Array.from({ length: 10_000 }, (_, i) => i)).slice(0, 35_579);
+    const native = globalThis.CompressionStream;
+    beforeEach(() => configure({ CompressionStream: Safari164CompressionStream as unknown as typeof CompressionStream }));
+    afterEach(() => configure({ CompressionStream: native }));
+
+    it('样本确实会被旧系统截断', () => {
+        const before = gzipSync(sample, { level: 5, finishFlush: constants.Z_NO_FLUSH }).length;
+        expect(gzipSync(sample, { level: 5 }).length).toBeGreaterThan(before + 16 * 1024);
+    });
+
+    it('写包不经过系统压缩，内容完整', async () => {
+        const writer = await openBackupArchiveWriter();
+        await writer.add('spaces/default/assets.2.json', sample);
+        await writer.add('spaces/default/messages.0.json', new Blob([sample]));
+        const reader = await openBackupZip((await writer.close()).blob);
+        expect(await reader.file('spaces/default/assets.2.json')!.async('string')).toBe(sample);
+        expect(await reader.file('spaces/default/messages.0.json')!.async('string')).toBe(sample);
+    });
+});
+
+describe('写完读回核对', () => {
+    /** 找到这段内容，改掉它中间的一个字节，文件大小不变。 */
+    const flipInside = (content: Uint8Array) => (bytes: Uint8Array<ArrayBuffer>) => {
+        const at = Buffer.from(bytes.buffer).indexOf(content);
+        expect(at).toBeGreaterThan(0);
+        bytes[at + (content.length >> 1)] ^= 1;
+    };
+
+    it('不压缩的条目坏了一个字节：报错、写明是哪一项，删掉临时文件', async () => {
+        const picture = randomBytes(300_000);
+        temp.damage = flipInside(picture);
+        const writer = await openBackupArchiveWriter();
+        await writer.add('shared/picture.bin', picture, { compression: 'STORE' });
+        const error = await writer.close().then(() => undefined, reason => reason);
+        expect(error).toBeInstanceOf(Error);
+        expect(error.message).toContain('核对未通过');
+        expect(error.cause.message).toContain('shared/picture.bin');
+        expect(temp.files[0].removed).toBe(true);
+    });
+
+    it('压缩的条目坏了：同样报错', async () => {
+        const writer = await openBackupArchiveWriter();
+        await writer.add('a.json', randomBytes(200_000).toString('base64'));
+        temp.damage = bytes => bytes.fill(0, 50_000, 50_100);
+        await expect(writer.close()).rejects.toThrow('核对未通过');
+    });
+
+    it('写在内存里的也核对；核对期间报告进度，最后一次是全部读完', async () => {
+        temp.supported = false;
+        const seen: Array<[number, number]> = [];
+        const writer = await openBackupArchiveWriter({ onVerify: (done, total) => seen.push([done, total]) });
+        for (let i = 0; i < 5; i++) await writer.add(`${i}.bin`, randomBytes(MB), { compression: 'STORE' });
+        const archive = await writer.close();
+        expect(seen.length).toBeGreaterThan(1);
+        expect(seen.every(([done, total], i) => total === archive.size && (!i || done >= seen[i - 1][0]))).toBe(true);
+        expect(seen.at(-1)).toEqual([archive.size, archive.size]);
+    });
+
+    it('单个大条目读到一半取消：不等它读完', async () => {
+        const controller = new AbortController();
+        const seen: number[] = [];
+        const writer = await openBackupArchiveWriter({ signal: controller.signal, onVerify: done => {
+            seen.push(done);
+            if (done > 2 * MB) controller.abort(new DOMException('已取消', 'AbortError'));
+        } });
+        await writer.add('model.bin', randomBytes(24 * MB), { compression: 'STORE' });
+        await expect(writer.close()).rejects.toMatchObject({ name: 'AbortError' });
+        expect(Math.max(...seen)).toBeLessThan(12 * MB);
+        expect(temp.files[0].removed).toBe(true);
+    });
+
+    it('核对途中取消：抛出取消原因，删掉临时文件', async () => {
+        const controller = new AbortController();
+        const writer = await openBackupArchiveWriter({ signal: controller.signal, onVerify: () => controller.abort(new DOMException('已取消', 'AbortError')) });
+        for (let i = 0; i < 3; i++) await writer.add(`${i}.bin`, randomBytes(MB), { compression: 'STORE' });
+        await expect(writer.close()).rejects.toMatchObject({ name: 'AbortError' });
+        expect(temp.files[0].removed).toBe(true);
+    });
 });

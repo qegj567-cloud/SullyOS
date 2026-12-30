@@ -30,6 +30,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it('shares an in-flight fetch and persists original bytes for offline display, scanning and export', async () => {
+    // 压缩库用 fetch 读内嵌的 data: 地址，不算下载。
+    const downloads = () => network.mock.calls.filter(([input]) => !String(input).startsWith('data:')).length;
     network.mockResolvedValueOnce(new Response(bytes, { headers: { 'Content-Type': 'image/gif' } }));
     const [a, b] = await Promise.all([loadEmojiOriginal(url), loadEmojiOriginal(url)]);
     expect(a.blob).toBe(b.blob);
@@ -40,7 +42,7 @@ it('shares an in-flight fetch and persists original bytes for offline display, s
     const zip = await JSZip.loadAsync(await (await prepareEmojiExport([{ name: '猫', url }])).blob.arrayBuffer());
     expect(Object.keys(zip.files)).toEqual(['sully-stickers.json']);
     expect(JSON.parse(await zip.file('sully-stickers.json')!.async('string')).items[0].url).toBe(url);
-    expect(network).toHaveBeenCalledTimes(1);
+    expect(downloads()).toBe(1);
     expect(emojiCacheName('u_a')).not.toBe(emojiCacheName('u_b'));
     const token = 'blobref:legacy_cached';
     const legacy = { name: '猫', url: token, backupSourceUrl: url };
@@ -48,7 +50,7 @@ it('shares an in-flight fetch and persists original bytes for offline display, s
     expect(portableEmojiRow('emojis', legacy, links).url).toBe(url);
     expect(portableEmojiRow('messages', { type: 'emoji', content: token }, links).content).toBe(url);
     expect(portableEmojiRow('messages', { type: 'text', content: token }, links).content).toBe(token);
-    expect(network).toHaveBeenCalledTimes(1);
+    expect(downloads()).toBe(1);
 });
 
 it('separates failed display from display-only links, offline checks and temporary server errors', async () => {
