@@ -8,15 +8,15 @@ on:
       build_number:
         description: 构建号（比苹果后台已用过的大）
         required: true
-      ref:
-        description: 从哪个分支或提交编译
-        default: master
       xcode:
         description: Xcode 版本
         default: '26.4.1'
 
+# 后两项只用来给归档开构建证明
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 
 concurrency:
   group: build-ios-${{ inputs.build_number }}
@@ -33,8 +33,6 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
 
       - name: 选用指定的 Xcode
         run: |
@@ -64,7 +62,7 @@ jobs:
 
       - name: 构建网页部分并同步进 iOS 工程
         env:
-          BRANCH: ${{ inputs.ref }}
+          BRANCH: ${{ github.ref_name }}
           VITE_NATIVE_TARGET: ios
           VITE_AMSG_NATIVE_PUSH: 'false'
           VITE_APK_UPDATE_MANIFEST_URL: ''
@@ -86,6 +84,12 @@ jobs:
             || { grep -E 'error:|FAILED' "$RUNNER_TEMP/archive.log" | tail -40; exit 1; }
           # 归档里带符号链接，打成一个包再传
           tar -czf "$RUNNER_TEMP/App.xcarchive.tar.gz" -C "$RUNNER_TEMP" App.xcarchive
+
+      # 证明里的提交是触发 workflow 的那个，所以只编译触发时所选的分支，不另设输入
+      - name: 开构建证明
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/App.xcarchive.tar.gz
 
       - name: 上传归档
         uses: actions/upload-artifact@v6
