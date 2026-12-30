@@ -14,14 +14,12 @@ on:
       xcode:
         description: Xcode 版本
         default: '26.4.1'
-  push:
-    branches: [ci/ios-package]
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-ios-${{ inputs.build_number || '17' }}
+  group: build-ios-${{ inputs.build_number }}
   cancel-in-progress: true
 
 jobs:
@@ -30,13 +28,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '17' }}
-      XCODE_VERSION: ${{ inputs.xcode || '26.4.1' }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      XCODE_VERSION: ${{ inputs.xcode }}
     steps:
       - name: 检出代码
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || 'master' }}
+          ref: ${{ inputs.ref }}
 
       - name: 选用指定的 Xcode
         run: |
@@ -66,7 +64,7 @@ jobs:
 
       - name: 构建网页部分并同步进 iOS 工程
         env:
-          BRANCH: ${{ inputs.ref || 'master' }}
+          BRANCH: ${{ inputs.ref }}
           VITE_NATIVE_TARGET: ios
           VITE_AMSG_NATIVE_PUSH: 'false'
           VITE_APK_UPDATE_MANIFEST_URL: ''
