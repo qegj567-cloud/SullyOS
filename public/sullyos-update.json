@@ -1,15 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30553,
-  "versionName": "3.5.53",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.53/SullyOS-Android-v3.5.53.apk",
-  "sha256": "7b8b60dcb34e0f40b9c2607485822e8afead09a8479adfcf78eaa97e3e4b4bd3",
-  "sizeBytes": 134243982,
-  "publishedAt": "2026-12-30T14:05:52Z",
+  "versionCode": 30554,
+  "versionName": "3.5.54",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.54/SullyOS-Android-v3.5.54.apk",
+  "sha256": "b69f399ac618268457abde5cb0bc90cf85425da0a39890903466393806d1edc1",
+  "sizeBytes": 133908975,
+  "publishedAt": "2026-12-30T16:43:39Z",
   "releaseNotes": [
-    "优化小红书分享卡片。登录和笔记读取可以分步排查，私聊原卡支持重新获取详情。",
-    "对话和记忆整理沿用所选 API 的输出上限，修复 Gemini 携带工具时的推理强度设置。更新 2027 年节假日与调休数据。",
-    "修复麦克风无声时的录音状态，保留安卓局部样式更新、聊天气泡复用和滚动优化。",
-    "金丝雀新增角色主动来电和见面邀请，可在私聊中体验。"
+    "备份导出和云备份写完后会逐项读回校验，全部通过才算成功。请等到校验完成再关闭应用。",
+    "正式版也支持角色主动来电与见面邀请。默认关闭，可在「神经链接」里为角色开启。",
+    "保留安卓局部样式更新、聊天气泡与表情缩略图复用、滚动优化，两个通道共用相同资源。"
   ]
 }
