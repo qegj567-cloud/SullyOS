@@ -1,13 +1,16 @@
 // 备份压缩包的流式写入：打开 → 一项一项顺序加入 → 关闭。每项交给 zip.js 压完写出就释放，不攒到最后；
 // 输出直接写进 OPFS 临时文件，不可用时退回内存里的 Blob 片段。设计见 docs/backup-pipeline.md「写入：顺序写进临时文件」。
+// 写完先整份读回核对（backupArchiveVerify.ts），通过了才交给调用方。
 // 调用方给了 nativeFile 时改写 App 的 Documents 目录（iOS 自动备份，见 docs/auto-backup.md）。
 import { createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } from './backupTempFile';
+import { Capacitor } from '@capacitor/core';
+import type { ReadArchiveRange } from './backupArchiveVerify';
 import { DEVICE } from './platformWording';
 
 export type BackupArchiveEntryData = string | Uint8Array | Blob | ReadableStream<Uint8Array>;
 
 export interface BackupArchiveEntryOptions {
-    /** STORE 不压缩，默认 DEFLATE（级别 6）。 */
+    /** STORE 不压缩，默认 DEFLATE。 */
     compression?: 'STORE' | 'DEFLATE';
 }
 
@@ -42,7 +45,7 @@ export interface BackupArchiveWriter<F = BackupArchiveFile> {
     readonly onDisk: boolean;
     /** 加入一项，写完才返回实际写入的内容字节数（压缩前）。上一项没返回前不能加下一项；重名报错。写出失败时整次作废并删掉临时文件。 */
     add(name: string, data: BackupArchiveEntryData, options?: BackupArchiveEntryOptions): Promise<number>;
-    /** 写末尾目录、关流、交回文件。之后不能再加入。 */
+    /** 写末尾目录、关流、读回核对，通过后交回文件；核对不过就报错并删掉这一份。之后不能再加入。 */
     close(): Promise<F>;
     /** 调用方自己中途出错时收场：作废这次写入、删掉临时文件。已关闭后调用无效（用 dispose）。 */
     abort(): Promise<void>;
@@ -51,6 +54,8 @@ export interface BackupArchiveWriter<F = BackupArchiveFile> {
 export interface OpenBackupArchiveWriterOptions {
     signal?: AbortSignal;
     onProgress?: (progress: BackupArchiveProgress) => void;
+    /** 收尾时读回核对的进度，按字节算。 */
+    onVerify?: (done: number, total: number) => void;
     /** 给了就写原生文件，不碰 OPFS（连能力探测也不做：iOS 上每次 OPFS 写入都会在 tmp 留一份同样大的文件）。 */
     nativeFile?: NativeBackupFileTarget;
 }
@@ -120,10 +125,17 @@ async function openNativeFileSink(target: NativeBackupFileTarget) {
             }
         },
         flush: writeBlock,
-        /** 核对磁盘上的大小，对上了才改成正式文件名。 */
-        async commit(expected: number): Promise<NativeBackupFile> {
-            const { size } = await Filesystem.stat({ path: partial, directory: Directory.Documents });
+        /** 核对磁盘上的大小和内容，都对上了才改成正式文件名。 */
+        async commit(expected: number, verify: (size: number, read: ReadArchiveRange) => Promise<void>): Promise<NativeBackupFile> {
+            const { size, uri } = await Filesystem.stat({ path: partial, directory: Directory.Documents });
             if (size !== expected) throw new Error(`写出的备份大小不符（应为 ${expected} 字节，实际 ${size} 字节）。`);
+            // 经 Capacitor 的本地文件地址按范围读，不走插件桥：Filesystem.readFile 只能把整个文件转成 base64 一次交回。
+            const url = Capacitor.convertFileSrc(uri);
+            await verify(size, async (offset, length) => {
+                const response = await fetch(url, { headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
+                if (response.status !== 206) throw new Error(`读回备份文件失败（${response.status}）`);
+                return new Uint8Array(await response.arrayBuffer());
+            });
             await Filesystem.rename({ from: partial, to: target.path, directory: Directory.Documents, toDirectory: Directory.Documents });
             return { path: target.path, size };
         },
@@ -160,10 +172,11 @@ export function openBackupArchiveWriter(options?: OpenBackupArchiveWriterOptions
 export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOptions = {}): Promise<BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>> {
     const { onProgress } = options;
     const { ZipWriter, BlobReader, Uint8ArrayReader, configure } = await import('@zip.js/zip.js');
-    // Worker 和 WASM 都随应用打包，离线也能使用。
-    const { default: wasmURI } = await import('@zip.js/zip.js/dist/zip-module.wasm?url');
+    const { verifyBackupArchive } = await import('./backupArchiveVerify');
+    // Worker 随应用打包，离线也能使用。压缩用的 WASM 已内嵌在 zip.js 里，不另给地址：
+    // 单独的文件一旦加载失败，zip.js 会不作声地改用系统压缩。
     const { default: workerURI } = await import('@zip.js/zip.js/dist/zip-web-worker.js?url');
-    configure({ wasmURI, workerURI, chunkSize: CODEC_CHUNK_BYTES });
+    configure({ workerURI, chunkSize: CODEC_CHUNK_BYTES });
 
     // 磁盘真放不下，由写入时的配额错误报出（见 docs/backup-pipeline.md「平台事实」）。
     const native = options.nativeFile ? await openNativeFileSink(options.nativeFile) : undefined;
@@ -248,9 +261,12 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
 
     // bufferedWrite 关着、条目又是一项一项加，zip.js 才直接写进 output 并遵守背压；
     // 开缓冲或并发加入时它会改走一个没有上限的内存缓冲。
-    const zip = new ZipWriter(output, { useWebWorkers: typeof Worker !== 'undefined', bufferedWrite: false, level: 6 });
+    // 不用系统的 CompressionStream：iOS / Safari 16.4、16.5 的会丢掉收尾超过 16 KiB 的部分，不报错
+    //（WebKit 254021，见 docs/backup-pipeline.md「平台事实」）。级别 1 的速度与系统压缩相近，文字约多占一成以内。
+    const zip = new ZipWriter(output, { useWebWorkers: typeof Worker !== 'undefined', bufferedWrite: false, useCompressionStream: false, level: 1 });
     const names = new Set<string>();
     const encoder = new TextEncoder();
+    const verify = (size: number, read: ReadArchiveRange) => verifyBackupArchive({ size, read, count: entries, signal: options.signal, onProgress: options.onVerify });
     let state: 'open' | 'busy' | 'closed' | 'failed' = 'open';
     let entries = 0;
 
@@ -283,9 +299,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
                 : new Uint8ArrayReader(typeof data === 'string' ? encoder.encode(data) : data);
             let bytes: number;
             try {
-                const fastText = /(?:^|\/)(?:messages|memoryLinks|memory_links)\.\d+\.json$/.test(name);
-                const level = entryOptions?.compression === 'STORE' ? 0 : fastText ? 1 : 6;
-                bytes = (await zip.add(name, reader, { signal: options.signal, level })).uncompressedSize;
+                bytes = (await zip.add(name, reader, { signal: options.signal, ...(entryOptions?.compression === 'STORE' && { level: 0 }) })).uncompressedSize;
                 await finishDiskEntry?.();
             } catch (error) {
                 await fail();
@@ -305,7 +319,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
                 await zip.close(); // 写末尾目录并关掉 output；不关流 OPFS 不会提交内容
                 options.signal?.throwIfAborted();
                 if (native) {
-                    const file = await native.commit(written);
+                    const file = await native.commit(written, verify);
                     state = 'closed';
                     onProgress?.({ entries, bytes: written });
                     return file;
@@ -320,6 +334,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
                     blob = new Blob(parts, { type: 'application/zip' });
                     parts = [];
                 }
+                await verify(blob.size, async (offset, length) => new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer()));
                 state = 'closed';
                 onProgress?.({ entries, bytes: written });
                 const own = temp;

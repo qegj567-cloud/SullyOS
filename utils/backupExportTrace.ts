@@ -22,8 +22,8 @@ export interface ExportTraceTable {
 }
 export interface ExportTrace extends TaskTraceBase {
     mode: string; scope: string;
-    /** read = 正在读当前表的下一页；pack = 正在打包写入刚读出的那一页；assets = 正在打包共享素材 */
-    stage: 'read' | 'pack' | 'assets';
+    /** read = 正在读当前表的下一页；pack = 正在打包写入刚读出的那一页；assets = 正在打包共享素材；verify = 文件已写完，正在读回核对 */
+    stage: 'read' | 'pack' | 'assets' | 'verify';
     onDisk: boolean; writtenBytes: number;
     current?: ExportTraceTable; previous?: ExportTraceTable;
 }
@@ -58,6 +58,7 @@ export function createExportTrace(options: { mode: string; scope: string; onDisk
         /** 一页交给压缩包之后调用（可能还在后台写出）；它同时就是读下一页之前的那次留痕。 */
         pageWritten() { trace.stage = 'read'; save(); },
         assets() { moveOn(); trace.stage = 'assets'; save(true); },
+        verify() { moveOn(); trace.stage = 'verify'; save(true); },
         written(bytes: number) { trace.writtenBytes = bytes; },
         clear,
     };
@@ -74,6 +75,7 @@ export function describeExportTrace(trace: ExportTrace): string {
     const { current, previous } = trace;
     const lines: string[] = [];
     if (trace.stage === 'assets') lines.push('停在：打包共享素材（各张表已读完）');
+    else if (trace.stage === 'verify') lines.push('停在：读回核对（备份文件已写完）');
     else if (current) {
         lines.push(`停在：${tableName(current)}（${trace.stage === 'pack' ? `正在打包第 ${current.pages} 页` : `正在读取第 ${current.pages + 1} 页`}）`);
         lines.push(`已读 / 总条数：${current.rowsRead} / ${current.total}`);

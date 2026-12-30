@@ -22,6 +22,7 @@
 import { extractTransferCommands, parseTransferAmount } from '../../../utils/transferFormat';
 import { extractScheduleChangeDirectives } from '../../../utils/scheduleChangeParse';
 import { extractAppLockDirectives, type AppLockKind } from '../../../utils/appLockParse';
+import { extractCharInviteDirectives } from '../../../utils/charInviteParse';
 import {extractFriendFeedReplyTags} from '../../../utils/friendFeedReplyFormat';
 import { parseCustomAppShortcutTags } from '../../../utils/customApps/shortcutText';
 
@@ -65,6 +66,10 @@ export type Directive =
   // 共用 utils/appLockParse。字段形状与客户端 PostProcessDirective 的同名两种一致，客户端拼回标签执行。
   | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
   | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+  // 主动来电 [[ACTION:CALL | 理由]] 与见面邀请 [[ACTION:MEET | 地点 | 一句话]]。解析跟客户端共用 utils/charInviteParse，
+  // 开关、响不响铃都由手机判断（docs/character-invites.md）。
+  | { type: 'invite_call'; note?: string }
+  | { type: 'invite_meet'; place: string; note?: string }
   // 自定义 App 的快捷方式 [[APP:<App 标识>:<快捷方式 id>|参数名=值]]。Worker 不知道装了哪些 App、开关开没开，
   // 原样交给手机，由客户端核对、去重、落卡片（docs/custom-apps.md「供角色使用」）。
   | { type: 'app_shortcut'; appId: string; shortcutId: string; args: Record<string, string> }
@@ -408,11 +413,16 @@ export function classifyLLMOutput(text: string): ClassificationResult {
   // 2.0c 应用内锁同理：留在正文里会被 sanitize 连 raw 一起剥掉，角色说「锁上了」而手机上什么都没锁。
   // 参数残缺的也从正文摘掉（同客户端），只是不出指令。
   const lockParsed = extractAppLockDirectives(scheduleParsed.cleanedText);
-  const textAfterSchedule = lockParsed.cleanedText;
+  const inviteParsed = extractCharInviteDirectives(lockParsed.cleanedText);
+  const textAfterSchedule = inviteParsed.cleanedText;
   for (const d of lockParsed.directives) {
     directives.push(d.op === 'lock'
       ? { type: 'app_lock', kind: d.kind, target: d.target, minutes: d.minutes, ...(d.note ? { note: d.note } : {}) }
       : { type: 'app_unlock', ...(d.kind ? { kind: d.kind } : {}), ...(d.target ? { target: d.target } : {}) });
+  }
+
+  for (const { kind, ...fields } of inviteParsed.directives) {
+    directives.push('place' in fields ? { type: 'invite_meet', ...fields } : { type: 'invite_call', ...fields });
   }
 
   for (const spec of SIDE_EFFECT_TAGS) {

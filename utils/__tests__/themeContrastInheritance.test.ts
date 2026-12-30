@@ -611,7 +611,7 @@ describe('theme contrast & style inheritance boundaries', () => {
             onChange: vi.fn(),
           }),
           React.createElement(CallPreferencesSheet, {
-            preferences: { characterInitiative: true, voiceAutoPlay: true, idleNudgeEnabled: false },
+            preferences: { characterInitiative: true, voiceAutoPlay: true, idleNudgeEnabled: false, proactiveCallDefault: false },
             accentColor: '#8b5cf6',
             lightTheme: true,
             onChange: vi.fn(),

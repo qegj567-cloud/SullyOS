@@ -65,6 +65,11 @@ let openMeeting: string | null = null;
 export const setOpenMeeting = (charId: string | null): void => { openMeeting = charId; };
 export const getOpenMeeting = (): string | null => openMeeting;
 
+/** 挂起着的那场见面是和谁的。由 useSuspendedDate 同步，给不在 React 里的代码看。 */
+let suspendedMeeting: string | null = null;
+export const setSuspendedMeeting = (charId: string | null): void => { suspendedMeeting = charId; };
+export const hasUnfinishedMeeting = (charId: string): boolean => openMeeting === charId || suspendedMeeting === charId;
+
 /** 找出能回去的那场，还原成一条挂起的见面。画面文字留给见面页从库里读。 */
 export const findRestorableDate = (characters: Pick<CharacterProfile, 'id' | 'name'>[]): SuspendedDate | null => {
     const nameOf = (charId: string) => characters.find(c => c.id === charId)?.name;

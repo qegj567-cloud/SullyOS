@@ -157,6 +157,7 @@ import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
 import { useSuspendedDate } from '../hooks/useSuspendedDate';
 import { startLocalDateLeaveTimer } from '../utils/dateLeaveReminder';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
+import type { CallRequest, DateInvitation } from '../utils/charInviteCard';
 import { isAmsg2EnabledForChar } from '../utils/amsg2Tasks';
 import { mergePalaceFragmentsIntoMemories } from '../utils/memoryPalace/pipeline';
 import { applyLinkedArchiveDeletion, LINKED_ARCHIVE_DELETED, type LinkedArchiveDeletionDetail } from '../utils/memoryPalace/linkedArchiveDeletion';
@@ -527,8 +528,8 @@ interface OSContextType {
   handleBack: () => void;
 
   // Call Suspend
-  suspendedCall: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] } | null;
-  suspendCall: (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => void;
+  suspendedCall: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[]; answeredRequest?: CallRequest | null } | null;
+  suspendCall: (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[]; answeredRequest?: CallRequest | null }) => void;
   resumeCall: () => void;
   clearSuspendedCall: () => void;
 
@@ -541,8 +542,15 @@ interface OSContextType {
 
   // 从聊天「见面」按钮跳进见面：携带目标角色，DateApp 挂载时自动进入该角色的见面流程
   dateAutoStartCharId: string | null;
-  openDateWithChar: (charId: string) => void;
+  /** 接受角色的见面邀请进来的，跳过选开场方式（docs/character-invites.md）。 */
+  dateAutoStartInvitation: DateInvitation | null;
+  openDateWithChar: (charId: string, invitation?: DateInvitation) => void;
   consumeDateAutoStart: () => void;
+
+  // 接听角色来电或回拨：电话页挂载时取走，直接接通
+  callRequest: CallRequest | null;
+  startCallWithChar: (request: CallRequest) => void;
+  consumeCallRequest: () => void;
 
   // 自定义 App（docs/custom-apps.md）：运行页按这个标识取包；不是自定义 App 时为 null 或上一次打开的那个
   activeCustomAppId: string | null;
@@ -1083,9 +1091,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const backHandlerRef = useRef<(() => boolean) | null>(null);
 
   // Call Suspend
-  const [suspendedCall, setSuspendedCall] = useState<{ charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] } | null>(null);
+  const [suspendedCall, setSuspendedCall] = useState<{ charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[]; answeredRequest?: CallRequest | null } | null>(null);
   // 聊天「见面」按钮 → 见面：记录目标角色，DateApp 挂载后消费一次并自动进入见面
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
+  const [dateAutoStartInvitation, setDateAutoStartInvitation] = useState<DateInvitation | null>(null);
+  const [callRequest, setCallRequest] = useState<CallRequest | null>(null);
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
   const [customAppLaunch, setCustomAppLaunch] = useState<CustomAppLaunch>(LAUNCHER_LAUNCH);
   const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
@@ -1223,7 +1233,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
       if (!isDataLoaded || sarSnapshotStarted.current || !shouldReportSnapshot('sar')) return;
       sarSnapshotStarted.current = true;
-      void collectSARAndStoryFlags(apiConfig).then(trackCurrentSARFeaturesOnce);
+      void collectSARAndStoryFlags(apiConfig, characters).then(trackCurrentSARFeaturesOnce);
   }, [isDataLoaded, apiConfig]);
 
   // --- Global Error Interception ---
@@ -5522,14 +5532,33 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
   const closeApp = useCallback(() => setActiveApp(AppID.Launcher), []);
   // 从聊天直接进入某角色的见面：切换当前角色 + 标记自动进入 + 打开见面 App
-  const openDateWithChar = (charId: string) => {
+  const openDateWithChar = (charId: string, invitation?: DateInvitation) => {
     // 和这个角色的见面正挂着：回到那场见面，不另开一场。
-    if (suspendedDateRef.current?.charId === charId) { openApp(AppID.Date); return; }
+    if (suspendedDateRef.current?.charId === charId) {
+      if (invitation) addToast('上一场见面尚未结束，已返回该场见面', 'info');
+      openApp(AppID.Date);
+      return;
+    }
     setActiveCharacterId(charId);
     setDateAutoStartCharId(charId);
+    // 见面 App 被锁时只会看到遮罩页：不留着邀请，免得锁到期后自己开场、自己发请求
+    setDateAutoStartInvitation(findAppLock(readAppLocks(), 'app', AppID.Date, Date.now()) ? null : invitation ?? null);
     setActiveApp(AppID.Date);
   };
-  const consumeDateAutoStart = () => setDateAutoStartCharId(null);
+  const consumeDateAutoStart = () => { setDateAutoStartCharId(null); setDateAutoStartInvitation(null); };
+  // 接听角色来电、回拨未接来电：打开电话页并直接接通
+  const startCallWithChar = (request: CallRequest) => {
+    if (suspendedCall) { addToast('请先结束当前通话', 'info'); return; }
+    // 电话 App 被锁时同上，锁到期后要重新点一次才接通
+    setCallRequest(findAppLock(readAppLocks(), 'app', AppID.Call, Date.now()) ? null : request);
+    setActiveApp(AppID.Call);
+  };
+  const consumeCallRequest = () => setCallRequest(null);
+  // 页面没能挂载（加载失败、被锁）就离开的，请求作废：否则下次打开电话或见面时会自己接通、自己开场
+  useEffect(() => {
+    if (activeApp !== AppID.Call) consumeCallRequest();
+    if (activeApp !== AppID.Date) consumeDateAutoStart();
+  }, [activeApp]);
   // iOS 包只运行过审的 App：闸在运行页启动之前（checkCustomAppBeforeLaunch），这里不拦
   const openCustomApp = (id: string, launch: CustomAppLaunch = LAUNCHER_LAUNCH) => {
     // 打开 App 的这一下点按里先解锁宿主替 App 播声音的元素：App 里的点按主页面接不到，iOS 要求第一次出声在点按里。
@@ -5561,7 +5590,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); setAppManagerInstallLink(null); };
   const unlock = () => setIsLocked(false);
 
-  const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => {
+  const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[]; answeredRequest?: CallRequest | null }) => {
     setSuspendedCall(info);
     setActiveApp(AppID.Launcher);
   };
@@ -5690,7 +5719,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     resumeDate,
     takeSuspendedDate,
     dateAutoStartCharId,
+    dateAutoStartInvitation,
     openDateWithChar,
+    callRequest,
+    startCallWithChar,
+    consumeCallRequest,
     consumeDateAutoStart,
     activeCustomAppId,
     openCustomApp,

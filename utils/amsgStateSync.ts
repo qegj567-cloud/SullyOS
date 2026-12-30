@@ -60,6 +60,8 @@ import { AMSG_OWNER_CONFLICT_EVENT } from './amsgOwnerReconcile';
 import { DB } from './db';
 import { defaultUserProfile } from './defaultProfiles';
 import { APP_LOCKS_CHANGED_EVENT } from './appLock';
+import { PROACTIVE_CALL_DEFAULT_CHANGED_EVENT } from './callPreferences';
+import { CHAR_INVITE_SETTLED_EVENT } from './charInviteCard';
 import { CUSTOM_APP_PROMPT_CHANGED_EVENT } from './customApps/installed';
 import { allSpaceCharacters } from './userSpaceCloudSettings';
 import { createSpaceStorage, rawSpaceStorage } from './userSpaces';
@@ -351,6 +353,8 @@ subscribeScheduleGenerating(() => { void onScheduleGateChanged(); });
 // 只听本页的写入，不听 storage 事件：改动的那个标签页自己会打脏（同其他打脏点，不跨标签页转发）。
 if (typeof window !== 'undefined') {
   window.addEventListener(APP_LOCKS_CHANGED_EVENT, () => { void onAppLocksChanged(); });
+  window.addEventListener(CHAR_INVITE_SETTLED_EVENT, (event) => { void markStoredCharactersDirty('来电或邀请的回应', (char) => char.id === (event as CustomEvent<string>).detail); });
+  window.addEventListener(PROACTIVE_CALL_DEFAULT_CHANGED_EVENT, () => { void markStoredCharactersDirty('默认主动来电', (char) => !char.proactiveCall); });
   window.addEventListener(CUSTOM_APP_PROMPT_CHANGED_EVENT, (event) => onCustomAppPromptChanged((event as CustomEvent<string[]>).detail));
 }
 

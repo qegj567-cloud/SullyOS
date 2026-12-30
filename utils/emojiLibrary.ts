@@ -54,9 +54,7 @@ export async function openStickerFiles(files: File[]): Promise<StickerFiles> {
                 } else ignored++;
                 continue;
             }
-            const { ZipReader, BlobReader, BlobWriter, TextWriter, configure } = await import('@zip.js/zip.js');
-            const { default: wasmURI } = await import('@zip.js/zip.js/dist/zip-module.wasm?url');
-            configure({ wasmURI });
+            const { ZipReader, BlobReader, BlobWriter, TextWriter } = await import('@zip.js/zip.js');
             const reader = new ZipReader(new BlobReader(file), { useWebWorkers: false });
             closers.push(() => reader.close());
             const entries = (await reader.getEntries()).filter((e) => !e.directory);

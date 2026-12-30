@@ -50,6 +50,7 @@ import { voiceLanguagePromptLabel } from './voiceLanguage';
 import { normalizeVoiceTags } from './sanitize';
 import { buildAppLockStatus } from './appLockPrompt';
 import { getAppLockPromptContext } from './appLockPromptContext';
+import { buildCharInviteTeaching } from './charInvitePrompt';
 
 // 语音格式指导按当前 TTS 服务商二选一：用 MiniMax 才注入 MiniMax 那套（含 <#秒#> 停顿标记），
 // 用鱼声则注入鱼声版（去掉 MiniMax 专属标记，改用标点 / 省略号控制停顿）。
@@ -781,8 +782,8 @@ ${groupLogStr}\n`;
         // 应用内锁：只给私聊。群聊、家园、彼方、见面这些场景的回复没人解析锁标签，教了就是空头支票；
         // 主动消息模板不烤，锁的剩余时长由 Worker 到点渲染（docs/app-lock.md「角色看到什么」）。
         // 教学跟着可锁名单走、几轮不变，进稳定段；状态每轮现读，和音乐、日程一起进实时段。
-        const appLockOn = char.appLockEnabled === true && !forFirePack
-            && promptOptions?.appRules === undefined && promptOptions?.scene === 'chat.private';
+        const plainPrivateChat = !forFirePack && promptOptions?.appRules === undefined && promptOptions?.scene === 'chat.private';
+        const appLockOn = char.appLockEnabled === true && plainPrivateChat;
         let appLockTeaching = '';
         if (appLockOn) {
             const now = Date.now();
@@ -1168,6 +1169,8 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         }
 
         baseSystemPrompt += appLockTeaching;
+        // 来电与见面邀请同样只有私聊认得标签（docs/character-invites.md）；云端快照由 activeMsgClient 自己接上。
+        if (plainPrivateChat) baseSystemPrompt += buildCharInviteTeaching(char);
 
         // 特殊模式结束后的第一轮必须把输出格式重新锚定到 ChatApp。
         // returningFromMode 由调用方从完整 DB 历史算好传入：界面状态会隐藏 date/call/story
@@ -1398,7 +1401,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
 
                     content = `${timeStr} ${sparkPostShareText(post, userName, myHandles)}${identityHint}${authorshipLine}\n(请根据你的性格对这个帖子发表看法，比如吐槽、感兴趣或者不屑)`;
                 }
-                else if (m.type === 'contract_card' || (m.type as string) === 'xhs_card' || (m.type as string) === 'webpage_card') {
+                else if (m.type === 'contract_card' || m.type === 'invite_card' || (m.type as string) === 'xhs_card' || (m.type as string) === 'webpage_card') {
                     content = `${timeStr} ${normalizeMessageContent(m, char?.name || '你', userProfile?.name || '用户')}`;
                 }
                 else if (m.type === 'app_shortcut_card') {

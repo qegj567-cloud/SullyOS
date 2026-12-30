@@ -39,6 +39,9 @@ const requested = new Set<AppID>();
 let payloadWarmer: ((id: AppID) => Promise<unknown> | undefined) | null = null;
 export const setAppPayloadWarmer = (fn: (id: AppID) => Promise<unknown> | undefined): void => { payloadWarmer = fn; };
 
+/** 等某个 App 的代码加载好，失败会抛。 */
+export const warmApp = async (id: AppID): Promise<void> => { await payloadWarmer?.(id); };
+
 /**
  * Android 和鸿蒙在确认点击时调用，避免翻页或整理时加载。其他平台在按下图标时预取。
  * 这里只加载用户选中的一个 App，不在冷启动时批量预取。复用 PhoneShell 的模块 Promise。

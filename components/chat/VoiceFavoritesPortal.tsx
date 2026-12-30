@@ -110,6 +110,7 @@ const messageTypeLabel = (type?: string): string => ({
     webpage_card: '网页卡片',
     life_card: '生活记录',
     app_shortcut_card: '应用快捷方式',
+    invite_card: '来电与邀请',
 }[type || ''] || '聊天消息');
 
 const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMessage, inline=false, hidden=false }) => {

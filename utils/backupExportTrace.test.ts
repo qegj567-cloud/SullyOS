@@ -37,6 +37,13 @@ it('turns a leftover trace into log text once and clears the key', () => {
     expect(consumeTaskTrace(EXPORT_TRACE_KIND)).toBeNull();
 });
 
+it('核对途中中断：写明文件已写完、停在读回核对', () => {
+    const trace = createExportTrace({ mode: 'full', scope: 'all', onDisk: true });
+    trace.table('default', 'memories', 1);
+    trace.verify();
+    expect(consumeTaskTrace(EXPORT_TRACE_KIND)!.detail).toContain('停在：读回核对（备份文件已写完）');
+});
+
 it('does nothing when there is no trace', () => {
     localStorage.setItem('chat_bg', 'blue');
     expect(consumeTaskTrace(EXPORT_TRACE_KIND)).toBeNull();

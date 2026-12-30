@@ -9,7 +9,7 @@ import JSZip from 'jszip';
 import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 const china: UserHolidayConfig = { enabled: true, countryCode: 'CN', timeZone: 'Asia/Shanghai' };
-afterEach(() => { localStorage.removeItem('os_realtime_config'); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { localStorage.removeItem('os_realtime_config'); vi.unstubAllEnvs(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('用户所在地节假日', () => {
     it('中国公告覆盖连休以及周末补班，普通日期不增加提醒，离线可用', async () => {
@@ -28,6 +28,7 @@ describe('用户所在地节假日', () => {
     });
     it('离线跨入 2027 年，前台与云端均能读取国务院公布的假期和补班', async () => {
         const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+        vi.stubEnv('TZ', 'Asia/Shanghai'); // 前台按设备时区取当天日期
         const newYear = Date.parse('2026-12-31T16:00Z');
         expect(getCachedUserHolidayReminder('小桃', china, newYear)).toContain('2027-01-01 为元旦公共假期');
         expect(await getUserHolidayReminder(china, undefined, newYear - 1)).toBe('');

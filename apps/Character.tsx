@@ -15,6 +15,9 @@ import { SlidersHorizontal, SpeakerHigh, Books } from '@phosphor-icons/react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../components/os/Modal';
 import Switch from '../components/os/Switch';
 import SegmentedControl from '../components/os/SegmentedControl';
+import { loadCallPreferences } from '../utils/callPreferences';
+import { isProactiveCallAllowed } from '../utils/charInvites';
+import { trackInviteSwitch } from '../utils/charInviteAnalytics';
 import { FIELD_CLASS, FIELD_LABEL_CLASS, FIELD_HELP_CLASS } from '../components/os/fieldStyles';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -1682,6 +1685,32 @@ ${isInitialGeneration ? `
                                        aria-label="允许 TA 主动上锁"
                                        checked={!!formData.appLockProactive}
                                        onChange={() => { handleChange('appLockProactive', !formData.appLockProactive); trackEvent('开启角色主动上锁', { state: formData.appLockProactive ? 'off' : 'on' }); }}
+                                   />
+                               </div>
+                           </CharacterSettingsSection>
+
+                           <CharacterSettingsSection title="主动来电与见面邀请" summary={isProactiveCallAllowed(formData) ? (formData.meetInviteEnabled ? '来电、见面已允许' : '来电已允许') : formData.meetInviteEnabled ? '见面已允许' : '未开启'}>
+                           {/* 私聊里打来电话、发见面邀请（docs/character-invites.md）；来电的默认值在电话 App 的「通话偏好」里 */}
+                               <div className="px-4 py-3 space-y-2.5">
+                                   <div>
+                                       <p className="text-xs font-bold text-slate-700">允许 TA 主动来电</p>
+                                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认值在「电话 › 通话偏好」中设置，当前为{loadCallPreferences().proactiveCallDefault ? '允许' : '不允许'}。应用未打开时，来电记为未接。</p>
+                                   </div>
+                                   <SegmentedControl aria-label="允许 TA 主动来电"
+                                       options={[{ value: 'follow', label: '跟随默认' }, { value: 'allow', label: '允许' }, { value: 'deny', label: '不允许' }]}
+                                       value={formData.proactiveCall ?? 'follow'}
+                                       onChange={(value: 'follow' | 'allow' | 'deny') => { handleChange('proactiveCall', value === 'follow' ? undefined : value); trackInviteSwitch('call', value === 'follow' ? 'follow' : value === 'allow' ? 'on' : 'off'); }}
+                                   />
+                               </div>
+                               <div className="border-t border-slate-100 px-4 py-3 flex items-center justify-between gap-3">
+                                   <div className="min-w-0">
+                                       <p className="text-xs font-bold text-slate-700">允许 TA 邀请见面</p>
+                                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">邀请以卡片形式发送，选择「赴约」后进入见面。</p>
+                                   </div>
+                                   <Switch
+                                       aria-label="允许 TA 邀请见面"
+                                       checked={!!formData.meetInviteEnabled}
+                                       onChange={() => { handleChange('meetInviteEnabled', !formData.meetInviteEnabled); trackInviteSwitch('meet', formData.meetInviteEnabled ? 'off' : 'on'); }}
                                    />
                                </div>
                            </CharacterSettingsSection>

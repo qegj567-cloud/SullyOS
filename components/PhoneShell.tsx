@@ -152,6 +152,8 @@ import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup, subscribeToBackupDone } from '../utils/backupReminder';
 import { handleRestoredBackupShare } from '../utils/shareExport';
 import AutoBackupSetupDialog from './AutoBackupSetupDialog';
+import ConfirmDialog from './os/ConfirmDialog';
+import { markTruncatedBackupNoticeSeen, shouldShowTruncatedBackupNotice, truncatingSystemName } from '../utils/truncatedBackupNotice';
 import { useAutoBackup } from '../hooks/useAutoBackup';
 import { isAutoBackupSupported, updateAutoBackupSettings } from '../utils/autoBackup';
 import { autoBackupIntervalEventLabel, autoBackupKeepEventLabel, readAutoBackupState, shouldShowAutoBackupSetup, type AutoBackupSettings } from '../utils/autoBackupState';
@@ -173,6 +175,7 @@ import { isAndroidDevice, isIOSStandaloneWebApp, resolveStatusBarMode } from '..
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
 import AppErrorBoundary from './os/AppErrorBoundary';
 import AppLockScreen from './os/AppLockScreen';
+import IncomingCallHost from './call/IncomingCallHost';
 import AppDisabledScreen from './os/AppDisabledScreen';
 import { useDisabledApps } from '../utils/disabledApps';
 import { findAppLock, useAppLocks } from '../utils/appLock';
@@ -480,6 +483,8 @@ const PhoneShell: React.FC = () => {
   const fifth = useFifthTrip(inFifthApp, isLocked || disabledApps.has(AppID.SpecialMoments) || Boolean(findAppLock(appLocks, 'app', AppID.SpecialMoments, Date.now())));
   // 通话 App 卸载时不会挂起正在打的电话。进来时没锁的那一次就不再中途换成遮罩页，否则通话直接丢；下次进来再拦。
   const callOpenedUnlockedRef = useRef(false);
+  /** 同行暂离后还在后台继续，这时不响来电。 */
+  const [companionActive, setCompanionActive] = useState(false);
 
   const launcherImages = useLauncherImages(customIcons, theme.launcherWidgetInstances, isLocked);
 
@@ -757,6 +762,8 @@ const PhoneShell: React.FC = () => {
   // iOS 包在这个位置先弹一次自动备份设置；之后自动备份每成功一次都算备份过，提醒只在它关着或一直失败时出现。
   const [showBackupReminder, setShowBackupReminder] = useState(false);
   const [showAutoBackupSetup, setShowAutoBackupSetup] = useState(false);
+  // 旧系统上以前导出的备份可能不完整，提示一次。启动时就定下来：等到要弹时再看，自动备份可能刚用新版本备份过一次。
+  const [truncatedBackupNotice, setTruncatedBackupNotice] = useState(shouldShowTruncatedBackupNotice);
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'android') return;
     const restored = CapApp.addListener('appRestoredResult', handleRestoredBackupShare)
@@ -765,7 +772,7 @@ const PhoneShell: React.FC = () => {
   }, []);
   useEffect(() => {
     if (beforeBackupBlocked) return;
-    if (!isDataLoaded || isLocked) return;
+    if (!isDataLoaded || isLocked || truncatedBackupNotice) return;
     if (isAutoBackupSupported() && shouldShowAutoBackupSetup(readAutoBackupState())) {
       setShowAutoBackupSetup(true);
       trackEvent('弹出自动备份设置');
@@ -779,8 +786,13 @@ const PhoneShell: React.FC = () => {
     return subscribeToBackupDone(() => {
       if (!shouldShowBackupReminder()) setShowBackupReminder(false);
     });
-  }, [beforeBackupBlocked, isDataLoaded, isLocked]);
-  const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder || showAutoBackupSetup;
+  }, [beforeBackupBlocked, isDataLoaded, isLocked, truncatedBackupNotice]);
+  const closeTruncatedBackupNotice = (goBackup: boolean) => {
+    markTruncatedBackupNoticeSeen();
+    setTruncatedBackupNotice(false);
+    if (goBackup) openApp(AppID.Settings);
+  };
+  const beforeChangelogBlocked = beforeBackupBlocked || truncatedBackupNotice || showBackupReminder || showAutoBackupSetup;
 
   // 网页带着 ?install-app=<指纹> 打开：解锁、版本公告这些都过了，再进应用管理走链接安装（docs/custom-apps.md「安装的几条路」）。
   // 排在版本公告之后，免得公告盖在安装弹窗上；参数在这一刻读走并从地址栏去掉，刷新不重复触发。
@@ -1266,7 +1278,7 @@ const PhoneShell: React.FC = () => {
                 </Suspense>
               </AppErrorBoundary>
             </FifthSlot>}
-            <CompanionSessionSlot foreground={activeApp === AppID.Companion} resume={() => openApp(AppID.Companion)}
+            <CompanionSessionSlot onRetainedChange={setCompanionActive} foreground={activeApp === AppID.Companion} resume={() => openApp(AppID.Companion)}
               otherCallBars={Number(Boolean(suspendedCall && activeApp !== AppID.Call)) + Number(Boolean(suspendedDate && activeApp !== AppID.Date))}>
               {retain => <AppErrorBoundary resetKey={AppID.Companion} onCloseApp={() => { retain(false); closeApp(); }}>
                 <Suspense fallback={<AppLoadingFallback onReturn={closeApp} animationEnabled={theme.appLoadingAnimationEnabled !== false}/>}>
@@ -1307,6 +1319,7 @@ const PhoneShell: React.FC = () => {
 
           {/* Overlays: Global Mini Player (when music is playing in background) */}
           <GlobalMiniPlayer />
+          <IncomingCallHost companionActive={companionActive} />
           <NavigationBall />
           <OptionalOverlayBoundary><ElementPickerSlot /></OptionalOverlayBoundary>
           <ScheduleAppearanceHost />
@@ -1397,6 +1410,16 @@ const PhoneShell: React.FC = () => {
            <YearReviewIntro onGo={() => closeYearReviewIntro(true)} onLater={() => closeYearReviewIntro(false)} />
          </Suspense>
        )}
+       {/* 旧系统上导出过的备份可能不完整：排在自动备份设置和备份提醒之前 */}
+       <ConfirmDialog
+         isOpen={truncatedBackupNotice && !beforeBackupBlocked && isDataLoaded && !isLocked}
+         title="请重新导出备份"
+         message={`受 ${truncatingSystemName(navigator.userAgent)} 16.4 和 16.5 的系统缺陷影响，此前在本设备上导出的备份可能不完整，无法用于恢复。应用现已避开此问题，本机数据不受影响。请重新导出一份备份。`}
+         confirmText="前往备份"
+         cancelText="稍后"
+         onConfirm={() => closeTruncatedBackupNotice(true)}
+         onCancel={() => closeTruncatedBackupNotice(false)}
+       />
        {!beforeBackupBlocked && showAutoBackupSetup && (
          <AutoBackupSetupDialog onConfirm={confirmAutoBackupSetup} />
        )}

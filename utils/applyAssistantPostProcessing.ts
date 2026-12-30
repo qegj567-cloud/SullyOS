@@ -70,6 +70,8 @@ import { listLockableApps, type AppLockExecResult } from './appLock';
 import { applyAppLockDirectives } from './appLockActions';
 import { trackAppLockResults } from './appLockAnalytics';
 import { extractAppLockDirectives, formatAppLockTag, type AppLockKind } from './appLockParse';
+import { extractCharInviteDirectives, formatCharInviteTag, type CharInviteDirective } from './charInviteParse';
+import { deliverCharInvites } from './charInvites';
 import {consumeFriendFeedMainReply} from './friendFeedMain';
 import {consumeHomeVisitReply} from './homeVisitReply';
 import { parseCustomAppShortcutTags, saveCustomAppShortcutCards, type CustomAppShortcutTags } from './customApps/shortcuts';
@@ -355,6 +357,8 @@ export type PostProcessDirective =
     // 应用内锁：字段同 appLockParse 的 AppLockDirective，拼回标签时交给 formatAppLockTag。
     | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
     | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+    | { type: 'invite_call'; note?: string }
+    | { type: 'invite_meet'; place: string; note?: string }
     // 自定义 App 的快捷方式。Worker 不核对，拼回标签后和本地回复走同一套核对、去重、落卡片。
     | { type: 'app_shortcut'; appId: string; shortcutId: string; args: Record<string, string> }
     | { type: 'schedule_message'; time: string; text: string }
@@ -429,6 +433,12 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
                 break;
             case 'app_unlock':
                 parts.push(formatAppLockTag({ op: 'unlock', kind: d.kind, target: d.target }));
+                break;
+            case 'invite_call':
+                parts.push(formatCharInviteTag({ kind: 'call', note: d.note }));
+                break;
+            case 'invite_meet':
+                parts.push(formatCharInviteTag({ kind: 'meet', place: d.place, note: d.note }));
                 break;
             case 'music_action': {
                 const tail = d.args && d.args.length > 0 ? `|${d.args.join('|')}` : '';
@@ -1356,11 +1366,18 @@ export async function applyAssistantPostProcessing(
      * 一轮正文的副作用与展示。aiContent 是这一轮的正文；回连标签在这里只剥不执行。
      * isLastRound 决定这一轮没话时补不补一句。
      */
+    const pendingInvites: CharInviteDirective[] = [];
+    let malformedInvites = 0;
     const processRoundText = async (roundThinkingChain: string | null, isLastRound: boolean): Promise<void> => {
         roundLastTextId = undefined;
         // 应用锁排在这一轮所有副作用的最前面：下面的小红书卡片也带继承标记、先于正文落库，
         // 锁排在它后面的话，卡片落库后中断，重试会当成副作用已跑完、不再重放，锁就丢了。
         aiContent = await replyStep(async () => consumeAppLocks(aiContent));
+        // 来电和见面邀请先收着，整条回复说完再发（见循环后面的 deliverCharInvites）。
+        const invites = extractCharInviteDirectives(aiContent);
+        aiContent = invites.cleanedText;
+        pendingInvites.push(...invites.directives);
+        malformedInvites += invites.malformedCount;
         // 只给云端回放的空回复兜底用（见 Step 6）。
         const recallMatch = aiContent.match(/\[\[RECALL:\s*(\d{4})[-/年](\d{1,2})\]\]/);
         const searchMatch = aiContent.match(/\[\[SEARCH:\s*(.+?)\]\]/);
@@ -2064,6 +2081,21 @@ export async function applyAssistantPostProcessing(
         }
         roundThinkingChain = extractThinkingChain(roundData);
         finalOutputData = roundData;
+    }
+
+    // 排在所有气泡后面：角色先把话说完，电话才响，卡片也接在那句话下面。
+    // 云端回复中断重试时，它不跟着别的副作用一起跳过（activeMsgRuntime.prepareInboxRetry）。
+    if (pendingInvites.length || malformedInvites) {
+        await replyStep(async () => deliverCharInvites({
+            char,
+            directives: pendingInvites,
+            malformedCount: malformedInvites,
+            // 来电按这条消息说出口的时刻判断还响不响；本机生成的刚说完，就是现在
+            spokenAt: skipSecondPassLLM ? utteranceAt.getTime() : Date.now(),
+            fromCloud: !!skipSecondPassLLM,
+            save: card => persistMessage({ ...card, charId: char.id, role: 'assistant', metadata: { ...(mcdInheritMeta || {}), ...card.metadata } }),
+        }));
+        setMessages(await replyStep(readRefreshTail));
     }
 
     // 话说到一半被输出上限截断：内容照常保留，只在这一轮最后一条正文气泡上记一笔，界面标一行小字。

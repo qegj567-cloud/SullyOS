@@ -81,7 +81,7 @@ import SearchField from '../components/os/SearchField';
 import SearchHighlight from '../components/os/SearchHighlight';
 
 const DateApp: React.FC = () => {
-    const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, apiConfig, addToast, updateCharacter, updateUserProfile, virtualTime, userProfile, memoryPalaceConfig, dateAutoStartCharId, consumeDateAutoStart, characterGroups, groups, realtimeConfig, suspendedDate, suspendDate, takeSuspendedDate } = useOS();
+    const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, apiConfig, addToast, updateCharacter, updateUserProfile, virtualTime, userProfile, memoryPalaceConfig, dateAutoStartCharId, dateAutoStartInvitation, consumeDateAutoStart, characterGroups, groups, realtimeConfig, suspendedDate, suspendDate, takeSuspendedDate } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     // 联系人被锁、设置里勾了「同时锁定见面」时只拦新开的见面：挂起恢复的那一场直接进 session，不经过 entry。
     const appLocks = useAppLocks();
@@ -182,6 +182,8 @@ const DateApp: React.FC = () => {
         setShowEntryNotice(false);
         markDateEntryGuideSeen();
     };
+    /** 这一场是赴约来的：开场（含重新感知）按约好的地点写，进入对话时才把卡片记成已赴约。 */
+    const invitationRef = useRef<DateInvitation | null>(null);
     const peekRequestRef = useRef(0);
     const peekGeneration = useRef<MeetingGeneration | null>(null);
     const enteringSessionRef = useRef(false);
@@ -509,6 +511,7 @@ const DateApp: React.FC = () => {
         if (dateLockFor(c.id)) { setBlockedDateCharId(c.id); return; }
         leaveCurrentEncounter();
         dropMeetingCloudJob(c.id);
+        invitationRef.current = null;
         setExperience(dateSessionOptions(c.dateStyleConfig));
         setActiveCharacterId(c.id);
         encounterIdRef.current = crypto.randomUUID();
@@ -524,10 +527,17 @@ const DateApp: React.FC = () => {
     useEffect(() => {
         if (!dateAutoStartCharId) return;
         const target = characters.find(c => c.id === dateAutoStartCharId);
+        const invitation = dateAutoStartInvitation;
         consumeDateAutoStart();
         setCameFromChat(true);
         setMeetSurface('companion');
-        if (target) handleCharClick(target);
+        if (!target) return;
+        handleCharClick(target);
+        // 赴约跳过选开场方式；被应用锁拦下时停在遮罩页，邀请还留在聊天里
+        if (invitation && !dateLockFor(target.id)) {
+            invitationRef.current = invitation;
+            void startPeek(target, 'invite', dateSessionOptions(target.dateStyleConfig));
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dateAutoStartCharId]);
 
@@ -537,11 +547,21 @@ const DateApp: React.FC = () => {
         openApp(AppID.Chat);
     };
 
+    /** 进入对话只走这里：赴约来的，此刻才把邀请记成已赴约。 */
+    const startSession = (charId: string) => {
+        setMode('session');
+        const invitation = invitationRef.current;
+        if (!invitation) return;
+        trackMeetInviteAnswer('accepted');
+        void settleCharInvite(charId, invitation.messageId, 'accepted');
+    };
+
     // --- 关键修复: 进入 Session 时立即归档开场白 ---
     const handleEnterSession = async () => {
         if (!char || enteringSessionRef.current) return;
         enteringSessionRef.current = true;
         const enteringEncounterId = encounterIdRef.current;
+        const invitation = invitationRef.current;
         try {
 
             // 1. 如果有开场白且未保存，立即保存到数据库
@@ -554,7 +574,7 @@ const DateApp: React.FC = () => {
                         role: 'assistant',
                         type: 'text',
                         content: peekStatus,
-                        metadata: { source: 'date', isOpening: true, dateEncounterId: enteringEncounterId, dateOpeningMode: openingMode, dateActionChoices: peekChoices }
+                        metadata: { source: 'date', isOpening: true, dateEncounterId: enteringEncounterId, dateOpeningMode: openingMode, dateActionChoices: peekChoices, ...(invitation ? { dateInvitation: invitation } : {}) }
                     });
                     markDateTurnDirty(char);
                     if (encounterIdRef.current !== enteringEncounterId) return;
@@ -570,7 +590,7 @@ const DateApp: React.FC = () => {
 
             // 2. 切换模式并刷新数据
             if (encounterIdRef.current !== enteringEncounterId) return;
-            setMode('session');
+            startSession(char.id);
             trackEvent('走过去开始见面会话');
         } finally {
             enteringSessionRef.current = false;
@@ -578,7 +598,7 @@ const DateApp: React.FC = () => {
     };
 
     // --- Peek (Generation) Logic ---
-    const startPeek = async (c: CharacterProfile, selectedOpening: 'approach' | 'invite' = openingMode) => {
+    const startPeek = async (c: CharacterProfile, selectedOpening: 'approach' | 'invite' = openingMode, options = experience) => {
         const requestId = ++peekRequestRef.current;
         peekGeneration.current?.stop('退出');
         const generation = new MeetingGeneration('见面开场', `date:${c.id}`);
@@ -591,7 +611,10 @@ const DateApp: React.FC = () => {
         trackEvent('进入见面感知页');
 
         try {
-            const msgs = await generation.wait(loadCharacterContextMessages(c));
+            const invitation = invitationRef.current ?? undefined;
+            const history = await generation.wait(loadCharacterContextMessages(c));
+            // 卡片要到进入对话才记成已赴约，给模型看的这一份先按已赴约写，不然和「已经答应」对不上
+            const msgs = history.map(m => m.id === invitation?.messageId ? { ...m, metadata: { ...m.metadata, invite: { ...m.metadata?.invite, status: 'accepted' } } } : m);
             const preparedMsgs = await generation.wait(materializeVisionDescriptions(msgs, apiConfig.visionApi, {
                 appId: 'date',
                 appName: '见面',
@@ -601,12 +624,13 @@ const DateApp: React.FC = () => {
             }, false, generation.signal));
             const emojis = await DB.getEmojis();
             const { messages } = await generation.wait(DatePrompts.buildPeekPayload({
-                char: withDateExperience(c, experience),
+                char: withDateExperience(c, options),
                 userProfile,
                 allMsgs: preparedMsgs,
                 emojis,
                 useVisionDescriptions: apiConfig.visionApi?.enabled === true,
                 openingMode: selectedOpening,
+                invitation,
             }));
             const { body: content, choices } = await callLLM(messages, resolveDialogueApi(apiConfig, c).temperature ?? 0.85, c, generation);
             // 重新感知时已有的开场未必存过库，新开场到手才替换
@@ -821,6 +845,7 @@ const DateApp: React.FC = () => {
                 userProfile,
                 allMsgs: preparedValidMsgs,
                 openingMode: lastMsg.metadata?.dateOpeningMode === 'invite' ? 'invite' : 'approach',
+                invitation: lastMsg.metadata?.dateInvitation,
                 emojis,
                 useVisionDescriptions: apiConfig.visionApi?.enabled === true,
             }));
@@ -1394,8 +1419,10 @@ const DateApp: React.FC = () => {
                     onExperienceChange={next => setExperience(dateSessionOptions(next))} onReset={() => setExperience(dateSessionOptions(char.dateStyleConfig))}
                     onSaveDefault={() => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...dateSessionOptions(experience || previous.dateStyleConfig) } }))}
                     onBack={showEntryNotice ? dismissEntryNotice : handleBack} onConfirm={choice => {
+                        // 赴约的开场停掉后会回到这里；改成自己走过去，就不是赴约了
+                        if (choice === 'approach') invitationRef.current = null;
                         if (choice !== 'direct') return startPeek(char, choice);
-                        setPeekStatus(''); setMode('session'); trackEvent('走过去开始见面会话', { 开场: '直接见面' });
+                        setPeekStatus(''); startSession(char.id); trackEvent('走过去开始见面会话', { 开场: '直接见面' });
                     }} />
                 <Modal isOpen={showEntryNotice} title="选择本次见面的开场方式" onClose={dismissEntryNotice}>
                     <div className="space-y-4 text-sm leading-6 text-slate-600">
@@ -1642,4 +1669,7 @@ const DateApp: React.FC = () => {
 
 export default DateApp;
 import { useAppShortcut } from '../utils/appShortcutLaunch';
+import type { DateInvitation } from '../utils/charInviteCard';
+import { settleCharInvite } from '../utils/charInvites';
+import { trackMeetInviteAnswer } from '../utils/charInviteAnalytics';
 import { AppID as ShortcutAppID } from '../types';

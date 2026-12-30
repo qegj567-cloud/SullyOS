@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChatCircleDots, Gear, Microphone, Phone, SpeakerHigh, X } from '@phosphor-icons/react';
+import { ChatCircleDots, Gear, Microphone, Phone, PhoneIncoming, SpeakerHigh, X } from '@phosphor-icons/react';
 import type { CallPreferences } from '../../utils/callPreferences';
 import type { APIConfig, SttProvider } from '../../types';
 import { STT_PROVIDER_OPTIONS, isSttProviderConfigured, resolveSttProvider } from '../../utils/speechToText';
@@ -54,7 +54,7 @@ const CallPreferencesSheet: React.FC<CallPreferencesSheetProps> = ({
           <div>
             <div className={`text-[9px] font-semibold tracking-[0.28em] ${lightTheme ? 'text-[#262239]/45' : 'text-white/35'}`}>CALL PREFERENCES</div>
             <h2 id="call-preferences-title" className={`mt-1 text-lg font-semibold ${lightTheme ? 'text-[#262239]' : 'text-white/90'}`}>通话偏好</h2>
-            <p className={`mt-1 text-xs leading-5 ${lightTheme ? 'text-[#262239]/70' : 'text-white/60'}`}>仅影响语音和视频通话，不改变聊天页的语音设置。</p>
+            <p className={`mt-1 text-xs leading-5 ${lightTheme ? 'text-[#262239]/70' : 'text-white/60'}`}>不改变聊天页的语音设置。</p>
           </div>
           <button
             type="button"
@@ -166,6 +166,35 @@ const CallPreferencesSheet: React.FC<CallPreferencesSheetProps> = ({
               <span
                 className="absolute top-[3px] h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200"
                 style={{ left: 3, transform: preferences.idleNudgeEnabled ? 'translateX(20px)' : 'translateX(0)' }}
+              />
+            </button>
+          </div>
+
+          <div className="flex min-h-[4.75rem] items-center gap-3 py-3">
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
+              style={{ color: preferences.proactiveCallDefault ? accentColor : lightTheme ? 'rgba(38,34,57,.42)' : 'rgba(255,255,255,.38)', borderColor: preferences.proactiveCallDefault ? `${accentColor}66` : lightTheme ? 'rgba(38,34,57,.1)' : 'rgba(255,255,255,.1)', background: preferences.proactiveCallDefault ? `${accentColor}14` : lightTheme ? 'rgba(38,34,57,.025)' : 'rgba(255,255,255,.025)' }}
+            >
+              <PhoneIncoming size={17} weight="fill" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={`block text-[13px] font-medium ${lightTheme ? 'text-[#262239]/90' : 'text-white/85'}`}>默认允许所有角色主动来电</span>
+              <span className={`mt-0.5 block text-xs leading-[1.125rem] ${lightTheme ? 'text-[#262239]/70' : 'text-white/60'}`}>聊天中，角色可以向你发起来电。单个角色可在「神经链接 › 主动来电与见面邀请」中单独设置。</span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={preferences.proactiveCallDefault}
+              aria-label="默认允许所有角色主动来电"
+              onClick={() => onChange({ ...preferences, proactiveCallDefault: !preferences.proactiveCallDefault })}
+              className="before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] relative h-7 w-12 shrink-0 rounded-full border transition-all duration-200 active:scale-95"
+              style={preferences.proactiveCallDefault
+                ? { background: accentColor, borderColor: accentColor, boxShadow: `0 0 14px ${accentColor}44` }
+                : { background: lightTheme ? 'rgba(38,34,57,.07)' : 'rgba(255,255,255,.06)', borderColor: lightTheme ? 'rgba(38,34,57,.14)' : 'rgba(255,255,255,.13)' }}
+            >
+              <span
+                className="absolute top-[3px] h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200"
+                style={{ left: 3, transform: preferences.proactiveCallDefault ? 'translateX(20px)' : 'translateX(0)' }}
               />
             </button>
           </div>

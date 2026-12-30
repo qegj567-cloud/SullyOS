@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     toast: vi.fn(), updateCharacter: vi.fn(), fetch: vi.fn(), startLeave: vi.fn(async (_deps: unknown) => {}), armLeave: vi.fn(async (_deps: unknown) => {}),
     session: null as any, rows: [] as any[],
-    suspended: null as any, suspendDate: vi.fn(), openApp: vi.fn(), autoStart: null as string | null,
+    suspended: null as any, suspendDate: vi.fn(), openApp: vi.fn(), autoStart: null as string | null, invitation: null as any, settle: vi.fn(async () => {}),
     characters: [{ id: 'c', name: '测试角色', avatar: '', savedDateState: { currentText: '旧快照' } }],
 }));
 vi.mock('../context/OSContext', async () => {
@@ -20,7 +20,7 @@ vi.mock('../context/OSContext', async () => {
             closeApp: vi.fn(), openApp: mocks.openApp, addToast: mocks.toast, updateCharacter: mocks.updateCharacter,
             updateUserProfile: vi.fn(), userProfile: { name: '用户' }, groups: [], characterGroups: [],
             virtualTime: { hours: 12, minutes: 0, day: 'Thu' }, apiConfig: { baseUrl: 'https://example.invalid' },
-            dateAutoStartCharId: mocks.autoStart, consumeDateAutoStart: () => { mocks.autoStart = null; },
+            dateAutoStartCharId: mocks.autoStart, dateAutoStartInvitation: mocks.invitation, consumeDateAutoStart: () => { mocks.autoStart = null; mocks.invitation = null; },
             suspendedDate: mocks.suspended, suspendDate: mocks.suspendDate,
             takeSuspendedDate: () => { const taken = mocks.suspended; mocks.suspended = null; return taken; },
         };
@@ -34,6 +34,7 @@ vi.mock('../components/date/DateSession', () => ({ default: (props: any) => {
 } }));
 vi.mock('../components/date/DateSettings', () => ({ default: () => null }));
 vi.mock('../components/date/story/StoryTheater', () => ({ default: () => null }));
+vi.mock('./charInvites', async importOriginal => ({ ...await importOriginal<typeof import('./charInvites')>(), settleCharInvite: mocks.settle }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('./dateLeaveReminder', () => ({ armDateLeaveReminder: mocks.armLeave, startLocalDateLeaveTimer: mocks.startLeave }));
 vi.mock('./amsgStateSync', () => ({ markAmsgStateDirty: vi.fn() }));
@@ -60,6 +61,7 @@ beforeEach(() => {
     mocks.session = null;
     mocks.suspended = null;
     mocks.autoStart = null;
+    mocks.invitation = null;
     mocks.fetch.mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', mocks.fetch);
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -342,4 +344,36 @@ it('重新感知停止或失败时保留原来的开场，成功后才替换', a
     expect(container.textContent).toContain('第二版开场');
     await clickText('走过去');
     expect(mocks.rows.map(row => row.content)).toEqual(['第二版开场']);
+});
+
+// 角色的见面邀请（docs/character-invites.md）
+const acceptInvite = async () => {
+    mocks.autoStart = 'c';
+    mocks.invitation = { messageId: 9, place: '江边的长椅', note: '出来走走吧' };
+    await act(async () => root.render(React.createElement(DateApp)));
+};
+const lastPrompt = () => JSON.stringify(JSON.parse(mocks.fetch.mock.calls.at(-1)![1].body).messages);
+
+it('赴约跳过选票，按约好的地点开场；进入对话才记成已赴约', async () => {
+    await acceptInvite();
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(lastPrompt()).toContain('江边的长椅');
+    expect(mocks.settle).not.toHaveBeenCalled();
+    await clickText('见到 TA');
+    expect(mocks.settle).toHaveBeenCalledWith('c', 9, 'accepted');
+    expect(mocks.rows[0].metadata).toMatchObject({ dateOpeningMode: 'invite', dateInvitation: { place: '江边的长椅' } });
+});
+
+it.each([['直接见面', true], ['靠近 TA', false]] as const)('赴约的开场停掉后改选「%s」：算不算赴约 = %s', async (choice, kept) => {
+    mocks.fetch.mockImplementationOnce(() => new Promise(() => {}));
+    await acceptInvite();
+    await clickText('停止生成');
+    await clickText(choice);
+    await clickText('确认进入');
+    if (!kept) {
+        expect(lastPrompt()).not.toContain('已经答应赴约');
+        await clickText('走过去');
+        expect(mocks.rows[0].metadata.dateInvitation).toBeUndefined();
+    }
+    expect(mocks.settle.mock.calls).toEqual(kept ? [['c', 9, 'accepted']] : []);
 });

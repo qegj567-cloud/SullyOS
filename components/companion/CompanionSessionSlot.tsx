@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface Props {
   foreground: boolean;
   otherCallBars: number;
   resume(): void;
+  /** 暂离后会话还留着没有。 */
+  onRetainedChange?(retained: boolean): void;
   children(retain: (value: boolean) => void): React.ReactNode;
 }
 
 /** Keep one call mounted across SullyOS screens only for the opted-in session. */
-export function CompanionSessionSlot({ foreground, otherCallBars, resume, children }: Props) {
+export function CompanionSessionSlot({ foreground, otherCallBars, resume, onRetainedChange, children }: Props) {
   const [retained, retain] = useState(false);
+  useEffect(() => { onRetainedChange?.(retained); }, [retained, onRetainedChange]);
   if (!foreground && !retained) return null;
   return <>
     <div className="absolute inset-0" hidden={!foreground}>{children(retain)}</div>

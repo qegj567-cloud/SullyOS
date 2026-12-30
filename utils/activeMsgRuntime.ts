@@ -1,3 +1,4 @@
+import { CHAR_INVITE_CARD } from './charInviteCard';
 import { calibratedDeliveryKey } from './chatDeliveryReceipts';
 import { diagnosticRunId } from './amsgReproduction';
 import { subscribePageForeground } from './pageForeground';
@@ -563,15 +564,16 @@ export const PURGEABLE_ARTIFACT_TYPES: ReadonlySet<string> = new Set(['text', 'e
  * 返回两个数，别混为一谈：
  *   - removed：这次真删了几条（只数渲染型气泡）；
  *   - evidence：上一趟到底有没有留下过东西（连副作用产物一起数）。副作用要不要重放看它。
+ * invited：来电或见面邀请的卡片已经发出去了。
  */
 export const purgeInboxArtifacts = async (
   message: ActiveMsg2InboxMessage,
-): Promise<{ removed: number; evidence: number }> => {
+): Promise<{ removed: number; evidence: number; invited: boolean }> => {
   const recent = await DB.getRecentMessagesByCharId(message.charId, 200);
   const stale = findInboxArtifacts(recent, message.messageId);
   const purgeable = stale.filter((m) => PURGEABLE_ARTIFACT_TYPES.has(m.type));
   if (purgeable.length > 0) await DB.deleteMessages(purgeable.map((m) => m.id));
-  return { removed: purgeable.length, evidence: stale.length };
+  return { removed: purgeable.length, evidence: stale.length, invited: stale.some((m) => m.type === CHAR_INVITE_CARD) };
 };
 
 /**
@@ -585,19 +587,22 @@ export const purgeInboxArtifacts = async (
  *
  * 「凭据」和「删除对象」是两回事：副作用产物（转账卡等）算凭据但不删——它们跟正文气泡
  * 带着同一个 activeMsg2.messageId，删掉又不重放的话，那张卡就永远回不来了。
+ *
+ * 来电和见面邀请例外：它们排在气泡后面发（applyAssistantPostProcessing 末尾），看到气泡不代表已经发过，
+ * 单独看卡片在不在。
  */
 const prepareInboxRetry = async (
   message: ActiveMsg2InboxMessage,
-): Promise<{ replayDirectives: boolean }> => {
-  if (!(message.processAttempts && message.processAttempts > 0)) return { replayDirectives: true };
-  const { removed, evidence } = await purgeInboxArtifacts(message);
-  if (evidence === 0) return { replayDirectives: true };
+): Promise<{ replayDirectives: boolean; replayInvites: boolean }> => {
+  if (!(message.processAttempts && message.processAttempts > 0)) return { replayDirectives: true, replayInvites: true };
+  const { removed, evidence, invited } = await purgeInboxArtifacts(message);
+  if (evidence === 0) return { replayDirectives: true, replayInvites: true };
   log.warn('重试前清掉上次写了一半的气泡（副作用上次已跑完，本轮不重放，产物留在原地）', {
     messageId: message.messageId,
     removed,
     evidence,
   });
-  return { replayDirectives: false };
+  return { replayDirectives: false, replayInvites: !invited };
 };
 
 type ReplyStep = <T>(operation: () => Promise<T>) => Promise<T>;
@@ -697,7 +702,7 @@ const processInboxMessageWithPostProcessing = async (
   }
 
   // 这是不是一次重试？是的话先清掉上次的半成品，并决定副作用要不要再跑一遍。
-  const { replayDirectives } = await replyStep(async () => prepareInboxRetry(message));
+  const { replayDirectives, replayInvites } = await replyStep(async () => prepareInboxRetry(message));
 
   const userProfile: UserProfile = (await replyStep(async () => DB.getUserProfile()))
     ?? defaultUserProfile;
@@ -886,7 +891,9 @@ const processInboxMessageWithPostProcessing = async (
     // 这里加 isLastChunk 守卫双保险, 防未来 worker bug 在多条 push 都塞 directives.
     // 老 worker (无 messageIndex/totalMessages 字段) ?? 0 fallback, 0===0 也算 last.
     // replayDirectives=false = 这是重试、且上次已经把副作用跑完了（见 prepareInboxRetry）。
-    directives: replayDirectives && isLastChunk(message) ? extractDirectives(message) : [],
+    directives: isLastChunk(message)
+      ? extractDirectives(message).filter((d) => (d.type === 'invite_call' || d.type === 'invite_meet' ? replayInvites : replayDirectives))
+      : [],
     reasoningContent,
     // Worker 判定这一轮最后那次模型输出被输出上限截断时，在最后一条 push 上挂 amsgOutputLimitTruncated，
     // 标在这条 push 落库的最后一条正文气泡上（与本地私聊同一个 metadata.outputLimitTruncated）。

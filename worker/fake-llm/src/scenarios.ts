@@ -213,6 +213,18 @@ export const LOCK_TAGS: Record<string, { describe: string; line: (ctx: Ctx) => s
     },
 };
 
+/**
+ * 主动来电与见面邀请（docs/character-invites.md）。来电会全屏响铃，同样不进合集。
+ * 判据取自 utils/charInvitePrompt.ts 的教学句。
+ */
+const inviteLine = (taughtBy: string, line: string) => (ctx: Ctx) =>
+    ctx.requestText.includes(taughtBy) ? line : '这轮提示词没教这种写法，假模型不写标签。（角色资料页的「主动来电与见面邀请」没允许，或和 TA 的见面还没结束）';
+export const INVITE_TAGS: Record<string, { describe: string; line: (ctx: Ctx) => string }> = {
+    // utils/charInviteParse.ts extractCharInviteDirectives
+    call: { describe: '角色主动来电', line: inviteLine('### 给对方打电话', '等一下，我直接打给你。\n[[ACTION:CALL | 假模型想讲个睡前故事]]') },
+    meet: { describe: '角色发来见面邀请', line: inviteLine('### 邀请对方见面', '今天天气不错。\n[[ACTION:MEET | 江边的长椅 | 出来走走吧，假模型在这里等你]]') },
+};
+
 // ─── 正文素材 ───
 
 const BASIC_LINES = (ctx: Ctx) => [
@@ -336,6 +348,9 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
     }])),
     ...Object.fromEntries(Object.entries(LOCK_TAGS).map(([name, tag]) => [`tag-${name}`, {
         describe: `${tag.describe}；角色没开应用锁时不写标签`, build: (ctx: Ctx) => reply(ctx, tag.line(ctx)),
+    }])),
+    ...Object.fromEntries(Object.entries(INVITE_TAGS).map(([name, tag]) => [`tag-${name}`, {
+        describe: `${tag.describe}；角色没允许时不写标签`, build: (ctx: Ctx) => reply(ctx, tag.line(ctx)),
     }])),
     'multi-part': { describe: '多句、多段、空行、--- 分隔、长短混合，切出多条气泡和推送', build: ctx => reply(ctx, MULTI_PART) },
     delay: {
