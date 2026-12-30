@@ -29,6 +29,16 @@
 
 两份只有这一处差别，其余不带的功能相同。提交 App Store 审核的包用第二条命令打。区分靠构建变量而不靠运行时判断：审核人员测的包在运行时读不出是不是商店正式版。`VITE_IOS_STORE` 只在 iOS 包里起作用，对网页版和安卓包没有影响。
 
+### 在云端编译
+
+本机的 Xcode 打不了包时用 [`build-ios.yml`](../.github/workflows/build-ios.yml)：手动触发，在 GitHub 的云端 Mac 上按指定的 Xcode 版本编译 TestFlight 用的归档，留存 7 天，下载回本机再签名上传。
+
+- **云端只编译，不签名。** 仓库公开，归档任何登录 GitHub 的人都能下载，证书、描述文件和团队密钥只留在本机。
+- **每个归档都带构建证明**（GitHub artifact attestation），写明由哪个 workflow、哪个提交编出。本机签名前先核对：来自本仓库的 `build-ios.yml`、提交在 master 上、下载到的文件没有变过，对不上就不签。任何人都能用 `gh attestation verify App.xcarchive.tar.gz -R qegj567-cloud/SullyOS` 核对归档；签名并经苹果处理之后的安装包不在证明范围内。
+- 未签名的归档不带权限。导出前先按工程里三份 `.entitlements` 签一遍，否则推送、健康数据和共享文件夹的权限会丢。
+- 默认用 Xcode 26.4.1。用 iOS 27 SDK（Xcode 27）编译的 App 必须采用场景生命周期（[TN3187](https://developer.apple.com/documentation/technotes/tn3187-migrating-to-the-uikit-scene-based-life-cycle)），否则在 iOS 27 上无法启动；工程目前没有适配，最低版本也还是 Xcode 27 不接受的 iOS 13。
+- 苹果从 2027 年 4 月起只接收 iOS 27 SDK 编译、最低支持 iOS 15 以上的包，在那之前要完成适配。
+
 ## 安装包里不加载包外代码
 
 审核指南 2.5.2 要求应用自包含，不下载、不执行会改变功能的代码。对应到这个仓库：
