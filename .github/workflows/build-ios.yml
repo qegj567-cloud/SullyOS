@@ -1,0 +1,110 @@
+name: 编译 iOS 包（未签名）
+
+# 本机的 Xcode 打不了包时应急用：在云端 Mac 上编译出未签名的归档，下载回本机再签名上传。
+# 仓库公开、归档谁都能下载，所以这里不放证书和密钥。用法见 docs/ios-package.md「在云端编译」。
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 构建号（比苹果后台已用过的大）
+        required: true
+      xcode:
+        description: Xcode 版本
+        default: '26.4.1'
+
+# 后两项只用来给归档开构建证明
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: build-ios-${{ inputs.build_number }}
+  cancel-in-progress: true
+
+jobs:
+  archive:
+    name: 归档
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      XCODE_VERSION: ${{ inputs.xcode }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 选用指定的 Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+
+      - name: 写入构建号
+        run: |
+          [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "构建号只能是数字"; exit 1; }
+          PBX=ios/App/App.xcodeproj/project.pbxproj
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" "$PBX"
+          [[ $(grep -c "CURRENT_PROJECT_VERSION = $BUILD_NUMBER;" "$PBX") == 2 ]] || { echo "工程里的构建号没有写成 $BUILD_NUMBER"; exit 1; }
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: 安装 Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建网页部分并同步进 iOS 工程
+        env:
+          BRANCH: ${{ github.ref_name }}
+          VITE_NATIVE_TARGET: ios
+          VITE_AMSG_NATIVE_PUSH: 'false'
+          VITE_APK_UPDATE_MANIFEST_URL: ''
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          node scripts/build-chat-preview-css.mjs
+          node scripts/fetch-live2d-core.mjs
+          COMMIT_REF=$(git rev-parse HEAD) ./node_modules/.bin/vite build --mode capacitor
+          ./node_modules/.bin/cap sync ios
+
+      - name: 归档（不签名）
+        working-directory: ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO archive > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E 'error:|FAILED' "$RUNNER_TEMP/archive.log" | tail -40; exit 1; }
+          # 归档里带符号链接，打成一个包再传
+          tar -czf "$RUNNER_TEMP/App.xcarchive.tar.gz" -C "$RUNNER_TEMP" App.xcarchive
+
+      # 证明里的提交是触发 workflow 的那个，所以只编译触发时所选的分支，不另设输入
+      - name: 开构建证明
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/App.xcarchive.tar.gz
+
+      - name: 上传归档
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-${{ env.BUILD_NUMBER }}
+          path: ${{ runner.temp }}/App.xcarchive.tar.gz
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: 留下编译日志
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-${{ env.BUILD_NUMBER }}-log
+          path: ${{ runner.temp }}/archive.log
+          retention-days: 7
+          if-no-files-found: ignore

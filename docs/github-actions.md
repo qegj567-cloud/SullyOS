@@ -18,6 +18,7 @@
 | `sync-workers-repo.yml` | `master` 推送（命中 Worker 相关路径）/ `canary` 调用 / 手动触发 | 从源码重打 `amsg`、`mcp-proxy` 等用户自部署包并同步到 `Tosd0/sullyos-workers` |
 | `deploy-proxy-worker.yml` | `master` 推送（动到 `worker/index.js` 或部署脚本）/ 手动触发 | 更新主代理 Worker 正文并保留线上已有绑定；支持手动只读 `list` 盘点 |
 | `deploy-apns-relay.yml` | `master` 或 `dev` 推送（动到 `worker/apns-relay/**`）/ 手动触发 | 部署 iOS 原生推送转发点；`dev` 同步触发供 TestFlight 内测联调 |
+| `build-ios.yml` | 手动触发 | 在云端 Mac 上编译未签名的 iOS 归档，下载回本机签名上传，见 [`ios-package.md`](./ios-package.md#在云端编译) |
 | `privacy-audit.yml` | 每日定时 / `master` 动到审计配置与脚本 / 手动触发 | 公网外部核对与 SSH 受限通道内部核对 Umami 实例隐私约束 |
 
 ## PR 触发器与外部 Fork 边界

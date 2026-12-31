@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30552,
-  "versionName": "3.5.52",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.52/SullyOS-Android-v3.5.52.apk",
-  "sha256": "0c8a31232ae5afcb1d241e61a6b93ddb5b2321144740f4f1088dafce4915f7c4",
-  "sizeBytes": 135991422,
-  "publishedAt": "2026-12-28T01:46:45Z",
+  "versionCode": 30554,
+  "versionName": "3.5.54",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.54/SullyOS-Android-v3.5.54.apk",
+  "sha256": "b69f399ac618268457abde5cb0bc90cf85425da0a39890903466393806d1edc1",
+  "sizeBytes": 133908975,
+  "publishedAt": "2026-12-30T16:43:39Z",
   "releaseNotes": [
-    "梦的失物招领会记住初次生成时的画面、分镜和拼贴，重看时沿用原来的呈现。旧梦也会根据原文保留固定画面。",
-    "修复梦境背景闪烁，减少翻页时的重复绘制。保留安卓局部样式更新、聊天气泡和表情缩略图复用等渲染优化。"
+    "备份导出和云备份写完后会逐项读回校验，全部通过才算成功。请等到校验完成再关闭应用。",
+    "正式版也支持角色主动来电与见面邀请。默认关闭，可在「神经链接」里为角色开启。",
+    "保留安卓局部样式更新、聊天气泡与表情缩略图复用、滚动优化，两个通道共用相同资源。"
   ]
 }
