@@ -1,4 +1,4 @@
-import { resolveMemoryApi } from '../apiSlots';
+import { resolveAuxiliaryApi } from '../apiSlots';
 import { resolveCharTimeZone } from '../timezone';
 import { resolveAppDialogueApi } from '../characterApi';
 import { withReasoningEffort } from '../reasoningEffort';
@@ -34,7 +34,7 @@ import { DB } from '../db';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { safeFetchJson, extractContent } from '../safeApi';
 import type { GenerationTurn } from '../generationRuns';
-import { isOutputLimitReason, readFinishReason } from '../outputLimit';
+import { isOutputLimitReason, readFinishReason, ownOutputLimit } from '../outputLimit';
 import { processNewMessagesWithAutoArchive } from '../memoryPalace/autoArchive';
 import { loadMusicCfgStandalone } from '../../context/MusicContext';
 import { getCharLyricSnippet } from '../charLyricCache';
@@ -568,7 +568,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 body: JSON.stringify(withReasoningEffort({
                     model: vrApi.model,
                     messages: [{ role: 'system', content: systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: roomTurn }],
-                    temperature: vrApi.temperature ?? 0.9, stream: vrApi.stream ?? false,
+                    temperature: vrApi.temperature ?? 0.9, stream: vrApi.stream ?? false, ...ownOutputLimit(vrApi),
                 }, vrApi)),
             }, 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: '自由活动' });
             logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, charEnabled: !!char.vrState?.enabled, room: room.id, model: vrApi.model, baseUrl, ok: true, ms: Date.now() - callStart });
@@ -918,7 +918,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         // 记忆管线（fire-and-forget）
         try {
             const mpEmb = memoryPalaceConfig?.embedding;
-            const mpLLM = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+            const mpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
             if (char.memoryPalaceEnabled && mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM.baseUrl) {
                 const recentMsgs = await DB.getRecentMessagesByCharId(char.id, 50);
                 void processNewMessagesWithAutoArchive(recentMsgs, char.id, char.name, mpEmb as any, mpLLM as any, userProfile?.name || '', false).catch(() => {});

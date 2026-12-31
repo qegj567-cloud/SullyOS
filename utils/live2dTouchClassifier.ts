@@ -1,4 +1,5 @@
 import type { APIConfig, CharacterProfile, Live2DTouchElement, Live2DTouchGroup } from '../types';
+import { MIN_FIXED_OUTPUT_TOKENS, taskMaxTokens } from './outputLimit';
 import { isRunnableLlmApi, resolveAuxiliaryApi } from './apiSlots';
 import { AVATAR_TOUCH_PARTS, resolveAvatarTouchTarget, zoneForTouchPart } from './avatarTouchParts';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
@@ -118,7 +119,7 @@ export async function groupLive2DTouchElements(
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
     body: JSON.stringify(withReasoningEffort({
-      model: api.model, temperature: 0, stream: false, max_tokens: Math.min(6500, 400 + rows.length * 45),
+      model: api.model, temperature: 0, stream: false, max_tokens: taskMaxTokens(api, Math.max(MIN_FIXED_OUTPUT_TOKENS, Math.min(6500, 400 + rows.length * 45))),
       messages: [{ role: 'system', content: groupingPrompt }, { role: 'user', content: JSON.stringify(requestRows) }],
     }, api)),
   }, 0, 60_000, { appId: 'call', appName: '电话', charId: character.id, charName: character.name, purpose: '识别 Live2D 触摸部位' });

@@ -13,6 +13,7 @@
  */
 
 import { APIConfig, CharacterProfile, CharMusicProfile, CharPlaylist, UserProfile } from '../types';
+import { taskMaxTokens } from './outputLimit';
 import { ContextBuilder } from './context';
 import { requestCompletion } from './chatCompletion';
 import { extractContent } from './safeApi';
@@ -27,7 +28,7 @@ const callLlm = async (api: APIConfig, sys: string, user: string, char: Characte
         // 之前没设 max_tokens，有的 provider 默认只给 512，JSON 直接被截断 →
         // extractJson 失败 → 旧逻辑 fallback 到"告五人/陈绮贞"。
         // 8000 和项目里其它 prompt 一档，给 thinking 模型 / 话多的模型留足空间。
-        max_tokens: 8000,
+        max_tokens: taskMaxTokens(api, 8000),
         stream: false,
         // API 调用记录标签：音乐人格生成是后台任务，不标会被兜底成「用户当时打开的 App」
     }, { appId: 'music', appName: '音乐', charId: char.id, charName: char.name, purpose: '音乐人格生成' }, signal));

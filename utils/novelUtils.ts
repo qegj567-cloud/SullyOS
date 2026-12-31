@@ -1,5 +1,6 @@
 
 import { CharacterProfile, NovelBook, NovelSegment, UserProfile } from '../types';
+import { taskMaxTokens } from './outputLimit';
 import { ContextBuilder } from './context';
 import { readAssistantMessage } from './assistantThinking';
 import { requestCompletion } from './chatCompletion';
@@ -200,7 +201,7 @@ export const generateWriterPersonaDeep = async (
             instructions: `${writerIdentityBoundary(char, userProfile)}\n\n${analysisPrompt}`,
         }, [{ role: 'user', content: `请分析${char.name}本人的写作风格；${userProfile.name}是共创搭档。` }]),
         temperature: 0.7,
-        max_tokens: 8000,
+        max_tokens: taskMaxTokens(apiConfig, 8000),
     }, { appId: 'novel', appName: '一起写小说', charId: char.id, charName: char.name, purpose: '生成写手文风设定' }, gen?.signal);
     const rawPersona = readAssistantMessage(data.choices?.[0]?.message).content.trim();
     if (!rawPersona) throw new Error('分析未返回有效内容。请重试，或更换模型。');

@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { taskMaxTokens } from '../utils/outputLimit';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { GalleryImage, CharacterProfile } from '../types';
@@ -269,7 +270,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                         ]
                     }
                 ],
-                max_tokens: 8000,
+                max_tokens: taskMaxTokens(apiConfig, 8000),
                 temperature: 0.7,
                 stream: false
             };
@@ -282,7 +283,6 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                 },
                 body: JSON.stringify(payload),
                 signal: gen.signal,
-                __sullyFixedOutputLimit: true,
             }, 0, 0, { appId: 'gallery', appName: '相册', charId: char.id, charName: char.name, purpose: '照片看图点评' });
             const choice = data.choices?.[0];
 

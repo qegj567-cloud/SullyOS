@@ -1,4 +1,5 @@
 import type { APIConfig, CharacterProfile } from '../types';
+import { taskMaxTokens } from './outputLimit';
 import { isRunnableLlmApi, resolveAuxiliaryApi } from './apiSlots';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
 import { withReasoningEffort } from './reasoningEffort';
@@ -185,7 +186,7 @@ export async function generateLive2DMotion(options: GenerateMotionOptions): Prom
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
       body: JSON.stringify(withReasoningEffort({
-        model: api.model, temperature: 0.35, max_tokens: 5500, stream: false,
+        model: api.model, temperature: 0.35, max_tokens: taskMaxTokens(api, 5500), stream: false,
         messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify({ ...task, ...(repair && { repair }) }) }],
       }, api)),
     }, 0, 60_000, { appId: 'call', appName: '电话', charId: character.id, charName: character.name, purpose: '制作 Live2D 动作' });

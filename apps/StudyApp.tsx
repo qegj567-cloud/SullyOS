@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { taskMaxTokens, ownOutputLimit } from '../utils/outputLimit';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { StudyCourse, CharacterProfile, APIConfig, DialogueApiConfig, StudyTutorPreset, QuizQuestion, QuizSession, QuizQuestionNote } from '../types';
@@ -449,7 +450,7 @@ const StudyApp: React.FC = () => {
     });
 
     const requestChat = (purpose: string, body: Parameters<typeof requestCompletion>[1], signal: AbortSignal) =>
-        requestCompletion(effectiveApi, withReasoningEffort({ model: effectiveApi.model, max_tokens: 8000, ...body }, effectiveApi), {
+        requestCompletion(effectiveApi, withReasoningEffort({ model: effectiveApi.model, max_tokens: taskMaxTokens(effectiveApi, 8000), ...body }, effectiveApi), {
             appId: 'study',
             appName: '自习室',
             ...(selectedChar ? { charId: selectedChar.id, charName: selectedChar.name } : {}),
@@ -901,7 +902,7 @@ Note: Use "我" (I) to refer to yourself.
 `;
 
         if (effectiveApi.baseUrl && effectiveApi.model) {
-            requestCompletion(effectiveApi, withReasoningEffort({ model: effectiveApi.model, messages: [{ role: "user", content: summaryPrompt }] }, effectiveApi),
+            requestCompletion(effectiveApi, withReasoningEffort({ model: effectiveApi.model, messages: [{ role: "user", content: summaryPrompt }], ...ownOutputLimit(effectiveApi) }, effectiveApi),
                 { appId: 'study', appName: '自习室', charId: selectedChar.id, charName: selectedChar.name, purpose: '结课辅导日记' }).then(data => {
                 const mem = extractContent(data);
                 if (!mem) return;
@@ -1218,7 +1219,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             const data = await requestChat('错题追问讲解', {
                 messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.study' }, [{ role: "user", content: prompt }])),
                 temperature: 0.7,
-                max_tokens: 4000,
+                max_tokens: taskMaxTokens(effectiveApi, 4000),
             }, gen.signal);
             const answerText = readAssistantMessage(data.choices?.[0]?.message).content.trim();
             if (!answerText) throw new Error(EMPTY_ANSWER);

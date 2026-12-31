@@ -10,7 +10,6 @@ import {
   readCachedModelsForEndpoint,
   resolveAuxiliaryApi,
   resolveEffectiveSlot,
-  resolveMemoryApi,
   slotFromPreset,
   validateApiSlotDraft,
   writeCachedModelsForEndpoint,
@@ -53,15 +52,23 @@ describe('apiSlots 预设引用、快照指纹与自动保存校验', () => {
   it('记忆任务取实际槽位的最大输出；独立预设清空后恢复任务自己的默认值', () => {
     const global = { ...baseGlobalApi, maxTokens: 24000 };
     const memory = { baseUrl: 'https://memory.test/v1', model: 'memory', apiKey: '' };
-    expect(resolveMemoryApi(null, global).maxTokens).toBe(24000);
-    expect(resolveMemoryApi(memory, global).maxTokens).toBeUndefined();
-    expect(resolveMemoryApi({ ...memory, maxTokens: 1 }, global).maxTokens).toBe(1);
+    expect(resolveAuxiliaryApi(null, global).maxTokens).toBe(24000);
+    expect(resolveAuxiliaryApi(memory, global).maxTokens).toBeUndefined();
+    expect(resolveAuxiliaryApi({ ...memory, maxTokens: 1 }, global).maxTokens).toBe(1);
 
     const original = makePreset();
     const bound = slotFromPreset(original);
     const cleared = { ...original, config: { ...original.config, maxTokens: undefined } };
-    expect(resolveMemoryApi(bound, global, [cleared]).maxTokens).toBeUndefined();
-    expect(resolveMemoryApi(null, { ...global, ...bound }, [cleared]).maxTokens).toBeUndefined();
+    expect(resolveAuxiliaryApi(bound, global, [cleared]).maxTokens).toBeUndefined();
+    expect(resolveAuxiliaryApi(null, { ...global, ...bound }, [cleared]).maxTokens).toBeUndefined();
+  });
+
+  it('功能自己填的上限标为 own；自己有连接但没填的不借主 API 的上限', () => {
+    const global = { ...baseGlobalApi, maxTokens: 64000 };
+    const slot = { baseUrl: 'https://emotion.test/v1', model: 'emotion', apiKey: 'k' };
+    expect(resolveAuxiliaryApi({ ...slot, maxTokens: 20000 }, global)).toMatchObject({ maxTokens: 20000, maxTokensSource: 'own' });
+    expect(resolveAuxiliaryApi(slot, global).maxTokens).toBeUndefined();
+    expect(resolveAuxiliaryApi(null, global)).toBe(global);
   });
 
   it('绑定预设后实时读取预设最新修改，哪怕内联快照仍是旧值', () => {

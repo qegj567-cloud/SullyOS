@@ -355,6 +355,10 @@ export function httpStatusAction(status: number, body = ''): string {
     if (status === 413) return '发送的内容过大。请减少图片或上下文条数后重试。';
     if (status === 404) return '接口地址或模型名称有误，请检查该 API 的地址和模型名称。';
     if (status === 403) return '该 Key 无权使用此模型，或服务商拒绝了本次访问。请在服务商后台检查 Key 的权限和可用模型，或更换模型。';
+    // 说的是数值不合适；参数名不认（要换 max_completion_tokens）和思考额度冲突不归这里
+    if ((status === 400 || status === 422) && /max_?(?:completion_?|output_?)?tokens/i.test(body) && !/unsupported|not support|instead|budget_tokens/i.test(body)) {
+        return '该模型不接受当前的输出上限。请在 API 配置的「高级」中调小「私聊最大生成 Token」，或留空使用默认值。';
+    }
     if (status === 400 || status === 422) return '服务商不接受本次请求，可能是该模型不支持部分参数。请检查模型名称和 API 配置「高级」中的参数，或更换模型。';
     if (status === 408 || status === 504 || status === 524) return '模型长时间没有返回结果。请稍后重试；如持续出现，可更换响应更快的模型，或联系该 API 的服务商。';
     return '请重试；如持续出现，请联系该 API 的服务商。';

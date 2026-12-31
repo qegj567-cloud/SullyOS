@@ -40,7 +40,7 @@ import OverflowRow from '../components/os/OverflowRow';
 import { resolveBlobRefsDeep, putImageBlobDeduped } from '../utils/blobRef';
 import { characterLaunch } from '../utils/characterLaunch';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
-import { isTruncatedCompletionAtOutputLimit, outputLimitIncompleteMessage } from '../utils/outputLimit';
+import { isTruncatedCompletionAtOutputLimit, outputLimitIncompleteMessage, taskMaxTokens } from '../utils/outputLimit';
 import { fetchMiniMaxVoices, MiniMaxVoiceItem } from '../utils/minimaxVoice';
 import { resolveMiniMaxApiKey } from '../utils/minimaxApiKey';
 import { normalizeElevenLabsVoiceId, synthesizeSpeechElevenLabsDetailed } from '../utils/elevenLabsTts';
@@ -703,12 +703,11 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-              body: JSON.stringify({ model: apiConfig.model, messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'memory.summary' }, [{ role: 'user', content: prompt }])), temperature: 0.5, max_tokens: 8000, stream: false }),
+              body: JSON.stringify({ model: apiConfig.model, messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'memory.summary' }, [{ role: 'user', content: prompt }])), temperature: 0.5, max_tokens: taskMaxTokens(apiConfig, 8000), stream: false }),
               signal: gen.signal,
-              __sullyFixedOutputLimit: true,
           }, 0, 0, { appId: 'character', appName: '神经链接', charId: targetId, charName: formData.name, purpose: '单日记忆强制归档' });
           // 半句摘要不存：存成记忆之后补不回来，原来那条也会被它替换掉
-          if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));
+          if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage());
           let summary = extractContent(data).replace(/^["']|["']$/g, '');
           if (!summary) throw new Error('模型返回空内容。请重试，或更换模型。');
           gen.commit();
@@ -891,14 +890,13 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
                         body: JSON.stringify({
                             model: apiConfig.model,
                             messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'memory.summary' }, [{ role: "user", content: prompt }])),
-                            max_tokens: 8000,
+                            max_tokens: taskMaxTokens(apiConfig, 8000),
                             temperature: 0.5
                         }),
                         signal: gen.signal,
-                        __sullyFixedOutputLimit: true,
                     }, 0, 0, { appId: 'character', appName: '神经链接', charId: targetId, charName: formData.name, purpose: '批量记忆总结' });
                     // 半句摘要不存，同样算这天失败
-                    if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));
+                    if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage());
                     const summary = extractContent(data).replace(/^["']|["']$/g, '').trim();
                     if (!summary) throw new Error('模型返回空内容。请重试，或更换模型。');
                     gen.signal.throwIfAborted();
@@ -1058,7 +1056,7 @@ ${isInitialGeneration ? `
               body: JSON.stringify({
                   model: apiConfig.model,
                   messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'memory.impression' }, [{ role: "user", content: prompt }])),
-                  max_tokens: 8000,
+                  max_tokens: taskMaxTokens(apiConfig, 8000),
                   temperature: 0.5,
                   // 与「设置 → API → 流式输出」保持一致，不在印象功能里强制覆盖用户选择。
                   // 流式响应由 safeResponseJson 拼回完整对象，下游 extractContent 无需改动。

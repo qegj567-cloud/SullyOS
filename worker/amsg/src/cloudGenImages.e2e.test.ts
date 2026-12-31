@@ -26,7 +26,7 @@ import { startAmsgWorker } from '../../../test/helpers/amsgWorkerE2e';
 import bundledWorker, { InstantTickDO as BundledTick } from '../worker.bundle.js';
 import { buildCompressionRequest, buildRecompressionRequest } from '../../../utils/memoryPalace/eventBoxCompression';
 import { submitMemoryRequest } from '../../../utils/memoryPalace/cloudWork';
-import { resolveMemoryApi } from '../../../utils/apiSlots';
+import { resolveAuxiliaryApi } from '../../../utils/apiSlots';
 import type { EventBox } from '../../../utils/memoryPalace/types';
 import { trySubmitCloudGeneration } from '../../../utils/cloudGen/submit';
 import { dialogueMaxTokens, resolveDialogueApi } from '../../../utils/characterApi';
@@ -50,7 +50,7 @@ it('打包后的 Worker 将记忆 API 的额度发到模型，留空时两次压
   };
   try {
     for (const maxTokens of [16001, undefined, 1]) {
-      const api = resolveMemoryApi({ ...main, model: 'memory', maxTokens }, main);
+      const api = resolveAuxiliaryApi({ ...main, model: 'memory', maxTokens }, main);
       const requests = [buildCompressionRequest(box, null, [], char.name, '测试用户'), buildRecompressionRequest('第一份总结', char.name)];
       for (const request of requests) {
         const input = { ...request, api, char, purpose: 'memory-compress' as const, context: {}, apiMeta: { appName: '记忆宫殿' } };

@@ -1,4 +1,5 @@
 import { ApiSecretInput } from '../components/settings/ApiInput';
+import { taskMaxTokens } from '../utils/outputLimit';
 import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -334,11 +335,10 @@ Generate realistic results linking to hypothetical URLs.`;
                         { role: "user", content: userPrompt }
                     ],
                     temperature: 0.6,
-                    max_tokens: 4000
+                    max_tokens: taskMaxTokens(apiConfig, 4000),
                 }),
                 signal: controller.signal,
                 __sullyShownInPlace: true,
-                __sullyFixedOutputLimit: true,
             }, 0, 0, { appId: 'browser', appName: '浏览器', purpose: '生成虚拟网页' });
             const raw = readAssistantMessage(data.choices?.[0]?.message).content.trim();
             if (!raw) throw new Error('模型未返回网页内容。请重试。');

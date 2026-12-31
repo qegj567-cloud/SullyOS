@@ -13,6 +13,7 @@
  * 本组件只负责触发与观察——用户点完"观测"就算切去和别人私聊，演绎照样完成。
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { ownOutputLimit } from '../utils/outputLimit';
 import { useOS } from '../context/OSContext';
 import {
     Plus, GearSix, Trash, House, UsersThree,
@@ -615,7 +616,7 @@ const WorldEditor: React.FC<{
     useEffect(takeRolled, [takeRolled]);
     const roll = useGeneration(`world:roll:${draft.id}`, { onSettled: takeRolled });
     const rollNpcs = async () => {
-        const api = w.api?.baseUrl ? w.api : apiConfig;
+        const api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'maxTokens' | 'maxTokensSource'> = w.api?.baseUrl ? w.api : apiConfig;
         trackEvent('用 AI roll 出 NPC');
         const count = await roll.run('正在 roll NPC', async gen => {
             if (!api?.baseUrl) throw new Error('尚未配置可用的 API。请在家园 API 设置或系统设置中配置后重试。');
@@ -632,7 +633,7 @@ const WorldEditor: React.FC<{
                         count: 3,
                         existingNames: w.npcs.map(n => n.name).filter(Boolean),
                     }) }],
-                    temperature: 0.95, stream: false,
+                    temperature: 0.95, stream: false, ...ownOutputLimit(api),
                 }),
             }, 2, 0, { appName: '家园', purpose: `roll NPC · ${w.name || '新世界'}` });
             const rolled = parseRolledNpcs(extractContent(data), w.npcs.map(n => n.name));

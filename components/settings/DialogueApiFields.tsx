@@ -203,7 +203,7 @@ export default function DialogueApiFields({
                 className={FIELD_CLASS}
               />
               <span className={`block ${FIELD_HELP_CLASS}`}>
-                限制一次请求的输出量。普通见面跟随角色的对话 API，记忆宫殿和群聊话题盒跟随记忆 API。额度过小可能截断回复；历史输入超限仍需调整上下文或归档。
+                限制一次请求的输出量。功能单独配置了 API 时，以该处填写的值为准；跟随主 API 时，日程、归档等长内容不低于自身的默认值。识图使用固定上限。额度过小可能截断回复；历史输入超限仍需调整上下文或归档。
               </span>
             </label>
             <div>

@@ -125,6 +125,15 @@ describe('评估失败原因的脱敏', () => {
     vi.unstubAllGlobals();
   });
 
+  it('按评估配置带来的输出上限发，旧任务没带时用默认 8000', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: '{"changed":false}' } }] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const evalApi = { baseUrl: 'https://eval.example.com/v1', apiKey: 'k', model: 'eval-mini' };
+    await runAmsgEmotionEval({ prompt: TEMPLATE, maxTokens: 20000 }, evalApi, [{ role: 'user', content: '在吗' }], 'Nyah');
+    await runAmsgEmotionEval({ prompt: TEMPLATE }, evalApi, [{ role: 'user', content: '在吗' }], 'Nyah');
+    expect((fetchMock.mock.calls as any[]).map(call => JSON.parse(call[1].body).max_tokens)).toEqual([20000, 8000]);
+  });
+
   it('错误正文里的 apiKey 被截断切中也不许漏出半截（先打码后截断）', async () => {
     const apiKey = 'sk-secondary-0123456789abcdef0123456789abcdef';
     // 110 个填充字符 + key：120 字符的切口正好穿过 key 的前半截。

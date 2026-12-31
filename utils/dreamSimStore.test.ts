@@ -26,7 +26,7 @@ import { setCloudGenHintOff } from './cloudGen/hint';
 import { readCloudGenPending, writeCloudGenPending } from './cloudGen/pending';
 import { cancelCloudGenJob, CLOUD_GEN_STALE_MS, getCloudGenJobById, markCloudGenJobFailed, purgeCloudGenJobsForChar, putCloudGenJob, sweepStaleCloudGenJobs, updateCloudGenJob } from './cloudGen/registry';
 import { lander } from './cloudGen/landers/dream';
-import { DREAM_REQUEST_PARAMS, fetchDreamScript } from './dreamScript';
+import { dreamRequestParams, fetchDreamScript } from './dreamScript';
 import { dreamSimStore } from './dreamSimStore';
 import { roomLaunch } from './roomLaunch';
 import { AppID } from '../types';
@@ -81,7 +81,7 @@ describe('本机与云端共用同一份校验', () => {
     const { result, fetchMock } = await localFetch(response(THINK_CONTENT));
     expect(result).toEqual(SCRIPT);
     const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    expect(body).toMatchObject({ model: 'm', ...DREAM_REQUEST_PARAMS });
+    expect(body).toMatchObject({ model: 'm', ...dreamRequestParams({}) });
 
     expect(await land(response(THINK_CONTENT), record(), {})).toBe('landed');
     expect(readCloudGenPending<any>('dream', 'c1')?.script).toEqual(result);
@@ -131,7 +131,7 @@ describe('本机与云端共用同一份校验', () => {
   it('DreamTheater 的本机路径和交云端用的是同一份 messages 与参数', () => {
     const source = readFileSync(fileURLToPath(new URL('../apps/DreamTheater.tsx', import.meta.url)), 'utf8');
     expect(source).toContain('fetchDreamScript(apiConfig, char, messages, gen.signal, chosenArchetype)');
-    expect(source).toMatch(/submitCloudGeneration\(\{[\s\S]*?messages, params: DREAM_REQUEST_PARAMS/);
+    expect(source).toMatch(/submitCloudGeneration\(\{[\s\S]*?messages, params: dreamRequestParams\(apiConfig\)/);
     expect(source).toContain('context: { archetype: chosenArchetype }');
     expect(source).not.toMatch(/parseDream\(|message\.content/);
   });

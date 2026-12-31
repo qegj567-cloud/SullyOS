@@ -19,7 +19,7 @@ import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
 import { swallowLiftClick } from '../components/novel/useSegmentMenuGesture';
 import { displayGameLocation } from '../components/game/gameLocation';
-import { MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
+import { MIN_FIXED_OUTPUT_TOKENS, taskMaxTokens } from '../utils/outputLimit';
 import { requestCompletion } from '../utils/chatCompletion';
 import { dismissGeneration, getGenerationState, runGeneration, stopGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { useGeneration, useGenerationsSettled } from '../hooks/useGeneration';
@@ -364,12 +364,12 @@ const GameApp: React.FC = () => {
     };
 
     // --- Helper: Robust API Call ---
-    const fetchGameAPI = async (gen: GenerationTurn, prompt: string, maxTokens: number = 8000, members: CharacterProfile[] = [], purpose: string = '跑团回合推进') => {
+    const fetchGameAPI = async (gen: GenerationTurn, prompt: string, defaultTokens: number = 8000, members: CharacterProfile[] = [], purpose: string = '跑团回合推进') => {
         const history = [{ role: 'user', content: '请按上述要求继续本轮游戏。' }];
         const messages = members.length ? ContextBuilder.buildGroupWorldbookRequest({ scene: 'apps.trpg', members, user: userProfile, history, scanMessages: [{ role: 'user', content: prompt }],
             render: (slots, turns) => [{ role: 'system', content: slots.before + prompt + slots.after }, ...turns],
         }) : [{ role: 'user', content: prompt }];
-        const json = await requestCompletion(apiConfig, { messages, temperature: 0.9, max_tokens: maxTokens, stream: false }, {
+        const json = await requestCompletion(apiConfig, { messages, temperature: 0.9, max_tokens: taskMaxTokens(apiConfig, defaultTokens), stream: false }, {
             appId: 'game',
             appName: '跑团桌游',
             ...(members.length === 1 ? { charId: members[0].id, charName: members[0].name } : {}),

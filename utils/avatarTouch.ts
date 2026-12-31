@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from './chatContextRange';
+import { taskMaxTokens } from './outputLimit';
 import { fitChatImagesToBudget } from './chatImageBudget';
 import type {
   APIConfig,
@@ -649,11 +650,10 @@ export const requestAvatarTouchReactionPack = async (options: {
         { role: 'user', content: eventText },
       ])),
       temperature: 0.92,
-      max_tokens: 4800,
+      max_tokens: taskMaxTokens(apiConfig, 4800),
       stream: false,
     }),
     signal: options.signal,
-    __sullyFixedOutputLimit: true,
   // A complete pack can contain dozens of lines plus translations and
   // performance data.  The previous 60s wall-clock timeout also kept ticking
   // while a healthy streamed response was arriving, so slower providers were

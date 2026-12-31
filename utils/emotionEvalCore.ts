@@ -8,14 +8,17 @@
  * 零浏览器 / 零 worker 运行时依赖（会被打进 amsg worker bundle）。
  */
 
-import { isEmptyCompletionAtOutputLimit, outputLimitMessageFixed, readFinishReason } from './outputLimit';
+import { isEmptyCompletionAtOutputLimit, outputLimitMessage, readFinishReason } from './outputLimit';
 import { withReasoningEffort, type ReasoningEffort } from './reasoningEffort';
 
-/** 评估请求写死的输出上限：部分中转不传 max_tokens 时默认很小，评估输出很长，会被截成半截 JSON。 */
-const EVAL_MAX_TOKENS = 8000;
+/**
+ * 评估默认要的输出上限，本机和云端共用；用户填的怎么折算见 outputLimit.ts 的 taskMaxTokens，由前端算好再交上来。
+ * 一定要带：部分中转不传 max_tokens 时默认很小，评估输出很长，会被截成半截 JSON。
+ */
+export const EMOTION_EVAL_DEFAULT_MAX_TOKENS = 8000;
 
 /** 副 API 凭据（没单独配就是主 API 那一份）。 */
-export interface EmotionEvalApi { baseUrl: string; apiKey: string; model: string; reasoningEffort?: ReasoningEffort }
+export interface EmotionEvalApi { baseUrl: string; apiKey: string; model: string; reasoningEffort?: ReasoningEffort; maxTokens?: number }
 
 export const EMOTION_EVAL_SYSTEM_SLOT = '__EMOTION_EVAL_SYSTEM_PROMPT__';
 export const EMOTION_EVAL_HISTORY_SLOT = '__EMOTION_EVAL_HISTORY__';
@@ -26,8 +29,17 @@ export const tagHomeSecretEval = (raw: string, requestId?: string): string =>
 export const homeSecretEvalRequestId = (raw: string): string | undefined =>
   raw.match(/^HOME_SECRET_REQUEST:([\w-]+)\r?\n/)?.[1];
 
-/** 单次评估请求的上限；副 API 卡住的话，主流程不该跟着一起被扣在这儿。 */
+/** 单次评估请求的时限；副 API 卡住的话，主流程不该跟着一起被扣在这儿。 */
 export const EMOTION_EVAL_TIMEOUT_MS = 120_000;
+const EMOTION_EVAL_MAX_TIMEOUT_MS = 300_000;
+
+/**
+ * 输出上限调大了，时限按同样的比例放宽，最多 5 分钟：只放开上限的话，写得长的评估会改成超时失败。
+ * 默认上限不放宽：评估没跑完时，同一个角色的下一条即时对话要排队等它（收尾 hook 占着同角色的串行位）。
+ */
+export const emotionEvalTimeoutMs = (maxTokens: number): number =>
+  Math.min(EMOTION_EVAL_MAX_TIMEOUT_MS, Math.max(EMOTION_EVAL_TIMEOUT_MS,
+    Math.round(EMOTION_EVAL_TIMEOUT_MS * maxTokens / EMOTION_EVAL_DEFAULT_MAX_TOKENS)));
 
 /**
  * 消息 content → 一行文本。结构化分段（带图片的消息）拍平成「文字 [图片]」。
@@ -115,9 +127,11 @@ export interface EmotionEvalOutcome {
 export const requestEmotionEval = async (
   api: EmotionEvalApi,
   promptContent: string,
-  timeoutMs: number = EMOTION_EVAL_TIMEOUT_MS,
+  timeoutMs?: number,
   signal?: AbortSignal,
 ): Promise<EmotionEvalOutcome> => {
+  const maxTokens = api.maxTokens && api.maxTokens > 0 ? api.maxTokens : EMOTION_EVAL_DEFAULT_MAX_TOKENS;
+  timeoutMs ??= emotionEvalTimeoutMs(maxTokens);
   const controller = new AbortController();
   const abort = () => controller.abort(signal?.reason);
   if (signal?.aborted) return { raw: null, error: null };
@@ -135,7 +149,7 @@ export const requestEmotionEval = async (
         model: api.model,
         messages: [{ role: 'user', content: promptContent }],
         temperature: 0.85,
-        max_tokens: EVAL_MAX_TOKENS,
+        max_tokens: maxTokens,
         stream: false,
       }, api)),
       signal: controller.signal,
@@ -168,9 +182,9 @@ export const requestEmotionEval = async (
       }
       : undefined;
     // 达到上限且没有正文：思考把额度用光了，reasoning_content 里是一段没写完的思考，
-    // 不能拿它当评估结果去解析，直接按失败报（上限写死，用短版）。
+    // 不能拿它当评估结果去解析，直接按失败报。
     if (isEmptyCompletionAtOutputLimit(data)) {
-      return { raw: null, error: outputLimitMessageFixed(EVAL_MAX_TOKENS), ...(usage ? { usage } : {}) };
+      return { raw: null, error: outputLimitMessage(), ...(usage ? { usage } : {}) };
     }
     // 个别中转把全部输出塞进 reasoning_content 而 content 留空——与客户端
     // utils/emotionApply.ts 的 extractAssistantText 同一套兜底。

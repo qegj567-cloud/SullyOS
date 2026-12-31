@@ -27,7 +27,7 @@ import { readBallAppearanceUsage } from './navigationSettingsAnalytics';
 import { clampManualContextLimit, resolveContextRangeMode } from './chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from './characterApi';
 import { describeReasoningEffort } from './reasoningEffort';
-import { isBlankApiSlot, readStoredPresets, inspectSlotPresetBinding, resolveMemoryApi, resolveGlobalMainApi } from './apiSlots';
+import { isBlankApiSlot, readStoredPresets, inspectSlotPresetBinding, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
 import { llmApiType } from './llmEndpoint';
 import { resolveMemoryPalaceWaterline } from './memoryPalace/waterline';
 import { ActiveMsgStore, isInstantChatSwitchedOn } from './activeMsgStore';
@@ -156,7 +156,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     }
     const effectiveMain = resolveGlobalMainApi(apiConfig);
     const recording = recordingAvailability(apiConfig);
-    const effectiveMemoryLight = resolveMemoryApi(memoryPalaceConfig.lightLLM, effectiveMain);
+    const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
     const appLockSettings = readAppLockSettings();
     return {
         随行桌宠: await import('./desktopPet/snapshot').then(m=>m.petHelpSnapshot()).catch(()=>'未能读取'),

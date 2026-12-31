@@ -31,6 +31,11 @@ export function resolveDialogueApi(
     ...resolvedGlobal,
     ...pickDialogueApi(source),
     apiType: llmApiType(source),
+    // 角色独立 API 的上限是照聊天填的，只有应用自己那份才算这项功能专门填的。
+    // 选中的这套没填时聊天类沿用全局值，任务类不沿用（那是另一家接口的上限），所以标出来
+    ...(source.maxTokens === undefined
+      ? (resolvedGlobal.maxTokens !== undefined ? { maxTokensSource: 'inherited' as const } : {})
+      : resolvedApp ? { maxTokensSource: 'own' as const } : {}),
   };
 }
 

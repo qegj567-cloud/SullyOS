@@ -161,13 +161,28 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 
 **公共层**：`safeFetchJson` 和 `safeResponseJson` 拿到完整响应后，遇到「正文为空、没有 `tool_calls`、结束原因是上限」就抛带 `__sullyOutputLimit` 标记的错误（用 `isOutputLimitError` 判断）。`safeFetchJson` 的三条读法（整包 JSON、整包 SSE、真流式）都在同一处收口判断；错误上带结束原因，拿得到时也带请求体里的 `max_tokens`（只放在字段上，不写进文案：别处会按报错文字里的 400、429、5xx 判断重试或降级，用户填的数值可能撞上）。错误消息默认是 `outputLimitMessage` 的通用文案：调低或关闭思考，或调大「私聊最大生成 Token」，调过仍然出现就请用户反馈。正文有内容、只是话说到一半的不在这里处理，内容照常返回。
 
-**声明上限写死**：上限写死在代码里、用户在设置里调不了的请求，`safeFetchJson` 在请求参数上挂 `__sullyFixedOutputLimit: true`，`safeResponseJson` 传第三个参数 `{ fixedOutputLimit: true }`。公共层抛错时改用短版文案 `outputLimitMessageFixed`（说明这项功能的上限是固定的，建议调低思考并反馈，带上这次的数值），错误上带 `fixedLimit: true`；不声明的报通用文案，用户照着去调那项设置却没用。自己认上限、自己抛错的调用点用 `createOutputLimitError({ maxTokens, fixed: true })`，效果相同。上限是「用户设了就跟随用户、没设才用写死的默认值」的（如使用帮助答疑），按这次实际用的是哪一种来声明。会被打进 Worker bundle 的文件（`worker/amsg/worker.bundle.js` 文件头的源文件清单）不在这里改，它们在 Worker 里另有说明。
+**上限怎么取**：请求体里的 `max_tokens` 不直接写数，各功能只报自己默认需要多少，由 `utils/outputLimit.ts` 折算。写死的数会让用户在 API 面板里填的上限不起作用，界面上也看不出来。
+
+| 情况 | 用哪个 | 发多少 |
+|---|---|---|
+| 功能有自己的 API 面板，且填了上限 | `taskMaxTokens` | 按填的发，填小也照发 |
+| 跟随主 API 或角色 API | `taskMaxTokens` | 「填的」和「功能默认」里大的 |
+| 都没填；或用的是另一套连接、那套没填 | `taskMaxTokens` | 功能默认，不借主 API 的数 |
+| 私聊、见面、通话等角色回复 | `dialogueMaxTokens` | 填多少就是多少，没填 8000 |
+| 记忆整理、群聊话题盒 | `withMemoryLlmParams` | 填多少就是多少，没填用每一步的默认 |
+| 原来就不带上限的功能（查手机、彼方、家园、协同工作） | `ownOutputLimit` | 自己的面板填了才带，否则不带 |
+
+跟随时取大的，是因为主 API 的数是照聊天回复填的：填小了不该把日程、归档这类长输出截断，填大了说明这个接口放得下。换了连接就不成立，所以情绪、自习室等单独配了 API 却没填上限时，用功能默认值。数从哪来由解析函数写在 `maxTokensSource` 上（`own` 自己面板填的，`inherited` 从主 API 借来的；见 `resolveAuxiliaryApi`、`resolveDialogueApi`、`getCheckPhoneApi`），只在解析结果里、不落盘；把配置收窄成几个字段再往下传时，`maxTokens` 和 `maxTokensSource` 要一起带。`utils/outputLimit.test.ts` 扫源码，请求体里没用公共取值又没登记的会挂；有自己的面板却完全没带上限的扫不出来，新加时自己核对。
+
+**声明上限写死**：识图、视频理解这类确实不跟设置走的请求，`safeFetchJson` 在请求参数上挂 `__sullyFixedOutputLimit: true`，`safeResponseJson` 传第三个参数 `{ fixedOutputLimit: true }`。公共层抛错时改用短版文案 `outputLimitMessageFixed`（说明这项功能的上限是固定的，建议调低思考并反馈，带上这次的数值），错误上带 `fixedLimit: true`。自己认上限、自己抛错的调用点用 `createOutputLimitError({ maxTokens, fixed: true })`，效果相同。
+
+**接口嫌上限太大**：服务商回 400 / 422 且正文提到 `max_tokens` 时，报错自检提示调小「私聊最大生成 Token」或留空（`httpStatusAction`）。参数名不支持、思考额度冲突不归这里。
 
 **短提示**：提示条（toast）只停三秒左右，放不下整段说明。`outputLimitShortMessage()` 是一句话的版本（原因加去处，与推送横幅同一句），`outputLimitShortMessage(true)` 是上限写死时的版本，不提调不到的设置。`OSContext` 的 `addToast` 统一用 `shortenOutputLimitText` 过一遍，文字里出现整段说明（通用版或短版）就换成对应的短提示，所以「X 失败：${e.message}」这类提示条不用逐个改；需要不带前缀的，调用点直接用 `outputLimitShortMessage(e.fixedLimit)`。完整说明靠调用点把原错误 `console.error` 出去，进「查看报错」的自检。
 
 **私聊里的那条系统消息**：私聊没写出正文时会同时弹出报错自检（完整说明），聊天里只落一句短的 `outputLimitChatNote()`：「[未生成回复：输出上限（max_tokens）太小。调整方法见顶部「查看报错」]」，同一段话不出现两遍。没有报错弹窗可用的入口照旧落「[回复处理失败: …]」，其它错误也照旧。
 
-**写死的上限不低于 4000**：代码里写死的输出上限不低于 `MIN_FIXED_OUTPUT_TOKENS`（4000），各调用点引用这个常量。上限只管「最多能写多少」，调大不会让不思考的模型多写，只是给思考留出余地；回答多长继续靠各自的提示词约束。用户在设置里填的上限不受这条约束，填多少就是多少。接口本身对这个参数有更小的限制、或请求里已经关掉思考的专用接口（如豆包视频理解）可以例外，例外登记在 `utils/outputLimit.test.ts` 的源码守卫里，守卫扫源码中写死的数，低于常量又没登记的会挂。
+**功能默认值不低于 4000**：各功能报的默认值不低于 `MIN_FIXED_OUTPUT_TOKENS`（4000），没有特别需要的直接引用这个常量。上限只管「最多能写多少」，调大不会让不思考的模型多写，只是给思考留出余地；回答多长继续靠各自的提示词约束。用户在功能自己的面板里填的上限不受这条约束，填多少就是多少。接口本身对这个参数有更小的限制、或请求里已经关掉思考的专用接口（如豆包视频理解）可以例外，例外登记在 `utils/outputLimit.test.ts` 的源码守卫里，守卫扫源码中写死的数，低于常量又没登记的会挂。
 
 **声明空正文可接受**：空正文是正常结果的调用点，`safeFetchJson` 在请求参数上挂 `__sullyAllowEmptyOutput: true`，`safeResponseJson` 传第三个参数 `{ allowEmptyAtOutputLimit: true }`，公共层就照旧返回。目前用在这几类地方：
 
@@ -175,7 +190,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 - 空正文有后续处理、报错反而打断流程的：私聊工具循环里后面跟着空回补救的续写轮（补救那一跳不放行，补救后还空就报上限）、MCP 续写和收尾轮（前面的开场白就是这次的输出）、回连轮（空着时有兜底）、彼方自由活动（报错会算进调度熔断）、单日记忆归档（报错会丢掉已经总结好的那些天，见下面「记忆归档」）、自由活动的单步互动。
 - 没有地方能显示原因的：离开后消息、见面离开提醒的本机生成。这两类是用户不在时自己冒出来的消息，没写出来就当这次没发、下次再试；往聊天里插一条失败说明，用户回来看到的是一条没头没尾的报错。回复写出来但被截断的照常标在气泡下（见下一节）。
 
-**记忆归档**：消息 App 的单日记忆归档、神经链接的单日强制归档和批量总结、交换日记的归档总结，上限都写死。按天循环的两处一天失败不连累别的天：撞上限的那天（没写出正文，或写了半句被截断）不存，算作失败，结束时的提示在原来那句后面接上 `outputLimitShortMessage(true)`。半句摘要不存，是因为存成记忆之后不会再补，比没存更糟；没存的那天下次归档会再总结。单日强制归档和交换日记归档被截断时直接报 `outputLimitIncompleteMessage(true)`，原来那条记忆保持不动。
+**记忆归档**：消息 App 的单日记忆归档、神经链接的单日强制归档和批量总结、交换日记的归档总结，撞上限时都不存。按天循环的两处一天失败不连累别的天：撞上限的那天（没写出正文，或写了半句被截断）不存，算作失败，结束时的提示在原来那句后面接上 `outputLimitShortMessage()`。半句摘要不存，是因为存成记忆之后不会再补，比没存更糟；没存的那天下次归档会再总结。单日强制归档和交换日记归档被截断时直接报 `outputLimitIncompleteMessage()`，原来那条记忆保持不动。
 
 **调用记录**：`recordApiCall` 从响应里认出这类请求（整包 JSON 读 `response`，流式读原文），记成失败并带 `outputLimit: true`；列表上显示「失败」和一行「达到输出上限（max_tokens），未生成正文」，每日失败次数也算它。`safeFetchJson` 和全局 fetch 拦截器各记一笔、按 id 合并，两笔从同一份响应得出同样结论；合并后 `ok` 若被另一笔写回 `true`，界面和每日统计以 `outputLimit` 为准。
 
@@ -184,7 +199,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 - 定时主动消息、离开后消息、见面离开提醒、即时对话：生成完没有能发的正文时 reason 记 `empty-generation`，最后一轮的结束原因是上限就另带 `outputLimit: true`（`last_skip`、即时对话的 `chat_fail` 和失败推送的 metadata）。reason 不另起新值，旧客户端照旧显示原来那句。新客户端把面板那句（`describeLastSkip`）换成 `outputLimitMessage`；即时对话聊天里那条说明（`describeInstantChatFailure`）用短提示去掉开头的「模型未生成回复：」，落成「[即时对话未完成：输出上限（max_tokens）太小，可以调低思考或调大「私聊最大生成 Token」。可以重新发一次。]」；失败推送的横幅由 Worker 写，用短句 `outputLimitPushMessage`。模型选择不说（`declined`）、正常结束的空回复不带这个字段，文案不变。给角色看的「当时没写出要说的话」回执不变：那句进提示词，原因是用户这边的设置。
 - 新旧版本两两搭配都能用：旧 Worker 不带字段，新客户端照旧显示原来那句；旧客户端忽略字段，只有失败推送的横幅是新 Worker 写的那句。上线顺序照总纲，Worker 先于前端（用户的 Worker 跟着 master 自动更新，bundle 版本 `2026-12-16` 起带这些字段）。
 - 云端代跑（日程、人格模拟、梦境、见面、记忆提取、事件压缩、认知消化、哔哔、查手机）把结束原因原样带回，本机按同一个函数判断，两条路报同一句。
-- 情绪评估（`utils/emotionEvalCore.ts`，本机路径另有 `useChatAI` 那份）：上限写死 8000，达到上限且没有正文时不拿 `reasoning_content` 兜底（那是一段没写完的思考），按失败报短版 `outputLimitMessageFixed`。其余情况的兜底照旧。
+- 情绪评估（`utils/emotionEvalCore.ts`，本机路径另有 `useChatAI` 那份）：默认 8000，按上面的规则跟随情绪 API；云端由前端算好随评估配置带上（`maxTokens`，与默认相同时不带，旧 Worker 忽略它、照发 8000），时限按上限等比放宽，120 秒起、最多 5 分钟（`emotionEvalTimeoutMs`）。只对调大了上限的放宽，是因为评估没跑完时同一角色的下一条即时对话要排队等它。达到上限且没有正文时不拿 `reasoning_content` 兜底（那是一段没写完的思考），按失败报 `outputLimitMessage`。其余情况的兜底照旧。
 
 **查看报错的自检**：消息里带「输出上限（max_tokens）太小」或「用完输出额度」的，自检归成「输出上限太小」，建议调低、关闭思考或调大这项功能用的最大输出（多数是「私聊最大生成 Token」），调过仍然出现请反馈；短版文案（按「此功能的上限是固定的」认出）只建议调低思考并反馈。通用的「回复被截断」也指向调上限，不再只说重新生成。
 

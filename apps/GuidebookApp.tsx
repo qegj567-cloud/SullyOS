@@ -1,4 +1,5 @@
 import { ContextBuilder, type ContextMessage } from '../utils/context';
+import { taskMaxTokens, type OutputLimitSource } from '../utils/outputLimit';
 import { twemojiUrl } from '../utils/twemoji';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
@@ -43,12 +44,12 @@ const genId = () => Math.random().toString(36).slice(2, 10);
 
 // --- Helper: API Call ---
 async function callAPI(
-    apiConfig: { baseUrl: string; apiKey: string; model: string },
+    apiConfig: { baseUrl: string; apiKey: string; model: string } & OutputLimitSource,
     messages: ContextMessage[],
     meta: ApiCallMeta,
     signal: AbortSignal,
 ): Promise<string> {
-    return extractContent(await requestCompletion(apiConfig, { messages, temperature: 0.9, max_tokens: 4000, stream: false },
+    return extractContent(await requestCompletion(apiConfig, { messages, temperature: 0.9, max_tokens: taskMaxTokens(apiConfig, 4000), stream: false },
         { appId: 'guidebook', appName: '攻略本', ...meta }, signal));
 }
 

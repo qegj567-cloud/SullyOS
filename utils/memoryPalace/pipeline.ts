@@ -26,7 +26,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
 
 import type { APIConfig, CharacterAccommodationPolicy, DialogueApiConfig, MemoryPalaceWaterlineConfig, Message, StoryMemorySettings } from '../../types';
 import type { EmbeddingConfig, EventBox, MemoryNode, PersonalityStyle, RemoteVectorConfig, ScoredMemory } from './types';
-import { readStoredMainApi, resolveMemoryApi } from '../apiSlots';
+import { readStoredMainApi, resolveAuxiliaryApi } from '../apiSlots';
 import type { LlmApiType } from '../llmEndpoint';
 import { getOneShotTargetHighWaterMark } from './bufferCount';
 import {
@@ -169,7 +169,7 @@ export function resolveMemoryPalaceLlm(
     globalApi?: Partial<APIConfig> | null,
 ): APIConfig {
     const fallbackMain = (globalApi ?? readStoredMainApi() ?? { baseUrl: '', apiKey: '', model: '' }) as APIConfig;
-    return resolveMemoryApi(lightLLM, fallbackMain);
+    return resolveAuxiliaryApi(lightLLM, fallbackMain);
 }
 
 /**

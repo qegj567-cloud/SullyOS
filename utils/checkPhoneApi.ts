@@ -20,7 +20,7 @@ export function getRawCheckPhoneApiSlot(): DialogueApiConfig | null {
 /** 查手机 App 独立 API（实时解析所绑预设最新值）；null 表示跟随聊天默认。 */
 export function getCheckPhoneApi(): APIConfig | null {
     const resolved = resolveEffectiveSlot(getRawCheckPhoneApiSlot());
-    return resolved?.baseUrl ? (resolved as APIConfig) : null;
+    return resolved?.baseUrl ? { ...resolved, ...(resolved.maxTokens !== undefined ? { maxTokensSource: 'own' as const } : {}) } : null;
 }
 
 export function setCheckPhoneApi(config: DialogueApiConfig | APIConfig | null | undefined): void {

@@ -9,7 +9,7 @@ import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { useDreamSimFor, dreamSimStore } from '../utils/dreamSimStore';
 import { noticeTarget } from '../utils/noticeTarget';
-import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/dreamScript';
+import { dreamRequestParams, dreamApiMeta, fetchDreamScript } from '../utils/dreamScript';
 import { DB } from '../utils/db';
 import { cancelCloudGenJob } from '../utils/cloudGen/registry';
 import { submitCloudGeneration } from '../utils/cloudGen/run';
@@ -641,7 +641,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 // 交上了（或上一份还在云端跑、刚刚落地），结果回来由 cloudGen/landers/dream 放进「还没看的梦」；
                 // 没交上照原样在本机生成。
                 const jobId = await submitCloudGeneration({
-                    purpose: 'dream', char: { id: cid, name: cname }, messages, params: DREAM_REQUEST_PARAMS,
+                    purpose: 'dream', char: { id: cid, name: cname }, messages, params: dreamRequestParams(apiConfig),
                     api: apiConfig, context: { archetype: chosenArchetype }, apiMeta: dreamApiMeta(char),
                     notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 TA 梦见了什么', target: noticeTarget({ kind: 'dream', charId: cid }) },
                 }, gen);

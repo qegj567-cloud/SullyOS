@@ -244,6 +244,7 @@ export function resolveGlobalMainApi(
  * - 已配置 → 整套采用该槽位自身的凭据（严禁逐字段拿全局主 API 补齐，防止跨服务商泄漏 Key）
  * - 推理强度只认槽位自己设的，不随回退沿用主 API 的：主 API 的强度是给角色回复用的，后台请求
  *   每轮都跟着加强度会明显变慢变贵（docs/reasoning-effort.md）
+ * - 输出上限同样只认槽位自己填的，没填就留空、由各任务用自己的默认值：主 API 的上限是另一家接口的
  */
 export function resolveAuxiliaryApi(
   slot: Partial<DialogueApiConfig> | null | undefined,
@@ -252,21 +253,6 @@ export function resolveAuxiliaryApi(
 ): APIConfig {
   const main = resolveGlobalMainApi(globalApi, presets);
   const resolved = resolveEffectiveSlot(slot, presets);
-  return mergeAuxiliarySlot(main, resolved, resolved?.maxTokens ?? main.maxTokens);
-}
-
-/** 记忆任务只读实际发请求的槽位；独立槽位未填时，各任务保留自己的默认额度。 */
-export function resolveMemoryApi(
-  slot: Partial<DialogueApiConfig> | null | undefined,
-  globalApi: APIConfig,
-  presets: readonly ApiPreset[] = readStoredPresets(),
-): APIConfig {
-  const main = resolveGlobalMainApi(globalApi, presets);
-  const resolved = resolveEffectiveSlot(slot, presets);
-  return mergeAuxiliarySlot(main, resolved, resolved ? resolved.maxTokens : main.maxTokens);
-}
-
-function mergeAuxiliarySlot(main: APIConfig, resolved: DialogueApiConfig | null, maxTokens?: number): APIConfig {
   if (!resolved) return main.reasoningEffort ? { ...main, reasoningEffort: undefined } : main;
   return {
     ...main,
@@ -276,7 +262,8 @@ function mergeAuxiliarySlot(main: APIConfig, resolved: DialogueApiConfig | null,
     model: resolved.model,
     ...(typeof resolved.stream === 'boolean' ? { stream: resolved.stream } : {}),
     ...(typeof resolved.temperature === 'number' ? { temperature: resolved.temperature } : {}),
-    maxTokens,
+    maxTokens: resolved.maxTokens,
+    maxTokensSource: resolved.maxTokens !== undefined ? 'own' : undefined,
     reasoningEffort: resolved.reasoningEffort,
     presetId: resolved.presetId,
     presetFp: resolved.presetFp,

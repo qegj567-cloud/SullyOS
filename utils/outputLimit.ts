@@ -42,10 +42,43 @@ export function isEmptyCompletionAtOutputLimit(data: any): boolean {
 /**
  * 代码里写死的输出上限（max_tokens）不低于这个数。带思考的模型把思考也算进上限，写小了思考就把额度用光、
  * 正文一个字都没有。上限只管「最多能写多少」，调大不会让不思考的模型多写；回答多长靠各自的提示词约束。
- * 只管代码写死的数：用户在设置里填的上限（如「私聊最大生成 Token」）填多少就是多少。
+ * 只管功能自己的默认值：用户在设置里填的上限（如「私聊最大生成 Token」）怎么用见 taskMaxTokens。
  * 接口本身对这个参数有更小的限制、或已经关掉思考的专用接口可以例外，例外登记在 outputLimit.test.ts 的守卫里。
  */
 export const MIN_FIXED_OUTPUT_TOKENS = 4000;
+
+/** taskMaxTokens 要的两个字段。把配置收窄成几个字段再往下传的地方，这两个要一起带上。 */
+export interface OutputLimitSource {
+    maxTokens?: number;
+    /**
+     * maxTokens 从哪来，由各解析函数写上；不带就是所跟随的主 API 或角色 API 自己填的。
+     * - own：这项功能自己的 API 面板里填的。
+     * - inherited：正在用的这套连接没填，数是从主 API 借来的。两边可能是不同的接口，主 API 放得下的数这边未必放得下。
+     */
+    maxTokensSource?: 'own' | 'inherited';
+}
+
+/**
+ * 一项功能这次请求发多大的 max_tokens。各功能只报自己默认需要多少（defaultTokens），不直接把数写进请求体。
+ * - 自己的 API 面板填了：按填的发。
+ * - 跟随主 API 或角色 API：取「填的」和「默认」里大的。那个数是照聊天回复填的，填小了不该把日程、归档
+ *   这类长输出截断；填大了说明接口放得下，一起放开。
+ * - 都没填，或只有主 API 填了、而这次用的是另一套连接：用默认。
+ * 聊天、见面、通话这类角色回复用 dialogueMaxTokens（填多少就是多少），记忆整理用 withMemoryLlmParams。
+ */
+export function taskMaxTokens(api: OutputLimitSource, defaultTokens: number): number {
+    const set = Number.isSafeInteger(api.maxTokens) && api.maxTokens! > 0 ? api.maxTokens! : undefined;
+    if (set === undefined || api.maxTokensSource === 'inherited') return defaultTokens;
+    return api.maxTokensSource === 'own' ? set : Math.max(set, defaultTokens);
+}
+
+/**
+ * 本来就不带 max_tokens 的功能（查手机、彼方、家园等，长度由接口自己定）用这个：自己的 API 面板填了才带上，
+ * 没填或跟随主 API 时照旧不带，免得给原来不设限的输出套上一个照聊天填的数。展开进请求体。
+ */
+export function ownOutputLimit(api: OutputLimitSource): { max_tokens?: number } {
+    return api.maxTokensSource === 'own' && api.maxTokens ? { max_tokens: api.maxTokens } : {};
+}
 
 /** 识别文案用的固定片段：自检（errorSelfCheck）按它认出这类错误，改文案时别动这几个字。 */
 export const OUTPUT_LIMIT_MARKER = '输出上限（max_tokens）太小';

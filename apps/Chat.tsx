@@ -15,7 +15,7 @@ import { usePetChatView } from '../utils/desktopPet/chatActivity';
 import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
-import { isRunnableLlmApi, resolveAuxiliaryApi, resolveMemoryApi } from '../utils/apiSlots';
+import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { startsNewTimeSegment } from '../utils/chatMessageGrouping';
 import ChatMessageRows from '../components/chat/ChatMessageRows';
@@ -39,7 +39,7 @@ import { describeGenerationError, getGenerationState, runGeneration, type Genera
 import { useGeneration, useGenerationsSettled, type GenerationView } from '../hooks/useGeneration';
 import { translateVoiceText } from '../utils/voiceTranslation';
 import { voiceTranslationKey } from '../components/chat/VoiceTranslationStatus';
-import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
+import { isOutputLimitReason, outputLimitShortMessage, readFinishReason, taskMaxTokens } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
 import { subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
@@ -2683,7 +2683,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleForceVectorize = async () => {
         if (!char || !char.memoryPalaceEnabled || isVectorizing) return;
         const mpEmb = memoryPalaceConfig?.embedding;
-        const mpLLM = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig, apiPresets);
+        const mpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig, apiPresets);
         if (!mpEmb?.baseUrl || !mpEmb?.apiKey || !isRunnableLlmApi(mpLLM)) {
             addToast('请先在记忆宫殿设置中配置向量 API，并配置对话 API 或记忆副 API', 'error');
             return;
@@ -2998,7 +2998,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     model: apiConfig.model,
                     messages: [{ role: "user", content: prompt }],
                     temperature: 0.5,
-                    max_tokens: 8000
+                    max_tokens: taskMaxTokens(apiConfig, 8000),
                 }),
             }, 0, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: '单日记忆归档' });
             // 达到输出上限的这天不存：空的没东西存，有正文的是半句摘要，存成记忆之后就补不回来了
@@ -3023,7 +3023,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
 
         const total = datesToProcess.length;
-        const advice = hitOutputLimit ? outputLimitShortMessage(true) : '请检查 API 与模型后重试。';
+        const advice = hitOutputLimit ? outputLimitShortMessage() : '请检查 API 与模型后重试。';
         if (processedCount === 0) throw new Error(`全部 ${total} 天均未生成摘要。${advice}`);
         if (processedCount < total) throw new Error(`有 ${total - processedCount} 天未生成摘要，其余 ${processedCount} 天已归档。${advice}`);
         // 归档不改变私聊发给模型的原文范围，那由条数设置和用户断点决定（utils/chatContextRange.ts）
@@ -3436,7 +3436,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
         if (char.memoryPalaceEnabled) {
             const embedding = memoryPalaceConfig.embedding;
-            const lightLLM = resolveMemoryApi(memoryPalaceConfig.lightLLM, apiConfig, apiPresets);
+            const lightLLM = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, apiConfig, apiPresets);
             if (!embedding?.baseUrl || !embedding?.apiKey || !embedding?.model || !isRunnableLlmApi(lightLLM)) {
                 throw new Error('角色已开启记忆宫殿，但宫殿的向量 API 或对话/副 LLM API 尚未配置完整');
             }

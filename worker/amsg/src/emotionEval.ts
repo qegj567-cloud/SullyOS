@@ -21,7 +21,6 @@ import {FRIEND_FEED_MAIN_PROMPT_PREFIX} from '../../../utils/friendFeedReplyForm
  */
 
 import {
-  EMOTION_EVAL_TIMEOUT_MS,
   requestEmotionEval,
   restoreEvalPrompt,
   type EmotionEvalOutcome,
@@ -45,6 +44,8 @@ export interface AmsgEmotionEvalSpec {
   homeSecretRequestId?: string;
   /** 副 API 自己配的推理强度，没配不带。凭据表那三个字段放不下它，跟着任务走。 */
   reasoningEffort?: ReasoningEffort;
+  /** 这次评估的输出上限，前端按设置算好；和默认一样时不带。时限随它放宽。 */
+  maxTokens?: number;
   /**
    * 副 API 凭据（没单独配就是主 API 那一份）。
    *
@@ -175,15 +176,15 @@ export type AmsgEmotionEvalOutcome = EmotionEvalOutcome;
  * 正文写完之后，最多再给情绪评估这么久搭上这班车。用在 index.ts 的 raceEmotionEval。
  *
  * 评估在 onBeforeFire 就跟主生成并行起跑了，正常情况下走到收尾时早就回来了，这个窗口
- * 一秒都用不上；它管的是副 API 限流 / 挂起的那种时候。评估自己的超时是 120 秒
- * （EMOTION_EVAL_TIMEOUT_MS），死等的话用户会对着「正在输入…」多看两分钟——同一句话走
+ * 一秒都用不上；它管的是副 API 限流 / 挂起的那种时候。评估自己的超时是 120 秒起
+ * （emotionEvalTimeoutMs），死等的话用户会对着「正在输入…」多看两分钟——同一句话走
  * 本地路径十秒就上屏了；工具循环吃掉大半预算时，这两分钟还会把整轮 600 秒的预算顶穿，
  * fire 失败重跑，用户拿到的是一句失败说明而不是那条已经写好的回复。
  *
  * 取舍：回复优先，情绪让路。没赶上的评估不作废：push 上挂引用键 + pending 标记
  * （客户端那盏「情绪更新中」继续亮着），收尾 hook（amsgFireSettled，上游会 await 它）
  * 接着等评估出结果，写进旁路存储（amsgEmotionUpdateKey），客户端对着引用键轮询补落
- * ——对齐本地路径「评估慢是晚到，不是丢弃」的语义。评估自带 EMOTION_EVAL_TIMEOUT_MS，
+ * ——对齐本地路径「评估慢是晚到，不是丢弃」的语义。评估自带时限（emotionEvalTimeoutMs），
  * 这段续等是有界的。
  *
  * 放在这个文件而不是 index.ts：Worker 入口模块的具名导出会被 workerd 当成「命名入口点」
@@ -207,13 +208,13 @@ export const runAmsgEmotionEval = async (
   api: AmsgEmotionEvalApi,
   chatMessages: Array<{ role: string; content: unknown }>,
   charName: string,
-  timeoutMs: number = EMOTION_EVAL_TIMEOUT_MS,
+  timeoutMs?: number,
   signal?: AbortSignal,
 ): Promise<AmsgEmotionEvalOutcome> => {
   // User-comment replies belong to the main generation. Keep its separate task
   // out of the emotion prompt while retaining the shared history and live context.
   const emotionMessages = chatMessages.filter(message => !(message.role === 'system'
     && typeof message.content === 'string' && message.content.startsWith(FRIEND_FEED_MAIN_PROMPT_PREFIX)));
-  const result = await requestEmotionEval({ ...api, reasoningEffort: spec.reasoningEffort }, restoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
+  const result = await requestEmotionEval({ ...api, reasoningEffort: spec.reasoningEffort, maxTokens: spec.maxTokens }, restoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
   return result.raw ? {...result, raw: tagHomeSecretEval(result.raw, spec.homeSecretRequestId)} : result;
 };

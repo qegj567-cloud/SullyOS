@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../chatContextRange';
+import { ownOutputLimit, type OutputLimitSource } from '../outputLimit';
 /**
  * 「家园」演绎引擎 —— 一轮"观测"的完整闭环。
  *
@@ -20,7 +21,7 @@ import type {
     CharacterProfile, UserProfile, GroupProfile, RealtimeConfig, APIConfig, DialogueApiConfig,
     WorldProfile, WorldEpisode, WorldCharBeat, WorldCardMeta, WorldRelationship, WorldSeed,
 } from '../../types';
-import { resolveMemoryApi, resolveEffectiveSlot } from '../apiSlots';
+import { resolveAuxiliaryApi, resolveEffectiveSlot } from '../apiSlots';
 import { resolveDialogueApi } from '../characterApi';
 import type { GenerationTurn } from '../generationRuns';
 import { isStillBusy, logShownInPlace } from '../requestFailure';
@@ -87,10 +88,10 @@ export function isWorldRunning(worldId: string): boolean {
 export const getWorldProgress = (worldId: string): WorldRunProgress | undefined => running.get(worldId);
 
 /** API 优先级：世界私有覆盖（旧数据）> 家园全局设置（localStorage）> 全局聊天默认 */
-function resolveWorldApi(world: WorldProfile, apiConfig: APIConfig): { baseUrl: string; apiKey: string; model: string; reasoningEffort?: APIConfig['reasoningEffort'] } | null {
+function resolveWorldApi(world: WorldProfile, apiConfig: APIConfig): { baseUrl: string; apiKey: string; model: string; reasoningEffort?: APIConfig['reasoningEffort'] } & OutputLimitSource | null {
     // 角色演绎是角色回复，没单独配置时连推理强度一起跟随主 API，所以不走 resolveAuxiliaryApi
     const api = resolveDialogueApi(apiConfig, null, world.api?.baseUrl ? world.api : readWorldHomeApiOverride());
-    return api.baseUrl ? { baseUrl: api.baseUrl.replace(/\/+$/, ''), apiKey: api.apiKey || '', model: api.model, reasoningEffort: api.reasoningEffort } : null;
+    return api.baseUrl ? { baseUrl: api.baseUrl.replace(/\/+$/, ''), apiKey: api.apiKey || '', model: api.model, reasoningEffort: api.reasoningEffort, maxTokens: api.maxTokens, maxTokensSource: api.maxTokensSource } : null;
 }
 
 const dispatch = (name: string, detail: any) => {
@@ -487,7 +488,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
                     body: JSON.stringify(withReasoningEffort({
                         model: api.model,
                         messages: [{ role: 'system', content: systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: turn }],
-                        temperature: 0.9, stream: false,
+                        temperature: 0.9, stream: false, ...ownOutputLimit(api),
                     }, api)),
                 }, 2, 0, { appName: '家园', charId: char.id, charName: char.name, purpose: `演绎 · ${world.name}` });
                 const beat = parseCharBeat(requireReply(data), char, memberNames, world.npcs.map(n => n.name));
@@ -564,7 +565,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
                     body: JSON.stringify({
                         model: api.model,
                         messages: [{ role: 'user', content: buildNpcTurn({ world, members, storyTime, lastSummary, chapterAtmosphere: latestChapter?.atmosphere, inboxes: npcInboxes(world), recentPosts: recentPostsForNpc }) }],
-                        temperature: 0.9, stream: false,
+                        temperature: 0.9, stream: false, ...ownOutputLimit(api),
                     }),
                 }, 2, 0, { appName: '家园', purpose: `NPC世界引擎 · ${world.name}` });
                 npcParsed = parseNpcScene(requireReply(npcData));
@@ -612,7 +613,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
             // 记忆管线（fire-and-forget，逐角色）
             try {
                 const mpEmb = memoryPalaceConfig?.embedding;
-                const mpLLM = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+                const mpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
                 if (mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM.baseUrl) {
                     for (const beat of beats) {
                         const char = members.find(m => m.id === beat.charId);
@@ -645,7 +646,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
  * 没写成返回原因：原文和进度不动，下一次观测或手动补写时再来。
  */
 async function closeDueChapter(
-    world: WorldProfile, members: CharacterProfile[], api: { baseUrl: string; apiKey: string; model: string }, gen?: GenerationTurn,
+    world: WorldProfile, members: CharacterProfile[], api: { baseUrl: string; apiKey: string; model: string } & OutputLimitSource, gen?: GenerationTurn,
 ): Promise<{ error: unknown } | undefined> {
     const toClock = dueChapterClock(world);
     if (toClock === null) return undefined;
@@ -802,7 +803,7 @@ export async function rerollWorldCharBeat(
             body: JSON.stringify(withReasoningEffort({
                 model: api.model,
                 messages: [{ role: 'system', content: systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: turn }],
-                temperature: 0.95, stream: false,
+                temperature: 0.95, stream: false, ...ownOutputLimit(api),
             }, api)),
         }, 2, 0, { appName: '家园', charId: char.id, charName: char.name, purpose: `重演 · ${world.name}` });
         const beat = parseCharBeat(requireReply(data), char, memberNames, world.npcs.map(n => n.name));

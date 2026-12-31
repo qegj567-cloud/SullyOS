@@ -272,7 +272,7 @@ describe('collaboration sidecar wiring', () => {
     expect(context).toContain("from '../../utils/thinkingChainPrompt'");
     expect(context).toContain('buildThinkingChainPrompt(char.name, user.name, getThinkingChainSettings(char, user)');
     expect(engine).toContain("requestBody.reasoning_effort = 'medium'");
-    expect(engine).toContain("requestBody.thinking = { type: 'enabled', budget_tokens: 4000 }");
+    expect(engine).toContain("requestBody.thinking = { type: 'enabled', budget_tokens: budget }");
     expect(windowSource).toContain('CollaborationThinkingBlock');
     expect(windowSource).toContain('thinkingChain: reply.thinkingChain');
   });

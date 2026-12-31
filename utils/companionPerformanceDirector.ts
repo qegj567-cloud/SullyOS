@@ -1,4 +1,5 @@
 import type { APIConfig, CharacterProfile } from '../types';
+import { taskMaxTokens } from './outputLimit';
 import type { AvatarTouchModelAction } from './avatarTouch';
 import {
   AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS,
@@ -101,11 +102,10 @@ ${sentencePlan}`;
       model: directorApi.model,
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.45,
-      max_tokens: AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS,
+      max_tokens: taskMaxTokens(directorApi, AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS),
       stream: false,
     }, directorApi)),
     signal,
-    __sullyFixedOutputLimit: true,
   }, 0, 30_000, {
     appName: '触感陪伴',
     charId: character.id,
