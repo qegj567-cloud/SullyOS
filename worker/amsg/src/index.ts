@@ -1321,7 +1321,7 @@ export const amsgFireSettled = async (
 
   // 情绪评估没赶上顺风车、回复已经先发出去了 → 在这里等它出结果，写进旁路存储
   // （push 上已挂引用键 + pending 标记，客户端对着键轮询补落）。上游 await 这个 hook，
-  // 评估自带 EMOTION_EVAL_TIMEOUT_MS，续等是有界的。只在已送出或整批入收件箱时等：
+  // 评估自带时限（emotionEvalTimeoutMs），续等是有界的。只在已送出或整批入收件箱时等：
   // 本轮已经失败且没有可补收的回复时，客户端没有 pending 标记，不再留晚投结果。
   // 评估失败或超时什么都不写——旁路只存 applyEmotionEvalRaw 认识的评估原文，
   // 客户端轮询到点自会按「最终没等到」收尾。
@@ -2933,7 +2933,7 @@ export const amsgHooks = {
     // 发给模型的整份 prompt（还原进模板的 system 占位，历史占位留空）。挂了不影响正文。
     const fireEvalPrompt = pack.emotionEval?.prompt;
     if (typeof fireEvalPrompt === 'string' && fireEvalPrompt) {
-      const spec = { prompt: fireEvalPrompt, reasoningEffort: pack.emotionEval?.reasoningEffort };
+      const spec = { prompt: fireEvalPrompt, reasoningEffort: pack.emotionEval?.reasoningEffort, maxTokens: pack.emotionEval?.maxTokens };
       stash.emotionEvalPromise = (async () => {
         const evalApi = await resolveEmotionEvalApi(spec, ctx.task.credRefs, ctx.resolveLlmCredential);
         // 取不到凭据就安静跳过：不挂评估标记，客户端不弹失败（定时消息没有人在等这一盏灯）。

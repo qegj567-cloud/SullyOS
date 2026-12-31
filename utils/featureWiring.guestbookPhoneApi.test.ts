@@ -20,7 +20,7 @@ describe('查手机独立 API 接线', () => {
         const source = read('apps/CheckPhone.tsx');
         expect(source).toContain('resolveCheckPhoneApi(phoneApiConfig, apiConfig)');
         expect(source).toContain('aria-label="查手机 API 设置"');
-        expect(source).toContain('api: effectiveApiConfig as any');
+        expect(source).toContain('api: effectiveApiConfig');
         expect(source).not.toMatch(/fetch\(`\$\{apiConfig\.baseUrl/);
         expect(source).not.toContain('api: apiConfig as any');
         expect(source).not.toContain('apiConfig: apiConfig as any');

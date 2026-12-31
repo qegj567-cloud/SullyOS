@@ -412,7 +412,7 @@ describe('describeInstantChatFailure', () => {
 
   it('empty-generation 带 outputLimit：一句短的原因和去处，句末不带句号（调用方还要往后接）', () => {
     const text = describeInstantChatFailure({ reason: 'empty-generation', outputLimit: true })!;
-    expect(text).toBe('输出上限（max_tokens）太小，可调低思考或调大「私聊最大生成 Token」');
+    expect(text).toBe('输出上限（max_tokens）太小，可调低思考或调大「最大生成 Token」');
     expect(text).toContain(OUTPUT_LIMIT_MARKER);
     expect(text.length).toBeLessThan(outputLimitMessage().length / 2);
     // 落进聊天的整句，自检照样认得出是输出上限

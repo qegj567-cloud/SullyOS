@@ -10,7 +10,7 @@ import TokenImg from '../components/os/TokenImg';
 import { isImageValue } from '../utils/blobRef';
 import { DEFAULT_STICKERS, placeReplyStickers, REPLY_STICKER_STRIP_TOP, stickerImageUrl } from '../utils/diaryStickers';
 import { safeFetchJson, extractJson, extractContent } from '../utils/safeApi';
-import { isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitIncompleteMessage } from '../utils/outputLimit';
+import { isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitIncompleteMessage, taskMaxTokens } from '../utils/outputLimit';
 import { normalizeMessageContent } from '../utils/messageFormat';
 import { injectMemoryPalace, ingestDiaryToPalace, resolveMemoryPalaceLlm, type DiaryIngestResult } from '../utils/memoryPalace/pipeline';
 import { getRoomLabel } from '../utils/memoryPalace/types';
@@ -721,13 +721,12 @@ ${charPart}
             const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 signal,
-                __sullyFixedOutputLimit: true,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
                     model: apiConfig.model,
                     messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'memory.summary' }, [{ role: 'user', content: prompt }])),
                     temperature: 0.4,
-                    max_tokens: MIN_FIXED_OUTPUT_TOKENS,
+                    max_tokens: taskMaxTokens(apiConfig, MIN_FIXED_OUTPUT_TOKENS),
                 }),
             }, 0, 0, {
                 appId: 'journal',
@@ -737,7 +736,7 @@ ${charPart}
                 purpose: '日记归档总结',
             });
             // 半句总结不存：归档之后补不回来
-            if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));
+            if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage());
             let s = extractContent(data);
             s = s.replace(/^["'「『]|["'」』]$/g, '').trim();
             if (!s) throw new Error('模型返回空内容。日记未归档，请重试。');

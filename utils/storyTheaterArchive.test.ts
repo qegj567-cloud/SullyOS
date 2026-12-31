@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Message, StoryTheaterEntry } from '../types';
+import type { CharacterProfile, Message, StoryTheaterEntry } from '../types';
 import { DB } from './db';
 import { createStoryTheaterDraft, storyTheaterThreadId } from './storyTheater';
 import { collectStoryRelatedMessageIds } from './storyTheaterMirrors';
@@ -9,6 +9,7 @@ import {
     describeStoryMessageFloorActions,
     generateStoryArchiveSummary,
     isStoryMessageArchived,
+    type StoryMemoryRecipient,
     parseStoryArchiveSummary,
     regenerateStoryArchiveSummary,
     restoreTrailingOrphanStoryMessages,
@@ -392,11 +393,11 @@ describe('unpacking latest story archive and rewinding floors', () => {
   try {
    const branch = { ...entry, writesToCharacterMemory: true, branch: { rootId: entry.id, parentId: entry.id, name: '分支', forkFloor: 1 } };
    for (const scope of [entry, branch]) {
-    expect(isStoryMessageArchived(row, scope)).toBe(false);
+    expect(isStoryMessageArchived(row, scope, [{ id: charId, memoryPalaceEnabled: true }])).toBe(false);
     expect(collectStoryRelatedMessageIds([row], scope)).toEqual([floor]);
    }
    const archived = await archiveStoryManually(entry, api);
-   expect(isStoryMessageArchived((await DB.getMessageById(floor))!, archived)).toBe(true);
+   expect(isStoryMessageArchived((await DB.getMessageById(floor))!, archived, [])).toBe(true);
    await truncateStoryTheaterFrom(entry.id, { archiveId: archived.archives[1].id });
    expect(await DB.getMessageById(floor)).toBeNull();
    expect((await DB.getMessageById(chatId))?.content).toBe('日常私聊');
@@ -416,6 +417,7 @@ describe('unpacking latest story archive and rewinding floors', () => {
 
   const realEntry: StoryTheaterEntry = { ...createStoryTheaterDraft(), id: realId, title: '真实陪伴', writesToCharacterMemory: true, characterIds: [actorCharId] };
   await DB.saveStoryTheater(realEntry);
+  await DB.saveCharacter({ id: actorCharId, name: '阿泽', memoryPalaceEnabled: true } as CharacterProfile);
   const cOld = await DB.saveMessage({ charId: storyTheaterThreadId(realId), role: 'user', type: 'text', content: '已归档中央层', metadata: { source: 'story_theater', theaterId: realId, theaterMirrorIds: { [actorCharId]: mirrorOld } } });
   const cTail1 = await DB.saveMessage({ charId: storyTheaterThreadId(realId), role: 'user', type: 'text', content: '未归档中央1', metadata: { source: 'story_theater', theaterId: realId, theaterMirrorIds: { [actorCharId]: mirrorTail1 } } });
   await DB.saveMessage({ charId: storyTheaterThreadId(realId), role: 'assistant', type: 'text', content: '未归档中央2', metadata: { source: 'story_theater', theaterId: realId, theaterMirrorIds: { [actorCharId]: mirrorTail2 } } });
@@ -427,6 +429,7 @@ describe('unpacking latest story archive and rewinding floors', () => {
   expect((await DB.getMessagesByCharId(storyTheaterThreadId(realId), true)).map(r => r.id)).toEqual([cOld]);
   expect((await DB.getMessagesByCharId(actorCharId, true)).map(r => r.id)).toEqual([mirrorOld]);
   localStorage.removeItem(`mp_lastMsgId_${actorCharId}`);
+  await DB.deleteCharacter(actorCharId);
  });
 
  it('computes floor menu states accurately across active, latest box, older box, and vector-blocked cases', async () => {
@@ -443,24 +446,24 @@ describe('unpacking latest story archive and rewinding floors', () => {
   const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
   const byId = new Map(rows.map(row => [row.id, row]));
 
-  expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(messages[0].id)!)).toMatchObject({
+  expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(messages[0].id)!, [])).toMatchObject({
    kind: 'locked_archived',
    title: '事件盒 1',
    inArchives: true,
   });
-  expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(b2u)!)).toEqual({
+  expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(b2u)!, [])).toEqual({
    kind: 'latest_archive',
    archive: twoBoxEntry.archives[1],
    label: '事件盒 2',
    restorableFloorCount: 1,
    tailFloorCount: 3,
   });
-  expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(active1)!)).toEqual({
+  expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(active1)!, [])).toEqual({
    kind: 'active',
    tailFloorCount: 2,
    canDeleteFromHere: true,
   });
-  expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(active2)!)).toEqual({
+  expect(describeStoryMessageFloorActions(twoBoxEntry, rows, byId.get(active2)!, [])).toEqual({
    kind: 'active',
    tailFloorCount: 1,
    canDeleteFromHere: false,
@@ -526,4 +529,45 @@ describe('unpacking latest story archive and rewinding floors', () => {
   expect(vectorMsg).toContain('自动向量归档');
   expect(summaryMsg).toContain('换一种写法');
  });
+});
+
+describe('真实时间陪伴：旧正文何时不再发送', () => {
+    const scope = { writesToCharacterMemory: true };
+    const floor = (mirrors: Record<string, number>) => ({ id: 1, charId: 'thread', role: 'assistant', type: 'text', content: '正文',
+        timestamp: new Date(2026, 11, 31, 20).getTime(), metadata: { theaterMirrorIds: mirrors } }) as Message;
+    const both = floor({ lead: 100, npc: 101 });
+    const lead: StoryMemoryRecipient = { id: 'lead', memoryPalaceEnabled: true };
+    const npc: StoryMemoryRecipient = { id: 'npc' };
+    beforeEach(() => localStorage.setItem('mp_lastMsgId_lead', '100'));
+    afterEach(() => { for (const id of ['lead', 'npc']) localStorage.removeItem(`mp_lastMsgId_${id}`); });
+
+    it('没开记忆宫殿的 NPC 不拖住已整理的旧正文，以前归档过一次也一样', () => {
+        expect(isStoryMessageArchived(both, scope, [lead, npc])).toBe(true);
+        expect(isStoryMessageArchived(both, scope, [lead, { ...npc, hideBeforeMessageId: 50 }])).toBe(true);
+    });
+    it('开了记忆宫殿的角色要全部整理完', () => {
+        const palaceNpc = { ...npc, memoryPalaceEnabled: true };
+        expect(isStoryMessageArchived(both, scope, [lead, palaceNpc])).toBe(false);
+        localStorage.setItem('mp_lastMsgId_npc', '101');
+        expect(isStoryMessageArchived(both, scope, [lead, palaceNpc])).toBe(true);
+    });
+    it('都没开记忆宫殿时，按记忆归档最靠后的角色算', () => {
+        localStorage.removeItem('mp_lastMsgId_lead');
+        const cast = (hideBeforeMessageId: number): StoryMemoryRecipient[] => [
+            { id: 'lead' }, { ...npc, hideBeforeMessageId, activeMemoryMonths: ['2026-12'] }];
+        expect(isStoryMessageArchived(both, scope, cast(101))).toBe(false);
+        expect(isStoryMessageArchived(both, scope, cast(102))).toBe(true);
+    });
+    it('归档出的日度记忆不进提示词时，原文继续发送', () => {
+        const archived = { ...npc, hideBeforeMessageId: 200 };
+        const only = floor({ npc: 101 });
+        expect(isStoryMessageArchived(only, scope, [archived])).toBe(false);
+        expect(isStoryMessageArchived(only, scope, [{ ...archived, activeMemoryMonths: ['2026-11'] }])).toBe(false);
+        expect(isStoryMessageArchived(only, scope, [{ ...archived, refinedMemories: { '2026-12': '月度总结' } }])).toBe(true);
+    });
+    it('谁都没整理过、或角色都已离开剧情时，原文继续发送', () => {
+        localStorage.removeItem('mp_lastMsgId_lead');
+        expect(isStoryMessageArchived(both, scope, [lead, npc])).toBe(false);
+        expect(isStoryMessageArchived(both, scope, [])).toBe(false);
+    });
 });

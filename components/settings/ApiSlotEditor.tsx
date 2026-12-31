@@ -48,6 +48,8 @@ export interface ApiSlotEditorProps {
   helperText?: string;
   /** 自定义连接测试器（例如独立识图发送测试图片）；不传则按这套配置自己的输出上限发一句对话探针。 */
   customTestRunner?: (api: DialogueApiConfig) => Promise<string>;
+  /** 这项功能的输出上限是固定的，不显示「最大生成 Token」。 */
+  fixedOutputLimit?: boolean;
   /** 调用日志归属元数据。 */
   meta?: { appId?: string; appName?: string; charId?: string; charName?: string };
   /** 埋点来源区分。 */
@@ -86,6 +88,7 @@ export default function ApiSlotEditor({
   globalScopeNotice,
   helperText,
   customTestRunner,
+  fixedOutputLimit,
   meta,
   source = '业务面板',
   showCreatePresetHeaderButton = false,
@@ -558,6 +561,7 @@ export default function ApiSlotEditor({
             isLoadingModels={loadingModels}
             models={models}
             onSelectModel={model => updateCustomFields({ model }, true)}
+            fixedOutputLimit={fixedOutputLimit}
           />
 
           <button

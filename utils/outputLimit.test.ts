@@ -10,6 +10,8 @@ import {
     outputLimitMessage,
     isFixedOutputLimitText,
     outputLimitMessageFixed,
+    ownOutputLimit,
+    taskMaxTokens,
     outputLimitPushMessage,
     outputLimitShortMessage,
     outputLimitTestMessage,
@@ -65,11 +67,11 @@ describe('错误与文案', () => {
         // 数值不进通用文案：别处按报错文字里的 400/429/5xx 判断重试或降级
         expect(createOutputLimitError({ maxTokens: 400 }).message).not.toMatch(/\d/);
         // 走公共层的功能有的上限能在设置里调、有的写死，通用文案两条路都给
-        expect(error.message).toContain('私聊最大生成 Token');
+        expect(error.message).toContain('最大生成 Token');
         expect(error.message).toContain('关闭思考');
         expect(error.message).toContain('请向我们反馈');
         expect(outputLimitMessageFixed()).toContain('请向我们反馈');
-        expect(outputLimitMessageFixed()).not.toContain('私聊最大生成 Token');
+        expect(outputLimitMessageFixed()).not.toContain('最大生成 Token');
         expect(outputLimitTestMessage()).not.toMatch(/\d/);
     });
     it('提示条用的短提示：一句话、带原因，写死的不提调不到的设置；自检认得出', () => {
@@ -79,7 +81,7 @@ describe('错误与文案', () => {
         expect(short.length).toBeLessThan(outputLimitMessage().length * 0.6);
         const fixed = outputLimitShortMessage(true);
         expect(fixed).toContain(OUTPUT_LIMIT_FIXED_MARKER);
-        expect(fixed).not.toContain('私聊最大生成 Token');
+        expect(fixed).not.toContain('最大生成 Token');
         expect(fixed.length).toBeLessThan(outputLimitMessageFixed().length);
         expect(textErrorAdvice(short)?.title).toContain('输出上限（max_tokens）太小');
         expect(textErrorAdvice(fixed)?.action).toContain('无法在设置中调整');
@@ -103,7 +105,7 @@ describe('错误与文案', () => {
         expect(shortenOutputLimitText(oldFixed())).toBe(outputLimitShortMessage(true));
         expect(shortenOutputLimitText(`评估失败: ${oldFixed('（这次是 8000）')}`)).toBe(`评估失败: ${outputLimitShortMessage(true)}`);
         expect(textErrorAdvice(oldFixed('（这次是 8000）'))?.action).toContain('无法在设置中调整');
-        expect(textErrorAdvice(oldGeneral)?.action).toContain('私聊最大生成 Token');
+        expect(textErrorAdvice(oldGeneral)?.action).toContain('最大生成 Token');
         expect(isFixedOutputLimitText(oldFixed())).toBe(true);
         expect(isFixedOutputLimitText(outputLimitMessageFixed())).toBe(true);
         expect(isFixedOutputLimitText(oldGeneral)).toBe(false);
@@ -130,6 +132,7 @@ describe('写死的输出上限', () => {
         new RegExp(String.raw`\b${LIMIT_KEY}['"]?\s*:\s*(\d[\d_]*)\b(?!\s*[*/+-])`, 'g'),
         new RegExp(String.raw`\b${LIMIT_KEY}['"]?\s*:[^,}\n]*?(?:\?\?|\s:)\s*(\d[\d_]*)\b`, 'g'),
         new RegExp(String.raw`\b${LIMIT_KEY}['"]?\s*:\s*Math\.min\([^\n]*?,\s*(\d[\d_]*)\s*\)`, 'g'),
+        new RegExp(String.raw`\btaskMaxTokens\([^,()]+,\s*(?:Math\.min\()?(\d[\d_]*)`, 'g'),
         new RegExp(String.raw`Math\.min\(\s*dialogueMaxTokens\([^)]*\)\s*,\s*(\d[\d_]*)\s*\)`, 'g'),
         new RegExp(String.raw`\b[A-Z_]*MAX_TOKENS\s*=\s*(\d[\d_]*)\b`, 'g'),
     ];
@@ -167,5 +170,75 @@ describe('写死的输出上限', () => {
             }
         }
         expect(offenders).toEqual([]);
+    });
+
+    /**
+     * 请求体里的 max_tokens 不直接写数：写死了，用户在 API 面板里填的上限就不起作用，也没有任何提示。
+     * 功能只报默认值，由 taskMaxTokens 折算；角色回复用 dialogueMaxTokens。
+     */
+    it('请求体里的 max_tokens 都经公共取值，不直接写数', () => {
+        // 请求体里不是现场调公共取值的，按文件登记，写明那个数从哪来
+        const REGISTERED = new Set([
+            // 确实不跟设置走的
+            'utils/visionApi.ts', // 识图输出短，部分视觉模型的上限本身就低，不跟着主 API 放大
+            'utils/companion/vision.ts', // 同上
+            'utils/companion/videoProviders.ts', // 各家视频接口自己的限制
+            'utils/companion/apiTests.ts', // 识图的连接测试，与识图发一样的值
+            'utils/christmas2026/windowWriter.ts', // 每一幕的篇幅预算，用户填得更小时跟用户
+            'utils/christmas2026/fifthWriter.ts', // 用户填了就按填的发，没填不带
+            'utils/anthropicApi.ts', // 协议转换层：上层没带时补 Anthropic 的必填字段
+            // 前面已经经公共取值算好，这里只是往下传
+            'hooks/useChatAI.ts', 'utils/awayMessage.ts', 'utils/groupChat/requestPipeline.ts', // resolveDialogueLlmParams
+            'utils/groupChat/gameModel.ts', // dialogueMaxTokens；猜图用识图 API
+            'utils/friendFeedRefresh.ts', 'utils/friendFeedReplies.ts', // 同一个数还要写进提示词
+            'utils/emotionEvalCore.ts', // 前端算好随评估配置带来
+            'utils/customApps/hostData.ts', // 宿主按 dialogueMaxTokens 封顶
+            'utils/storyTheater.ts', // 剧情预设自己的「最大输出」
+            'utils/outputLimit.ts',
+            // 写的是任务默认值，发出前过 withMemoryLlmParams
+            'apps/GroupChat.tsx', 'utils/memoryPalace/requestParams.ts', 'utils/memoryPalace/digestion.ts',
+            'utils/memoryPalace/eventBoxCompression.ts', 'utils/memoryPalace/externalMemory.ts', 'utils/memoryPalace/extraction.ts',
+            'utils/memoryPalace/links.ts', 'utils/memoryPalace/migration.ts', 'utils/memoryPalace/roomPlateCloud.ts', 'utils/memoryPalace/roomPlates.ts',
+        ]);
+        const offenders: string[] = [];
+        const unused = new Set(REGISTERED);
+        for (const file of SRC_DIRS.flatMap(dir => walk(join(ROOT, dir)))) {
+            const rel = relative(ROOT, file).split(sep).join('/');
+            const src = stripComments(readFileSync(file, 'utf8'));
+            for (const match of src.matchAll(/\b(?:max_tokens|max_completion_tokens|max_output_tokens)['"]?\??\s*(?::|=(?!=))\s*([^,;}\n]+)/g)) {
+                // 类型声明不算
+                if (/^(?:number|string)\b/.test(match[1]) || /^(?:taskMaxTokens|dialogueMaxTokens)\(/.test(match[1])) continue;
+                if (REGISTERED.has(rel)) unused.delete(rel);
+                else offenders.push(`${rel}: ${match[0]}`);
+            }
+        }
+        expect(offenders).toEqual([]);
+        expect([...unused], '登记了却已经用不着的，从名单里去掉').toEqual([]);
+    });
+});
+
+describe('taskMaxTokens / ownOutputLimit', () => {
+    it('功能自己的 API 面板填了就按填的发，填小也照发', () => {
+        expect(taskMaxTokens({ maxTokens: 20000, maxTokensSource: 'own' }, 8000)).toBe(20000);
+        expect(taskMaxTokens({ maxTokens: 3000, maxTokensSource: 'own' }, 8000)).toBe(3000);
+    });
+    it('跟随主 API 时取大的：调大一起放开，照聊天填小的不截断长输出', () => {
+        expect(taskMaxTokens({ maxTokens: 20000 }, 8000)).toBe(20000);
+        expect(taskMaxTokens({ maxTokens: 2000 }, 8000)).toBe(8000);
+    });
+    it('数是从主 API 借来的、这次用的是另一套连接：用功能默认值，不把别家的上限发过去', () => {
+        expect(taskMaxTokens({ maxTokens: 64000, maxTokensSource: 'inherited' }, 8000)).toBe(8000);
+        expect(ownOutputLimit({ maxTokens: 64000, maxTokensSource: 'inherited' })).toEqual({});
+    });
+    it('没填或不是正整数时用功能默认值', () => {
+        for (const maxTokens of [undefined, 0, -1, 1.5, NaN, '9000' as any]) {
+            expect(taskMaxTokens({ maxTokens }, 8000)).toBe(8000);
+            expect(taskMaxTokens({ maxTokens, maxTokensSource: 'own' }, 8000)).toBe(8000);
+        }
+    });
+    it('原来不设限的功能只在自己面板填了时才带上限', () => {
+        expect(ownOutputLimit({ maxTokens: 20000, maxTokensSource: 'own' })).toEqual({ max_tokens: 20000 });
+        expect(ownOutputLimit({ maxTokens: 2000 })).toEqual({});
+        expect(ownOutputLimit({})).toEqual({});
     });
 });

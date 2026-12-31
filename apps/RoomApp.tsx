@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { taskMaxTokens } from '../utils/outputLimit';
 import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
@@ -683,10 +684,9 @@ const RoomApp: React.FC = () => {
                 model: apiConfig.model,
                 messages: (await ContextBuilder.buildCharacterRequest({ char: c, user: userProfile, includeDetailedMemories: false, scene: 'offline.room' }, [{ role: "user", content: fallbackPrompt }])),
                 temperature: 0.5,
-                max_tokens: 8000 // Keep it tiny
+                max_tokens: taskMaxTokens(apiConfig, 8000),
             }),
             signal: gen.signal,
-            __sullyFixedOutputLimit: true,
         }, 0, 0, { appId: 'room', appName: '2D小屋', charId: c.id, charName: c.name, purpose: '小屋降级问候' }));
 
         // 简化版只要一句欢迎语。先鲁棒地抽 JSON；抽不出就直接把纯文本当欢迎语
@@ -804,7 +804,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     model: apiConfig.model,
                     messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'offline.room' }, [{ role: "user", content: prompt }])),
                     temperature: 0.5, // Lower temp for stability
-                    max_tokens: 8000,
+                    max_tokens: taskMaxTokens(apiConfig, 8000),
                     // Safety Settings injection for Gemini-based proxies
                     safetySettings: [
                         { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
@@ -814,7 +814,6 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     ]
                 }),
                 signal: gen.signal,
-                __sullyFixedOutputLimit: true,
             }, 0, 0, { appId: 'room', appName: '2D小屋', charId: c.id, charName: c.name, purpose: '小屋进房状态生成' });
             const content = extractContent(data);
             if (!content) throw new Error("模型返回内容为空。请重试。");

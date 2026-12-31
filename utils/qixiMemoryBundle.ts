@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from './chatContextRange';
+import { taskMaxTokens } from './outputLimit';
 import { APIConfig, CharacterProfile, Message, UserProfile } from '../types';
 import { ContextBuilder } from './context';
 import { DB } from './db';
@@ -722,12 +723,11 @@ export async function prepareQixiMemoryBundle(
                             { role: 'user', content: userContent },
                         ])),
                         temperature: 0.68,
-                        max_tokens: 32000,
+                        max_tokens: taskMaxTokens(apiConfig, 32000),
                         // 七夕首轮内容较长。强制使用流式传输，让上游尽早返回响应头/数据片段，
                         // 避免 Claude 在完整生成结束前触发 Cloudflare 524。
                         stream: true,
                     }),
-                    __sullyFixedOutputLimit: true,
                     __sullyShownInPlace: true,
                 },
                 0,

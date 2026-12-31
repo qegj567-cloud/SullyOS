@@ -13,6 +13,7 @@
  */
 
 import { splitInlineThinking } from '../assistantThinking';
+import { ownOutputLimit, type OutputLimitSource } from '../outputLimit';
 import type { APIConfig, CharacterProfile, WorldProfile, WorldEpisode, WorldChapter, WorldCharBeat } from '../../types';
 import { safeFetchJson, extractContent } from '../safeApi';
 import { extractJson, SEGMENTS_PER_DAY } from './prompts';
@@ -135,7 +136,7 @@ export async function summarizeChapter(args: {
     world: WorldProfile;
     members: CharacterProfile[];
     episodes: WorldEpisode[];     // 本卷窗口内的原文（任意顺序）
-    api: { baseUrl: string; apiKey: string; model: string };
+    api: { baseUrl: string; apiKey: string; model: string } & OutputLimitSource;
     fromClock: number;
     toClock: number;
     fromLabel: string;
@@ -154,7 +155,7 @@ export async function summarizeChapter(args: {
         body: JSON.stringify({
             model: api.model,
             messages: [{ role: 'user', content: buildChapterSummaryPrompt({ world, members, fromLabel, toLabel, digest, prevSynopsis }) }],
-            temperature: 0.8, stream: false,
+            temperature: 0.8, stream: false, ...ownOutputLimit(api),
         }),
     }, 2, 0, { appName: '家园', purpose: `结卷总结 · ${world.name} 第${index}卷` });
     const parsed = parseChapterSummary(extractContent(data), members);

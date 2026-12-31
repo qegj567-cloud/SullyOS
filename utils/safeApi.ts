@@ -37,7 +37,7 @@ export function isChatCompletionUrl(url: string): boolean {
  * 见 utils/outputLimit.ts。
  * - allowEmptyAtOutputLimit：这次请求的空正文是正常结果（比如模型可以选择不说话），照旧返回。
  * - fixedOutputLimit：这次的上限写死在代码里、用户在设置里调不了，抛的错误换成短版文案
- *   （outputLimitMessageFixed，不让用户去调「私聊最大生成 Token」），错误上带 fixedLimit。
+ *   （outputLimitMessageFixed，不让用户去调「最大生成 Token」），错误上带 fixedLimit。
  */
 export interface OutputLimitOptions {
     allowEmptyAtOutputLimit?: boolean;

@@ -757,7 +757,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 leading-relaxed sully-chat-dialog-callout">
                                 📋 <b>纯手动模式</b>（未开启记忆宫殿）。下方按钮会按选中的
                                 <b className="text-slate-900"> 「{activeName}」</b> 风格把聊天按天总结到"本月日度总结"。
-                                归档完成后会自动隐藏已总结的旧消息（最近一部分保持可见）。
+                                归档不改变聊天原文的发送范围。如需缩小范围，请在「设置 → 上下文与记忆」中设置用户断点。
                             </div>
                         );
                     })()}

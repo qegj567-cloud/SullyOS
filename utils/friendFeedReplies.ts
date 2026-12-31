@@ -1,4 +1,5 @@
 import {FRIEND_REPLY_OUTPUT_TOKENS, withFriendFeedOutputBudget} from './friendFeedLimits';
+import { taskMaxTokens } from './outputLimit';
 import {readDedicatedFriendFeedResponse} from './friendFeedOutput';
 import type {APIConfig, UserProfile, CharacterProfile, RealtimeConfig} from '../types';
 import {DB} from './db';
@@ -161,7 +162,7 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             if (!char) continue;
             const api = await resolveFriendFeedApi(globalApi, char);
             if (!api?.baseUrl || !api.model) throw new Error('请先配置 API');
-            const maxTokens = FRIEND_REPLY_OUTPUT_TOKENS;
+            const maxTokens = taskMaxTokens(api, FRIEND_REPLY_OUTPUT_TOKENS);
             const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
             const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen.signal)).fullMessages;
             // 本机请求和云端任务共用这一份

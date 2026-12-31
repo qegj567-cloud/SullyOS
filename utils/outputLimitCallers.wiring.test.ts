@@ -13,7 +13,7 @@ const requestFor = (src: string, purpose: string) => {
     return src.slice(start, at + 200);
 };
 
-describe('群聊：主发言跟随对话 API 的「私聊最大生成 Token」', () => {
+describe('群聊：主发言跟随对话 API 的「最大生成 Token」', () => {
     const group = read('../apps/GroupChat.tsx');
     it('导演模式与轮流模式都经 buildGroupLlmParams 取对话设置里的上限，不再写死', () => {
         // 取值规则（含没设时的默认）由 utils/groupChat/requestPipeline.test.ts 钉住，这里只守接线
@@ -44,7 +44,7 @@ describe('单日记忆归档 / 批量总结：撞上限的那天不存，结束�
         expect(loop.indexOf('isOutputLimitReason(readFinishReason(data))')).toBeLessThan(loop.indexOf('landArchivedDay('));
         expect(loop).toContain('hitOutputLimit = true');
         // 全部没成、部分没成两种收尾共用同一句原因
-        expect(loop).toContain('const advice = hitOutputLimit ? outputLimitShortMessage(true)');
+        expect(loop).toContain('const advice = hitOutputLimit ? outputLimitShortMessage()');
         expect(loop.match(/\$\{advice\}/g)?.length).toBe(2);
         // 一天失败不连累别的天：空正文仍放行，不抛
         expect(loop).toContain('__sullyAllowEmptyOutput: true');
@@ -52,31 +52,26 @@ describe('单日记忆归档 / 批量总结：撞上限的那天不存，结束�
     it('神经链接的单日强制归档与批量总结', () => {
         const character = read('../apps/Character.tsx');
         const single = character.slice(character.indexOf("purpose: '单日记忆强制归档'"), character.indexOf('重总结失败'));
-        expect(single).toContain('if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));');
-        expect(requestFor(character, "purpose: '单日记忆强制归档'")).toContain('__sullyFixedOutputLimit: true');
+        expect(single).toContain('if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage());');
         const batch = character.slice(character.indexOf("purpose: '批量记忆总结'"), character.indexOf('批量总结完成，已生成'));
         // 半句的在写入之前就抛出，算这一天失败；原因带到结束时的说明里
-        expect(batch).toContain('if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));');
-        expect(batch.indexOf('outputLimitIncompleteMessage(true)')).toBeLessThan(batch.indexOf('writeBackToCharacter('));
+        expect(batch).toContain('if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage());');
+        expect(batch.indexOf('outputLimitIncompleteMessage()')).toBeLessThan(batch.indexOf('writeBackToCharacter('));
         expect(batch).toContain('lastError = e;');
         expect(batch).toContain('error: lastError');
     });
 });
 
-describe('上限写死的功能声明给公共层，报短版文案', () => {
-    it('日记归档总结', () => {
-        expect(requestFor(read('../apps/JournalApp.tsx'), "purpose: '日记归档总结'")).toContain('__sullyFixedOutputLimit: true');
+describe('上限能调的功能不声明「上限固定」', () => {
+    it('声明了的话，报错会告诉用户此功能的上限无法调整；只有识图类的才是真的固定', () => {
+        for (const file of ['../apps/JournalApp.tsx', '../apps/Gallery.tsx', '../apps/CallApp.tsx', '../apps/Character.tsx', './sullyHelpDesk.ts', './chatCompletion.ts']) {
+            expect(read(file), file).not.toContain('__sullyFixedOutputLimit');
+        }
     });
-    it('相册点评', () => {
-        expect(requestFor(read('../apps/Gallery.tsx'), "purpose: '照片看图点评'")).toContain('__sullyFixedOutputLimit: true');
-    });
-    it('通话的文本回复', () => {
+    it('通话的文本回复与私聊、见面同一口径，跟随角色对话 API', () => {
         const call = read('../apps/CallApp.tsx');
         const send = call.slice(call.indexOf('const sendChatRequest'), call.indexOf('}, maxRetries, 0'));
-        expect(send).toContain('__sullyFixedOutputLimit: true');
-    });
-    it('使用帮助答疑：用户设了上限就跟随用户，只有默认值才算写死', () => {
-        expect(read('./sullyHelpDesk.ts')).toContain('__sullyFixedOutputLimit: api.maxTokens == null');
+        expect(send).toContain('max_tokens: dialogueMaxTokens(dialogueApi)');
     });
 });
 

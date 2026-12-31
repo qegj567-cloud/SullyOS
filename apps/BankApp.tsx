@@ -20,7 +20,8 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { trackEvent } from '../utils/analytics';
 import { ContextBuilder } from '../utils/context';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
-import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
+import { resolveDialogueApi } from '../utils/characterApi';
+import { taskMaxTokens } from '../utils/outputLimit';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
 import { useCropPicker } from '../components/os/ImageCropDialog';
@@ -404,7 +405,7 @@ export default function BankApp() {
                     body: JSON.stringify({
                         model: api.model,
                         messages,
-                        max_tokens: Math.max(800, dialogueMaxTokens(api)),
+                        max_tokens: taskMaxTokens(api, 8000),
                         stream: api.stream ?? false,
                     }),
                     signal: gen.signal,

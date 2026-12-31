@@ -10,7 +10,7 @@ import { RoomPlateDB } from '../memoryPalace/db';
 import { formatRoomPlatesSection } from '../memoryPalace/roomPlates';
 import { safeFetchJson, extractContent } from '../safeApi';
 import type { GenerationTurn } from '../generationRuns';
-import { isOutputLimitReason, readFinishReason } from '../outputLimit';
+import { isOutputLimitReason, readFinishReason, taskMaxTokens } from '../outputLimit';
 import { getSARModuleById, readSARGachaState, type SARModuleDefinition } from './sarGacha';
 import { getVRApi, logVRApiCall } from './vrApi';
 import { latestSARDirectorState, normalizeSARDirectorState, SAR_NARRATIVE_RULES, type SARDirectorState } from './sarNarrative';
@@ -870,10 +870,9 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
                     { role: 'user', content: buildSARIdentityForgeRequest(char, variant, story) },
                 ],
                 temperature: 0.88,
-                max_tokens: 8000,
+                max_tokens: taskMaxTokens(api, 8000),
                 stream: false,
             }, api)),
-            __sullyFixedOutputLimit: true,
         }, 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: 'SAR 异世界异格铸造' });
         void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-cabinet', model: api.model, baseUrl, ok: true, ms: Date.now() - callStart });
     } catch (error: any) {
@@ -984,7 +983,7 @@ async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
                 model: api.model,
                 messages: [{ role: 'system', content: systemPrompt }, ...apiMessages],
                 temperature: api.temperature ?? 0.88,
-                max_tokens: 8000,
+                max_tokens: taskMaxTokens(api, 8000),
                 stream: api.stream === true,
             }, api)),
         }, 0, 0, {

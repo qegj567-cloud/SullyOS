@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { taskMaxTokens, type OutputLimitSource } from '../utils/outputLimit';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
@@ -29,7 +30,7 @@ import {
 //  TYPES (runtime script model) — Beat / SimScript 已移到 types.ts 共享，
 //  以便「生活记录」存完整脚本快照用于重播。
 // ============================================================
-export interface SimApiConfig { apiKey: string; baseUrl: string; model: string; apiType?: 'openai' | 'anthropic'; reasoningEffort?: ReasoningEffort; }
+export interface SimApiConfig extends OutputLimitSource { apiKey: string; baseUrl: string; model: string; apiType?: 'openai' | 'anthropic'; reasoningEffort?: ReasoningEffort; }
 export type SimState =
     | { status: 'idle' }
     | { status: 'loading'; mode: 'daily' | 'event'; theme: string }
@@ -113,7 +114,7 @@ export async function generatePersonaScript(opts: {
     const messages = await buildPersonaScriptMessages(opts);
     gen.signal.throwIfAborted();
     // 本机请求和云端任务共用这一份
-    const params = withReasoningEffort({ model: apiConfig.model, messages, temperature: 0.98, max_tokens: 24000 }, apiConfig);
+    const params = withReasoningEffort({ model: apiConfig.model, messages, temperature: 0.98, max_tokens: taskMaxTokens(apiConfig, 24000) }, apiConfig);
     const meta = { appId: 'personasim', appName: '人格模拟', charId: char.id, charName: char.name, purpose: '生成人格模拟剧本' };
 
     const jobId = await submitCloudGeneration({

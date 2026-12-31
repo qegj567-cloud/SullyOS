@@ -24,7 +24,7 @@ import { requestCompletion } from '../utils/chatCompletion';
 import type { GenerationOutcome } from '../utils/generationRuns';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
-import { MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
+import { MIN_FIXED_OUTPUT_TOKENS, taskMaxTokens } from '../utils/outputLimit';
 import { DB } from '../utils/db';
 import { putImageBlob, useBlobRefUrl, resolveRefToDataUrl } from '../utils/blobRef';
 import { imageFailure } from '../hooks/useImagePicker';
@@ -472,7 +472,7 @@ const SongwritingApp: React.FC = () => {
             const data = await requestCompletion(apiConfig, {
                 messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.songwriting', char: collaborator, user: userProfile }, apiMessages)),
                 temperature: 0.8,
-                max_tokens: MIN_FIXED_OUTPUT_TOKENS,
+                max_tokens: taskMaxTokens(apiConfig, MIN_FIXED_OUTPUT_TOKENS),
             }, { appId: 'songwriting', appName: '写歌', charId: collaborator.id, charName: collaborator.name, purpose: '写歌创作讨论' }, gen.signal);
 
             const rawContent = extractContent(data);
@@ -786,7 +786,7 @@ const SongwritingApp: React.FC = () => {
                         { role: 'user', content: userPrompt + retryInstruction },
                     ])),
                     temperature: attempt === 0 ? 0.9 : 0.65,
-                    max_tokens: MIN_FIXED_OUTPUT_TOKENS,
+                    max_tokens: taskMaxTokens(apiConfig, MIN_FIXED_OUTPUT_TOKENS),
                 }, { appId: 'songwriting', appName: '写歌', charId: collaborator.id, charName: collaborator.name, purpose: '歌词合作填词' }, gen.signal);
                 const raw = extractContent(data);
                 generated = extractGeneratedLyricLine(raw);
@@ -859,7 +859,7 @@ const SongwritingApp: React.FC = () => {
                     { role: 'user', content: prompt },
                 ])),
                 temperature: 0.7,
-                max_tokens: MIN_FIXED_OUTPUT_TOKENS,
+                max_tokens: taskMaxTokens(apiConfig, MIN_FIXED_OUTPUT_TOKENS),
             }, { appId: 'songwriting', appName: '写歌', charId: collaborator.id, charName: collaborator.name, purpose: '全曲完稿乐评' }, gen.signal);
             const completionReview = extractContent(data);
             if (!completionReview) throw new Error('模型未返回正文。请重试，或更换模型。');

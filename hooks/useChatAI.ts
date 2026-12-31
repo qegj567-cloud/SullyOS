@@ -1,6 +1,6 @@
 import { resolveDialogueApi } from '../utils/characterApi';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
-import { resolveAuxiliaryApi, resolveMemoryApi } from '../utils/apiSlots';
+import { resolveAuxiliaryApi } from '../utils/apiSlots';
 import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancellation';
 import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
@@ -9,7 +9,8 @@ import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProf
 import { DB } from '../utils/db';
 import { warnOnSaveFailure } from '../utils/saveFailureNotice';
 import { safeFetchJson } from '../utils/safeApi';
-import { isOutputLimitError, outputLimitChatNote, outputLimitMessageFixed } from '../utils/outputLimit';
+import { isOutputLimitError, outputLimitChatNote, taskMaxTokens, type OutputLimitSource } from '../utils/outputLimit';
+import { EMOTION_EVAL_DEFAULT_MAX_TOKENS } from '../utils/emotionEvalCore';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import type { ApiCallMeta } from '../utils/apiCallLog';
 import { KeepAlive } from '../utils/keepAlive';
@@ -77,7 +78,7 @@ import { buildLimitsBrief, resolveAmsgLimits } from '../utils/amsgLimits';
 import { buildToolLoopWrapUpPrompt, TOOL_LOOP_FINAL_ROUND_PROMPT } from '../utils/toolLoopFinalRound';
 import { resolveDialogueLlmParams } from '../utils/dialogueLlmParams';
 import { withReasoningEffort } from '../utils/reasoningEffort';
-import { buildEmotionEvalPrompt, workerRetriesRejectedEffort } from '../utils/activeMsgClient';
+import { buildEmotionEvalPrompt, cloudEmotionMaxTokens, workerRetriesRejectedEffort } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
 import { buildClaudeProxyCompatibilityBody, claudeProxyCompatibilityRetries, isClaudeProxyCompatibilityCandidate } from '../utils/claudeProxyCompat';
 import { LLM_RETRY_LIMIT } from '../utils/llmRetry';
@@ -332,7 +333,7 @@ export async function evaluateEmotionBackground(
     userProfile: UserProfile,
     mainSystemPrompt: string,
     apiMessages: Array<{ role: string; content: any }>,
-    api: { baseUrl: string; apiKey: string; model: string; stream?: boolean; reasoningEffort?: APIConfig['reasoningEffort'] },
+    api: { baseUrl: string; apiKey: string; model: string; stream?: boolean; reasoningEffort?: APIConfig['reasoningEffort'] } & OutputLimitSource,
     signal?: AbortSignal,
     secretOrigin?: SecretNoteOriginPromise,
     metaOverride?: Partial<ApiCallMeta>,
@@ -369,7 +370,7 @@ export async function evaluateEmotionBackground(
             temperature: 0.85,
             // 显式给足输出额度: 部分代理不传 max_tokens 时默认很小 (1k~2k), eval 的
             // injection+innerState 很长, 会被截断成半截 JSON → buff 静默丢失.
-            max_tokens: 8000,
+            max_tokens: taskMaxTokens(api, EMOTION_EVAL_DEFAULT_MAX_TOKENS),
         }, api);
         const evalMeta: ApiCallMeta = {
             appId: 'chat',
@@ -442,8 +443,7 @@ export async function evaluateEmotionBackground(
         if (!hasProviderConsent(api.baseUrl)) return null;
         announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
             charId: charData.id, charName: charData.name,
-            // 评估的上限写死在请求里，用户调不了：达到上限时用短版（与云端评估同一句）
-            reason: isOutputLimitError(e) ? outputLimitMessageFixed(e.maxTokens) : (e?.message || '请求失败'),
+            reason: e?.message || '请求失败',
         });
         return null;
     } finally {
@@ -1054,6 +1054,8 @@ export const useChatAI = ({
                     model: resolvedEmotionSlot.model,
                     apiType: resolvedEmotionSlot.apiType,
                     reasoningEffort: resolvedEmotionSlot.reasoningEffort,
+                    maxTokens: resolvedEmotionSlot.maxTokens,
+                    maxTokensSource: resolvedEmotionSlot.maxTokensSource,
                     stream: !!(resolvedEmotionSlot.stream ?? apiConfig.stream ?? false),
                 }
                 : null;
@@ -1092,6 +1094,7 @@ export const useChatAI = ({
                     ),
                     homeSecretRequestId: undefined,
                     ...(emotionApi.reasoningEffort ? { reasoningEffort: emotionApi.reasoningEffort } : {}),
+                    ...cloudEmotionMaxTokens(taskMaxTokens(emotionApi, EMOTION_EVAL_DEFAULT_MAX_TOKENS)),
                     api: { baseUrl: emotionApi.baseUrl, apiKey: emotionApi.apiKey, model: emotionApi.model },
                 }
                 : undefined;
@@ -2531,7 +2534,7 @@ export const useChatAI = ({
             // 使用全局配置（memoryPalaceConfig）。lightLLM 未配置时回退主 apiConfig；
             // embedding 因端点类型特殊（/embeddings），不做回退，必须显式配置。
             const mpEmb = memoryPalaceConfig?.embedding;
-            const resolvedMpLLM = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+            const resolvedMpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
             const mpLLM = {
                 baseUrl: resolvedMpLLM.baseUrl,
                 apiKey: resolvedMpLLM.apiKey || '',

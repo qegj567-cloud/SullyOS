@@ -77,7 +77,7 @@ describe.each(paths)('safeFetchJson · $name', path => {
         expect(isOutputLimitError(error)).toBe(true);
         expect(error.fixedLimit).toBe(true);
         expect(error.message).toBe(outputLimitMessageFixed(512));
-        expect(error.message).not.toContain('私聊最大生成 Token');
+        expect(error.message).not.toContain('最大生成 Token');
     });
 });
 

@@ -12,6 +12,7 @@ import type {
     VRScript, VRCastAssign, VRActorNote, VRStageMode,
 } from '../../types';
 import { DB } from '../db';
+import { ownOutputLimit, type OutputLimitSource } from '../outputLimit';
 import { getVRApi } from './vrApi';
 import { resolveAuxiliaryApi } from '../apiSlots';
 import { withReasoningEffort } from '../reasoningEffort';
@@ -26,13 +27,13 @@ import {
     buildDirectorTurn, parseDirectorOutput, isStageableScript, type ParsedDirector,
 } from './prompts';
 
-export interface TheaterApi { baseUrl: string; apiKey: string; model: string; reasoningEffort?: APIConfig['reasoningEffort']; }
+export interface TheaterApi extends OutputLimitSource { baseUrl: string; apiKey: string; model: string; reasoningEffort?: APIConfig['reasoningEffort']; }
 
 /** 解析剧院要用的 API（彼方独立 API → 聊天默认）。 */
 export async function resolveTheaterApi(apiConfig: APIConfig): Promise<TheaterApi | null> {
     const api = resolveAuxiliaryApi(await getVRApi(), apiConfig);
     if (!api?.baseUrl) return null;
-    return { baseUrl: api.baseUrl.replace(/\/+$/, ''), apiKey: api.apiKey || 'sk-none', model: api.model, reasoningEffort: api.reasoningEffort };
+    return { baseUrl: api.baseUrl.replace(/\/+$/, ''), apiKey: api.apiKey || 'sk-none', model: api.model, reasoningEffort: api.reasoningEffort, maxTokens: api.maxTokens, maxTokensSource: api.maxTokensSource };
 }
 
 async function chat(
@@ -45,7 +46,7 @@ async function chat(
     const data: any = await safeFetchJson(`${api.baseUrl}/chat/completions`, {
         method: 'POST', signal,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey}` },
-        body: JSON.stringify(withReasoningEffort({ model: api.model, messages, temperature, stream: false }, api)),
+        body: JSON.stringify(withReasoningEffort({ model: api.model, messages, temperature, stream: false, ...ownOutputLimit(api) }, api)),
     }, 2, 0, { appId: 'vrworld', appName: '彼方', ...meta });
     return extractContent(data);
 }

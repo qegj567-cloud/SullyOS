@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cleanErrorStack, errorDetails, formatUnknownError, matchErrorRoute, requestErrorAdvice, selfCheck, textErrorAdvice, type ErrorRoutes } from './errorSelfCheck';
+import { cleanErrorStack, errorDetails, formatUnknownError, httpStatusAction, matchErrorRoute, requestErrorAdvice, selfCheck, textErrorAdvice, type ErrorRoutes } from './errorSelfCheck';
 
 const c = (name: string, baseUrl: string, model='m') => ({name,config:{baseUrl,model}});
 it('matches paths, changed domain suffixes and redirected hosts without trusting generic prefixes', () => {
@@ -157,14 +157,22 @@ it('达到输出上限没写出正文时，建议调大最大生成 Token 或调
     const { outputLimitMessage, outputLimitMessageFixed } = await import('./outputLimit');
     const hit = textErrorAdvice(outputLimitMessage());
     expect(hit?.title).toContain('输出上限（max_tokens）太小');
-    expect(hit?.action).toContain('私聊最大生成 Token');
+    expect(hit?.action).toContain('最大生成 Token');
     expect(hit?.action).toContain('向我们反馈');
     expect(textErrorAdvice('未生成正文：模型在写出正文前已用完输出额度')?.title).toContain('输出上限');
     const fixed = textErrorAdvice(outputLimitMessageFixed(4000));
     expect(fixed?.action).toContain('向我们反馈');
-    expect(fixed?.action).not.toContain('私聊最大生成 Token');
+    expect(fixed?.action).not.toContain('最大生成 Token');
     const truncated = textErrorAdvice('finish_reason=length');
     expect(truncated?.title).toContain('截断');
     expect(truncated?.action).not.toBe('请重新生成一次。');
-    expect(truncated?.action).toContain('私聊最大生成 Token');
+    expect(truncated?.action).toContain('最大生成 Token');
+});
+it('输出上限太大被接口拒绝时说清要调小；参数名不支持、思考额度冲突和上下文超长不归这里', () => {
+    expect(httpStatusAction(400, 'max_tokens: 1000000 > 64000, which is the maximum allowed number of output tokens')).toContain('调小「最大生成 Token」');
+    expect(httpStatusAction(400, 'Unable to submit request because it has a maxOutputTokens value of 1000000')).toContain('调小「最大生成 Token」');
+    expect(httpStatusAction(400, "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.")).not.toContain('调小');
+    expect(httpStatusAction(400, '`max_tokens` must be greater than `thinking.budget_tokens`')).not.toContain('调小');
+    expect(httpStatusAction(400, "This model's maximum context length is 8192 tokens, max_tokens is 4000")).toContain('上下文');
+    expect(httpStatusAction(400, 'invalid request')).not.toContain('调小');
 });

@@ -5,7 +5,7 @@ import {pickDialogueApi,resolveAppDialogueApi} from '../characterApi';
 import {withReasoningEffort} from '../reasoningEffort';
 import {loadMusicPlaybackSnapshot} from '../../context/MusicContext';
 import {safeFetchJson,extractJson} from '../safeApi';
-import {MIN_FIXED_OUTPUT_TOKENS} from '../outputLimit';
+import { MIN_FIXED_OUTPUT_TOKENS, taskMaxTokens } from '../outputLimit';
 import {readAssistantMessage,splitInlineThinking} from '../assistantThinking';
 import {isPetMotion,type PetState,type Line,type Motion} from './state';
 import {isSelfPet} from './self';
@@ -100,11 +100,9 @@ export async function comment(lead:CharacterProfile,user:UserProfile,api:APIConf
     if(!valid())throw Error('页面已变化');
     const data=await safeFetchJson(config.baseUrl.replace(/\/+$/,'')+'/chat/completions',{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,
-        // 上限写死、用户调不了；不低于 MIN_FIXED_OUTPUT_TOKENS，给带思考的模型留余地，短评长短靠提示词约束
-        __sullyFixedOutputLimit:true,
         // 用户手动发起的，气泡或弹窗里会写明原因
         __sullyShownInPlace:!automatic,
-        body:JSON.stringify(withReasoningEffort({model:config.model,messages,stream:!!config.stream,max_tokens:MIN_FIXED_OUTPUT_TOKENS},config)),
+        body:JSON.stringify(withReasoningEffort({model:config.model,messages,stream:!!config.stream,max_tokens:taskMaxTokens(config,MIN_FIXED_OUTPUT_TOKENS)},config)),
     },0,60000,meta);
     const lines=parseLines(readAssistantMessage(data?.choices?.[0]?.message).content,[lead]).slice(0,1);
     if(!lines.length)throw Error('未收到角色的短评');

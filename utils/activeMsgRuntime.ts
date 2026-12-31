@@ -12,7 +12,7 @@ import { defaultUserProfile } from './defaultProfiles';
 import { DB } from './db';
 import { ChatPrompts } from './chatPrompts';
 import { ActiveMsgStore } from './activeMsgStore';
-import { ActiveMsgClient, type AmsgOutboxEntry, type RemoteTaskStatus } from './activeMsgClient';
+import { ActiveMsgClient, storedEmotionMaxTokens, type AmsgOutboxEntry, type RemoteTaskStatus } from './activeMsgClient';
 import { isAmsg2GloballyEnabled, isAmsg2WorkerActive, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { AMSG_CHAT_FAIL_KEY, amsgStateNamespace, parseChatFailRecord } from './amsgFirePack';
 import {
@@ -22,6 +22,7 @@ import {
 } from './applyAssistantPostProcessing';
 import { drainPendingDiaries } from './pendingDiary';
 import { applyEmotionEvalRaw } from './emotionApply';
+import { emotionEvalTimeoutMs } from './emotionEvalCore';
 import { CHAT_GEN_EVENTS, announceChatGen, announceEmotionDone } from './chatGenEvents';
 import { processNewMessagesWithAutoArchive } from './memoryPalace/autoArchive';
 import { resolveMemoryPalaceLlm } from './memoryPalace/pipeline';
@@ -355,10 +356,12 @@ const landCloudEmotionResult = async (charId: string, raw: string): Promise<void
 // worker 那头评估没赶上回复的顺风车（push 上是 amsgEmotionRef + amsgEmotionPending），
 // 结果要等 worker 收尾时才写进旁路存储。这里对着引用键每隔一跳读一次，读到就走
 // landCloudEmotionResult 落 buff（与正常路径同一份解析）、熄灯、删云端副本；跳数用尽
-// 还没等到才按失败收尾——评估自身在 worker 有 120s 超时，这个窗口盖住它再留余量。
+// 还没等到才按失败收尾——评估自身在 worker 有时限（emotionEvalTimeoutMs，
+// 随输出上限放宽），跳数按它算，盖住再留两跳余量。
 // 每角色最多一个在跑；新一轮的情绪结论到达时旧轮询作废（旧结果落下去会盖掉新 buff）。
 const LATE_EMOTION_POLL_INTERVAL_MS = 20_000;
-const LATE_EMOTION_POLL_MAX_TRIES = 8;
+const lateEmotionPollMaxTries = (): number =>
+  Math.ceil(emotionEvalTimeoutMs(storedEmotionMaxTokens()) / LATE_EMOTION_POLL_INTERVAL_MS) + 2;
 // value 是各轮询独有的会话对象：tick 的 await 期间被 cancel / 被新一轮顶替时，
 // 比对引用就能发现自己已经不是当前那一轮，静默退场。
 const lateEmotionPolls = new Map<string, { timer: ReturnType<typeof setTimeout>; taskUuid?: string | null }>();
@@ -379,7 +382,7 @@ export const startLateEmotionPoll = (
   opts?: { intervalMs?: number; maxTries?: number; taskUuid?: string | null },
 ): void => {
   const intervalMs = opts?.intervalMs ?? LATE_EMOTION_POLL_INTERVAL_MS;
-  const maxTries = opts?.maxTries ?? LATE_EMOTION_POLL_MAX_TRIES;
+  const maxTries = opts?.maxTries ?? lateEmotionPollMaxTries();
   cancelLateEmotionPoll(charId);
   const namespace = amsgStateNamespace(charId);
   const entry = { timer: undefined as unknown as ReturnType<typeof setTimeout>, taskUuid: opts?.taskUuid };

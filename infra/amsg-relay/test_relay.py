@@ -22,6 +22,7 @@ import relay as R  # noqa: E402
 
 GUILD, ROLE, ROLE2, ADMIN_ROLE, REVIEW_ROLE = "100", "200", "201", "300", "400"
 REVIEW_CH, FORUM, MATURE = "500", "600", "700"
+LOG_CH = "900"
 FP, FP_OLD = "a" * 64, "b" * 64
 ZIP_BYTES = b"PK\x03\x04" + b"z" * 2000  # 审核 Worker 给的规范包
 RAW_ZIP = b"PK\x03\x04raw"  # 作者附在命令里的原包
@@ -140,7 +141,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                              deploy_raw_base=f"http://127.0.0.1:{up_port}/raw",
                              app_review_url=f"http://127.0.0.1:{up_port}/review/", app_review_token="rtok",
                              app_review_role_id=REVIEW_ROLE, app_review_channel_id=REVIEW_CH,
-                             app_market_forum_id=FORUM, app_market_mature_forum_id=MATURE)
+                             app_market_forum_id=FORUM, app_market_mature_forum_id=MATURE,
+                             autonomy_forum_ids=f"{FORUM}, 800", autonomy_log_channel_id=LOG_CH)
         self.cdn = f"http://127.0.0.1:{up_port}/cdn"
         await self.relay.start()
         self.runner = self.relay.make_runner()
@@ -646,6 +648,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                 body = {"id": thread_id, "parent_id": self.__dict__.get("thread_parents", {}).get(thread_id, FORUM)}
             elif status == 413:
                 body = {"code": 40005}
+            body = self.__dict__.get("discord_bodies", {}).get((method, path), body)
             return FakeResp(status, body)
 
         with mock.patch.object(self.relay.discord, "request", side_effect=send), \
@@ -1588,6 +1591,95 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         for it in (self.panel_button_it(), self.panel_modal_it(), self.admin_it("应用面板", [])):
             self.assertIn("尚未配置", self.immediate_text(await self.fire(it)))
         self.assertEqual(self.review_seen, [])
+
+    # ---------- 楼主删除消息 ----------
+
+    def delete_it(self, user="5", author="6", thread_owner="5", forum="800", thread="777", member_roles=(),
+                  author_bot=False, **message):
+        self.discord_bodies = {
+            ("GET", f"/channels/{thread}"): {"id": thread, "name": "小明的美化", "parent_id": forum, "owner_id": thread_owner},
+            ("GET", f"/guilds/{GUILD}/members/{author}"): {"roles": list(member_roles)},
+            ("GET", f"/guilds/{GUILD}"): {"owner_id": "1", "roles": [
+                {"id": ROLE, "permissions": "1024"}, {"id": "301", "permissions": str(1 << 13)},
+                {"id": "302", "permissions": "8"}]}}
+        return self.thread_it(2, {"name": "删除此消息", "type": 3, "target_id": "88", "resolved": {"messages": {"88": {
+            "id": "88", "content": "原话 *在此*", "timestamp": "2026-12-31T00:00:00+00:00", "attachments": [],
+            "author": {"id": author, "username": "xiaohong", "bot": author_bot}, **message}}}}, user=user, thread=thread)
+
+    DELETE = ("DELETE", "/channels/777/messages/88")
+
+    def deleted(self, calls):
+        return self.DELETE in [c[:2] for c in calls]
+
+    async def test_thread_owner_deletes_message_and_log_keeps_original(self):
+        calls = await self.fire(self.delete_it(member_roles=(ROLE,)))
+        self.assertEqual(calls[0][2], {"type": 5, "data": {"flags": 64}})  # 只有本人可见
+        self.assertEqual(self.final_text(calls), "消息已删除。")
+        order = [c[:2] for c in calls]
+        self.assertLess(order.index(("POST", f"/channels/{LOG_CH}/messages")), order.index(self.DELETE))
+        record = calls[order.index(("POST", f"/channels/{LOG_CH}/messages"))][2]
+        for part in ("小明的美化", "<#777>", "<@5>", "<@6>", "xiaohong"):
+            self.assertIn(part, record["content"])
+        self.assertEqual(record["embeds"][0]["description"], "原话 *在此*")
+
+    async def test_delete_refused_without_touching_anything(self):
+        for it, text in ((dict(user="7"), "仅此帖子的楼主"), (dict(forum="801"), "作者自治论坛"),
+                         (dict(member_roles=("301",)), "管理员的消息"), (dict(member_roles=("302",)), "管理员的消息"),
+                         (dict(author="1"), "管理员的消息"),  # 服务器所有者，不靠身份组
+                         (dict(webhook_id="9"), "机器人发送的消息"),
+                         (dict(author_bot=True), "机器人发送的消息")):
+            calls = await self.fire(self.delete_it(**it))
+            self.assertIn(text, self.final_text(calls))
+            self.assertFalse(self.deleted(calls))
+            self.assertFalse(any(LOG_CH in c[1] for c in calls))
+        # 核对不了身份时不删
+        calls = await self.fire(self.delete_it(), fail={("GET", f"/guilds/{GUILD}/members/6"): 500})
+        self.assertIn("无法核对", self.final_text(calls))
+        self.assertFalse(self.deleted(calls))
+
+    async def test_delete_message_of_member_who_left(self):
+        calls = await self.fire(self.delete_it(), fail={("GET", f"/guilds/{GUILD}/members/6"): 404})
+        self.assertEqual(self.final_text(calls), "消息已删除。")
+
+    async def test_delete_in_app_post_opened_by_bot_checks_registered_author(self):
+        self.review_routes["/admin/lookup"] = (200, {"results": [
+            self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777")]})
+        it = dict(thread_owner="app", forum=FORUM)
+        self.assertEqual(self.final_text(await self.fire(self.delete_it(**it))), "消息已删除。")
+        calls = await self.fire(self.delete_it(user="7", **it))
+        self.assertIn("作者本人", self.final_text(calls))
+        self.assertFalse(self.deleted(calls))
+
+    async def test_delete_log_failure_keeps_message_and_delete_failure_removes_log(self):
+        calls = await self.fire(self.delete_it(), fail={("POST", f"/channels/{LOG_CH}/messages"): 403})
+        self.assertIn("消息未删除", self.final_text(calls))
+        self.assertFalse(self.deleted(calls))
+        for status, text in ((403, "缺少删除消息的权限"), (404, "已被删除"), (500, "删除失败")):
+            calls = await self.fire(self.delete_it(), fail={self.DELETE: status})
+            self.assertIn(text, self.final_text(calls))
+            self.assertTrue(any(c[0] == "DELETE" and c[1].startswith(f"/channels/{LOG_CH}/messages/") for c in calls))
+
+    async def test_delete_log_keeps_attachments_and_forwarded_content(self):
+        files = [{"filename": "a.png", "url": f"{self.cdn}/a.png", "size": 100, "content_type": "image/png"},
+                 {"filename": "big.mp4", "url": f"{self.cdn}/big.mp4", "size": R.DELETE_LOG_FILES_MAX}]
+        calls = await self.fire(self.delete_it(content="", attachments=[], message_snapshots=[
+            {"message": {"content": "转发的话", "attachments": files}}]))
+        record = next(c[3] for c in calls if c[1] == f"/channels/{LOG_CH}/messages")
+        payload = json.loads(record["payload_json"])
+        self.assertEqual(payload["embeds"][0]["description"], "转发的话")
+        self.assertIn("big\\.mp4（未留存）", payload["content"])
+        self.assertNotIn("a\\.png（未留存）", payload["content"])
+        self.assertEqual((record["files[0]"], "files[1]" in record), (PNG_BYTES, False))
+        # 超过服务器的附件上限：只留文字，照样删
+        calls = await self.fire(self.delete_it(attachments=files[:1]), fail={("POST", f"/channels/{LOG_CH}/messages"): 413})
+        self.assertIn("删除记录发送失败", self.final_text(calls))  # 纯文字那次也被假服务器挡下，说明重发过
+        self.assertEqual(sum(c[1] == f"/channels/{LOG_CH}/messages" for c in calls), 2)
+
+    async def test_delete_not_configured(self):
+        self.relay.autonomy_log_channel_id = ""
+        calls = await self.fire(self.delete_it())
+        self.assertIn("尚未配置", self.immediate_text(calls))
+        self.assertEqual(len(calls), 1)
 
     async def test_unknown_interactions_get_no_reply(self):
         for it in ({"type": 2, "guild_id": GUILD, "data": {"name": "判断有误", "type": 1}},

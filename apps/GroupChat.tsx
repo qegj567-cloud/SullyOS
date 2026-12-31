@@ -108,7 +108,7 @@ import {
     recallForGroupMember,
     resolveGroupHistoryClock,
 } from '../utils/groupChat/requestPipeline';
-import { isRunnableLlmApi, resolveMemoryApi, resolveGlobalMainApi } from '../utils/apiSlots';
+import { isRunnableLlmApi, resolveAuxiliaryApi, resolveGlobalMainApi } from '../utils/apiSlots';
 import { dispatchMemberActions } from '../utils/groupChat/dispatch';
 import {
     GroupConfigError,
@@ -1385,7 +1385,7 @@ const GroupChat: React.FC = () => {
     /** 群公共话题盒：每群只调用一次总结 API，不再按开启记忆宫殿的成员分别复制。 */
     const createNextGroupTopicBox = async (force: boolean = false): Promise<boolean> => {
         // 话题盒总结是辅助任务：走记忆副 API，没配时回退全局主 API（与私聊的记忆整理同一个解析函数）
-        const summaryApi = resolveMemoryApi(memoryPalaceConfig?.lightLLM, apiConfig);
+        const summaryApi = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
         if (!activeGroup) return false;
         const groupId = activeGroup.id;
         const key = topicArchiveKey(groupId);

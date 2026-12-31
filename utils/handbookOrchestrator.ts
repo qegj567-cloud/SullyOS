@@ -25,6 +25,7 @@ import {
     LayoutTemplate, SlotDef, SlotRole, SlotPayload,
 } from '../types';
 import { DB } from './db';
+import { taskMaxTokens, type OutputLimitSource } from './outputLimit';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { safeFetchJson, extractJson } from './safeApi';
 import { isProviderConsentDeclined } from './providerConsent';
@@ -35,7 +36,7 @@ import { getLocalDayRange } from './localDate';
 import { normalizeMessageContent } from './messageFormat';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 
-interface ApiConfig {
+interface ApiConfig extends OutputLimitSource {
     baseUrl: string;
     apiKey: string;
     model: string;
@@ -141,7 +142,7 @@ const isAuthFailure = (e: unknown): boolean =>
     e instanceof HandbookRequestError && (e.status === 401 || e.status === 403);
 
 async function callLLM(
-    apiConfig: ApiConfig, prompt: string, temperature: number, maxTokens: number = 4000, characterContext?: Omit<CharacterContextInput, 'scene'>, signal?: AbortSignal,
+    apiConfig: ApiConfig, prompt: string, temperature: number, defaultTokens: number = 4000, characterContext?: Omit<CharacterContextInput, 'scene'>, signal?: AbortSignal,
 ): Promise<string> {
     try {
         const t0 = Date.now();
@@ -153,9 +154,8 @@ async function callLLM(
                 model: apiConfig.model,
                 messages: characterContext ? (await ContextBuilder.buildCharacterRequest({ ...characterContext, scene: 'apps.handbook' }, [{ role: 'user', content: prompt }])) : [{ role: 'user', content: prompt }],
                 temperature,
-                max_tokens: maxTokens,
+                max_tokens: taskMaxTokens(apiConfig, defaultTokens),
             }),
-            __sullyFixedOutputLimit: true,
         }, 0, 0, {
             appId: 'handbook',
             appName: '手账',

@@ -1,7 +1,9 @@
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { BILINGUAL_TAIL_REMINDER, buildChatOutputStylePrompt, readChatTranslationConfig } from './chatOutputStylePrompt';
 import { buildReproductionTask, DIAGNOSTIC_NAMESPACE, diagnosticRunId, type DiagnosticEvent } from './amsgReproduction';
-import { readStoredMainApi, resolveEffectiveSlot } from './apiSlots';
+import { readStoredMainApi, resolveAuxiliaryApi, resolveEffectiveSlot } from './apiSlots';
+import { EMOTION_EVAL_DEFAULT_MAX_TOKENS } from './emotionEvalCore';
+import { taskMaxTokens } from './outputLimit';
 import { resolveDialogueApi } from './characterApi';
 import { isMonthlyRecallEnabled } from './monthlyRecall';
 import { isAnthropicEndpoint } from './llmEndpoint';
@@ -925,6 +927,16 @@ const putLlmCredentialRows = async (
   return pending.length;
 };
 
+/** 按已保存的设置，情绪评估这一次该用多大的输出上限。 */
+export const storedEmotionMaxTokens = (): number => {
+  const main = readStoredMainApi();
+  return main ? taskMaxTokens(resolveAuxiliaryApi(main.emotionApi, main), EMOTION_EVAL_DEFAULT_MAX_TOKENS) : EMOTION_EVAL_DEFAULT_MAX_TOKENS;
+};
+
+/** 随评估配置上云的输出上限；和 Worker 的默认一样时不带。 */
+export const cloudEmotionMaxTokens = (maxTokens: number): { maxTokens?: number } =>
+  maxTokens === EMOTION_EVAL_DEFAULT_MAX_TOKENS ? {} : { maxTokens };
+
 /**
  * 情绪评估提示词（与 hooks/useChatAI.ts 里本地评估用的那份逐字一致，由
  * activeMsgClient.parity.test.ts 的静态检查钉住两份不分家）。定时类主动消息打包时用
@@ -1576,7 +1588,7 @@ export const buildFirePack = async (
     // 由 worker 与主生成并行跑同一份模板，副 API 凭据走任务的 credRefs.emotion。
     // 只在能评估时带：云端评估的副 API 凭据走凭据表（credRefs.emotion），老 Worker 上取不到。
     ...(!templateStub && hasCloudEmotionEval(char) && await isLlmCredentialsReady()
-      ? { emotionEval: { prompt: buildEmotionEvalPrompt(char, userProfile, '', [], false), ...(emotionEffort ? { reasoningEffort: emotionEffort } : {}) } }
+      ? { emotionEval: { prompt: buildEmotionEvalPrompt(char, userProfile, '', [], false), ...(emotionEffort ? { reasoningEffort: emotionEffort } : {}), ...cloudEmotionMaxTokens(storedEmotionMaxTokens()) } }
       : {}),
   };
 };
@@ -4476,6 +4488,7 @@ export const ActiveMsgClient = {
       ? (credRefs.emotion ? {
           prompt: emotionEval.prompt,
           ...(emotionEval.reasoningEffort ? { reasoningEffort: emotionEval.reasoningEffort } : {}),
+          ...(emotionEval.maxTokens ? { maxTokens: emotionEval.maxTokens } : {}),
           ...(emotionEval.homeSecretRequestId ? {homeSecretRequestId: emotionEval.homeSecretRequestId} : {}),
         } : emotionEval)
       : undefined;

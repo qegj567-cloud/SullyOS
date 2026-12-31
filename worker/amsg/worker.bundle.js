@@ -1421,15 +1421,11 @@ function isEmptyCompletionAtOutputLimit(data) {
   return !splitInlineThinking(readAssistantMessage(message).content).content.trim();
 }
 var OUTPUT_LIMIT_MARKER = "\u8F93\u51FA\u4E0A\u9650\uFF08max_tokens\uFF09\u592A\u5C0F";
-function limitPart(maxTokens) {
-  return Number.isFinite(maxTokens) && Number(maxTokens) > 0 ? `\uFF08\u672C\u6B21\u4E3A ${Math.floor(Number(maxTokens))}\uFF09` : "";
+function outputLimitMessage() {
+  return `\u6A21\u578B\u672A\u5199\u51FA\u6B63\u6587\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u5E26\u601D\u8003\u7684\u6A21\u578B\u4F1A\u4F18\u5148\u5C06\u989D\u5EA6\u7528\u4E8E\u601D\u8003\u3002\u53EF\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\uFF0C\u6216\u5728 API \u914D\u7F6E\u7684\u300C\u9AD8\u7EA7\u300D\u4E2D\u8C03\u5927\u300C\u6700\u5927\u751F\u6210 Token\u300D\uFF1B\u8C03\u6574\u540E\u4ECD\u7136\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002`;
 }
 function outputLimitPushMessage() {
-  return `\u6A21\u578B\u672A\u751F\u6210\u56DE\u590D\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u53EF\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u79C1\u804A\u6700\u5927\u751F\u6210 Token\u300D\u3002`;
-}
-var OUTPUT_LIMIT_FIXED_MARKER = "\u6B64\u529F\u80FD\u7684\u4E0A\u9650\u662F\u56FA\u5B9A\u7684";
-function outputLimitMessageFixed(maxTokens) {
-  return `\u6A21\u578B\u672A\u5199\u51FA\u6B63\u6587\uFF1A${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}\uFF0C\u5E26\u601D\u8003\u7684\u6A21\u578B\u4F1A\u4F18\u5148\u5C06\u989D\u5EA6\u7528\u4E8E\u601D\u8003\u3002${OUTPUT_LIMIT_FIXED_MARKER}\uFF0C\u53EF\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\uFF1B\u5982\u4ECD\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002`;
+  return `\u6A21\u578B\u672A\u751F\u6210\u56DE\u590D\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u53EF\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u6700\u5927\u751F\u6210 Token\u300D\u3002`;
 }
 function isTruncatedCompletionAtOutputLimit(data) {
   const choice = data?.choices?.[0];
@@ -16764,7 +16760,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-30.1";
+var AMSG_BUNDLE_VERSION = "2027-01-01";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -22482,12 +22478,17 @@ var buildDuplicateToolMessage = (name, opts = {}) => [
 ].join("\n");
 
 // utils/emotionEvalCore.ts
-var EVAL_MAX_TOKENS = 8e3;
+var EMOTION_EVAL_DEFAULT_MAX_TOKENS = 8e3;
 var EMOTION_EVAL_SYSTEM_SLOT = "__EMOTION_EVAL_SYSTEM_PROMPT__";
 var EMOTION_EVAL_HISTORY_SLOT = "__EMOTION_EVAL_HISTORY__";
 var tagHomeSecretEval = (raw, requestId) => requestId && /^[\w-]+$/.test(requestId) ? `HOME_SECRET_REQUEST:${requestId}
 ${raw}` : raw;
 var EMOTION_EVAL_TIMEOUT_MS = 12e4;
+var EMOTION_EVAL_MAX_TIMEOUT_MS = 3e5;
+var emotionEvalTimeoutMs = (maxTokens) => Math.min(EMOTION_EVAL_MAX_TIMEOUT_MS, Math.max(
+  EMOTION_EVAL_TIMEOUT_MS,
+  Math.round(EMOTION_EVAL_TIMEOUT_MS * maxTokens / EMOTION_EVAL_DEFAULT_MAX_TOKENS)
+));
 var flattenEvalContent = (content) => {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -22515,7 +22516,9 @@ var maskAndSnip = (text2, apiKey) => {
   if (apiKey && snippet.includes(apiKey)) snippet = snippet.split(apiKey).join("***");
   return snippet.slice(0, ERROR_SNIPPET_MAX);
 };
-var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIMEOUT_MS, signal) => {
+var requestEmotionEval = async (api, promptContent, timeoutMs, signal) => {
+  const maxTokens = api.maxTokens && api.maxTokens > 0 ? api.maxTokens : EMOTION_EVAL_DEFAULT_MAX_TOKENS;
+  timeoutMs ??= emotionEvalTimeoutMs(maxTokens);
   const controller = new AbortController();
   const abort = () => controller.abort(signal?.reason);
   if (signal?.aborted) return { raw: null, error: null };
@@ -22533,7 +22536,7 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
         model: api.model,
         messages: [{ role: "user", content: promptContent }],
         temperature: 0.85,
-        max_tokens: EVAL_MAX_TOKENS,
+        max_tokens: maxTokens,
         stream: false
       }, api)),
       signal: controller.signal
@@ -22564,7 +22567,7 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
       ...completionTokens !== void 0 ? { completionTokens } : {}
     } : void 0;
     if (isEmptyCompletionAtOutputLimit(data)) {
-      return { raw: null, error: outputLimitMessageFixed(EVAL_MAX_TOKENS), ...usage ? { usage } : {} };
+      return { raw: null, error: outputLimitMessage(), ...usage ? { usage } : {} };
     }
     const message = data?.choices?.[0]?.message;
     const raw = flattenEvalContent(message?.content) || (!message?.anthropic_thinking?.length && typeof message?.reasoning_content === "string" ? message.reasoning_content : "");
@@ -22630,9 +22633,9 @@ var takeEmotionEvalSpec = (metadata) => {
   return isUsableEvalSpec(spec) ? spec : null;
 };
 var EMOTION_EVAL_RIDE_ALONG_MS = 1e4;
-var runAmsgEmotionEval = async (spec, api, chatMessages, charName, timeoutMs = EMOTION_EVAL_TIMEOUT_MS, signal) => {
+var runAmsgEmotionEval = async (spec, api, chatMessages, charName, timeoutMs, signal) => {
   const emotionMessages = chatMessages.filter((message) => !(message.role === "system" && typeof message.content === "string" && message.content.startsWith(FRIEND_FEED_MAIN_PROMPT_PREFIX)));
-  const result = await requestEmotionEval({ ...api, reasoningEffort: spec.reasoningEffort }, restoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
+  const result = await requestEmotionEval({ ...api, reasoningEffort: spec.reasoningEffort, maxTokens: spec.maxTokens }, restoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
   return result.raw ? { ...result, raw: tagHomeSecretEval(result.raw, spec.homeSecretRequestId) } : result;
 };
 
@@ -25039,7 +25042,7 @@ ${buildReplyScopeRule(instant ? "user" : "scheduled")}
 ${mcpTailReminder}` : "");
     const fireEvalPrompt = pack.emotionEval?.prompt;
     if (typeof fireEvalPrompt === "string" && fireEvalPrompt) {
-      const spec = { prompt: fireEvalPrompt, reasoningEffort: pack.emotionEval?.reasoningEffort };
+      const spec = { prompt: fireEvalPrompt, reasoningEffort: pack.emotionEval?.reasoningEffort, maxTokens: pack.emotionEval?.maxTokens };
       stash.emotionEvalPromise = (async () => {
         const evalApi = await resolveEmotionEvalApi(spec, ctx.task.credRefs, ctx.resolveLlmCredential);
         if (!evalApi) {

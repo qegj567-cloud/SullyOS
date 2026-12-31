@@ -59,13 +59,13 @@ describe('被截断、内容不能用：直接说原因，不说「请重试」'
     it('一句话带原因和去处，自检归到「回复被截断」', () => {
         const text = outputLimitIncompleteMessage();
         expect(text).toContain(outputLimitTruncatedNote());
-        expect(text).toContain('私聊最大生成 Token');
+        expect(text).toContain('最大生成 Token');
         expect(text).not.toContain('请重试');
         expect(text).not.toMatch(/（[^）]*（/); // 括号不套两层
         expect(textErrorAdvice(text)?.title).toContain('回复被截断');
         // 上限写死的不提调不到的设置
         expect(outputLimitIncompleteMessage(true)).toContain(OUTPUT_LIMIT_FIXED_MARKER);
-        expect(outputLimitIncompleteMessage(true)).not.toContain('私聊最大生成 Token');
+        expect(outputLimitIncompleteMessage(true)).not.toContain('最大生成 Token');
     });
 
     it('群聊导演模式与话题盒：被截断时换这句，其余原文案不变', () => {

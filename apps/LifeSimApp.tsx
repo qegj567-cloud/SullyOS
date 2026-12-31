@@ -1,4 +1,5 @@
 import { ContextBuilder, type CharacterContextInput } from '../utils/context';
+import { taskMaxTokens } from '../utils/outputLimit';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 /**
  * LifeSimApp — 都市模拟人生 · 2026现代版
@@ -89,7 +90,7 @@ async function callCharAI(
         messages: characterContext
             ? (await ContextBuilder.buildCharacterRequest({ ...characterContext, scene: 'apps.lifeSim' }, [{ role: 'user', content: systemPrompt }]))
             : [{ role: 'user', content: systemPrompt }],
-        temperature: 0.85, max_tokens: 8192, stream: false,
+        temperature: 0.85, max_tokens: taskMaxTokens(apiConfig, 8192), stream: false,
         response_format: { type: 'json_object' },
     }, apiConfig), { appName: '都市人生', purpose: '剧情生成' }, signal));
 }

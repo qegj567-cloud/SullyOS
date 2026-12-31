@@ -2,7 +2,7 @@ import type { APIConfig, DietMetricKey } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { resolveEffectiveSlot } from './apiSlots';
 import { extractContent, safeFetchJson } from './safeApi';
-import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
+import { MIN_FIXED_OUTPUT_TOKENS, taskMaxTokens } from './outputLimit';
 import { withReasoningEffort } from './reasoningEffort';
 import { resolveVisionApiEndpoint } from './visionApi';
 
@@ -82,6 +82,8 @@ export interface EffectiveLifeAiEndpoint {
     stream?: boolean;
     /** 只有识图 API 自己设的才有；用主对话 API 时不带。 */
     reasoningEffort?: APIConfig['reasoningEffort'];
+    /** 只有用主对话 API 时才带。 */
+    maxTokens?: number;
 }
 
 export function resolveLifeAiEndpoint(apiConfig: APIConfig, needsVision: boolean): EffectiveLifeAiEndpoint {
@@ -113,6 +115,7 @@ export function resolveLifeAiEndpoint(apiConfig: APIConfig, needsVision: boolean
         model,
         apiType: dialogue?.apiType ?? apiConfig.apiType,
         stream: dialogue?.stream ?? false,
+        maxTokens: dialogue?.maxTokens ?? apiConfig.maxTokens,
     };
 }
 
@@ -158,11 +161,11 @@ export async function callLifeAiCompletion(opts: {
             model: endpoint.model,
             messages: [{ role: 'user', content }],
             temperature: 0.2,
-            max_tokens: MIN_FIXED_OUTPUT_TOKENS,
+            // 走独立识图 API 时 endpoint 不带 maxTokens，按默认发，与聊天识图一致
+            max_tokens: taskMaxTokens(endpoint, MIN_FIXED_OUTPUT_TOKENS),
             stream: endpoint.stream ?? false,
         }, endpoint)),
         signal: opts.signal,
-        __sullyFixedOutputLimit: true,
         __sullyMeta: { ...callMeta, slotStream: endpoint.stream ?? false },
     } as RequestInit, 1, opts.timeoutMs ?? 60_000, callMeta);
 

@@ -2,7 +2,7 @@ import type {APIConfig} from '../../types';
 import {resolveAuxiliaryApi} from '../apiSlots';
 import {withReasoningEffort} from '../reasoningEffort';
 import {safeFetchJson,extractContent} from '../safeApi';
-import {isOutputLimitReason,readFinishReason} from '../outputLimit';
+import { isOutputLimitReason, readFinishReason, ownOutputLimit } from '../outputLimit';
 import {getVRApi,logVRApiCall} from './vrApi';
 import {mutateFishingMarket,readFishingMarketState} from './fishingMarket';
 import {sarNpcContentEnabled} from './sarNpcPreference';
@@ -26,7 +26,7 @@ export async function runMarketNPCSession(chatApi?:APIConfig,signal?:AbortSignal
     // 下面自己认「达到输出上限」并给了专门的提示
     __sullyAllowEmptyOutput:true,
     method:'POST',signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(api.apiKey||'sk-none')},
-    body:JSON.stringify(withReasoningEffort({model:api.model,temperature:.95,stream:false,messages:[{role:'system',content:MARKET_NPC_SYSTEM},{role:'user',content:snapshot.prompt}]},api)),
+    body:JSON.stringify(withReasoningEffort({model:api.model,temperature:.95,stream:false,...ownOutputLimit(api),messages:[{role:'system',content:MARKET_NPC_SYSTEM},{role:'user',content:snapshot.prompt}]},api)),
    },0,0,{appName:'彼方',purpose:'布告板路人来访'});
    check();
    responseText=JSON.stringify({content:data.choices?.[0]?.message?.content ?? null,finish_reason:data.choices?.[0]?.finish_reason ?? null,usage:data.usage ?? null},null,2);

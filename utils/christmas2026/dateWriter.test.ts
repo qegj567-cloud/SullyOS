@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
-import { outputLimitMessageFixed } from '../outputLimit';
+import { outputLimitMessage } from '../outputLimit';
 import type { DateCard, DateTurn } from './dateGame';
 import { cardBrief } from './dateGame';
 import { dateOutcomes } from './dateEndings';
@@ -187,12 +187,12 @@ const exchange = {
 };
 const tree = { gift:'格纹围巾', ornament:'旧银铃' };
 
-describe('旧版圣诞约会的固定输出上限', () => {
+describe('旧版圣诞约会的输出上限', () => {
     it.each([
         { part: '分章', maxTokens: 12000, write: () => writeDateChapter({ ...base(), chapter: 0, history: [] }) },
         { part: '树下回礼', maxTokens: 4800, write: () => writeGiftReply({ ...base(), ...tree, history: history(7) }) },
         { part: '结局', maxTokens: 8000, write: () => writeDateFinal({ ...base(), ending: 'gift00', history: history(12) }) },
-    ])('$part 发送 $maxTokens，额度用尽且没有正文时提示固定上限', async ({ maxTokens, write }) => {
+    ])('$part 发送 $maxTokens，额度用尽且没有正文时说明原因', async ({ maxTokens, write }) => {
         const { safeFetchJson } = await vi.importActual<typeof import('../safeApi')>('../safeApi');
         request.mockImplementationOnce(safeFetchJson);
         const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
@@ -200,7 +200,7 @@ describe('旧版圣诞约会的固定输出上限', () => {
         }));
         try {
             await expect(write()).rejects.toMatchObject({
-                fixedLimit: true, maxTokens, message: outputLimitMessageFixed(maxTokens),
+                maxTokens, message: outputLimitMessage(),
             });
             expect(fetch).toHaveBeenCalledTimes(1);
             expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).max_tokens).toBe(maxTokens);

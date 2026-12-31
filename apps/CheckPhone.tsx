@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { ownOutputLimit } from '../utils/outputLimit';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
@@ -882,7 +883,7 @@ ${realCharRule}
 
             const messages = await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }]);
             // 本机请求和云端任务共用这一份
-            const params = withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature: 0.8 }, effectiveApiConfig);
+            const params = withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature: 0.8, ...ownOutputLimit(effectiveApiConfig) }, effectiveApiConfig);
             const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
             // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
             const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
@@ -922,7 +923,7 @@ ${realCharRule}
         const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
-            body: JSON.stringify(withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature }, effectiveApiConfig)),
+            body: JSON.stringify(withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature, ...ownOutputLimit(effectiveApiConfig) }, effectiveApiConfig)),
             signal,
         }, 0, 0, {
             appId: 'checkphone',
@@ -1756,8 +1757,8 @@ ${olderText}
             const bChunk = flipTranscript(aChunk);
             try {
                 const [aSum, bSum] = await Promise.all([
-                    summarizeConversation({ api: effectiveApiConfig as any, speakerId: targetChar.id, speakerName: targetChar.name, otherName: b.name, transcript: aChunk }),
-                    summarizeConversation({ api: effectiveApiConfig as any, speakerId: b.id, speakerName: b.name, otherName: targetChar.name, transcript: bChunk }),
+                    summarizeConversation({ api: effectiveApiConfig, speakerId: targetChar.id, speakerName: targetChar.name, otherName: b.name, transcript: aChunk }),
+                    summarizeConversation({ api: effectiveApiConfig, speakerId: b.id, speakerName: b.name, otherName: targetChar.name, transcript: bChunk }),
                 ]);
                 const ts = Date.now();
                 const mk = () => `tp-${ts}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1813,7 +1814,7 @@ ${olderText}
             const aArchived = Math.min(contact.archivedThru ?? 0, aAllLines.length);
             const recentDetail = serializeTurns(aAllLines.slice(aArchived));  // 喂上下文的近段
             const result = await runRealConversation({
-                a: targetChar, b, user: userProfile, api: effectiveApiConfig as any,
+                a: targetChar, b, user: userProfile, api: effectiveApiConfig,
                 affinityA: contact.affinity, affinityB: bToA?.affinity ?? 0,
                 existingDetail: recentDetail,
                 // bNote = A 对 B 的备注（喂给 A）；aNote = B 对 A 的备注（喂给 B）。别接反。
@@ -1859,7 +1860,7 @@ ${olderText}
             if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
             const existing = (targetChar.phoneState?.records || []).find(r => isConversationWith(r, contact.id, contact.name));
             const { newDetail, learnedNew } = await runNpcConversation({
-                host: targetChar, user: userProfile, api: effectiveApiConfig as any,
+                host: targetChar, user: userProfile, api: effectiveApiConfig,
                 npcName: contact.name, identity: contact.identity, note: contact.note,
                 learned: contact.learned, rounds: 4, existingDetail: existing?.detail,
                 signal: gen.signal,
@@ -2018,7 +2019,7 @@ ${olderText}
         // 返回 null：交给云端了（或上一份还在云端跑、刚刚落地），之后的进度看代跑登记表
         const log = await runGeneration(key, '正在编排演出', async gen => {
             const script = await generatePersonaScript({
-                char: targetChar, userProfile, apiConfig: effectiveApiConfig as any, mode: m, theme: t, userPresence: presence, tone,
+                char: targetChar, userProfile, apiConfig: effectiveApiConfig, mode: m, theme: t, userPresence: presence, tone,
             }, gen);
             if (!script) { gen.continuesInCloud = true; return null; }
             gen.commit();

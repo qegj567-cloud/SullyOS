@@ -1,4 +1,5 @@
 import { ContextBuilder } from '../../utils/context';
+import { taskMaxTokens } from '../../utils/outputLimit';
 import { twemojiUrl } from '../../utils/twemoji';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -312,7 +313,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
             await injectMemoryPalace(recallChar, undefined, activeBook.title, userProfile.name);
 
             const data = await requestCompletion(apiConfig, {
-                messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.novel', char: recallChar, user: userProfile }, [{ role: "user", content: prompt }])), temperature, max_tokens: 8000,
+                messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.novel', char: recallChar, user: userProfile }, [{ role: "user", content: prompt }])), temperature, max_tokens: taskMaxTokens(apiConfig, 8000),
             }, { appId: 'novel', appName: '一起写小说', charId: char.id, charName: char.name, purpose: '小说共写生成' }, gen.signal);
             let content = readAssistantMessage(data.choices?.[0]?.message).content.trim();
             if (!content) throw new Error('模型未返回正文。请重试，或更换模型。');

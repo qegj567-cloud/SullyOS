@@ -21,7 +21,7 @@ import {consumeHomeVisitReply} from './homeVisitReply';
 import {prepareFriendFeedMainTask, consumeFriendFeedMainReply} from './friendFeedMain';
 import {releaseFriendFeedEmotionTask,acknowledgeFriendFeedNotices} from './friendFeedEmotion';
 import type {HomeReply} from './homeReplyParser';
-import {MIN_FIXED_OUTPUT_TOKENS} from './outputLimit';
+import { MIN_FIXED_OUTPUT_TOKENS, taskMaxTokens } from './outputLimit';
 export function buildHomeScenePrompt(user:UserProfile,scene:HomeScene){
  const name=user.name?.trim()||'用户';
  const display=(text:string='')=>text.replaceAll('用户',name).replace(/[\r\n]+/g,' ');
@@ -144,8 +144,8 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  args.onStage?.('等待角色回复');
  const request=safeFetchJson(`${api.baseUrl.replace(/\/+$/,'')}/chat/completions`,{
   method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${api.apiKey||'sk-none'}`},signal,
-  body:JSON.stringify(withReasoningEffort({model:api.model,messages,temperature:api.temperature??.8,max_tokens:MIN_FIXED_OUTPUT_TOKENS,stream:false}, api)),
-  __sullyFixedOutputLimit:true,__sullyShownInPlace:true,
+  body:JSON.stringify(withReasoningEffort({model:api.model,messages,temperature:api.temperature??.8,max_tokens:taskMaxTokens(api,MIN_FIXED_OUTPUT_TOKENS),stream:false}, api)),
+  __sullyShownInPlace:true,
  },0,0,{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园交流'});
  void evaluateHomeReplyEmotion(args,payload.fullMessages);
  const raw=extractContent(await awaitHomeStage(signal,()=>request));

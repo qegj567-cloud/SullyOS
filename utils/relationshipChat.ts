@@ -11,8 +11,9 @@ import { safeFetchJson, extractContent } from './safeApi';
 import { phoneTranscriptToText } from './phoneTranscript';
 import type { ApiCallMeta } from './apiCallLog';
 import { withReasoningEffort, type ReasoningEffort } from './reasoningEffort';
+import { ownOutputLimit, type OutputLimitSource } from './outputLimit';
 
-export interface MiniApiConfig {
+export interface MiniApiConfig extends OutputLimitSource {
     baseUrl: string;
     apiKey: string;
     model: string;
@@ -268,6 +269,7 @@ async function chatCompletion(api: MiniApiConfig,
                 { role: 'user', content: '请按上述要求继续。' },
             ])) : [{ role: 'user', content: userContent }],
             temperature,
+            ...ownOutputLimit(api),
         }, api)),
         signal,
     }, 0, 0, {

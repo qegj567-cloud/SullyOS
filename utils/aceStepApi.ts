@@ -13,6 +13,7 @@
  */
 
 import { SongSheet, SongLine, APIConfig, CharacterProfile } from '../types';
+import { taskMaxTokens } from './outputLimit';
 import { SONG_GENRES, SONG_MOODS } from './songPrompts';
 import { DB } from './db';
 import { getProxyWorkerUrl } from './proxyWorker';
@@ -306,7 +307,7 @@ ${trimmed ? '⚠️ 再次提醒: 用户 hint 里写明的具体音乐元素 (vo
     temperature: 0.95,
     // Generous budget — modern models burn tokens on thinking.
     // Output is one short line; we trust the prompt to keep the model concise.
-    max_tokens: 8000,
+    max_tokens: taskMaxTokens(apiConfig, 8000),
   }, {
     appId: 'songwriting',
     appName: '写歌',
