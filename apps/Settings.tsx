@@ -2446,6 +2446,7 @@ const Settings: React.FC = () => {
                   <ApiSlotEditor
                     slotName="独立识图"
                     allowFollow={false}
+                    fixedOutputLimit
                     source="设置页"
                     value={apiConfig.visionApi ? pickDialogueApi(apiConfig.visionApi) : { baseUrl: '', apiKey: '', model: '' }}
                     onCommit={(next) => {

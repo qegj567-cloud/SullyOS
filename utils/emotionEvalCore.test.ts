@@ -18,7 +18,7 @@ describe('requestEmotionEval', () => {
         expect(outcome.raw).toBeNull();
         expect(outcome.error).toContain(OUTPUT_LIMIT_MARKER);
         expect(isFixedOutputLimitText(outcome.error!)).toBe(false);
-        expect(outcome.error).toContain('私聊最大生成 Token');
+        expect(outcome.error).toContain('最大生成 Token');
     });
 
     it('按带来的输出上限发，没带时用默认 8000', async () => {

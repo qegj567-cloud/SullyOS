@@ -67,11 +67,11 @@ describe('错误与文案', () => {
         // 数值不进通用文案：别处按报错文字里的 400/429/5xx 判断重试或降级
         expect(createOutputLimitError({ maxTokens: 400 }).message).not.toMatch(/\d/);
         // 走公共层的功能有的上限能在设置里调、有的写死，通用文案两条路都给
-        expect(error.message).toContain('私聊最大生成 Token');
+        expect(error.message).toContain('最大生成 Token');
         expect(error.message).toContain('关闭思考');
         expect(error.message).toContain('请向我们反馈');
         expect(outputLimitMessageFixed()).toContain('请向我们反馈');
-        expect(outputLimitMessageFixed()).not.toContain('私聊最大生成 Token');
+        expect(outputLimitMessageFixed()).not.toContain('最大生成 Token');
         expect(outputLimitTestMessage()).not.toMatch(/\d/);
     });
     it('提示条用的短提示：一句话、带原因，写死的不提调不到的设置；自检认得出', () => {
@@ -81,7 +81,7 @@ describe('错误与文案', () => {
         expect(short.length).toBeLessThan(outputLimitMessage().length * 0.6);
         const fixed = outputLimitShortMessage(true);
         expect(fixed).toContain(OUTPUT_LIMIT_FIXED_MARKER);
-        expect(fixed).not.toContain('私聊最大生成 Token');
+        expect(fixed).not.toContain('最大生成 Token');
         expect(fixed.length).toBeLessThan(outputLimitMessageFixed().length);
         expect(textErrorAdvice(short)?.title).toContain('输出上限（max_tokens）太小');
         expect(textErrorAdvice(fixed)?.action).toContain('无法在设置中调整');
@@ -105,7 +105,7 @@ describe('错误与文案', () => {
         expect(shortenOutputLimitText(oldFixed())).toBe(outputLimitShortMessage(true));
         expect(shortenOutputLimitText(`评估失败: ${oldFixed('（这次是 8000）')}`)).toBe(`评估失败: ${outputLimitShortMessage(true)}`);
         expect(textErrorAdvice(oldFixed('（这次是 8000）'))?.action).toContain('无法在设置中调整');
-        expect(textErrorAdvice(oldGeneral)?.action).toContain('私聊最大生成 Token');
+        expect(textErrorAdvice(oldGeneral)?.action).toContain('最大生成 Token');
         expect(isFixedOutputLimitText(oldFixed())).toBe(true);
         expect(isFixedOutputLimitText(outputLimitMessageFixed())).toBe(true);
         expect(isFixedOutputLimitText(oldGeneral)).toBe(false);

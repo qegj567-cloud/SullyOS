@@ -13,7 +13,7 @@ const requestFor = (src: string, purpose: string) => {
     return src.slice(start, at + 200);
 };
 
-describe('群聊：主发言跟随对话 API 的「私聊最大生成 Token」', () => {
+describe('群聊：主发言跟随对话 API 的「最大生成 Token」', () => {
     const group = read('../apps/GroupChat.tsx');
     it('导演模式与轮流模式都经 buildGroupLlmParams 取对话设置里的上限，不再写死', () => {
         // 取值规则（含没设时的默认）由 utils/groupChat/requestPipeline.test.ts 钉住，这里只守接线

@@ -42,7 +42,7 @@ export function isEmptyCompletionAtOutputLimit(data: any): boolean {
 /**
  * 代码里写死的输出上限（max_tokens）不低于这个数。带思考的模型把思考也算进上限，写小了思考就把额度用光、
  * 正文一个字都没有。上限只管「最多能写多少」，调大不会让不思考的模型多写；回答多长靠各自的提示词约束。
- * 只管功能自己的默认值：用户在设置里填的上限（如「私聊最大生成 Token」）怎么用见 taskMaxTokens。
+ * 只管功能自己的默认值：用户在设置里填的上限（如「最大生成 Token」）怎么用见 taskMaxTokens。
  * 接口本身对这个参数有更小的限制、或已经关掉思考的专用接口可以例外，例外登记在 outputLimit.test.ts 的守卫里。
  */
 export const MIN_FIXED_OUTPUT_TOKENS = 4000;
@@ -95,7 +95,7 @@ function limitPart(maxTokens?: number): string {
  */
 export function outputLimitMessage(): string {
     return `模型未写出正文：${OUTPUT_LIMIT_MARKER}，带思考的模型会优先将额度用于思考。`
-        + '可调低或关闭思考，或在 API 配置的「高级」中调大「私聊最大生成 Token」；调整后仍然出现，请向我们反馈。';
+        + '可调低或关闭思考，或在 API 配置的「高级」中调大「最大生成 Token」；调整后仍然出现，请向我们反馈。';
 }
 
 /**
@@ -103,7 +103,7 @@ export function outputLimitMessage(): string {
  * 详细的说法在聊天里那条系统消息上（outputLimitMessage）。
  */
 export function outputLimitPushMessage(): string {
-    return `模型未生成回复：${OUTPUT_LIMIT_MARKER}，可调低思考或调大「私聊最大生成 Token」。`;
+    return `模型未生成回复：${OUTPUT_LIMIT_MARKER}，可调低思考或调大「最大生成 Token」。`;
 }
 
 /** 短版文案里说明「上限写死、设置调不了」的那句。只用来写文案，识别走 isFixedOutputLimitText。 */
@@ -188,7 +188,7 @@ export function readRequestMaxTokens(body: unknown): number | undefined {
  * 写成函数：errorSelfCheck 会被打进 worker bundle，顶层拼出来的常量摇不掉。
  */
 export function outputLimitTestMessage(): string {
-    return `接口连通，但${OUTPUT_LIMIT_MARKER}，模型未写出正文。可调低或关闭思考，或在「高级」中调大「私聊最大生成 Token」后重新测试；调整后仍然出现，请向我们反馈。`;
+    return `接口连通，但${OUTPUT_LIMIT_MARKER}，模型未写出正文。可调低或关闭思考，或在「高级」中调大「最大生成 Token」后重新测试；调整后仍然出现，请向我们反馈。`;
 }
 
 // ─── 有正文、但话说到一半就达到上限（回复被截断）───
@@ -218,7 +218,7 @@ export function outputLimitTruncatedNote(): string {
 
 /** 能展开、能点开的地方配的去处提示（上限来自用户能调的设置时用）。 */
 export function outputLimitTruncatedHint(): string {
-    return '可在 API 配置的「高级」中调大「私聊最大生成 Token」，或调低、关闭思考。';
+    return '可在 API 配置的「高级」中调大「最大生成 Token」，或调低、关闭思考。';
 }
 
 /**
@@ -228,7 +228,7 @@ export function outputLimitTruncatedHint(): string {
  */
 export function outputLimitIncompleteMessage(fixed = false): string {
     return `${outputLimitTruncatedNote()}，内容不完整。`
-        + (fixed ? `${OUTPUT_LIMIT_FIXED_MARKER}，可以调低或关闭思考。` : '可以调低思考或调大「私聊最大生成 Token」。');
+        + (fixed ? `${OUTPUT_LIMIT_FIXED_MARKER}，可以调低或关闭思考。` : '可以调低思考或调大「最大生成 Token」。');
 }
 
 /**

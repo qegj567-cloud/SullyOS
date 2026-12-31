@@ -166,8 +166,8 @@ describe('失败说明', () => {
     });
 
     it('输出上限用短说明，上限写死的不让用户去调设置', () => {
-        expect(describeGenerationError(createOutputLimitError())).toEqual({ title: '模型未生成回复：输出上限（max_tokens）太小', action: expect.stringContaining('私聊最大生成 Token') });
-        expect(describeGenerationError(createOutputLimitError({ fixed: true }))?.action).not.toContain('私聊最大生成 Token');
+        expect(describeGenerationError(createOutputLimitError())).toEqual({ title: '模型未生成回复：输出上限（max_tokens）太小', action: expect.stringContaining('最大生成 Token') });
+        expect(describeGenerationError(createOutputLimitError({ fixed: true }))?.action).not.toContain('最大生成 Token');
     });
 
     it('原始英文报错不直接给用户看；停止和未同意不提示', () => {

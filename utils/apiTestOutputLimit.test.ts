@@ -53,7 +53,7 @@ describe.each(['slot', 'preset'] as const)('测试连接 · %s', kind => {
     it('达到上限没写出正文：明说上限太小，埋点记「输出上限」', async () => {
         const { status, events } = await runTest(kind, () => completion({ content: '', reasoning_content: '想' }, 'length'));
         expect(status).toContain('输出上限（max_tokens）太小');
-        expect(status).toContain('私聊最大生成 Token');
+        expect(status).toContain('最大生成 Token');
         expect(events.at(-1)?.[1]).toMatchObject({ 结果: '失败', 原因: '输出上限' });
     });
     it('其它原因的空回复保持原文案', async () => {
@@ -61,4 +61,22 @@ describe.each(['slot', 'preset'] as const)('测试连接 · %s', kind => {
         expect(status).toMatch(/^接口已响应，但回复(内容)?为空$/);
         expect(events.at(-1)?.[1]).toMatchObject({ 原因: '返回内容为空' });
     });
+});
+
+it('输出上限固定的功能（识图）不显示「最大生成 Token」，推理强度等其他高级项照常显示', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const advanced = async (props: object) => {
+        const host = document.createElement('div');
+        const root = createRoot(host);
+        await act(async () => root.render(createElement(ApiSlotEditor, { slotName: '独立识图', value: config, onCommit: () => {}, allowFollow: false, ...props })));
+        await act(async () => { Array.from(host.querySelectorAll('button')).find(b => b.textContent?.startsWith('高级'))!.click(); });
+        const text = host.textContent!;
+        act(() => root.unmount());
+        return text;
+    };
+    expect(await advanced({})).toContain('最大生成 Token（max_tokens）');
+    const fixed = await advanced({ fixedOutputLimit: true });
+    expect(fixed).not.toContain('最大生成 Token');
+    expect(fixed).toContain('推理强度');
+    vi.unstubAllGlobals();
 });

@@ -25,6 +25,7 @@ export default function DialogueApiFields({
   onUrlBlur,
   onFieldBlur,
   invalidFields = [],
+  fixedOutputLimit = false,
 }: {
   value: DialogueApiConfig;
   onChange: (patch: Partial<DialogueApiConfig>) => void;
@@ -36,6 +37,8 @@ export default function DialogueApiFields({
   onFieldBlur?: () => void;
   /** 没填好的必填项，输入框标红 */
   invalidFields?: readonly ('name' | 'url' | 'model')[];
+  /** 这项功能的输出上限是固定的（识图），填了也用不上，不显示输入框 */
+  fixedOutputLimit?: boolean;
 }) {
   const {
     baseUrl: localUrl,
@@ -182,8 +185,8 @@ export default function DialogueApiFields({
             <p className="text-xs text-slate-500 leading-relaxed">
               通常保持默认即可；如接口有输出额度或流式要求，可按服务商说明调整。
             </p>
-            <label className="block">
-              <span className={FIELD_LABEL_CLASS}>私聊最大生成 Token（max_tokens）</span>
+            {!fixedOutputLimit && <label className="block">
+              <span className={FIELD_LABEL_CLASS}>最大生成 Token（max_tokens）</span>
               <input
                 type="number"
                 min={1}
@@ -203,9 +206,9 @@ export default function DialogueApiFields({
                 className={FIELD_CLASS}
               />
               <span className={`block ${FIELD_HELP_CLASS}`}>
-                限制一次请求的输出量。功能单独配置了 API 时，以该处填写的值为准；跟随主 API 时，日程、归档等长内容不低于自身的默认值。识图使用固定上限。额度过小可能截断回复；历史输入超限仍需调整上下文或归档。
+                限制一次请求的输出量。功能单独配置了 API 时，以该处填写的值为准；跟随主 API 时，日程、归档等长内容不低于自身的默认值。额度过小可能截断回复；历史输入超限仍需调整上下文或归档。
               </span>
-            </label>
+            </label>}
             <div>
               <span className={FIELD_LABEL_CLASS}>推理强度（Reasoning Effort）</span>
               <SettingsSelect label="推理强度" value={value.reasoningEffort ?? 'auto'} options={REASONING_OPTIONS}
