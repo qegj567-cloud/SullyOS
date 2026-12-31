@@ -3472,7 +3472,7 @@ export interface CharacterProfile {
    */
   contextUserStartMessageId?: number;
   hideSystemLogs?: boolean; 
-  /** 旧版归档内部隐藏线；新版 AI 原文范围不再拿它当用户断点。 */
+  /** 「记忆归档」的进度。不影响私聊原文范围；真实时间陪伴据此判断剧情旧正文是否已被记住。 */
   hideBeforeMessageId?: number; 
   
   dateBackground?: string;

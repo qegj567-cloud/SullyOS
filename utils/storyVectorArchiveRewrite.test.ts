@@ -175,8 +175,8 @@ describe('拆开独立向量批次', () => {
         const [first, second] = entry.archives;
         await expect(unpackLatestStoryArchive(entry.id, first.id)).rejects.toThrow('最新的一批');
         const all = await rows();
-        expect(describeStoryMessageFloorActions(entry, all, all[1])).toMatchObject({ kind: 'latest_archive', label: '向量批次 2', restorableFloorCount: 1, tailFloorCount: 3 });
-        expect(describeStoryMessageFloorActions(entry, all, all[0])).toMatchObject({ kind: 'locked_archived', title: '向量批次 1', inArchives: true });
+        expect(describeStoryMessageFloorActions(entry, all, all[1], [])).toMatchObject({ kind: 'latest_archive', label: '向量批次 2', restorableFloorCount: 1, tailFloorCount: 3 });
+        expect(describeStoryMessageFloorActions(entry, all, all[0], [])).toMatchObject({ kind: 'locked_archived', title: '向量批次 1', inArchives: true });
         const result = await unpackLatestStoryArchive(entry.id, second.id);
         expect(result.restoredCount).toBe(second.messageCount);
         expect(result.entry.archives).toEqual([first]);

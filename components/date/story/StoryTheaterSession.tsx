@@ -148,7 +148,8 @@ const affinityInputsFromMessage = (message: Message | undefined, actors: Charact
 interface AffinityDraft { delta: number; reason: string; awareness: 'noticed' | 'unnoticed'; }
 const EMPTY_AFFINITY_DRAFT: AffinityDraft = { delta: 0, reason: '', awareness: 'unnoticed' };
 
-const mirrorArchived = isStoryMessageArchived;
+/** 没有角色会自动整理时，未归档正文估算达到这个数就提示用户去整理。 */
+const LONG_STORY_TOKENS = 100_000;
 const INTERACTIVE_PRESS_EXCLUDE = 'button, a, input, textarea, select, summary:not([data-story-archive-summary])';
 
 interface DisplayLine { label?: string; value: string; }
@@ -310,6 +311,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         const recipientIds = new Set(storyTheaterMemoryRecipientIds(entry));
         return characters.filter(char => recipientIds.has(char.id));
     }, [characters, entry]);
+    const mirrorArchived = useCallback((message: Message, scope: StoryTheaterEntry) => isStoryMessageArchived(message, scope, memoryActors), [memoryActors]);
     const mask = useMemo(() => resolveStoryTheaterMask(entry.mask, userProfile, characters, masks), [characters, entry.mask, masks, userProfile]);
     const theaterCharMeta = useMemo(() => {
         if (actors.length === 1) return { charId: actors[0].id, charName: actors[0].name };
@@ -615,14 +617,14 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         });
     }, [addToast, entry.id, loadMessages, requestConfirm, runExclusiveMutation, sessionBusy]);
     const menuActionState = useMemo(
-        () => messageMenu ? describeStoryMessageFloorActions(entry, messages, messageMenu) : null,
-        [entry, messageMenu, messages],
+        () => messageMenu ? describeStoryMessageFloorActions(entry, messages, messageMenu, memoryActors) : null,
+        [entry, memoryActors, messageMenu, messages],
     );
     useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages.length, sending]);
     const pageCount = Math.max(1, Math.ceil(messages.length / STORY_PAGE_SIZE));
     useEffect(() => { setMessagePage(Math.max(0, pageCount - 1)); }, [messages.length, pageCount]);
     const pageMessages = useMemo(() => messages.slice(messagePage * STORY_PAGE_SIZE, (messagePage + 1) * STORY_PAGE_SIZE), [messagePage, messages]);
-    const pageArchivedIds = useMemo(() => pageMessages.filter(message => mirrorArchived(message, entry)).map(message => message.id), [entry, pageMessages]);
+    const pageArchivedIds = useMemo(() => pageMessages.filter(message => mirrorArchived(message, entry)).map(message => message.id), [entry, mirrorArchived, pageMessages]);
     const allPageArchivesExpanded = pageArchivedIds.length > 0 && pageArchivedIds.every(id => expandedArchivedIds.has(id));
     const togglePageArchives = useCallback(() => {
         setExpandedArchivedIds(current => {
@@ -1081,7 +1083,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             setSending(false);
             setRerollingId(null);
         }
-    }, [canStart, actors, addToast, affinityDrafts, affinityEnabled, applyActorMemoryPipeline, archiveIfNeeded, buildActorContexts, buildMaskMemoryContext, callCompletion, effectivePreset, entry, memoryPalaceConfig.embedding, remoteVectorConfig, input, loadMessages, mask, promptIdentityName, realCompanion, saveCentralAndMirrors, selectedBooks, threadId]);
+    }, [canStart, actors, addToast, affinityDrafts, affinityEnabled, applyActorMemoryPipeline, archiveIfNeeded, buildActorContexts, buildMaskMemoryContext, callCompletion, effectivePreset, entry, memoryPalaceConfig.embedding, remoteVectorConfig, input, loadMessages, mask, mirrorArchived, promptIdentityName, realCompanion, saveCentralAndMirrors, selectedBooks, threadId]);
 
     const archivedCount = messages.filter(message => mirrorArchived(message, entry)).length;
     const floorCountLabel = historyState === 'failed' ? '楼层读取失败' : historyState === 'loading' ? '正在读取楼层'
@@ -1091,6 +1093,12 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const vectorBatchReady = vectorArchiveDue && selectStoryArchiveBatch(
         messages.filter(message => !message.metadata?.theaterArchived), entry.archiveAfter, entry.archiveKeepRecent ?? 5,
     ).length > 0;
+    // 与 applyActorMemoryPipeline 同一条件：满足时会自动整理，旧正文随进度退出，不用提示
+    const companionAutoSummarizes = Boolean(memoryPalaceConfig.embedding?.baseUrl && memoryPalaceConfig.embedding?.apiKey)
+        && memoryActors.some(actor => actor.memoryPalaceEnabled);
+    const unsummarizedTokens = useMemo(() => !realCompanion || companionAutoSummarizes ? 0
+        : estimateStoryTokens(messages.filter(message => !mirrorArchived(message, entry)).map(message => message.content).join('\n')),
+    [companionAutoSummarizes, entry, messages, mirrorArchived, realCompanion]);
     const archiveNow = async () => {
         if (!vectorBatchReady || sessionBusy || !await ensureStoryFree(entry.id, '归档') || sendLock.current || archiveLock.current) return;
         trackEvent('手动触发剧情向量归档', { 入口: archiveError ? '重试归档' : '立即归档' });
@@ -1284,6 +1292,10 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                             {archiveError ? '重试归档' : '立即归档'}
                         </button>}
                     </div>}
+                    {unsummarizedTokens >= LONG_STORY_TOKENS && !memoryStatus && <p role='status'
+                        className='meeting-story-note mb-2 short:basis-full short-kb:hidden rounded-xl border border-slate-200 px-3 py-1.5 leading-5'>
+                        未整理的正文约 {Math.floor(unsummarizedTokens / 10_000)} 万 tokens，每轮均会全部发送。请为参演角色开启记忆宫殿并配置 Embedding API，由其自动整理。
+                    </p>}
                     {(retryNotice || memoryStatus || storyTask) && <div className='mb-2 short:basis-full flex items-center gap-2 text-xs text-violet-600'>
                         <SpinnerGap size={13} className='shrink-0 animate-spin' /><span role='status' className='min-w-0 flex-1'>{retryNotice || memoryStatus || `正在${storyTask!.label}`}</span>
                         {!sending && storyTask?.stop && <button type='button' onClick={storyTask.stop} aria-label={`停止${storyTask.label}`} className='min-h-11 shrink-0 px-2 font-semibold'>停止</button>}
