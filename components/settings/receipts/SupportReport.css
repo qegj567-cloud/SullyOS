@@ -45,6 +45,19 @@
 .feeding-list li { display:flex; align-items:center; gap:14px; min-height:44px; border-bottom:1px dashed #e4dde9; }
 .feeding-list li:last-child { border:0; }
 .feeding-list strong { overflow-wrap:anywhere; }
+.feeding-months { display:flex; gap:4px; margin-bottom:14px; padding:4px; background:#ded8e8; border-radius:12px; }
+.feeding-months button { flex:1; padding:7px; font-size:14px; min-height:44px; border-radius:9px; }
+.feeding-months button[aria-pressed=true] { background:#292639; color:#fff8e9; font-weight:650; }
+.feeding-hold-hint { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:0 8px; color:#655270; margin:0 0 6px; font-size:13px; }
+.sully-support .feeding-hold-hint button { min-height:44px; font-weight:650; color:#684b70; text-decoration:underline; text-underline-offset:4px; }
+.feeding-claim-name { display:flex; align-items:center; gap:14px; touch-action:pan-y pinch-zoom; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; text-align:left; min-height:44px; min-width:0; padding:4px 12px 4px 0; }
+.feeding-claim-name:active { color:#8c5085; }
+.feeding-claim-caption { padding:22px 18px; text-align:center; background:#302b43; color:#fff4e6; }
+.feeding-claim-caption small { letter-spacing:.14em; font:12px ui-monospace,monospace; color:#e8cddb; }
+.feeding-claim-caption strong { display:block; margin-top:6px; overflow-wrap:anywhere; font-size:22px; }
+.feeding-claim .feeding-form { margin:0; border:0; border-radius:0; }
+.feeding-report[data-month="202612"] .feeding-claim footer button.feeding-primary { background:#1a325f; color:#fff; }
+.sully-support .feeding-winter-link { width:100%; background:#212744; color:#fff0dc; min-height:46px; font-size:14px; font-weight:650; letter-spacing:.04em; }
 .feeding-list small { color:#786781; }
 .feeding-list .feeding-hit { margin:0 -14px; padding:0 14px; background:#302537; color:#ffe4f6; box-shadow:inset 3px 0 #ffb8e5; }
 .feeding-hit strong { text-shadow:0 0 9px #ff9ed5; }
@@ -56,7 +69,9 @@
 .feeding-form { display:grid; gap:18px; margin-top:18px; background:#fffcff; border:1px solid #ddd3e4; border-radius:10px; padding:18px; }
 .feeding-form label { display:grid; gap:6px; min-width:0; font-weight:650; }
 .feeding-fields { display:grid; gap:14px; min-width:0; margin:0; padding:0; border:0; }
-.feeding-fields select { min-width:0; width:100%; min-height:44px; padding:8px; border:1px solid #aea1b8; border-radius:6px; background:white; color:#251d2b; font-size:16px; }
+.feeding-zone { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; font-weight:650; gap:6px; }
+.feeding-zone .settings-select { --select-accent:#243e6b; --select-wash:#e8effa; font-weight:400; }
+.feeding-zone .search-field.has-icon .search-field-input { padding-inline:40px; }
 .feeding-form .feeding-method { min-height:44px; color:#684b70; text-decoration:underline; text-underline-offset:4px; }
 .feeding-form input { color-scheme:light; min-width:0; width:100%; padding:10px; height:46px; border:1px solid #aea1b8; border-radius:6px; background:#fff; color:#251d2b; font:16px ui-monospace,monospace; }
 .feeding-form p { color:#665b71; font-size:13px; margin:0; }
@@ -122,3 +137,34 @@
 @media (prefers-reduced-motion:reduce) { .feeding-dialog[open] { animation:none; } }
 /* 横屏键盘弹出时可见高度很小，弹窗不再让出状态栏，整张滚动。 */
 html[data-sully-short] body.ios-keyboard-open .feeding-dialog[open]:not(:has(.receipt-creator)){--dialog-top:4px;display:block;overflow-y:auto}
+
+.feeding-station { margin:14px 0; border-radius:16px; background:#eff3fa; box-shadow:0 4px 12px #14294b12; }
+.sully-support .feeding-station .feeding-invite {
+    margin:0; border-radius:16px 16px 0 0; padding:19px 16px; overflow:hidden;
+    background:radial-gradient(circle at 78% 90%,#4767a0,transparent 55%),#162e5a;
+}
+.feeding-station .feeding-invite i { color:#c8dcff; font:11px/1.5 ui-monospace,monospace; letter-spacing:.09em; }
+.feeding-station .feeding-invite strong { margin-block:5px; font-size:clamp(15px,4.7cqi,18px); color:#fff9e7; }
+.feeding-station .feeding-invite small,.feeding-archive span { display:flex; align-items:center; gap:6px; }
+.feeding-station .feeding-invite small { color:#dce9ff; font-size:12px; }
+.feeding-station .feeding-invite img { width:43%; transform:rotate(-6deg) translateX(4%); box-shadow:0 6px 10px #050e2466,0 0 0 1px #f2f7ff80; border-radius:3px; }
+.sully-support .feeding-archive { display:flex; align-items:center; justify-content:space-between; font-size:13px; color:#294160; width:100%; padding:0 16px; min-height:48px; }
+.feeding-archive span:first-child { font-weight:650; }
+.sully-support .feeding-archive .icon,.sully-support .feeding-station .icon { width:17px; height:17px; }
+.feeding-report[data-month="202612"] > .support-scroll { background:linear-gradient(150deg,#eaf1fc,#f3eff6 65%,#e4edf9); }
+.feeding-report[data-month="202612"] .support-header { background:#f3f7fc; color:#1f335a; }
+.feeding-report[data-month="202612"] .feeding-months { background:#dbe4f3; }
+.feeding-report[data-month="202612"] :is(.feeding-months button[aria-pressed=true],.feeding-search,.feeding-hit,.feeding-cover,.feeding-claim-caption) { background:#1a325f; color:#f5f8ff; border-color:#1a325f; }
+.feeding-report[data-month="202612"] :is(.feeding-missing,.feeding-hold-hint button,.feeding-method) { color:#344f7c; }
+.feeding-report[data-month="202612"] .feeding-help { border-color:#839ec9; background:#fbfcff; color:#2a3d5a; }
+.feeding-winter { padding:17px 20px; border-radius:17px; color:#eff6ff; background:radial-gradient(ellipse at 80% 37%,#4769a3,transparent 63%),#142953; box-shadow:0 9px 19px #1e34501f; }
+.feeding-winter .feeding-letter-register { color:#d2e4ff; border-color:#91b0e564; }
+.feeding-winter h2 { margin:14px 0 16px; color:#fff6dc; text-align:center; font:700 clamp(20px,6cqi,26px)/1.4 STZhongsong,SimSun,serif; letter-spacing:.08em; }
+.feeding-winter img { width:94%; height:auto; display:block; margin:0 auto; border-radius:4px; transform:rotate(-2deg); box-shadow:0 5px 12px #050d217d,0 0 0 1px #cadfffaa; }
+.feeding-winter p { margin:20px 0 8px; font-size:14px; line-height:1.75; color:#eef4ff; }
+.feeding-winter-sign { color:#f9e8c3; font:italic 14px/1.6 Georgia,serif; text-align:right; }
+.sully-support .feeding-winter h2:focus { outline:none; }
+.feeding-report .feeding-form .feeding-actions { gap:4px; }
+.feeding-report .feeding-actions .feeding-method { font-size:14px; }
+.feeding-report .feeding-form .feeding-help p { color:inherit; }
+.feeding-report .feeding-claim .feeding-actions { font-size:14px; }

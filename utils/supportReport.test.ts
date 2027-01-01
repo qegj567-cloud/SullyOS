@@ -36,13 +36,34 @@ it('opens the matching page without exposing the payment fields, memo or directo
         expect(host.querySelector('input[type=datetime-local]')).toBeNull();
         expect(host.textContent).toContain('原始留言前两个字');
         act(() => host.querySelector<HTMLButtonElement>('.feeding-method')!.click());
-        const [amount, time] = Array.from(host.querySelectorAll('input'));
+        const amount = host.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
+        const time = host.querySelector<HTMLButtonElement>('.bill-trigger')!;
+        expect(host.querySelector('input[type=datetime-local]')).toBeNull();
         function input(el: HTMLInputElement, value: string) {
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
             el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
         }
-        act(() => { input(amount, '6.25'); input(time, '2026-11-30T23:59'); });
+        act(() => input(amount, '6.25'));
+        act(() => time.click());
+        const key = (el: Element, key: string) => act(() => {
+            el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        });
+        key(host.querySelector('.bill-wheel')!, 'Escape');
+        expect(host.querySelector('.bill-clock')).toBeNull();
+        expect(time.textContent).toContain('选择');
+        expect(amount.value).toBe('6.25');
+        act(() => time.click());
+        host.querySelectorAll('.bill-wheel').forEach(wheel => key(wheel, 'End'));
+        act(() => host.querySelector<HTMLButtonElement>('.bill-clock-actions .feeding-primary')!.click());
+        expect(time.textContent).toContain('23:59');
+        act(() => time.click());
+        const wheels = host.querySelectorAll('.bill-wheel');
+        expect(wheels[2].getAttribute('aria-valuenow')).toBe('59');
+        key(wheels[2], 'Home');
+        act(() => host.querySelector<HTMLButtonElement>('.bill-clock-actions button')!.click());
+        expect(time.textContent).toContain('23:59');
+        expect(lookup).toHaveBeenCalledTimes(1);
         await act(async () => { submit(); });
         expect(host.querySelector('[role="alert"]')?.textContent).toContain('没有找到');
         expect(amount.value).toBe('6.25');

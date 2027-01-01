@@ -25,6 +25,23 @@ beforeEach(async () => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
+it('opens December from the launch notice and homepage, with November still reachable from the archive', async () => {
+    const lookup = vi.fn(async () => Response.json({version:'test',page:0,total:1,names:['旅客']}));
+    vi.stubGlobal('fetch',lookup);
+    try {
+        await click(button('12 月打赏感谢名单'));
+        expect(host.querySelector('.feeding-report h1')?.textContent).toBe('12 月打赏报告');
+        await click(host.querySelector('[aria-label="返回打赏页面"]')!);
+        await click(button('往期打赏记录'));
+        expect(host.querySelector('.feeding-report h1')?.textContent).toBe('11 月打赏报告');
+        expect(host.querySelector('.feeding-report')?.textContent).toContain('11 月工作手记');
+        expect(host.querySelector('.feeding-claim-name')).toBeTruthy();
+        await act(async () => root.render(React.createElement(SullySupportPage,{key:'launch',initialReport:true,onClose:close})));
+        expect(host.querySelector('.feeding-report h1')?.textContent).toBe('12 月打赏报告');
+        expect(lookup).toHaveBeenCalledTimes(3);
+    } finally { vi.unstubAllGlobals(); }
+});
+
 it('only offers WeChat and treats a cancelled share as cancellation', async () => {
     expect(host.textContent).not.toContain('支付宝');
     expect(host.querySelector('[role=tablist]')).toBeNull();
