@@ -31,7 +31,19 @@ async function decode(url: string) {
     return image;
 }
 
-async function desktopPortrait(project: Project) {
+const photoWindow = { x:40, y:74, width:411, height:264, radius:31, sill:308 };
+const photoCenter = Math.round(photoWindow.x + photoWindow.width / 2);
+
+// Work in ticket coordinates. Leave space at the rounded corners and keep the
+// same sill for the SVG viewport, the live canvas and both PNG layouts.
+function petFrame(count: number) {
+    const spacing = count === 3 ? 132 : 184;
+    const halfWidth = Math.floor((photoWindow.width - spacing * (count - 1)) / 2) - 9;
+    const top = photoWindow.y + 10;
+    return { spacing, halfWidth, top, height: photoWindow.y + photoWindow.height - top };
+}
+
+async function desktopPortrait(project: Project, count: number) {
     const runtime = await loadPetRuntime();
     const host = document.createElement('div');
     host.style.cssText = 'position:fixed;left:-9999px;top:0;width:472px;height:472px';
@@ -39,18 +51,29 @@ async function desktopPortrait(project: Project) {
     try {
         const svg = await runtime.postcardPose(host, project, 'lieBubble', 1.5);
         if (!svg || !svg.dataset.ledge) throw Error('Missing pose');
-        // Keep the hands on the sill regardless of the model's original height.
-        const top = 472 * Number(svg.dataset.ledge) - 244;
-        svg.setAttribute('viewBox', '74 ' + top + ' 324 280');
-        svg.setAttribute('width', '972');
-        svg.setAttribute('height', '840');
+        // A standalone SVG image clips everything outside its viewBox, even
+        // with overflow="visible". Measure the posed artwork before decoding.
+        const anchorX = 236;
+        const anchorY = 472 * Number(svg.dataset.ledge);
+        const bounds = svg.getBBox();
+        const { halfWidth, top, height } = petFrame(count);
+        const above = photoWindow.sill - top;
+        const scale = Math.min(
+            (count === 3 ? 173 : 251) / 324,
+            (above - 2) / Math.max(1, anchorY - bounds.y),
+            (halfWidth - 2) / Math.max(1, anchorX - bounds.x, bounds.x + bounds.width - anchorX),
+        );
+        svg.setAttribute('viewBox', [anchorX - halfWidth / scale, anchorY - above / scale,
+            2 * halfWidth / scale, height / scale].join(' '));
+        svg.setAttribute('width', String(2 * halfWidth * 3));
+        svg.setAttribute('height', String(height * 3));
         const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
         try { return await decode(url); } finally { URL.revokeObjectURL(url); }
     } finally { host.remove(); }
 }
 
 export async function ticketPortraits(photo: TicketPhoto) {
-    if (photo.kind === 'pet') return Promise.all(photo.portraits.map(desktopPortrait));
+    if (photo.kind === 'pet') return Promise.all(photo.portraits.map(project => desktopPortrait(project, photo.portraits.length)));
     return Promise.all(photo.portraits.map(async src => {
         if (!src) return null;
         const url = await resolveRefToDataUrl(src);
@@ -111,11 +134,12 @@ function drawBack(ctx: CanvasRenderingContext2D, {plates, people, names, pets, s
     ctx.drawImage(plates.plate, 0, 0, 860, 410);
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(40, 74, 411, 264, 31);
+    ctx.roundRect(photoWindow.x, photoWindow.y, photoWindow.width, photoWindow.height, photoWindow.radius);
     ctx.clip();
+    const frame = petFrame(people.length);
     people.forEach((image, i) => {
         const triple = people.length === 3;
-        const center = 246 + (i - (people.length-1)/2) * (triple ? 132 : pets ? 184 : 173);
+        const center = photoCenter + (i - (people.length-1)/2) * (pets ? frame.spacing : triple ? 132 : 173);
         if (!image) {
             // Initial seal for people with no figure yet. Never substitute a stranger's portrait.
             ctx.save();
@@ -139,8 +163,7 @@ function drawBack(ctx: CanvasRenderingContext2D, {plates, people, names, pets, s
             ctx.fillText('★   0'+(i+1)+'   ★',0,42,90);
             ctx.restore();
         } else if (pets) {
-            const size = triple ? 173 : 251;
-            ctx.drawImage(image, center-size/2, 308 - 244 * size / 324, size, 280 * size / 324);
+            ctx.drawImage(image, center - frame.halfWidth, frame.top, 2 * frame.halfWidth, frame.height);
         } else {
             const scale = (triple ? 160 : 228) / Math.max(image.naturalWidth, image.naturalHeight);
             const w = image.naturalWidth * scale, h = image.naturalHeight * scale;

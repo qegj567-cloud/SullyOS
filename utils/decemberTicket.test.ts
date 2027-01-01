@@ -3,6 +3,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import DecemberTicket from '../components/settings/receipts/DecemberTicket';
+import { paintPreview, routes, ticketPortraits } from '../components/settings/receipts/ticketPrint';
+import * as petRuntime from './desktopPet/runtime';
 import { trackEvent } from './analytics';
 import { shareOrDownloadBlob } from './shareExport';
 import type { CharacterProfile } from '../types';
@@ -12,6 +14,49 @@ vi.mock('./shareExport', () => ({ shareOrDownloadBlob: vi.fn(async () => 'downlo
 vi.mock('./blobRef', () => ({ resolveRefToDataUrl: async () => 'data:image/png;base64,AA==', useBlobRefUrl: (v:string)=>v }));
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks(); });
+
+it.each([1, 2, 3])('keeps tall ears inside the decoded image and hands on the sill for %i passengers', async count => {
+    const posed: SVGSVGElement[] = [];
+    const ledge = 221.85;
+    const bounds = { x: 122, y: ledge - 276, width: 230, height: 400 };
+    const postcardPose = async (host: Element) => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.dataset.ledge = String(ledge / 472);
+        svg.getBBox = () => bounds as DOMRect;
+        host.append(svg);
+        posed.push(svg);
+        return svg;
+    };
+    vi.spyOn(petRuntime, 'loadPetRuntime').mockResolvedValue({ postcardPose } as unknown as Awaited<ReturnType<typeof petRuntime.loadPetRuntime>>);
+    vi.stubGlobal('URL', class extends URL {
+        static createObjectURL = () => 'blob:portrait';
+        static revokeObjectURL = vi.fn();
+    });
+    vi.stubGlobal('Image', class { src=''; async decode() {} });
+    const people = await ticketPortraits({ kind:'pet', portraits:Array(count).fill({}) });
+    const drawImage = vi.fn();
+    const ctx = { drawImage, save:vi.fn(), restore:vi.fn(), measureText:()=>({width:10}), fillText:vi.fn(),
+        setTransform:vi.fn(), clearRect:vi.fn(), scale:vi.fn(), beginPath:vi.fn(), roundRect:vi.fn(), clip:vi.fn() };
+    const canvas = document.createElement('canvas');
+    vi.spyOn(canvas, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const plate = new Image();
+    paintPreview(canvas, { plates:{ face:plate, plate, route:routes[0] }, people, pets:true,
+        signature:'旅客', names:[], note:'', month:'202612' }, 860);
+    expect(posed).toHaveLength(count);
+    posed.forEach((svg, i) => {
+        const [x, y, w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+        const [, left, top, width, height] = drawImage.mock.calls[i+1];
+        expect(y).toBeLessThan(bounds.y);
+        expect(x).toBeLessThan(bounds.x);
+        expect(x + w).toBeGreaterThan(bounds.x + bounds.width);
+        expect(width/w).toBeCloseTo(height/h);
+        expect(top + (bounds.y - y) * height/h).toBeGreaterThan(74);
+        expect(top + (ledge - y) * height/h).toBeCloseTo(308);
+        expect(left).toBeGreaterThanOrEqual(40);
+        expect(left + width).toBeLessThanOrEqual(451);
+        expect(svg.isConnected).toBe(false);
+    });
+});
 
 it.each(['202611','202612'] as const)('changes routes locally without reusing the last export or tracking text (%s)', async month => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
