@@ -11,7 +11,7 @@ import cat from '../../../assets/sully-support/receipts/cat.webp';
 import winterTrain from '../../../assets/sully-support/receipts/rail-clock-front.webp';
 import './SupportReport.css';
 import NovemberJournal from './NovemberJournal';
-import { NovemberWorkStats } from '../../os/NovemberWorkStats';
+import { SupportWorkStats } from '../../os/SupportWorkStats';
 
 interface DirectoryPage { page: number; total: number; version: string; names: string[] }
 function isPage(value: DirectoryPage | undefined): value is DirectoryPage {
@@ -215,6 +215,7 @@ export default function SupportReport({ onClose, onMonth, month = '202611', ...o
                     <div className="feeding-letter-register"><span>SULLYOS RAILWAY</span><span>2026.12</span></div>
                     <h2 tabIndex={-1} ref={heading} id="feeding-letter-title">致十二月投喂过的你</h2>
                     <img src={winterTrain} alt="借一分钟，十二月夜行车票"/>
+                    <SupportWorkStats month={month} />
                     <p>今年最后一班夜车，猫儿给你留了靠窗的位置。谢谢你送来的每一份小鱼干。带上喜欢的人，一起看窗外的灯火吧。</p>
                     <div className="feeding-winter-sign">下一站，明年　✦　Sully</div>
                 </section> : <section className="feeding-letter" aria-labelledby="feeding-letter-title">
@@ -227,7 +228,7 @@ export default function SupportReport({ onClose, onMonth, month = '202611', ...o
                     </div>
                     <div className="feeding-letter-note">
                         <p>有时候翻到一句「给猫猫加餐」，我们会在屏幕这头偷偷笑很久。也有的小鱼干安安静静，什么话都没留。猫儿都收到啦。</p>
-                        <NovemberWorkStats />
+                        <SupportWorkStats month={month} />
                         <p>谢谢在 DC 答疑区贴截图、一起试办法的你。这个月的好多改动，就从这样一个帖子开始。</p>
                         <NovemberJournal />
                         <p>认领后可以带走 11 月的合影小票，也可以制作跨年夜行车票。</p>
