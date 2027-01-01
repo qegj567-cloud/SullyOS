@@ -16,9 +16,10 @@
 amsg-relay.friedsully.com {
 	header -Server
 
-	# 最大的单个请求是 client-state 同步，实测约 800KB，留足余量
+	# 应用内问题反馈可以带 4 张 5MB 的图和 1MB 日志，合计约 21MB；其余请求最大的是 client-state 同步，实测约 800KB。
+	# 各接口更小的上限由中转服务自己把关。
 	request_body {
-		max_size 10MB
+		max_size 25MB
 	}
 
 	# 只认带令牌的地址，并拒绝 WebSocket 升级（翻墙 Worker 最常见的走法）

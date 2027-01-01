@@ -32,4 +32,4 @@ jobs:
 
       - name: Run relay tests
         working-directory: infra/amsg-relay
-        run: python -m unittest test_relay.py
+        run: python -m unittest discover -p 'test_*.py'

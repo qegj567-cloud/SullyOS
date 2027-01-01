@@ -2386,6 +2386,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await r.json())["error"], "invalid_token")  # 送审凭证不能当中转令牌用
         self.assertEqual((await self.apps("overview", token="x" * 43))[1]["error"], "invalid_token")
         self.review_routes["/admin/session"] = (200, {"authorId": None})
+        self.relay.sessions.drop()  # 相当于过了一分钟
         self.assertEqual((await self.apps("overview"))[1]["error"], "invalid_session")
         # 不在社区、被禁言、没过入群须知、Discord 连不上
         self.review_routes["/admin/session"] = (200, {"authorId": "6"})
@@ -2398,6 +2399,33 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.relay.db.execute("DELETE FROM banned")
         self.assertEqual((await self.apps("nope"))[1]["error"], "not_relayable")
         self.assertEqual((await self.apps("submit", {"uploadId": 5}))[1]["error"], "invalid_request")
+
+    async def test_apps_credential_is_cached_briefly_and_dropped_on_logout(self):
+        self.review_routes["/admin/lookup"] = (200, {"results": []})
+
+        def asked():
+            return sum(c["path"] == "/admin/session" and not c["json"].get("end") for c in self.review_seen)
+        self.review_routes["/admin/session"] = (200, {"authorId": None})
+        for _ in range(2):  # 无效的不记：重新登录之前每次都要问
+            self.assertEqual((await self.apps("overview"))[1]["error"], "invalid_session")
+        self.assertEqual(asked(), 2)
+        self.review_routes["/admin/session"] = (200, {"authorId": "5"})
+        for _ in range(3):
+            self.assertEqual((await self.apps("overview"))[0], 200)
+        self.assertEqual(asked(), 3)
+        self.assertEqual(list(self.relay.sessions.items), [R.hash_token(self.CRED)])
+        # 退出登录立刻失效，作废途中来的请求也不能把它重新存进来
+        ended = asyncio.Event()
+
+        async def session(req):
+            if (await req.json()).get("end"):
+                self.assertEqual((await self.apps("overview"))[0], 200)
+                ended.set()
+            return web.json_response({"authorId": None if ended.is_set() else "5"})
+        self.relay.sessions.drop()
+        self.review_routes["/admin/session"] = session
+        self.assertEqual((await self.apps("logout", {}))[0], 200)
+        self.assertEqual((await self.apps("overview"))[1]["error"], "invalid_session")
 
     async def test_apps_reads_body_only_after_identity_and_limits(self):
         """请求体一直没传完时，身份、频率、成员这几关照样先拒掉，不会占着内存等。"""
@@ -2422,7 +2450,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await post(token), "blocked")
         self.relay.db.execute("DELETE FROM banned")
         # 认过人的，也只读到 64 KB 为止；刚好 64 KB 的收下
-        self.relay.members["5"] = R.time.monotonic()
+        self.relay.members.put("5", {"roles": []})
         read = []
         real = web.Request.clone
 
@@ -2519,7 +2547,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_rejecting_before_reading_body_does_not_stall_the_connection(self):
         """Caddy 会复用到中转的连接：没读请求体就拒绝之后，同一条连接上别人的下一个请求不能卡住。"""
-        self.relay.members["5"] = R.time.monotonic()
+        self.relay.members.put("5", {"roles": []})
         token = self.issue("5")
         for path in (f"{'x' * 43}/_apps/submit", f"{token}/_apps/submit", f"{'x' * 43}/a.b.workers.dev/client-state"):
             async with ClientSession(connector=R.aiohttp.TCPConnector(limit=1), headers={"Origin": "https://friedsully.com"},
