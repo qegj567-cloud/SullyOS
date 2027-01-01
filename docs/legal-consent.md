@@ -38,13 +38,22 @@ iOS 包在部分地区（目前只有澳大利亚）过了这一页之后，还�
 
 - 各用户空间共用（`sullyos_notice_` 前缀）。
 - 不进备份（`utils/userSpaceBackup.ts` 的 `privateLocalExcluded`）：它记的是这台设备上的确认，新设备上的使用者要自己确认一次。
-- 版本号只存下来，版本变了不要求重新确认。
+- 版本变了不要求重新确认；有重大修订时提示一次，见下一节。提示关掉后在同一条记录里写 `revisionSeen`。
 
 协议版本号常量是 `utils/legalConsent.ts` 的 `LEGAL_VERSION`。同一个文件里还有联系邮箱 `LEGAL_CONTACT_EMAIL` 和运营方署名 `LEGAL_OPERATOR`，装扮库举报、自定义 App 举报和年龄确认页的导出提示也引用这个邮箱；`legal/` 下的正文里邮箱是写死的，改时一起改。
 
+## 重大修订提示
+
+隐私政策第十二节和用户协议第十三节写明：修订新增收集类型、变更目的或实质影响用户权利时，在应用内告知。做法是 `utils/legalConsent.ts` 的 `LEGAL_REVISION`：一个版本号，加几条「这次补充了什么」。确认时的版本比它早的设备，启动后弹一次「隐私政策已更新」，列出这几条，可以打开全文；关掉就不再弹，不要求重新同意。
+
+- 排在新手引导之后、版本公告之前，解锁后出现（`components/PhoneShell.tsx`，弹窗是 `components/legal/LegalRevisionNotice.tsx`）。
+- 静默记为已确认的老设备没看过确认页，不论记录里是哪一版都提示。新装设备确认的就是修订后的正文，不提示。
+- 有重大修订时，正文的更新日期、`LEGAL_VERSION` 和 `LEGAL_REVISION` 一起改；措辞调整不动 `LEGAL_REVISION`。iOS 安装包没有的功能，用 `IS_IOS_PACKAGE` 分开，不在那里列出。
+- 依法要重新征得同意的修订，这个提示不够，要另做确认。
+
 ## 为什么不埋点
 
-确认页出现在用户同意隐私政策之前，确认页和协议阅读页都不发使用统计事件。
+确认页出现在用户同意隐私政策之前，确认页、协议阅读页和重大修订提示都不发使用统计事件。修订提示的作用是告知，点没点开不影响任何决定。
 
 ## 协议正文
 
@@ -64,4 +73,4 @@ iOS 包在部分地区（目前只有澳大利亚）过了这一页之后，还�
 
 ## 测试
 
-`utils/appEntryGates.test.ts`（iOS 包确认之前不读地区、不启动收件）、`utils/legalConsent.test.ts`（判定、存取、不进备份、网址参数）和 `utils/legalMarkdown.test.ts`（正文解析）。
+`utils/appEntryGates.test.ts`（iOS 包确认之前不读地区、不启动收件）、`utils/legalConsent.test.ts`（判定、存取、不进备份、重大修订提示给谁看、网址参数）和 `utils/legalMarkdown.test.ts`（正文解析）。

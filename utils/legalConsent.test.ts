@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
     LEGAL_CONSENT_KEY,
+    LEGAL_REVISION,
     LEGAL_VERSION,
     acceptLegalConsent,
+    isLegalRevisionUnread,
+    markLegalRevisionSeen,
     legalDocFromSearch,
     needsLegalConsent,
 } from './legalConsent';
@@ -66,6 +69,49 @@ describe('首次启动确认页的判定', () => {
     it('确认记录是设备状态：各用户空间共用，不进备份', () => {
         expect(isSharedSpaceKey(LEGAL_CONSENT_KEY)).toBe(true);
         expect(privateLocalExcluded(LEGAL_CONSENT_KEY)).toBe(true);
+    });
+});
+
+describe('重大修订提示', () => {
+    const record = () => JSON.parse(localStorage.getItem(LEGAL_CONSENT_KEY)!);
+    const confirmedAt = (version: string) => localStorage.setItem(LEGAL_CONSENT_KEY, JSON.stringify({ version, acceptedAt: 7, legacy: false }));
+    beforeEach(() => localStorage.clear());
+
+    it('确认过更早版本的设备提示一次，关掉后不再提示，确认记录原样保留', () => {
+        confirmedAt('2026-12-29');
+        expect(isLegalRevisionUnread()).toBe(true);
+        markLegalRevisionSeen();
+        expect(isLegalRevisionUnread()).toBe(false);
+        expect(record()).toEqual({ version: '2026-12-29', acceptedAt: 7, legacy: false, revisionSeen: LEGAL_REVISION.version });
+        expect(needsLegalConsent()).toBe(false);
+    });
+
+    it('看过以前那次修订的设备，这次照样提示', () => {
+        localStorage.setItem(LEGAL_CONSENT_KEY, JSON.stringify({ version: '2026-11-29', acceptedAt: 7, legacy: false, revisionSeen: '2026-12-01' }));
+        expect(isLegalRevisionUnread()).toBe(true);
+    });
+
+    it('新装设备确认的就是修订后的正文，不提示', () => {
+        expect(isLegalRevisionUnread()).toBe(false);
+        acceptLegalConsent();
+        expect(isLegalRevisionUnread()).toBe(false);
+    });
+
+    it('静默记为已确认的老设备没看过确认页，要提示', () => {
+        localStorage.setItem(DISCLAIMER_KEY, '1700000000000');
+        needsLegalConsent();
+        expect(isLegalRevisionUnread()).toBe(true);
+        markLegalRevisionSeen();
+        expect(isLegalRevisionUnread()).toBe(false);
+    });
+
+    it('修订版本不晚于当前正文版本，不然新装设备一确认就会弹', () => {
+        expect(LEGAL_REVISION.version <= LEGAL_VERSION).toBe(true);
+    });
+
+    it('存储读写不了时不提示也不抛错', () => {
+        expect(isLegalRevisionUnread(throwingStorage())).toBe(false);
+        expect(() => markLegalRevisionSeen(throwingStorage())).not.toThrow();
     });
 });
 

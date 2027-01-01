@@ -163,6 +163,8 @@ import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { formatBytes } from '../utils/format';
 import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
 import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
+import LegalRevisionNotice from './legal/LegalRevisionNotice';
+import { isLegalRevisionUnread } from '../utils/legalConsent';
 import { AppID } from '../types';
 import { shellHandlesSafeArea, shellInsetsAppSides } from '../utils/safeAreaApps';
 import { App as CapApp } from '@capacitor/app';
@@ -625,10 +627,13 @@ const PhoneShell: React.FC = () => {
   };
 
   // 启动弹窗链按下面的顺序一次只出一个：首启确认 → 来源提醒 → 使用与授权说明 → 统计告知 → 导入恢复
-  // → 新手引导 → 版本公告 → 年度报告开场页 → 该备份啦（iOS 包先弹一次自动备份设置）→ canary 更新日志 → 反馈/美化库邀请。
+  // → 新手引导 → 隐私政策修订提示 → 版本公告 → 年度报告开场页 → 该备份啦（iOS 包先弹一次自动备份设置）→ canary 更新日志 → 反馈/美化库邀请。
   // 每一级只看「前面还有没有没处理完的」，新加弹窗插进对应位置即可，不要再往每个条件里堆一串 show*。
   const firstUseGuideActive = useFirstUseGuideStep() !== null;
-  const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || !!restoreNotice || firstUseGuideActive;
+  const beforeLegalRevisionBlocked = startupNoticesBlocked || showImportRecoveryPrompt || !!restoreNotice || firstUseGuideActive;
+  const [showLegalRevision, setShowLegalRevision] = useState(isLegalRevisionUnread);
+  const legalRevisionOpen = !beforeLegalRevisionBlocked && showLegalRevision && isDataLoaded && !isLocked;
+  const beforeUpdateBlocked = beforeLegalRevisionBlocked || showLegalRevision;
 
   // 本次版本首映：数据就绪且解锁后出现一次，避免按钮打开的 App 被锁屏挡在背后。
   const [showUpdateNotification, setShowUpdateNotification] = useState(false);
@@ -676,7 +681,8 @@ const PhoneShell: React.FC = () => {
   const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || pendingUpdate || showYearReviewIntro || pendingYearReviewIntro;
   // 解锁首帧就让公告先显示，避免在遮罩后同时挂载桌面组件、解码图标和读取自定义 App。
   // 用户关闭或跳转后，即使队列还有下一条，也要允许回到桌面。
-  const deferLauncher = !beforeUpdateBlocked && (showUpdateNotification || (!updateNoticeAsked.current && pendingUpdate));
+  // 修订提示后面多半紧跟着公告，同样先不挂桌面，免得挂上又卸掉。
+  const deferLauncher = legalRevisionOpen || !beforeUpdateBlocked && (showUpdateNotification || (!updateNoticeAsked.current && pendingUpdate));
 
   // 折中预热策略：首屏/开机完全让路；桌面稳定约 600ms 后，能力足够的设备就逐个预热。
   // 每次严格等待当前 chunk 下载 + 解析完成，再空一拍取下一个。用户一按屏幕或进入 App，
@@ -1391,6 +1397,11 @@ const PhoneShell: React.FC = () => {
 
        {/* 上次恢复跳过了备份包里已损坏的素材：重启后在这里提示一次 */}
        <RestoreDamagedAssetsStartupNotice damaged={restoreNotice} blocked={startupNoticesBlocked || showImportRecoveryPrompt} onClose={() => setRestoreNotice(null)} />
+
+       {/* 隐私政策有重大修订：解锁后提示一次 */}
+       {legalRevisionOpen && (
+         <LegalRevisionNotice onClose={() => setShowLegalRevision(false)} />
+       )}
 
        {/* 上次有自定义 App 没正常退出：排在导入恢复和新手引导之后提示一次 */}
        <CustomAppCrashNotice blocked={beforeUpdateBlocked} />

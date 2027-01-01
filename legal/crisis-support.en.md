@@ -27,8 +27,8 @@ SullyOS is not a medical or mental health service. Characters are played by an A
 
 ## Region and closing the card
 
-- Hotlines are chosen by the device's App Store storefront region, or by the system region if that is unavailable. You can choose a different region on the card or in Settings.
-- If the storefront region is the United States, the interval before the card can appear again grows with the number of times it has been closed, up to 2 hours. It starts over after 7 days without the card appearing. For this purpose the app stores on your device the number of times the card was closed and the time from which it may appear again.
+- Hotlines are chosen by the device's App Store storefront region, or by the system region if that is unavailable. You can choose a different region on the card or in Settings. The closing rules below follow the storefront region (or the system region if that is unavailable) and are not affected by this choice.
+- If the storefront region is the United States, the interval before the card can appear again grows with the number of times it has been closed, up to 2 hours. It starts over once 7 days have passed since the card was last closed. For this purpose the app stores on your device the number of times the card was closed and the time from which it may appear again.
 - In other regions, once the card is closed it does not appear again until the app is reopened.
 
 ## Counting
