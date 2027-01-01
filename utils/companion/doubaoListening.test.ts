@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startStt } from '../speechToText';
 import { canUseDoubaoListening, doubaoRelayUrl, startDoubaoListening } from './doubaoListening';
+const platform = vi.hoisted(() => ({ packaged: false }));
+vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, get IS_PACKAGED_APP() { return platform.packaged; } }));
 vi.mock('../proxyWorker', () => ({ getProxyWorkerUrl: () => 'https://proxy.test' }));
 
 const config = { provider: 'doubao', apiKey: 'test-key', resourceId: 'volc.seedasr.sauc.duration' } as const;
@@ -40,6 +42,7 @@ const response = (utterances: unknown[]) => {
 };
 let track: { stop: ReturnType<typeof vi.fn>; onended?: () => void }, media: any;
 beforeEach(() => {
+  platform.packaged = false;
   vi.useFakeTimers(); Context.instances = []; Context.blockResume = false; Socket.instances = []; Worklet.instances = [];
   vi.stubGlobal('AudioContext', Context); vi.stubGlobal('AudioWorkletNode', Worklet); vi.stubGlobal('WebSocket', Socket);
   track = { stop: vi.fn() }; media = { getTracks: () => [track], getAudioTracks: () => [track] };
@@ -48,9 +51,28 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('uses local relay in preview, production proxy otherwise, without credentials in either URL', () => {
+  expect(doubaoRelayUrl({ hostname: 'localhost', origin: 'https://localhost:4173' } as Location)).toBe('wss://localhost:4173/doubao/asr');
   expect(doubaoRelayUrl({ hostname: '127.0.0.1', origin: 'http://127.0.0.1:5175' } as Location)).toBe('ws://127.0.0.1:5175/doubao/asr');
   expect(doubaoRelayUrl({ hostname: 'app.test', origin: 'https://app.test' } as Location)).toBe('wss://proxy.test/doubao/asr');
   expect(canUseDoubaoListening()).toBe(true);
+});
+
+it.each(['https://localhost', 'capacitor://localhost', 'http://127.0.0.1'])('routes native %s through the configured secure relay', origin => {
+  platform.packaged = true;
+  expect(doubaoRelayUrl({ hostname: new URL(origin).hostname, origin } as Location)).toBe('wss://proxy.test/doubao/asr');
+});
+
+it('opens the proxy socket in the app and releases the mic on a failed handshake', async () => {
+  platform.packaged = true;
+  const cb = callbacks(); startDoubaoListening(config, cb); await flush();
+  const socket = Socket.instances[0];
+  expect(socket.url).toBe('wss://proxy.test/doubao/asr');
+  socket.onerror!(); socket.onclose!();
+  expect(cb.error).toHaveBeenCalledOnce();
+  expect(cb.error).toHaveBeenCalledWith(expect.stringContaining('网络'));
+  expect(socket.send).not.toHaveBeenCalled();
+  expect(track.stop).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it('interrupts on interim, commits once on definite, and releases mic/audio/connection on stop', async () => {

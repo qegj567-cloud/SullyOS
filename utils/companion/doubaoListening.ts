@@ -5,7 +5,8 @@ import { type AsrResult, asrPacket, asrStartPacket, AsrTranscript, parseAsrPacke
 import { MICROPHONE_DENIED, type ListeningCallbacks, type ListeningDiagnostics } from './listening';
 
 export function doubaoRelayUrl(location = window.location) {
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  // 安装包的 localhost 只提供内置页面，没有 Vite 的语音转发服务。
+  const local = !IS_PACKAGED_APP && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const url = new URL(`${local ? location.origin : getProxyWorkerUrl()}/doubao/asr`);
   if (url.username || url.password || !['https:', ...(local ? ['http:'] : [])].includes(url.protocol)) throw new Error('豆包识别需要安全的语音转发连接');
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -150,7 +151,7 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
           }
         }).catch(error => fail(error instanceof Error ? error.message : '豆包识别响应未能解析'));
       };
-      socket.onerror = () => fail('豆包识别连接失败；本地请重启预览，线上需更新应用主代理');
+      socket.onerror = () => fail('豆包识别连接失败，请检查网络后重试。若使用自定义网络代理，请确认它支持豆包语音识别。');
       socket.onclose = () => fail('豆包识别连接已结束，请重新开启连续听');
       for (const track of stream.getAudioTracks()) track.onended = () => fail('麦克风已断开');
     } catch (error) {

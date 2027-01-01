@@ -75,6 +75,7 @@
 |---|---|---|---|---|
 | `/elevenlabs/tts`、`/fishaudio/tts` | 官方网页版用语音合成；安卓或 iOS 包用 ElevenLabs 流式合成 | 要朗读的文本、voice_id、用户 Key | ElevenLabs、Fish Audio | 无 |
 | `/minimax/stt`、`/fishaudio/stt`、`/elevenlabs/stt` | 私聊、通话和同行选付费识别 | 录音、用户 Key、鱼声和 ElevenLabs 的声音事件选项 | 对应服务商 | 无 |
+| `/doubao/asr` | 网页或安装包在私聊、通话、同行或语音测试中使用豆包识别 | WebSocket 首帧传语音 Key 和资源规格，随后传识别参数和麦克风音频 | 豆包流式语音识别 | 无 |
 | `/replicate/*` | 作曲 App 里用户点生成 | 歌词、风格、用户的 Replicate token | Replicate | 无 |
 | `/search`、`/news` | 开启联网搜索或新闻后 | 搜索词、用户的 Brave Key | Brave Search | 无 |
 | `/notion/*` | 开启 Notion 后 | 用户的 Notion token、数据库 id、日记和笔记内容 | Notion | 无 |
