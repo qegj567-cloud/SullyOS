@@ -469,7 +469,7 @@ class CommunityTest(CommunityCase):
         self.assertEqual(list(m), [tid, fake, other_hook, mine, quote, direct, card])
         self.assertEqual(m[tid], {
             "id": tid, "author": {"name": f"账号{ME}", "avatar": f"u/{HOOK}/{HASH}", "bot": False}, "op": True, "mine": True,
-            "viaApp": True, "content": "第一行\n第二行", "createdAt": C.snowflake_ms(tid), "editedAt": None, "reply": None,
+            "viaApp": True, "same": False, "content": "第一行\n第二行", "createdAt": C.snowflake_ms(tid), "editedAt": None, "reply": None,
             "attachments": [], "mentions": {ME: "小明"}, "editable": True, "deletable": False})
         # 谁发的只认本 webhook 的最后一行
         keys = ("op", "mine", "viaApp", "editable", "deletable")
@@ -746,6 +746,38 @@ class CommunityTest(CommunityCase):
         codes = [await self.submit("reply", post=tid, content="x") for _ in range(9)]
         self.assertEqual((codes[0], codes[-1]), ("locked", "rate_limited"))
         self.assertEqual((await self.call("overview"))[0], 200)  # 读取用另一个桶
+
+    async def test_same_problem_follows_the_post(self):
+        d = self.discord
+        other, own = d.thread("别人的问题", ago=9000), d.app_thread("我的问题", ago=5000)
+        got = (await self.submit("reply", post=other, content="## 我也有相同问题", same=True))["message"]
+        self.assertEqual((got["same"], got["mine"], got["op"], got["deletable"]), (True, True, False, True))
+        self.assertEqual(d.calls[-1][3]["allowed_mentions"], {"users": [ME]})
+        # 普通回复不算关注；每人每帖一次；自己的帖子不行
+        self.assertFalse((await self.submit("reply", post=other, content="补充"))["message"]["same"])
+        self.assertEqual(await self.submit("reply", post=other, content="再来", same=True), "already")
+        self.assertEqual(await self.submit("reply", post=own, content="x", same=True), "invalid_request")
+        self.assertEqual(await self.submit("reply", post=other, content="x", same="是"), "invalid_request")
+        # 进「我的反馈」，按发出的先后排；还搜不到的时候也在
+        for lag in (False, True):
+            d.search_lag = lag
+            self.relay.community.searches.drop()
+            posts = (await self.get("mine"))["posts"]
+            self.assertEqual((posts[0]["id"], posts[0]["followed"]), (other, True))
+            self.assertEqual([(p["id"], p["followed"]) for p in posts[1:]], [] if lag else [(own, False)])
+        d.search_lag = False
+        # 之后别人的回复算新回复
+        last = d.say(other, "修好了", ago=-5)
+        self.fresh()
+        row = next(p for p in (await self.post("check", {"seen": {other: got["id"]}}))["posts"] if p["id"] == other)
+        self.assertEqual((row["count"], row["lastMessageId"]), (1, last))
+        # 修改后仍然关注；删掉就不再跟踪，可以重新提交
+        self.relay.buckets.clear()
+        edited = (await self.post("edit", {"post": other, "message": got["id"], "content": "改过"}))["message"]
+        self.assertTrue(edited["same"])
+        self.assertEqual(await self.post("delete", {"post": other, "message": got["id"]}), {"ok": True})
+        self.assertEqual([p["id"] for p in (await self.get("mine"))["posts"]], [own])
+        self.assertTrue((await self.submit("reply", post=other, content="又遇到了", same=True))["message"]["same"])
 
     async def test_lost_reply_is_not_sent_twice(self):
         tid = self.discord.thread("帖子")

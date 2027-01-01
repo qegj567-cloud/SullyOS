@@ -17,13 +17,16 @@ const REASON: Record<string, string> = {
   network: '网络', timeout: '超时', bad_response: '返回有误', unconfirmed: '结果未知',
   invalid_token: '身份失效', invalid_session: '身份失效', not_member: '不在社区', blocked: '被限制', no_access: '没有权限', read_only: '仅可查看',
   locked: '帖子已锁定', not_found: '帖子不存在', invalid_request: '请求有误', too_large: '内容过大',
-  rate_limited: '过于频繁', quota_exceeded: '次数用完', busy: '上一次未处理完',
+  rate_limited: '过于频繁', quota_exceeded: '次数用完', busy: '上一次未处理完', already: '已反馈过',
   discord_unavailable: '服务出错', not_open: '未开放', unofficial_client: '未开放',
 };
 
+const SEND_EVENT = { create: '发布问题反馈', reply: '回复问题反馈', same: '提交相同问题' } as const;
+export type FeedbackSendKind = keyof typeof SEND_EVENT;
+
 /** 每次点发布（含重试）报一个结局，失败另带类别。 */
-export function trackFeedbackSent(kind: 'create' | 'reply', error?: unknown): void {
-  const name = kind === 'create' ? '发布问题反馈' : '回复问题反馈';
+export function trackFeedbackSent(kind: FeedbackSendKind, error?: unknown): void {
+  const name = SEND_EVENT[kind];
   if (error === undefined) { trackEvent(name, { 结果: '成功' }); return; }
   const code = communityErrorCode(error);
   trackEvent(name, { 结果: '失败', 原因: Object.prototype.hasOwnProperty.call(REASON, code) ? REASON[code] : '其他' });

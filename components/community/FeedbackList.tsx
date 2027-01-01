@@ -31,6 +31,7 @@ export const FeedbackRows: React.FC<{ posts: readonly FeedbackPost[]; onOpen: (p
               {post.excerpt && <span className="mt-1 line-clamp-2 break-words text-xs leading-[18px] text-slate-500">{post.excerpt}</span>}
               <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
                 {unread > 0 && <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">{unread} 条新回复</span>}
+                {post.followed && <span className="shrink-0 rounded-full bg-primary-light px-2 py-0.5 font-semibold text-primary-text">相同问题</span>}
                 {post.tags.map((tag) => <span key={tag} className={TAG_CLASS}>{tag}</span>)}
                 <span className="inline-flex items-center gap-1 tabular-nums"><ChatCircle size={13} aria-hidden="true" /><span aria-label={`${post.replies} 条回复`}>{post.replies}</span></span>
                 <span className="tabular-nums">{timeText(post.lastActivityAt)}</span>

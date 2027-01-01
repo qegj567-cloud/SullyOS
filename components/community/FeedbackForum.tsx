@@ -18,6 +18,7 @@ import SegmentedControl from '../os/SegmentedControl';
 import { INLINE_BUTTON_CLASS } from '../os/fieldStyles';
 import CommunityIdentityPage, { COMMUNITY_BOTTOM_STYLE } from './CommunityIdentity';
 import FeedbackFormPage from './FeedbackFormPage';
+import FeedbackSamePage from './FeedbackSamePage';
 import FeedbackIntro from './FeedbackIntro';
 import { AllFeedback, OwnFeedback } from './FeedbackList';
 import { FeedbackEditPage, FeedbackPostPage } from './FeedbackPostPage';
@@ -162,6 +163,7 @@ const FeedbackForum: React.FC<{ active: boolean; intent: FeedbackIntent | null }
     if (!ctx) return <><FeedbackHeader title="问题反馈" onBack={() => back()} /><Spinner /></>;
     switch (page.kind) {
       case 'post': return <FeedbackPostPage ctx={ctx} postId={page.postId} />;
+      case 'same': return <FeedbackSamePage ctx={ctx} postId={page.postId} onSent={page.onSent} />;
       case 'edit': return <FeedbackEditPage ctx={ctx} page={page} />;
       case 'mine': return <><FeedbackHeader title="我的反馈" onBack={() => back()} /><div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" style={COMMUNITY_BOTTOM_STYLE}><OwnFeedback ctx={ctx} revision={0} /></div></>;
       case 'new': return <FeedbackFormPage ctx={ctx} onPublished={(post) => {

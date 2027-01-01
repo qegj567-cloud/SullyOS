@@ -19,6 +19,8 @@ export interface FeedbackPost {
   /** 只有搜到正文时才有。 */
   excerpt: string;
   url: string;
+  /** 只在「我的反馈」里有：别人的帖子，自己点过「我也有相同问题」。 */
+  followed: boolean;
 }
 export interface FeedbackAttachment { id: string; name: string; size: number; width: number; height: number; image: boolean }
 export interface FeedbackMessage {
@@ -26,6 +28,9 @@ export interface FeedbackMessage {
   author: { name: string; avatar: string | null; bot: boolean };
   /** 楼主。 */
   op: boolean;
+  mine: boolean;
+  /** 用「我也有相同问题」发的。 */
+  same: boolean;
   content: string; createdAt: number; editedAt: number | null;
   reply: { id: string; name: string; excerpt: string } | null;
   attachments: FeedbackAttachment[];
@@ -56,7 +61,7 @@ function parsePost(raw: Record<string, unknown>): FeedbackPost[] {
   return [{
     id: raw.id, title: text(raw.title) || '无标题', tags: strings(raw.tags), replies: count(raw.replies),
     createdAt: count(raw.createdAt), lastActivityAt: count(raw.lastActivityAt), lastMessageId: isId(raw.lastMessageId) ? raw.lastMessageId : raw.id,
-    locked: raw.locked === true, pinned: raw.pinned === true, excerpt: text(raw.excerpt), url: link(raw.url),
+    locked: raw.locked === true, pinned: raw.pinned === true, excerpt: text(raw.excerpt), url: link(raw.url), followed: raw.followed === true,
   }];
 }
 
@@ -66,7 +71,7 @@ function parseMessage(raw: Record<string, unknown>): FeedbackMessage[] {
   const by = isRecord(author) ? author : {};
   return [{
     id, author: { name: text(by.name) || '未知用户', avatar: text(by.avatar) || null, bot: by.bot === true },
-    op: raw.op === true, content: text(raw.content), createdAt: count(raw.createdAt), editedAt: count(raw.editedAt) || null,
+    op: raw.op === true, mine: raw.mine === true, same: raw.same === true, content: text(raw.content), createdAt: count(raw.createdAt), editedAt: count(raw.editedAt) || null,
     reply: isRecord(reply) ? { id: text(reply.id), name: text(reply.name), excerpt: text(reply.excerpt) } : null,
     attachments: records(raw.attachments).filter((item) => isId(item.id)).map((item) => ({
       id: item.id as string, name: text(item.name) || '附件', size: count(item.size), width: count(item.width), height: count(item.height), image: item.image === true,
@@ -189,7 +194,7 @@ export async function createFeedback(credential: string, draft: { requestId: str
   if (!post) throw unreadable('create');
   return post;
 }
-export const replyFeedback = async (credential: string, draft: { requestId: string; post: string; content: string }, images: readonly Blob[]): Promise<FeedbackMessage> =>
+export const replyFeedback = async (credential: string, draft: { requestId: string; post: string; content: string; same?: true }, images: readonly Blob[]): Promise<FeedbackMessage> =>
   messageOf(await send(credential, 'reply', draft, images), 'reply');
 export const editFeedback = async (credential: string, draft: { post: string; message: string; content: string }): Promise<FeedbackMessage> =>
   messageOf(await api(credential, 'edit', {}, postJson(draft)), 'edit');

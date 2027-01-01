@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SystemLog } from '../../types';
 import { FEEDBACK_RULE_SECTIONS, feedbackRules } from '../../components/community/FeedbackFormPage';
-import { buildFeedbackLog, composeFeedback, describeDevice, describeEnvironment, describeModel } from './draft';
+import { buildFeedbackLog, composeFeedback, composeSameProblem, describeDevice, describeEnvironment, describeModel } from './draft';
 
 it('没填的项不写进正文，首尾空白去掉', () => {
   const draft = { title: '无法保存', steps: ' 打开设置\n点击保存 ', expected: '保存成功', actual: '没有反应', reproduce: '必然', extra: ' ' } as const;
@@ -49,6 +49,11 @@ it('安卓的真实版本读不到时按 UA 写，并记下原因', async () => 
   stubPage({ userAgent: ANDROID, userAgentData: { getHighEntropyValues: async () => { throw new Error('不允许'); } } });
   expect(await describeEnvironment()).toContain('- 设备：Android 10，Chrome 140');
   expect(warn).toHaveBeenCalledOnce();
+});
+
+it('「我也有相同问题」：不留言也写标题和环境信息', () => {
+  expect(composeSameProblem(' ', '- 设备：iOS')).toBe('## 我也有相同问题\n## 环境信息\n- 设备：iOS');
+  expect(composeSameProblem(' 重启后也会 ', '- 设备：iOS')).toBe('## 我也有相同问题\n重启后也会\n## 环境信息\n- 设备：iOS');
 });
 
 it('模型名里的符号不当排版', () => expect(describeModel(' [免费]gpt`_5 ')).toBe('- 对话模型：`[免费]gpt_5`'));

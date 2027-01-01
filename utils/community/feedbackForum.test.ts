@@ -195,10 +195,11 @@ describe('新建反馈', () => {
     expect(sent('create')).toHaveLength(1);
     expect(sent('create')[0].body).toMatchObject({ title: '无法保存', content: expect.stringContaining('## 操作步骤\n点击保存') });
     expect(sent('create')[0].body.content).toMatch(/## 环境信息\n- 应用版本：[^]+\n- 对话模型：`\[示例\]gpt_5`$/);
-    await act(async () => finish({ post: post(NEW_ID) }));
+    routes.post = () => ({ post: post(NEW_ID, { lastMessageId: NEW_ID }), messages: [message(NEW_ID)], next: null });
+    await act(async () => finish({ post: post(NEW_ID, { lastMessageId: NEW_ID }) }));
     await settle(20);
-    expect(text()).toContain(`楼层 ${NEW_ID}0`);
-    expect(readFeedbackSeen().posts[NEW_ID]).toEqual({ seen: `${NEW_ID}9`, unread: 0 });
+    expect(text()).toContain(`楼层 ${NEW_ID}`);
+    expect(readFeedbackSeen().posts[NEW_ID]).toEqual({ seen: NEW_ID, unread: 0 });
     expect(track).toHaveBeenCalledWith('发布问题反馈', { 结果: '成功' });
   });
 
@@ -212,6 +213,35 @@ describe('新建反馈', () => {
     expect(text()).not.toContain('对话模型：');
     await click('发布到 Discord');
     expect(sent('create')[0].body.content).toMatch(/## 环境信息\n- 应用版本：.+\n- 设备：.+\n- 窗口：.+\n- 运行方式：网页版$/);
+  });
+
+  it('「我也有相同问题」：不填也能发，发完算关注，只能点一次；删掉后可以再点', async () => {
+    let list = [message('50')];
+    routes.post = () => ({ post: post('50'), messages: list, next: null });
+    routes.reply = (_url, body) => { const own = message(NEW_ID, { mine: true, same: true, editable: true, deletable: true, content: body.content }); list = [...list, own]; return { message: own }; };
+    await show({ postId: '50' });
+    await click('我也有相同问题');
+    await click('发布到 Discord');
+    await settle(20);
+    expect(sent('reply')[0].body).toMatchObject({ post: '50', same: true, content: expect.stringMatching(/^## 我也有相同问题\n## 环境信息\n- 应用版本：/) });
+    expect(readFeedbackSeen().posts['50']).toEqual({ seen: NEW_ID, unread: 0 });
+    expect(track).toHaveBeenCalledWith('提交相同问题', { 结果: '成功' });
+    expect(text()).toContain('已反馈相同问题');
+    routes.delete = () => { list = list.slice(0, 1); return { ok: true }; };
+    await click('删除');
+    expect(readFeedbackSeen().posts['50']).toBeUndefined();
+    expect(text()).not.toContain('已反馈相同问题');
+  });
+
+  it('自己的、锁定的帖子和只能查看的身份没有「我也有相同问题」', async () => {
+    routes.post = () => ({ post: post('50'), messages: [message('50', { mine: true })], next: null });
+    await show({ postId: '50' });
+    expect(text()).toContain('楼层 50');
+    expect(button('我也有相同问题')).toBeUndefined();
+    routes.post = () => ({ post: post('50', { locked: true }), messages: [message('50')], next: null });
+    await click('刷新');
+    await settle(20);
+    expect(button('我也有相同问题')).toBeUndefined();
   });
 
   it('不确定发没发出去：不自动重发，能去「我的反馈」看，回来内容还在；重试沿用编号，改了内容才换', async () => {

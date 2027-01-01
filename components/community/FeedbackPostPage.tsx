@@ -6,7 +6,8 @@ import {
   deleteFeedback, editFeedback, feedbackAvatarPath, feedbackMediaPath, fetchFeedbackPost, replyFeedback,
   type FeedbackMessage, type FeedbackPost,
 } from '../../utils/community/forum';
-import { compareIds, forgetFeedback, markFeedbackSeen, readFeedbackSeen } from '../../utils/community/seen';
+import { SAME_PROBLEM } from '../../utils/community/draft';
+import { compareIds, forgetFeedback, markFeedbackSeen, readFeedbackSeen, useFeedbackSeen } from '../../utils/community/seen';
 import { countCharacters } from '../../utils/community/upload';
 import { formatBytes } from '../../utils/format';
 import { useOnlineRetry } from '../../hooks/useOnlineRetry';
@@ -82,7 +83,7 @@ const MessageItem: React.FC<{
   );
 };
 
-const ReplyBox: React.FC<{ ctx: FeedbackContext; post: FeedbackPost; onSent: (message: FeedbackMessage) => void; onView: () => void }> = ({ ctx, post, onSent, onView }) => {
+const ReplyBox: React.FC<{ ctx: FeedbackContext; post: FeedbackPost; onSent: (message: FeedbackMessage) => void; onView: () => void; /** 放在输入框上面。 */ children?: React.ReactNode }> = ({ ctx, post, onSent, onView, children }) => {
   const [text, setText] = useState('');
   const send = useSend('reply', ctx);
   const { limits, canAttach } = ctx.overview;
@@ -111,6 +112,7 @@ const ReplyBox: React.FC<{ ctx: FeedbackContext; post: FeedbackPost; onSent: (me
   const failed = send.state.phase === 'failed';
   return (
     <div className="sully-side-bleed shrink-0 border-t border-slate-100 bg-white px-4 pt-2.5 short:pt-1.5" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 0.625rem)' }}>
+      {children}
       {send.state.phase === 'failed' && <div className="mb-2.5"><SendFailure error={send.state.error} onRetry={submit} onView={onView} /></div>}
       <div className={images.length || error ? 'mb-2.5 pt-2' : ''}>{field(send.sending, false)}</div>
       {length > limits.content - 200 && <p className={`mb-1 text-right text-xs tabular-nums ${tooLong ? 'font-bold text-red-600' : 'text-slate-500'}`}>{length} / {limits.content}</p>}
@@ -208,8 +210,18 @@ export const FeedbackPostPage: React.FC<{ ctx: FeedbackContext; postId: string }
     } finally {
       setDeleting('');
     }
+    if (message.same) forgetFeedback(postId); // 不再关注
     settle((list) => list.filter((item) => item.id !== message.id));
   };
+  const sent = (message: FeedbackMessage) => {
+    target.current = 'end';
+    // 后面还有没加载的楼层时，从服务端重新读到末尾，中间不留空
+    if (shown.current.next !== null) { void load(shown.current.next, true); return; }
+    settle((list) => (list.some((item) => item.id === message.id) ? list : [...list, message]));
+    markFeedbackSeen(postId, message.id);
+  };
+  const tracked = !!useFeedbackSeen().posts[postId];
+  const own = messages[0]?.id === postId && messages[0].mine;
   const seeEnd = () => { target.current = 'end'; void load('', true); };
   const notice = post?.locked ? '此帖已锁定，无法回复。' : !ctx.overview.canReply ? '当前身份仅可查看，暂不能回复。' : '';
   return (
@@ -242,13 +254,17 @@ export const FeedbackPostPage: React.FC<{ ctx: FeedbackContext; postId: string }
         {post && next !== null && <div className="text-center"><button type="button" onClick={() => void load(next, false)} disabled={loading} className={INLINE_BUTTON_CLASS}>{loading ? '正在加载…' : '加载更多回复'}</button></div>}
         {notice && <p className="px-1 text-center text-xs text-slate-500">{notice}</p>}
       </div>
-      {post && !notice && <ReplyBox ctx={ctx} post={post} onView={seeEnd} onSent={(message) => {
-        target.current = 'end';
-        // 后面还有没加载的楼层时，从服务端重新读到末尾，中间不留空
-        if (shown.current.next !== null) { void load(shown.current.next, true); return; }
-        settle((list) => (list.some((item) => item.id === message.id) ? list : [...list, message]));
-        markFeedbackSeen(postId, message.id);
-      }} />}
+      {post && !notice && (
+        <ReplyBox ctx={ctx} post={post} onView={seeEnd} onSent={sent}>
+          {messages.length > 0 && !own && (
+            <div className="mb-2.5 short-kb:hidden">
+              {tracked || messages.some((message) => message.mine && message.same)
+                ? <p className="text-center text-xs text-slate-500">已反馈相同问题，有新回复时会通知你</p>
+                : <button type="button" onClick={() => ctx.open({ kind: 'same', postId, onSent: sent })} className={`${INLINE_BUTTON_CLASS} w-full`}>{SAME_PROBLEM}</button>}
+            </div>
+          )}
+        </ReplyBox>
+      )}
     </>
   );
 };

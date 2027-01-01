@@ -1,11 +1,12 @@
 // 问题反馈各页共用的约定和小件：外框交给子页的东西、顶栏、发送一次的过程。
 import React, { useEffect, useRef, useState } from 'react';
 import { communityErrorCode, communityErrorText, isCredentialError } from '../../utils/community/account';
-import { trackFeedbackSent } from '../../utils/community/analytics';
+import { trackFeedbackSent, type FeedbackSendKind } from '../../utils/community/analytics';
 import { createRequestIds, maybeSent, type FeedbackMessage, type FeedbackOverview } from '../../utils/community/forum';
 import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import BackButton from '../os/BackButton';
 import { CALLOUT_DANGER_CLASS } from '../os/fieldStyles';
+import { COMMUNITY_BOTTOM_STYLE } from './CommunityIdentity';
 import { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 
 /** 叠在列表上面的页。 */
@@ -13,6 +14,7 @@ export type FeedbackPage =
   | { kind: 'post'; postId: string }
   | { kind: 'mine' }
   | { kind: 'new' }
+  | { kind: 'same'; postId: string; onSent: (message: FeedbackMessage) => void }
   | { kind: 'edit'; postId: string; message: FeedbackMessage; onSaved: (message: FeedbackMessage) => void };
 
 /** 外框交给各页的东西。 */
@@ -47,6 +49,9 @@ export const FeedbackHeader: React.FC<{ title: string; onBack: () => void; child
   </div>
 );
 
+/** 页面底部的发布区；打字时让出地方。 */
+export const FeedbackFooter: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="sully-side-bleed shrink-0 border-t border-slate-100 bg-white p-4 short:py-2 short-kb:hidden" style={COMMUNITY_BOTTOM_STYLE}>{children}</div>;
+
 export const Spinner: React.FC = () => <div role="status" aria-label="正在加载" className="flex justify-center py-10"><span className="h-7 w-7 animate-spin rounded-full border-[3px] border-slate-200 border-t-slate-400" /></div>;
 
 // ---- 发送 ----
@@ -57,7 +62,7 @@ type SendState = { phase: 'idle' } | { phase: 'sending' } | { phase: 'failed'; e
  * 发布、回复共用：连点只发一次，内容不变的重试沿用同一个提交编号，不自动重发。
  * 离开之后才有结果的用提示条说，不写进已经换掉的页面。
  */
-export function useSend(kind: 'create' | 'reply', ctx: FeedbackContext) {
+export function useSend(kind: FeedbackSendKind, ctx: FeedbackContext) {
   const [state, setState] = useState<SendState>({ phase: 'idle' });
   const requestIdFor = useRef(createRequestIds());
   const busy = useRef(false);
@@ -65,7 +70,7 @@ export function useSend(kind: 'create' | 'reply', ctx: FeedbackContext) {
   const latest = useRef(ctx);
   latest.current = ctx;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const name = kind === 'create' ? '反馈' : '回复';
+  const name = kind === 'reply' ? '回复' : '反馈';
 
   const start = async <T,>(parts: readonly unknown[], work: (requestId: string) => Promise<T>, onDone: (result: T) => void) => {
     if (busy.current) return;

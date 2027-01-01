@@ -439,7 +439,7 @@ class Community:
             forum, title, content = await self.forum(), squash(payload["title"]), sign(payload["content"], who.user_id)
 
             def result(thread):
-                self.recent.put(who.user_id, [thread, *(self.recent.peek(who.user_id) or [])][:POSTS_PER_DAY])
+                self.follow(who, thread, thread["id"])
                 return thread["id"], {"post": self.post_view(thread, forum)}
 
             async def find(since):
@@ -474,14 +474,17 @@ class Community:
 
     async def reply(self, req: web.Request, who: Viewer) -> dict:
         def check(payload):
-            if not isinstance(payload.get("post"), str):
+            if not isinstance(payload.get("post"), str) or not isinstance(payload.get("same", False), bool):
                 raise invalid()
 
         async def job(payload, files):
+            same = payload.get("same", False)  # 「我也有相同问题」：一人一帖一次，并且关注这个帖子
             if not payload["content"] and not files:
                 raise invalid("请填写回复内容")
 
             async def result(thread, message):
+                if same:
+                    self.follow(who, thread, message["id"])
                 return message["id"], {"message": self.message_view(message, who, thread, await self.starter(thread, True))}
 
             async def find(since):
@@ -494,10 +497,15 @@ class Community:
 
             async def send():
                 thread = await self.writable(payload["post"])
+                if same and await self.starter(thread) == who.user_id:
+                    raise invalid("不能对本人发布的反馈提交相同问题")
+                if same and any(t["id"] == thread["id"] for t in await self.my_posts(who.user_id)):
+                    raise Refused("already", "你已反馈过相同问题，可直接回复补充")
                 return await result(thread, parse_message(await self.post(
                     "reply", f"?wait=true&thread_id={thread['id']}", {
                         **self.sender(who), "content": sign(payload["content"], who.user_id),
-                        "allowed_mentions": NO_MENTIONS}, files), self.webhook_id))
+                        # 提及让本人关注帖子，「我的反馈」和新回复检查也靠它找到这个帖子
+                        "allowed_mentions": {"users": [who.user_id]} if same else NO_MENTIONS}, files), self.webhook_id))
             with self.writing(payload["post"]):
                 return await self.once(who, payload["requestId"], find, send)
         return await self.with_form(req, who, check, job)
@@ -508,12 +516,12 @@ class Community:
         thread, message = await self.own_message(body, who)
         if not content and not message["attachments"]:
             raise invalid("请填写内容")
-        first = message["id"] == thread["id"]
+        follows = message["id"] == thread["id"] or who.user_id in message["mentions"]
         with self.writing(thread["id"]):
             sent = await self.call_webhook("PATCH", "edit", f"/messages/{message['id']}?thread_id={thread['id']}", {
                 "content": sign(content, who.user_id),
-                # 首楼要带同一份名单，否则提及失效，「我的反馈」再也搜不到这个帖子
-                "allowed_mentions": {"users": [who.user_id]} if first else NO_MENTIONS}, reopen=thread["id"])
+                # 首楼和「我也有相同问题」要带同一份名单，否则提及失效，「我的反馈」再也搜不到这个帖子
+                "allowed_mentions": {"users": [who.user_id]} if follows else NO_MENTIONS}, reopen=thread["id"])
         return {"message": self.message_view(parse_message(sent, self.webhook_id), who, thread,
                                              await self.starter(thread, True))}
 
@@ -523,6 +531,8 @@ class Community:
         if message["id"] == thread["id"]:
             raise invalid("首楼不可删除")
         with self.writing(thread["id"]):
+            if who.user_id in message["mentions"]:
+                self.recent.put(who.user_id, [r for r in self.recent.peek(who.user_id) or [] if r[0]["id"] != thread["id"]])
             await self.call_webhook("DELETE", "delete", f"/messages/{message['id']}?thread_id={thread['id']}")
         return {"ok": True}
 
@@ -552,7 +562,7 @@ class Community:
         mine = message["user"] == who.user_id
         editable = mine and message["viaApp"] and not thread["locked"]
         return {**{k: v for k, v in message.items() if k not in ("user", "files", "type")}, "op": message["user"] == op,
-                "mine": mine, "editable": editable, "deletable": editable and message["id"] != thread["id"]}
+                "mine": mine, "same": message["viaApp"] and message["id"] != thread["id"] and message["user"] in message["mentions"], "editable": editable, "deletable": editable and message["id"] != thread["id"]}
 
     def identity(self, who: Viewer) -> tuple[str, str | None]:
         """在社区里显示的名字和头像：优先社区昵称和社区专用头像，其次账号自己的。"""
@@ -767,14 +777,21 @@ class Community:
         return await self.searches.get(tuple(sorted(params.items())), load)
 
     async def my_posts(self, user_id: str) -> list[dict]:
-        """本人从应用发的帖子，新到旧。搜索只当线索，是不是首楼、是不是本人署名在这里再核对一遍。"""
+        """本人从应用发的帖子，和点过「我也有相同问题」的帖子，按发出的先后新到旧。followed 表示是后一种。
+        这两种消息带着对本人的提及，普通回复不带。搜索只当线索，是不是本人署名在这里再核对一遍。"""
         await self.refresh_posts()
-        found = {p["id"]: p for p in self.recent.peek(user_id) or []}
+        found = {thread["id"]: (thread, message_id) for thread, message_id in self.recent.peek(user_id) or []}
         for thread, message in await self.search(mentions=user_id, author_id=self.webhook_id):
-            if message["id"] == thread["id"] and message["viaApp"] and message["user"] == user_id:
-                found[thread["id"]] = thread
-        latest = (self.posts.get(i, p) for i, p in found.items())  # 列表 30 秒一刷，比搜索结果新
-        return sorted(latest, key=lambda p: -p["createdAt"])[:MINE_MAX]
+            if message["viaApp"] and message["user"] == user_id:
+                found[thread["id"]] = (thread, message["id"])
+        newest = sorted(found.values(), key=lambda row: -int(row[1]))[:MINE_MAX]
+        # 列表 30 秒一刷，比搜索结果新
+        return [{**self.posts.get(t["id"], t), "followed": message_id != t["id"]} for t, message_id in newest]
+
+    def follow(self, who: Viewer, thread: dict, message_id: str):
+        """刚发出的帖子和「我也有相同问题」，Discord 要过一两分钟才搜得到，先记在内存里。"""
+        known = [row for row in self.recent.peek(who.user_id) or [] if row[0]["id"] != thread["id"]]
+        self.recent.put(who.user_id, [({**thread, "lastMessageId": message_id}, message_id), *known][:MINE_MAX])
 
     # ---------- 图片 ----------
 

@@ -3,20 +3,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import discordRules from '../../docs/sully-11-discord.md?raw';
 import { createFeedback, fetchSimilarFeedback, type FeedbackPost } from '../../utils/community/forum';
 import { trackFeedbackDeflected } from '../../utils/community/analytics';
-import { buildFeedbackLog, composeFeedback, describeEnvironment, describeModel, REPRODUCE_OPTIONS, type FeedbackDraft } from '../../utils/community/draft';
+import { buildFeedbackLog, composeFeedback, REPRODUCE_OPTIONS, type FeedbackDraft } from '../../utils/community/draft';
 import { FEEDBACK_RULES_KEY, hasRead, markRead, trackOwnFeedback } from '../../utils/community/seen';
 import { countCharacters } from '../../utils/community/upload';
-import { useOS } from '../../context/OSContext';
 import { useOSStatus } from '../../context/osStatus';
 import { formatBytes } from '../../utils/format';
 import { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import SegmentedControl from '../os/SegmentedControl';
 import Switch from '../os/Switch';
 import { CALLOUT_WARNING_CLASS, CARD_CLASS, FIELD_CLASS, FIELD_LABEL_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS, SECTION_HEADING_CLASS } from '../os/fieldStyles';
-import { COMMUNITY_BOTTOM_STYLE } from './CommunityIdentity';
 import DiscordText from './DiscordText';
 import { FeedbackRows } from './FeedbackList';
-import { FeedbackHeader, SendFailure, useLeaveGuard, useSend, type FeedbackContext } from './feedbackPage';
+import { FeedbackFooter, FeedbackHeader, SendFailure, useLeaveGuard, useSend, type FeedbackContext } from './feedbackPage';
+import { useEnvironmentInfo } from './useEnvironmentInfo';
 import { useUploadImages } from './useUploadImages';
 
 const SIMILAR_DELAY_MS = 700;
@@ -26,17 +25,12 @@ const SIMILAR_MIN_LENGTH = 2;
 export const FEEDBACK_RULE_SECTIONS = ['怎么反馈问题', '禁言、封禁与申诉', '高消耗反馈与冷却期'];
 export const feedbackRules = (): string => discordRules.split(/^## /m).slice(1).filter((section) => FEEDBACK_RULE_SECTIONS.some((title) => section.startsWith(title))).map((section) => `## ${section.trim()}`).join('\n\n');
 
-const Footer: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="sully-side-bleed shrink-0 border-t border-slate-100 bg-white p-4 short:py-2 short-kb:hidden" style={COMMUNITY_BOTTOM_STYLE}>{children}</div>;
-
 const REQUIRED = { title: '标题', steps: '操作步骤', expected: '预期结果', actual: '实际结果', reproduce: '能否复现' } as const;
 type RequiredField = keyof typeof REQUIRED;
 
 const FormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: FeedbackPost) => void }> = ({ ctx, onPublished }) => {
   const { limits, canAttach, today } = ctx.overview;
   const [initial] = useState<FeedbackDraft>(() => ({ title: '', steps: '', expected: '', actual: '', reproduce: '', extra: '' }));
-  const [environment, setEnvironment] = useState('');
-  const model = useOS().apiConfig.model.trim();
-  const [withModel, setWithModel] = useState(true);
   const [draft, setDraft] = useState(initial);
   const [checked, setChecked] = useState(false);
   const [similar, setSimilar] = useState<FeedbackPost[]>([]);
@@ -44,6 +38,7 @@ const FormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: FeedbackPos
   const [logError, setLogError] = useState(false);
   const systemLogs = useOSStatus((status) => status.systemLogs);
   const send = useSend('create', ctx);
+  const environment = useEnvironmentInfo(send.reset);
   const { images, field, reading } = useUploadImages({ label: '截图', max: limits.images, maxBytes: limits.imageBytes, size: 'h-20 w-20', onEdit: send.reset });
   const viewedSimilar = useRef(false);
   const published = useRef(false);
@@ -51,8 +46,6 @@ const FormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: FeedbackPos
   const update = (change: Partial<FeedbackDraft>) => { send.reset(); setDraft((now) => ({ ...now, ...change })); };
   useLeaveGuard(ctx, send, images.length > 0 || (Object.keys(initial) as (keyof FeedbackDraft)[]).some((key) => draft[key].trim() !== initial[key].trim()));
   useEffect(() => () => { if (viewedSimilar.current && !published.current) trackFeedbackDeflected(); }, []);
-
-  useEffect(() => { let alive = true; void describeEnvironment().then((text) => { if (alive) setEnvironment(text); }); return () => { alive = false; }; }, []);
 
   const title = draft.title.trim();
   useEffect(() => {
@@ -67,8 +60,7 @@ const FormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: FeedbackPos
     return () => { clearTimeout(timer); controller.abort(); };
   }, [title, ctx.credential]);
 
-  const attached = environment && withModel && model ? `${environment}\n${describeModel(model)}` : environment;
-  const content = useMemo(() => composeFeedback(draft, attached), [draft, attached]);
+  const content = useMemo(() => composeFeedback(draft, environment.text), [draft, environment.text]);
   const length = countCharacters(content);
   const tooLong = length > limits.content;
   const titleTooLong = countCharacters(title) > limits.title;
@@ -82,7 +74,7 @@ const FormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: FeedbackPos
 
   const publish = () => {
     setChecked(true);
-    if (missing.length || tooLong || titleTooLong || quotaFull || reading || !environment) return;
+    if (missing.length || tooLong || titleTooLong || quotaFull || reading || !environment.text) return;
     const blobs = images.map((image) => image.blob);
     void send.start([title, content, logText?.text, ...blobs], async (requestId) => {
       const post = await createFeedback(ctx.credential, { requestId, title, content }, blobs, logText ? new Blob([logText.text], { type: 'application/json' }) : undefined);
@@ -141,15 +133,7 @@ const FormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: FeedbackPos
           </section>
         ) : <p className="px-1 text-xs text-slate-500">当前身份不能附加图片和日志。</p>}
         <section className={`${CARD_CLASS} py-4`}>
-          <h2 className={SECTION_HEADING_CLASS}>调试信息</h2>
-          <p className={ROW_SUB_CLASS}>以下信息将随反馈一并发布。</p>
-          <div className="my-3 rounded-2xl bg-slate-50 px-3 py-2.5"><DiscordText text={attached} /></div>
-          {model && (
-            <div className={`${ROW_CLASS} !border-t`}>
-              <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>附带对话模型名称</span><span className={ROW_SUB_CLASS}>与模型无关的问题可以关闭</span></span>
-              <Switch checked={withModel} disabled={send.sending} aria-label="附带对话模型名称" onChange={(on) => { send.reset(); setWithModel(on); }} />
-            </div>
-          )}
+          {environment.field(send.sending)}
           {canAttach && <>
             <div className={`${ROW_CLASS} !border-t`}>
               <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>附带报错日志</span>{systemLogs.length === 0 && !logText && <span className={ROW_SUB_CLASS}>暂无报错日志</span>}</span>
@@ -166,17 +150,17 @@ const FormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: FeedbackPos
           </>}
         </section>
       </div>
-      <Footer>
+      <FeedbackFooter>
         {send.state.phase === 'failed' ? (
           <SendFailure error={send.state.error} hint="新发布的反馈可能需要 1 至 2 分钟才会显示。" onRetry={publish} onView={() => ctx.open({ kind: 'mine' })} />
         ) : (
           <>
             {problem && <p role="alert" className="mb-2 text-center text-xs font-bold text-red-600">{problem}</p>}
             <p className="mb-2.5 text-xs leading-[18px] text-slate-500 short:mb-1.5">发布后将同步至官方 Discord 社区，以你的社区昵称和头像显示，社区成员均可查看。</p>
-            <button type="button" onClick={publish} disabled={send.sending || reading || !environment || tooLong || titleTooLong || quotaFull} className={`${MODAL_PRIMARY_BUTTON_CLASS} short:min-h-[40px]`}>{send.sending ? '正在发布…' : '发布到 Discord'}</button>
+            <button type="button" onClick={publish} disabled={send.sending || reading || !environment.text || tooLong || titleTooLong || quotaFull} className={`${MODAL_PRIMARY_BUTTON_CLASS} short:min-h-[40px]`}>{send.sending ? '正在发布…' : '发布到 Discord'}</button>
           </>
         )}
-      </Footer>
+      </FeedbackFooter>
     </>
   );
 };
@@ -189,9 +173,9 @@ const FeedbackFormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: Fee
     <>
       <FeedbackHeader title="社区反馈规则" onBack={() => props.ctx.back()} />
       <div className="min-h-0 flex-1 overflow-y-auto p-4"><section className={`${CARD_CLASS} py-4`}><DiscordText text={feedbackRules()} /></section></div>
-      <Footer>
+      <FeedbackFooter>
         <button type="button" className={MODAL_PRIMARY_BUTTON_CLASS} onClick={() => { markRead(FEEDBACK_RULES_KEY); setRead(true); }}>已阅读，继续</button>
-      </Footer>
+      </FeedbackFooter>
     </>
   );
 };

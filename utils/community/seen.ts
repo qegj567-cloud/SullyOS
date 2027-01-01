@@ -27,7 +27,7 @@ export interface FeedbackSeen { owner: string; checkedAt: number; posts: Readonl
 
 /** Discord 编号有 17 到 20 位，转成 Number 会丢精度。编号不带前导零，先比位数再按字典序比就是数值大小。 */
 export const compareIds = (a: string, b: string): number => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
-/** 编号的高位是发帖时间，从 2015 年起算的毫秒数。设备时间不准时按不是刚发的处理，下次打开「我的反馈」会补回来。 */
+/** 编号的高位是发送时间，从 2015 年起算的毫秒数。设备时间不准时按不是刚发的处理，下次打开「我的反馈」会补回来。 */
 const justPosted = (id: string): boolean => Math.abs(Date.now() - (Number(BigInt(id) >> BigInt(22)) + 1_420_070_400_000)) < JUST_POSTED_MS;
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value);
 
@@ -58,7 +58,7 @@ function load(): FeedbackSeen {
 export const readFeedbackSeen = (): FeedbackSeen => snapshot ??= load();
 
 function save(posts: Record<string, FeedbackSeenPost>, checkedAt = readFeedbackSeen().checkedAt) {
-  const kept = Object.entries(posts).sort(([a], [b]) => compareIds(b, a)).slice(0, MAX_POSTS);
+  const kept = Object.entries(posts).sort(([, a], [, b]) => compareIds(b.seen, a.seen)).slice(0, MAX_POSTS);
   snapshot = { owner: readFeedbackSeen().owner, checkedAt, posts: Object.fromEntries(kept) };
   try { localStorage.setItem(FEEDBACK_SEEN_KEY, JSON.stringify(snapshot)); } catch (error) {
     console.warn('[community] 反馈的已读记录没存下，只在这次打开期间有效', error);
@@ -81,18 +81,18 @@ export function claimFeedbackSeen(credential: string): void {
   snapshot = { ...EMPTY, owner };
 }
 
-/** 刚发出的反馈：首楼是自己写的，算看过。 */
+/** 刚发出的反馈，或刚点过「我也有相同问题」的帖子：到自己这一条为止算看过。 */
 export function trackOwnFeedback(postId: string, lastMessageId: string): void {
   save({ ...readFeedbackSeen().posts, [postId]: { seen: lastMessageId, unread: 0 } });
 }
 
 /**
  * 打开「我的反馈」：名单以后端为准，已经在记录里的保留进度，新出现的按看过处理。
- * 名单里没有的是被删掉了，除非刚发出来、还搜不到。
+ * 名单里没有的是被删掉了，除非刚发出来、还搜不到。看「看到哪一条」的时间：点「我也有相同问题」的帖子可能很旧，那时看到的是自己刚发的。
  */
 export function syncOwnFeedback(mine: readonly { id: string; lastMessageId: string }[]): void {
   const { posts } = readFeedbackSeen();
-  const next = Object.fromEntries(Object.entries(posts).filter(([id]) => justPosted(id)));
+  const next = Object.fromEntries(Object.entries(posts).filter(([, post]) => justPosted(post.seen)));
   for (const post of mine) next[post.id] = posts[post.id] ?? { seen: post.lastMessageId, unread: 0 };
   if (Object.keys(next).length || Object.keys(posts).length) save(next);
 }

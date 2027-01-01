@@ -56,6 +56,16 @@ describe('推进', () => {
     expect(Object.keys(seen.readFeedbackSeen().posts).sort()).toEqual([justPosted, '20'].sort());
   });
 
+  it('刚在很旧的帖子里点过「我也有相同问题」：还没进名单时留着，超过 25 个时也不因为帖子旧被去掉', async () => {
+    const seen = await load();
+    const [old, reply] = [idAt(Date.now() - 400 * 86_400_000), idAt(Date.now() - 60_000)];
+    seen.trackOwnFeedback(old, reply);
+    seen.syncOwnFeedback([]);
+    expect(seen.readFeedbackSeen().posts).toEqual({ [old]: { seen: reply, unread: 0 } });
+    for (let i = 1; i <= 30; i++) { const id = idAt(Date.now() - i * 86_400_000); seen.trackOwnFeedback(id, id); }
+    expect(Object.keys(seen.readFeedbackSeen().posts)).toContain(old);
+  });
+
   it('最新（或唯一）的反馈被删掉：打开「我的反馈」后记录和红点都没了', async () => {
     const gone = idAt(Date.now() - 11 * 60_000);
     const seen = await load({ checkedAt: 0, posts: { [gone]: { seen: gone, unread: 2 }, 20: { seen: '21', unread: 0 } } });

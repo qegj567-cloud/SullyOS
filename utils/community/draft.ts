@@ -8,14 +8,18 @@ import { stringifySystemLogsExport } from '../networkRequestSource';
 export const REPRODUCE_OPTIONS = ['必然', '偶尔', '仅一次'] as const;
 export interface FeedbackDraft { title: string; steps: string; expected: string; actual: string; reproduce: typeof REPRODUCE_OPTIONS[number] | ''; extra: string }
 
-/** 拼成发到论坛的正文，没填的不写。小标题用二级标题：三级标题在 Discord 里和正文一样大，看不出层级。标题自带间距，段落之间不空行。 */
-export function composeFeedback(draft: FeedbackDraft, environment: string): string {
-  const sections: [string, string][] = [
-    ['操作步骤', draft.steps], ['预期结果', draft.expected], ['实际结果', draft.actual],
-    ['能否复现', draft.reproduce], ['补充说明', draft.extra], ['环境信息', environment],
-  ];
-  return sections.filter(([, value]) => value.trim()).map(([label, value]) => `## ${label}\n${value.trim()}`).join('\n');
-}
+/** 没填的不写。小标题用二级标题：三级标题在 Discord 里和正文一样大，看不出层级。标题自带间距，段落之间不空行。 */
+const compose = (sections: [string, string][]): string => sections.filter(([, value]) => value.trim()).map(([label, value]) => `## ${label}\n${value.trim()}`).join('\n');
+/** 拼成发到论坛的正文。 */
+export const composeFeedback = (draft: FeedbackDraft, environment: string): string => compose([
+  ['操作步骤', draft.steps], ['预期结果', draft.expected], ['实际结果', draft.actual],
+  ['能否复现', draft.reproduce], ['补充说明', draft.extra], ['环境信息', environment],
+]);
+
+export const SAME_PROBLEM = '我也有相同问题';
+/** 「我也有相同问题」的回帖。留言可以不填，标题照写。 */
+export const composeSameProblem = (note: string, environment: string): string =>
+  [`## ${SAME_PROBLEM}`, note.trim(), compose([['环境信息', environment]])].filter(Boolean).join('\n');
 
 /** Chromium 提供的真实安卓版本和机型；UA 里这两样被固定成 Android 10 和 K。 */
 interface AndroidDetails { version: string; model: string }
