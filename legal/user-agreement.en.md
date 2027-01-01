@@ -1,6 +1,6 @@
 # User Agreement
 
-Last updated: December 28, 2026
+Last updated: January 1, 2027
 
 This document is an English translation of the Chinese-language User Agreement (用户协议). In the event of any discrepancy between the two versions, the Chinese version prevails to the extent permitted by applicable law.
 
