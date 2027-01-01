@@ -43,6 +43,8 @@ export const LOCAL_SECRET_KEYS: Readonly<Record<string, SecretRule>> = {
     push_vapid_v1: /^vapidPrivateKey$/,
     // 自定义 App 的联网代理：{ url, key }
     sullyos_custom_app_proxy_v1: /^key$/,
+    // Latch 的密钥能锁定和解锁手机；同一项里的预设名是缓存，没有密钥时用不上，整份去掉
+    sullyos_latch_v1: 'whole',
     'aetheros.mcp.servers': /^(?:token|proxyKey|customHeaders\.value)$/,
     sully_music_cfg_v1: /^cookie$/,
     [USER_LOCATION_STORAGE_KEY]: /^(?:amapKey|geoapifyKey)$/,
@@ -278,7 +280,7 @@ function fill(value: unknown, { secrets, addresses }: SavedSecrets, onRefused: (
 /** 提示里给用户看的设置类别，其余的都是模型接口。 */
 const LABELS: Readonly<Record<string, string>> = {
     'qqBridge:token': 'QQ 桥接', vr_po_admin_token: '邮局', 'aetheros.mcp.servers': 'MCP 服务器', os_realtime_config: '实时感知', os_remote_vector_config: '远端记忆库',
-    os_cloud_backup_config: '云端备份', sully_music_cfg_v1: '音乐代理', sullyos_custom_app_proxy_v1: '自定义 App 联网代理',
+    sullyos_latch_v1: 'Latch', os_cloud_backup_config: '云端备份', sully_music_cfg_v1: '音乐代理', sullyos_custom_app_proxy_v1: '自定义 App 联网代理',
 };
 const labelOf = (key: string) => LABELS[key] ?? '模型接口';
 

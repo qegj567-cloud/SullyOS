@@ -48,7 +48,7 @@ Live2D 触摸校准按角色及模型保存于 `videoAvatar` 或 `videoAvatarWar
 
 行动选择开关 `dateActionChoicesEnabled` 同样归属当前角色，缺省关闭，随文字／整合／云备份、独立用户迁入及角色配置继承保存，角色卡分享剥离。模型建议保存在对应消息的 `metadata.dateActionChoices`，随消息备份与迁入，继承角色不带消息。建议不拼入正文、记忆或聊天上下文；只有用户手动发送的草稿进入实际对话。媒体补图不改开关和建议，不新增表或本地设置键。
 
-应用内锁（[`app-lock.md`](./app-lock.md)）的角色开关 `appLockEnabled`、`appLockProactive` 存在角色上，随文字／整合／云备份、独立用户迁入保存，角色卡分享剥离。可锁名单 `os_app_lock_settings_v1` 按用户空间保存，随个人／全部用户的文字和整合备份、云备份及独立用户迁入（含旧版单用户包的 `appLockSettings` 字段）；媒体补图不改它，旧文件没有这一项时多用户恢复后名单为空、单用户恢复保留本机名单。当前的锁 `os_app_locks_v1` 也按用户空间保存，但属于设备状态，不进任何备份，恢复时保留本机正在生效的锁。不新增表。
+应用内锁（[`app-lock.md`](./app-lock.md)）的角色开关 `appLockEnabled`、`appLockProactive` 存在角色上，随文字／整合／云备份、独立用户迁入保存，角色卡分享剥离。可锁名单 `os_app_lock_settings_v1` 按用户空间保存，随个人／全部用户的文字和整合备份、云备份及独立用户迁入（含旧版单用户包的 `appLockSettings` 字段）；媒体补图不改它，旧文件没有这一项时多用户恢复后名单为空、单用户恢复保留本机名单。当前的锁 `os_app_locks_v1` 也按用户空间保存，但属于设备状态，不进任何备份，恢复时保留本机正在生效的锁。不新增表。与 Latch 的连接 `sullyos_latch_v1`（密钥和缓存的预设名）各用户空间共用：一台手机一个连接，随备份带走，关掉「导出文件包含 API 密钥」时整份不带。手机锁的记录 `sullyos_phone_lock_v1` 同样共用，属于设备状态，不进任何备份；里面记着上锁的用户空间和角色编号，每个空间都能看到和解除它，连带锁上的 App 和角色的系统提示只归那个空间。
 
 角色主动来电与见面邀请（[`character-invites.md`](./character-invites.md)）的角色设置 `proactiveCall`、`meetInviteEnabled` 存在角色上，随文字／整合／云备份、独立用户迁入保存，角色卡分享剥离。总开关在通话偏好 `sully-call-preferences-v1` 里，按用户空间保存。
 

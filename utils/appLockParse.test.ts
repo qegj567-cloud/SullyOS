@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { APP_LOCK_MAX_MINUTES, extractAppLockDirectives, formatAppLockTag, type AppLockDirective } from './appLockParse';
+import { APP_LOCK_MAX_MINUTES, extractAppLockDirectives } from './appLockParse';
 
 describe('extractAppLockDirectives', () => {
     it('认规范写法并从正文剥掉标签', () => {
@@ -61,7 +61,8 @@ describe('extractAppLockDirectives', () => {
         ['分钟为 0', '[[ACTION:LOCK | app | 彼方 | 0]]'],
         ['分钟为负', '[[ACTION:LOCK | app | 彼方 | -5]]'],
         ['分钟不是数', '[[ACTION:LOCK | app | 彼方 | 很久]]'],
-        ['类型不认识', '[[ACTION:LOCK | phone | 彼方 | 45]]'],
+        ['类型不认识', '[[ACTION:LOCK | 平板 | 彼方 | 45]]'],
+        ['锁手机没写预设', '[[ACTION:LOCK | phone | 45]]'],
         ['目标为空', '[[ACTION:LOCK | app |  | 45]]'],
         ['解锁只带类型', '[[ACTION:UNLOCK | app]]'],
     ])('参数残缺算 malformed，照样剥掉：%s', (_, tag) => {
@@ -69,6 +70,21 @@ describe('extractAppLockDirectives', () => {
         expect(r.directives).toEqual([]);
         expect(r.malformedCount).toBe(1);
         expect(r.cleanedText).toBe('嗯。');
+    });
+
+    it.each(['phone', '手机', '真机'])('锁手机的类型写 %s 都认，解锁不用写目标', (word) => {
+        expect(extractAppLockDirectives(`[[ACTION:LOCK | ${word} | 学习 | 45 | 写作业]]`).directives)
+            .toEqual([{ op: 'lock', kind: 'phone', target: '学习', minutes: 45, note: '写作业' }]);
+        for (const tag of [`[[ACTION:UNLOCK | ${word}]]`, `[[ACTION:UNLOCK | ${word} | 学习]]`]) {
+            expect(extractAppLockDirectives(tag).directives).toEqual([{ op: 'unlock', kind: 'phone' }]);
+        }
+        // 单层括号、没有前缀时要有竖线才算，其余的多半是叙述，不能拿来解开手机
+        for (const tag of [`[UNLOCK | ${word}]`, `【解锁 | ${word}】`, `【解锁｜${word}】`]) {
+            expect(extractAppLockDirectives(`好啦\n${tag}`), tag).toEqual({ cleanedText: '好啦', directives: [{ op: 'unlock', kind: 'phone' }], malformedCount: 0 });
+        }
+        for (const text of [`【解锁：${word}】`, `【解锁 ${word}】新成就`, `【解锁${word}】`, `他【解锁】了${word}`, `[unlock ${word}] 完成`]) {
+            expect(extractAppLockDirectives(text), text).toEqual({ cleanedText: text, directives: [], malformedCount: 0 });
+        }
     });
 
     it('叙述里的「上锁」「解除」不当指令，正文原样保留', () => {
@@ -81,34 +97,14 @@ describe('extractAppLockDirectives', () => {
         expect(extractAppLockDirectives(text).cleanedText).toBe(text);
     });
 
+    it('留言里多写的竖线换成斜杠，不丢字', () => {
+        expect(extractAppLockDirectives('[[ACTION:LOCK | app | 彼方 | 45 | 睡觉 | 明天见]]').directives)
+            .toEqual([{ op: 'lock', kind: 'app', target: '彼方', minutes: 45, note: '睡觉/明天见' }]);
+    });
+
     it('零依赖：浏览器和 Worker 共用，不许有任何 import', () => {
         const source = readFileSync(new URL('./appLockParse.ts', import.meta.url), 'utf8');
         expect(source).not.toMatch(/^\s*import\s/m);
-    });
-});
-
-describe('formatAppLockTag 往返', () => {
-    const roundTrip = (d: AppLockDirective) => extractAppLockDirectives(formatAppLockTag(d)).directives;
-
-    it.each<AppLockDirective>([
-        { op: 'lock', kind: 'app', target: '彼方', minutes: 45, note: '去睡觉' },
-        { op: 'lock', kind: 'chat', target: '自己', minutes: 30 },
-        { op: 'unlock', kind: 'chat', target: '小明' },
-        { op: 'unlock' },
-    ])('规范指令拼回再解析不变 %#', d => {
-        expect(roundTrip(d)).toEqual([d]);
-    });
-
-    it('留言和目标里带 | ] 时，解析 → 拼回 → 再解析结果一致', () => {
-        const first = extractAppLockDirectives('[[ACTION:LOCK | app | 彼方 | 45 | 睡觉 | 明天见]]').directives;
-        expect(first).toEqual([{ op: 'lock', kind: 'app', target: '彼方', minutes: 45, note: '睡觉/明天见' }]);
-        expect(roundTrip(first[0])).toEqual(first);
-
-        // 云端下发的指令不一定出自本解析器，拼回时也要洗掉分隔符和括号。
-        const raw: AppLockDirective = { op: 'lock', kind: 'app', target: '彼]方', minutes: 45, note: 'a|b]]c' };
-        const once = roundTrip(raw);
-        expect(once).toEqual([{ op: 'lock', kind: 'app', target: '彼方', minutes: 45, note: 'a/bc' }]);
-        expect(roundTrip(once[0])).toEqual(once);
     });
 });
 

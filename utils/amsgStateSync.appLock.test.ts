@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./activeMsgClient', () => ({
-  ActiveMsgClient: { syncCharFirePacks: vi.fn().mockResolvedValue(undefined) },
+  ActiveMsgClient: { syncCharFirePacks: vi.fn().mockResolvedValue(undefined), syncToolConfig: vi.fn().mockResolvedValue(undefined) },
   isLlmCredentialsReady: vi.fn().mockResolvedValue(false),
   owesInstantChatReply: () => false,
 }));
@@ -37,6 +37,39 @@ describe('应用内锁变化 → 云端快照打脏', () => {
     window.dispatchEvent(new Event(APP_LOCKS_CHANGED_EVENT));
     await vi.waitFor(() => expect(localStorage.getItem(AMSG2_PENDING_SYNC_LS_KEY)).toContain('char-lock'));
     expect(localStorage.getItem(AMSG2_PENDING_SYNC_LS_KEY)).not.toContain('char-plain');
+    vi.unstubAllGlobals();
+  });
+
+  it('连接、断开 Latch 时重传工具配置并打脏；只有预设变了时不重传工具配置', async () => {
+    vi.resetModules();
+    vi.stubGlobal('window', new EventTarget());
+    localStorage.clear();
+    const { DB } = await import('./db');
+    vi.spyOn(DB, 'getAllCharacters').mockResolvedValue([withAiTask('char-latch', { appLockEnabled: true })] as any);
+    vi.spyOn(DB, 'getUserProfile').mockResolvedValue({ name: '小明' } as any);
+    vi.spyOn(DB, 'getGroups').mockResolvedValue([]);
+    const { AMSG2_PENDING_SYNC_LS_KEY } = await import('./amsgStateSync');
+    const { ActiveMsgStore } = await import('./activeMsgStore');
+    vi.spyOn(ActiveMsgStore, 'getGlobalConfig').mockResolvedValue({ enabled: true, workerUrl: 'https://worker.example', initializedAt: 1 } as any);
+    const { ActiveMsgClient } = await import('./activeMsgClient');
+    const upload = vi.mocked(ActiveMsgClient.syncToolConfig);
+    const { connectLatch, disconnectLatch, refreshLatchPresets } = await import('./latchConnection');
+    const { installFakeLatch } = await import('../test/fixtures/fakeLatch');
+    const latch = installFakeLatch();
+
+    upload.mockClear();
+    await connectLatch('latch-key');
+    await vi.waitFor(() => expect(localStorage.getItem(AMSG2_PENDING_SYNC_LS_KEY)).toContain('char-latch'));
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+
+    localStorage.removeItem(AMSG2_PENDING_SYNC_LS_KEY);
+    latch.presets.pop();
+    await refreshLatchPresets();
+    await vi.waitFor(() => expect(localStorage.getItem(AMSG2_PENDING_SYNC_LS_KEY)).toContain('char-latch'));
+    expect(upload).toHaveBeenCalledTimes(1);
+
+    disconnectLatch();
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
     vi.unstubAllGlobals();
   });
 

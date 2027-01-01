@@ -4,6 +4,7 @@ import { diagnosticRunId } from './amsgReproduction';
 import { subscribePageForeground } from './pageForeground';
 import { listUserSpaces } from './userSpaces';
 import { recordDiagnosticInbox } from './amsgReproductionStore';
+import { syncPhoneLock } from './appLockActions';
 import { createReplyRun, isReplyStopped, withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
 import { notifyPetChatReply } from './desktopPet/chatActivity';
 import { loadCharacterContextMessages } from './chatContextRange';
@@ -16,6 +17,7 @@ import { ActiveMsgClient, storedEmotionMaxTokens, type AmsgOutboxEntry, type Rem
 import { isAmsg2GloballyEnabled, isAmsg2WorkerActive, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { AMSG_CHAT_FAIL_KEY, amsgStateNamespace, parseChatFailRecord } from './amsgFirePack';
 import {
+  appLockActionsOf,
   applyAssistantPostProcessing,
   type PostProcessDirective,
   type XhsCaches,
@@ -1052,6 +1054,17 @@ function extractDirectives(message: ActiveMsg2InboxMessage): PostProcessDirectiv
   return raw.filter((d) => d && typeof d === 'object' && typeof (d as any).type === 'string');
 }
 
+/**
+ * 一趟收件处理完之后，里面有 Worker 已经在真机上执行过的锁时核对一次：不管消息处理成没成，
+ * 手机锁都以 Latch 的状态为准（docs/app-lock.md「同步」）。不再处理的那几条（用户停止、角色已删）先把它们锁上的解开。
+ */
+const syncPhoneLockAfterInbox = (messages: ActiveMsg2InboxMessage[], discarded: Set<ActiveMsg2InboxMessage>): void => {
+  const executed = (message: ActiveMsg2InboxMessage) => appLockActionsOf(extractDirectives(message)).filter((action) => action.phone);
+  if (!messages.some((message) => executed(message).length > 0)) return;
+  void syncPhoneLock(messages
+    .filter((message) => discarded.has(message) || isReplyStopped(message.taskUuid)).flatMap(executed));
+};
+
 function getInstantSessionId(message: ActiveMsg2InboxMessage): string | undefined {
   return (message.metadata as any)?.sessionId;
 }
@@ -1677,6 +1690,8 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
   for (const id of batchCharIds) inFlightInboxCharacters.set(id, (inFlightInboxCharacters.get(id) ?? 0) + 1);
   // 这一趟真正落进聊天流的那几条（见 flushInboxToChat 的返回值说明）。
   const landedMessageIds: string[] = [];
+  /** 不再处理的：处理到一半被用户停止，或角色已经删除。 */
+  const discardedMessages = new Set<ActiveMsg2InboxMessage>();
   // 这一趟里末段落定的即时对话，收尾时核对要不要补扫（见 sweepSettledInstantRound）。
   const settledRounds: SettledInstantRound[] = [];
   activeMsgTrace('runtime-flush-start', { count: pendingMessages.length, trigger });
@@ -1894,6 +1909,7 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
           if (action === 'orphan') {
             // 角色都不在了，这条消息没有落点，提醒用户也没有意义。真正该处理的是远端那条
             // 还在到点跑的任务——不取消掉它，以后每到点都会再推一条（而且每次真烧一轮 LLM）。
+            discardedMessages.add(message);
             log.warn('inbox message 的角色已不存在，丢弃并清理远端孤儿任务', { messageId: message.messageId, charId: message.charId });
             await replyStep(async () => cancelOrphanedRemoteTasks(message.charId));
             continue;
@@ -2065,11 +2081,13 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
       try { await replyRun?.settle(); }
       catch (error) { log.error('停止回复的本地收尾失败', { messageId: message.messageId, error }); }
       if (replyRun?.signal.aborted) {
+        discardedMessages.add(message);
         window.dispatchEvent(new CustomEvent('active-msg-progress', { detail: { charId: message.charId } }));
       }
     }
   }
   } finally {
+    syncPhoneLockAfterInbox(pendingMessages, discardedMessages);
     for (const id of batchCharIds) {
       const remaining = (inFlightInboxCharacters.get(id) ?? 1) - 1;
       if (remaining > 0) inFlightInboxCharacters.set(id, remaining);
@@ -2659,6 +2677,13 @@ export const catchUpMissedPushes = async (
   return entries === null ? 'failed' : 'drained';
 };
 
+/** 上线补收，再和 Latch 核对手机锁。没开主动消息、没到补收间隔时补收立刻返回，等于直接核对。 */
+const catchUpThenSyncPhoneLock = async (trigger: 'startup' | 'foreground'): Promise<void> => {
+  await catchUpMissedPushes(trigger);
+  await outboxDrainInFlight?.done; // 被节流挡下时，别处发起的那一趟可能还没落库
+  await syncPhoneLock();
+};
+
 /**
  * 用户在设置面板上手动点的补收，不受自动补收的节流限制。
  * 首次与后续、手动与自动都恢复服务端仍保留的正文，并按完整本地历史去重。
@@ -2714,13 +2739,14 @@ const INSTANT_STATUS_CHECK_MAX_FAILURES = 5;
  *  - 上线补收：后台期间丢掉的推送去账本上捞回来。**不管有没有在等回复**——定时主动
  *    消息丢了的话客户端没有任何本地状态知道它来过（见 catchUpMissedPushes）。自带节流。
  *  - 即时对话点名：欠着回复就立刻点一次，不用再等满 60 秒。后台不排下一跳，周期从这里接上。
+ *  - 手机锁同步：排在收件和补收之后，角色在云端改了时长、解了锁的，先由那条消息自己说。
  *  - 待写日记：写 Notion/飞书的 fetch 后台会被冻结打断，回前台补打。
  */
 export const handlePageBecameVisible = (): void => {
   notePageBecameVisible();
   void (async () => {
     await flushInboxToChat('回到前台');
-    void catchUpMissedPushes('foreground');
+    void catchUpThenSyncPhoneLock('foreground');
     void runInstantChatStatusCheck();
     void drainPendingDiaries(loadRealtimeConfigFromLocalStorage(), (charId) => {
       window.dispatchEvent(new CustomEvent('active-msg-progress', { detail: { charId } }));
@@ -3181,7 +3207,7 @@ export const ActiveMsgRuntime = {
     // 上次不在线时丢掉的推送去账本上捞回来。**这一趟无条件跑**：定时主动消息的推送
     // 丢了之后，本地不会留下任何「有条消息没到」的痕迹，账本是唯一的线索来源
     // （见 catchUpMissedPushes）。没配 Worker 的用户在里面就返回了，不打网络。
-    void catchUpMissedPushes('startup');
+    void catchUpThenSyncPhoneLock('startup');
     // 顺手把后端更新一下（构建换了、或离上次够久才真的发）：版本对不上就直接更新，跟用户
     // 点「更新 Worker」一样；对得上就敲一下让它按指纹自查。前端刚更新往往意味着后端也该更新，
     // 不必干等它 cron 上那几个小时。没配 Worker 的用户在里面就返回了。

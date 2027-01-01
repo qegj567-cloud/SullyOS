@@ -180,11 +180,13 @@ export const DATA_TAGS: Record<string, { describe: string; line: () => string }>
 // 判据全部取自 utils/appLockPrompt.ts buildAppLockTeaching 的教学句，不取标签名（理由同 taughtBy）。
 const LOCK_TAUGHT = '解开你设下的全部锁：';
 const LOCK_CHAT_TAUGHT = '锁聊天窗口时目标写联系人的名字';
+const LOCK_PHONE_TAUGHT = '锁手机时，白名单以外的 App 和网站全都打不开';
 const LOCK_APP_LIST = /能锁的 App 只有这些：([^、。\n]+)/;
 // 没写标签时说清缺的是哪一样：测试的人看到这句就知道该去开哪个开关。
 const LOCK_NOT_TAUGHT = '这轮提示词没教应用锁的写法，假模型不写锁标签。（角色资料页的「应用锁」没开，或者设置 › 应用锁里什么都没勾）';
 const LOCK_NO_APP = '这轮提示词里没有可锁的 App，假模型不写锁标签。（设置 › 应用锁里没有勾选 App）';
 const LOCK_NO_CHAT = '这轮提示词没教锁聊天窗口，假模型不写锁标签。（设置 › 应用锁里的「联系人聊天窗口」没开）';
+const LOCK_NO_PHONE = '这轮提示词没教锁手机，假模型不写锁标签。（设置 › 应用锁里没有连接 Latch，或密钥已失效）';
 const lockNotTaught = (ctx: Ctx, missing: string) => ctx.requestText.includes(LOCK_TAUGHT) ? missing : LOCK_NOT_TAUGHT;
 
 /**
@@ -206,6 +208,13 @@ export const LOCK_TAGS: Record<string, { describe: string; line: (ctx: Ctx) => s
         line: ctx => ctx.requestText.includes(LOCK_CHAT_TAUGHT)
             ? '我先冷静两分钟，等会儿再聊。\n[[ACTION:LOCK | chat | 自己 | 2 | 假模型锁的窗口，两分钟后自动解开]]'
             : lockNotTaught(ctx, LOCK_NO_CHAT),
+    },
+    // 连接了 Latch 时会真的锁住手机，时长取最短的 1 分钟
+    'lock-phone': {
+        describe: '应用内锁：锁手机 1 分钟（需连接 Latch，会锁住真机）',
+        line: ctx => ctx.requestText.includes(LOCK_PHONE_TAUGHT)
+            ? '手机先放下，歇一分钟。\n[[ACTION:LOCK | phone | 默认 | 1 | 假模型锁的，一分钟后自动解开]]'
+            : lockNotTaught(ctx, LOCK_NO_PHONE),
     },
     unlock: {
         describe: '应用内锁：解开这个角色设下的全部锁',

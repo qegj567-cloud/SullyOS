@@ -82,6 +82,8 @@ export interface AmsgToolConfig extends AgenticToolRealtimeConfig {
   mcpServers?: McpFireServer[];
   /** 前台「原生 tools」开关：false = 中转拒 tools，worker 退到正文协议。缺省按 true。 */
   mcpUseNativeTools?: boolean;
+  /** Latch 的密钥，连接了才有。worker 用它替角色锁定手机（docs/app-lock.md「云端生成的回复」）。 */
+  latchKey?: string;
 }
 
 /**
@@ -133,6 +135,7 @@ export const buildToolPack = (char: CharacterProfile): AmsgToolPack => ({
 export const buildToolConfig = (
   realtimeConfig: RealtimeConfig | undefined,
   mcp?: { servers: McpFireServer[]; useNativeTools: boolean },
+  latchKey?: string,
 ): AmsgToolConfig => {
   const rc = realtimeConfig;
   const xhs = rc?.xhsMcpConfig;
@@ -174,6 +177,7 @@ export const buildToolConfig = (
       : {}),
     ...(mcp ? { mcpUseNativeTools: mcp.useNativeTools } : {}),
     ...(mcp?.servers.length ? { mcpServers: mcp.servers } : {}),
+    ...(latchKey ? { latchKey } : {}),
   };
 };
 

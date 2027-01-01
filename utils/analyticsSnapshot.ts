@@ -66,6 +66,7 @@ import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { appleHealthUsage } from './appleHealth';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
+import { activeLatch } from './latchConnection';
 import { loadCallPreferences } from './callPreferences';
 import { readDisabledApps } from './disabledApps';
 import { describeReasoningEffort } from './reasoningEffort';
@@ -679,15 +680,18 @@ const disabledAppsSuffix = (): string => {
 
 /**
  * 应用锁的配置漏斗。可锁名单和角色开关两边都有才锁得了东西，卡在哪一边要修的引导不同，所以不压成开 / 关。
+ * 连接着 Latch 时手机也算能锁的东西，另加固定后缀：快照没有余量再占一格。
  * 「可主动上锁」只算两个开关都开着的角色：主动开关在总开关关着时不起作用。
  */
 function appLockStage(characters: CharacterProfile[]): string {
     const settings = readAppLockSettings();
-    const listed = settings.apps.length > 0 || settings.chat;
+    const latch = activeLatch() !== null;
+    const listed = settings.apps.length > 0 || settings.chat || latch;
+    const suffix = latch ? '·Latch' : '';
     const enabled = characters.filter(c => c.appLockEnabled === true);
-    if (!enabled.length) return listed ? '有名单没开角色' : '没配';
+    if (!enabled.length) return listed ? `有名单没开角色${suffix}` : '没配';
     if (!listed) return '开了角色名单空';
-    return enabled.some(c => c.appLockProactive === true) ? '可主动上锁' : '仅应要求';
+    return `${enabled.some(c => c.appLockProactive === true) ? '可主动上锁' : '仅应要求'}${suffix}`;
 }
 
 /**

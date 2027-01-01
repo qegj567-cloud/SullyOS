@@ -704,6 +704,11 @@ export interface AmsgFirePack {
    */
   appLocks?: { label: string; until: number }[];
   /**
+   * 替这个角色锁手机时填给 Latch 的 reference，也靠它认出手机上的锁是不是这个角色的（utils/latch.ts）。
+   * 只有开了 appLockEnabled 的角色才带，没有就不替它锁、也不替它解。
+   */
+  phoneLockReference?: string;
+  /**
    * 即时对话用的对话消息（见 AmsgFirePackChat）。只有开了即时对话的角色才带，
    * 定时任务那条路不读它。标了 `amsgInstantChat` 的任务缺这一份 = 按失败处理，
    * 绝不退回主动消息模板去答聊天。
@@ -1291,6 +1296,7 @@ export const parseFirePack = (value: string): AmsgFirePack | null => {
         (l: unknown) => !!l && typeof (l as { label?: unknown }).label === 'string'
           && Number.isFinite((l as { until?: unknown }).until),
       ))) &&
+      ['undefined', 'string'].includes(typeof parsed.phoneLockReference) &&
       typeof parsed.selfScheduleEnabled === 'boolean'
     ) {
       return parsed as AmsgFirePack;

@@ -18,6 +18,7 @@ export const LEGAL_REVISION: { version: string; changes: string[] } = {
         '备份文件包含的密钥与凭据',
         '餐饮点单时发送的位置信息',
         '食品条码查询使用的第三方数据库',
+        '连接 Latch 锁定手机时发送的内容',
         ...(packageHas('communityFeedback') ? ['社区反馈的发布内容与处理方式'] : []),
         ...(IS_IOS_PACKAGE ? [] : ['安卓版随行桌宠使用的系统权限']),
     ],

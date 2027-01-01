@@ -483,9 +483,9 @@ async function sendWithThinkingFallback(url, body, send) {
   const response = await send();
   if (!REJECTED_STATUSES.has(response.status)) return response;
   const reason = await response.clone().text();
-  const request = MAY_BE_THINKING.test(reason) ? parseThinkingBody(url, body) : null;
-  if (!request) return response;
-  const { parsed, key } = request;
+  const request2 = MAY_BE_THINKING.test(reason) ? parseThinkingBody(url, body) : null;
+  if (!request2) return response;
+  const { parsed, key } = request2;
   console.warn("[\u601D\u8003\u53C2\u6570] \u63A5\u53E3\u4E0D\u63A5\u53D7\uFF0C\u53BB\u6389\u540E\u91CD\u53D1", {
     status: response.status,
     model: parsed.model,
@@ -574,7 +574,7 @@ function toAnthropicRequest(body) {
   if (system.length) system.at(-1).cache_control = { ...ephemeral };
   if (lastHistoryBlock && !["thinking", "redacted_thinking"].includes(lastHistoryBlock.type)) lastHistoryBlock.cache_control = { ...ephemeral };
   const thinking = body.thinking || body.extra_body?.thinking;
-  const request = {
+  const request2 = {
     model: body.model,
     max_tokens: body.max_tokens ?? body.max_completion_tokens ?? 8e3,
     messages,
@@ -584,27 +584,27 @@ function toAnthropicRequest(body) {
   };
   const adaptiveModel = isAdaptiveThinkingClaude(body.model);
   if (thinking && thinking.type !== "disabled") {
-    request.thinking = thinking.type === "enabled" && adaptiveModel ? { type: "adaptive" } : thinking;
-    if (request.thinking.type === "adaptive" && ["low", "medium", "high", "xhigh", "max"].includes(body.reasoning_effort)) {
-      request.output_config = { effort: body.reasoning_effort };
+    request2.thinking = thinking.type === "enabled" && adaptiveModel ? { type: "adaptive" } : thinking;
+    if (request2.thinking.type === "adaptive" && ["low", "medium", "high", "xhigh", "max"].includes(body.reasoning_effort)) {
+      request2.output_config = { effort: body.reasoning_effort };
     }
-  } else if (!modelRejectsSamplingParams(body.model) && typeof body.temperature === "number") request.temperature = Math.max(0, Math.min(1, body.temperature));
-  if (!request.thinking && !modelRejectsSamplingParams(body.model) && typeof body.top_p === "number") request.top_p = body.top_p;
-  const shownThinking = withThinkingSummary(request.thinking, body.model);
-  if (shownThinking && thinking?.type !== "disabled") request.thinking = shownThinking;
-  if (body.stop) request.stop_sequences = Array.isArray(body.stop) ? body.stop : [body.stop];
+  } else if (!modelRejectsSamplingParams(body.model) && typeof body.temperature === "number") request2.temperature = Math.max(0, Math.min(1, body.temperature));
+  if (!request2.thinking && !modelRejectsSamplingParams(body.model) && typeof body.top_p === "number") request2.top_p = body.top_p;
+  const shownThinking = withThinkingSummary(request2.thinking, body.model);
+  if (shownThinking && thinking?.type !== "disabled") request2.thinking = shownThinking;
+  if (body.stop) request2.stop_sequences = Array.isArray(body.stop) ? body.stop : [body.stop];
   if (body.tool_choice && tools.length) {
-    request.tool_choice = typeof body.tool_choice === "string" ? { type: body.tool_choice === "required" ? "any" : body.tool_choice } : { type: "tool", name: body.tool_choice.function?.name };
+    request2.tool_choice = typeof body.tool_choice === "string" ? { type: body.tool_choice === "required" ? "any" : body.tool_choice } : { type: "tool", name: body.tool_choice.function?.name };
   }
   if (tools.length && body.parallel_tool_calls === false) {
-    request.tool_choice = { ...request.tool_choice || { type: "auto" }, disable_parallel_tool_use: true };
+    request2.tool_choice = { ...request2.tool_choice || { type: "auto" }, disable_parallel_tool_use: true };
   }
   if (body.response_format?.type === "json_object") {
-    request.system = [...system, { type: "text", text: "Return a valid JSON value only, without Markdown fences." }];
+    request2.system = [...system, { type: "text", text: "Return a valid JSON value only, without Markdown fences." }];
   } else if (body.response_format?.type === "json_schema") {
-    request.output_config = { ...request.output_config, format: { type: "json_schema", schema: body.response_format.json_schema?.schema } };
+    request2.output_config = { ...request2.output_config, format: { type: "json_schema", schema: body.response_format.json_schema?.schema } };
   }
-  return request;
+  return request2;
 }
 function anthropicUsage(usage = {}) {
   const input = usage.input_tokens || 0, read = usage.cache_read_input_tokens || 0, write = usage.cache_creation_input_tokens || 0;
@@ -771,9 +771,9 @@ async function fetchLlm(resource, init, transport = globalThis.fetch, browser = 
     init?.body,
     (body2) => transport(resource, body2 === void 0 ? init : { ...init, body: body2 })
   );
-  const request = resource instanceof Request ? resource : void 0;
-  const method = (init?.method || request?.method || "GET").toUpperCase();
-  const body = init?.body ?? (request && method === "POST" ? await request.clone().text() : void 0);
+  const request2 = resource instanceof Request ? resource : void 0;
+  const method = (init?.method || request2?.method || "GET").toUpperCase();
+  const body = init?.body ?? (request2 && method === "POST" ? await request2.clone().text() : void 0);
   let parsed;
   if (method === "POST") {
     try {
@@ -782,15 +782,15 @@ async function fetchLlm(resource, init, transport = globalThis.fetch, browser = 
     }
     if (typeof parsed?.model !== "string" || !Array.isArray(parsed.messages)) return transport(resource, init);
   } else if (method !== "GET" || !/\/messages\/models\/?$/.test(new URL(inputUrl).pathname)) return transport(resource, init);
-  const headers = new Headers(init?.headers || request?.headers);
+  const headers = new Headers(init?.headers || request2?.headers);
   const key = headers.get("x-api-key") || headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
   headers.delete("authorization");
   headers.set("x-api-key", key);
   headers.set("anthropic-version", "2023-06-01");
   if (browser) headers.set("anthropic-dangerous-direct-browser-access", "true");
   const url = nativeRequestUrl(inputUrl);
-  const inherited = request ? { cache: request.cache, credentials: request.credentials, integrity: request.integrity, keepalive: request.keepalive, mode: request.mode, redirect: request.redirect, referrer: request.referrer, referrerPolicy: request.referrerPolicy } : {};
-  const options = { ...inherited, ...init, method, headers, signal: init?.signal || request?.signal };
+  const inherited = request2 ? { cache: request2.cache, credentials: request2.credentials, integrity: request2.integrity, keepalive: request2.keepalive, mode: request2.mode, redirect: request2.redirect, referrer: request2.referrer, referrerPolicy: request2.referrerPolicy } : {};
+  const options = { ...inherited, ...init, method, headers, signal: init?.signal || request2?.signal };
   if (method === "POST") {
     if (typeof body !== "string") throw Error("Anthropic \u8BF7\u6C42\u5FC5\u987B\u4E3A JSON");
     options.body = JSON.stringify(toAnthropicRequest(parsed));
@@ -1420,12 +1420,21 @@ function isEmptyCompletionAtOutputLimit(data) {
   if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return false;
   return !splitInlineThinking(readAssistantMessage(message).content).content.trim();
 }
+var MIN_COLLABORATION_OUTPUT_TOKENS = 8e3;
+function outputLimitAdvice(problem, owner, native = false) {
+  if (owner === "collaboration") {
+    return problem === "small" ? "\u53EF\u5728\u534F\u540C\u8BBE\u7F6E\u4E2D\u4E3A\u300C\u5355\u6B21\u6700\u5927\u8F93\u51FA\u300D\u586B\u5199\u66F4\u5927\u7684\u6570\u503C\uFF0C\u6216\u8C03\u4F4E\u3001\u5173\u95ED\u601D\u8003\u3002" : `\u8BE5\u6A21\u578B\u4E0D\u63A5\u53D7\u5F53\u524D\u7684\u8F93\u51FA\u4E0A\u9650\u3002\u8BF7\u5728\u534F\u540C\u8BBE\u7F6E\u4E2D\u5C06\u300C\u5355\u6B21\u6700\u5927\u8F93\u51FA\u300D\u6539\u4E3A ${MIN_COLLABORATION_OUTPUT_TOKENS}\uFF08\u6700\u4F4E\u503C\uFF09\uFF1B\u4ECD\u4E0D\u63A5\u53D7\u65F6\uFF0C\u8BF7${native ? "" : "\u6E05\u7A7A\u6B64\u9879\uFF0C\u6216"}\u66F4\u6362\u6A21\u578B\u3002`;
+  }
+  return problem === "small" ? "\u53EF\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u6700\u5927\u751F\u6210 Token\u300D\u3002" : "\u8BE5\u6A21\u578B\u4E0D\u63A5\u53D7\u5F53\u524D\u7684\u8F93\u51FA\u4E0A\u9650\u3002\u8BF7\u5728 API \u914D\u7F6E\u7684\u300C\u9AD8\u7EA7\u300D\u4E2D\u8C03\u5C0F\u300C\u6700\u5927\u751F\u6210 Token\u300D\uFF0C\u6216\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4\u503C\u3002";
+}
 var OUTPUT_LIMIT_MARKER = "\u8F93\u51FA\u4E0A\u9650\uFF08max_tokens\uFF09\u592A\u5C0F";
-function outputLimitMessage() {
-  return `\u6A21\u578B\u672A\u5199\u51FA\u6B63\u6587\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u5E26\u601D\u8003\u7684\u6A21\u578B\u4F1A\u4F18\u5148\u5C06\u989D\u5EA6\u7528\u4E8E\u601D\u8003\u3002\u53EF\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\uFF0C\u6216\u5728 API \u914D\u7F6E\u7684\u300C\u9AD8\u7EA7\u300D\u4E2D\u8C03\u5927\u300C\u6700\u5927\u751F\u6210 Token\u300D\uFF1B\u8C03\u6574\u540E\u4ECD\u7136\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002`;
+function outputLimitMessage(owner) {
+  const cause = `\u6A21\u578B\u672A\u5199\u51FA\u6B63\u6587\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u5E26\u601D\u8003\u7684\u6A21\u578B\u4F1A\u4F18\u5148\u5C06\u989D\u5EA6\u7528\u4E8E\u601D\u8003\u3002`;
+  if (owner) return `${cause}${outputLimitAdvice("small", owner)}\u8C03\u6574\u540E\u4ECD\u7136\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002`;
+  return cause + "\u53EF\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\uFF0C\u6216\u5728 API \u914D\u7F6E\u7684\u300C\u9AD8\u7EA7\u300D\u4E2D\u8C03\u5927\u300C\u6700\u5927\u751F\u6210 Token\u300D\uFF1B\u8C03\u6574\u540E\u4ECD\u7136\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002";
 }
 function outputLimitPushMessage() {
-  return `\u6A21\u578B\u672A\u751F\u6210\u56DE\u590D\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u53EF\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u6700\u5927\u751F\u6210 Token\u300D\u3002`;
+  return `\u6A21\u578B\u672A\u751F\u6210\u56DE\u590D\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C${outputLimitAdvice("small")}`;
 }
 function isTruncatedCompletionAtOutputLimit(data) {
   const choice = data?.choices?.[0];
@@ -2354,7 +2363,7 @@ var parseFirePack = (value) => {
     expandFirePackTemplate(parsed);
     if (parsed && typeof parsed === "object" && parsed.v === FIRE_PACK_VERSION && chatFieldOk(parsed.chat) && typeof parsed.template === "string" && parsed.template.length > 0 && (parsed.lastUserMessageAt === null || typeof parsed.lastUserMessageAt === "number") && (parsed.lastAwayAnchorAt === void 0 || parsed.lastAwayAnchorAt === null || typeof parsed.lastAwayAnchorAt === "number") && typeof parsed.tzId === "string" && parsed.tzId.length > 0 && typeof parsed.userTzId === "string" && parsed.userTzId.length > 0 && typeof parsed.targetName === "string" && typeof parsed.builtAt === "number" && Array.isArray(parsed.pendingTasks) && (parsed.scene === null || typeof parsed.scene === "object") && (parsed.appLocks === void 0 || Array.isArray(parsed.appLocks) && parsed.appLocks.every(
       (l) => !!l && typeof l.label === "string" && Number.isFinite(l.until)
-    )) && typeof parsed.selfScheduleEnabled === "boolean") {
+    )) && ["undefined", "string"].includes(typeof parsed.phoneLockReference) && typeof parsed.selfScheduleEnabled === "boolean") {
       return parsed;
     }
   } catch {
@@ -2670,6 +2679,10 @@ var mapLeaves = (value, visit) => {
   return value;
 };
 var mapNonTextLeaves = (content, visit) => Array.isArray(content) ? content.map((part) => part?.type === "text" ? part : mapLeaves(part, visit)) : content;
+var sha256Hex = async (text2) => {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(text2)));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
 var collectChatBlobKeys = (messages) => {
   const keys = /* @__PURE__ */ new Set();
   for (const message of messages) {
@@ -4961,11 +4974,11 @@ function normalizeContentEncoding(raw) {
   if (tokens.length === 1) return tokens[0];
   return value;
 }
-async function readRequestBody(request, options = {}) {
+async function readRequestBody(request2, options = {}) {
   const encoding = normalizeContentEncoding(
-    request.headers && typeof request.headers.get === "function" ? request.headers.get("content-encoding") : ""
+    request2.headers && typeof request2.headers.get === "function" ? request2.headers.get("content-encoding") : ""
   );
-  if (!encoding) return { ok: true, body: await request.text() };
+  if (!encoding) return { ok: true, body: await request2.text() };
   if (encoding !== "gzip" && encoding !== "x-gzip") {
     return {
       ok: false,
@@ -4977,7 +4990,7 @@ async function readRequestBody(request, options = {}) {
       )
     };
   }
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = new Uint8Array(await request2.arrayBuffer());
   if (!looksGzipped(bytes)) return { ok: true, body: new TextDecoder("utf-8").decode(bytes) };
   if (typeof DecompressionStream !== "function") {
     return {
@@ -5513,7 +5526,7 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
     rootRowIndexes.push(physicalRows.length);
     rootRowEntries.push(entry);
     const valueBytes = utf82.encode(entry.value);
-    const valueSha256 = tagValues ? await sha256Hex(valueBytes) : null;
+    const valueSha256 = tagValues ? await sha256Hex2(valueBytes) : null;
     const tagFor = async (ciphertext) => tagValues ? { valueHash: await stateHashTag(userKey, valueSha256, ciphertext) } : {};
     if (valueBytes.length <= STATE_CHUNK_SLICE_BYTES) {
       const value = await encryptForStorage(entry.value, userKey);
@@ -5614,7 +5627,7 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
     ...overQuota.length > 0 ? { overQuota } : {}
   };
 }
-async function sha256Hex(bytes) {
+async function sha256Hex2(bytes) {
   return bytesToHex(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes)));
 }
 function isHashOnlyEntry(entry) {
@@ -13642,8 +13655,8 @@ function createInstantTickClass(runTask2) {
       this.env = env;
     }
     /** 叫醒：记下要跑哪条，设一个立刻到期的 alarm，马上返回。 */
-    async fetch(request) {
-      const uuid = (await request.text()).trim();
+    async fetch(request2) {
+      const uuid = (await request2.text()).trim();
       if (!uuid) return new Response("missing task uuid", { status: 400 });
       await this.state.storage.put(UUID_KEY, uuid);
       if (await this.state.storage.getAlarm() === null) {
@@ -13718,10 +13731,10 @@ function corsHeadersFor(cors, requestOrigin) {
 function degradedCorsHeaders(requestOrigin) {
   return corsHeadersFor({ origin: requestOrigin, maxAge: 0 }, requestOrigin);
 }
-function isSameOriginCall(request, requestOrigin) {
+function isSameOriginCall(request2, requestOrigin) {
   if (!requestOrigin) return true;
   try {
-    return new URL(request.url).origin === requestOrigin;
+    return new URL(request2.url).origin === requestOrigin;
   } catch (_error) {
     return false;
   }
@@ -13743,9 +13756,9 @@ function internalErrorResponse(cors, cause) {
     }
   }, cors);
 }
-function pathOf(request) {
+function pathOf(request2) {
   try {
-    return new URL(request.url).pathname;
+    return new URL(request2.url).pathname;
   } catch (_error) {
     return null;
   }
@@ -13832,21 +13845,21 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
     const vapid = cfg.vapid || {};
     return !!(cfg.webpush && vapid.email && vapid.publicKey && vapid.privateKey);
   }
-  async function fetch2(request, env) {
-    const requestOrigin = request.headers.get("origin") || "";
-    const method = request.method.toUpperCase();
+  async function fetch2(request2, env) {
+    const requestOrigin = request2.headers.get("origin") || "";
+    const method = request2.method.toUpperCase();
     let cfg;
     try {
       cfg = await resolveConfig(env);
     } catch (error) {
       console.error("[amsg single-user] fetch() config build failed:", error && error.message);
       const cause = summarizeErrorCause(error, "config");
-      await reportError({ stage: "config", error, cause, path: pathOf(request) });
+      await reportError({ stage: "config", error, cause, path: pathOf(request2) });
       const degraded = degradedCorsHeaders(requestOrigin);
       if (method === "OPTIONS" && degraded) return new Response(null, { status: 204, headers: degraded });
       return internalErrorResponse(
         degraded,
-        isSameOriginCall(request, requestOrigin) ? cause : publicErrorCause(cause)
+        isSameOriginCall(request2, requestOrigin) ? cause : publicErrorCause(cause)
       );
     }
     const cors = corsHeadersFor(cfg.cors, requestOrigin);
@@ -13855,12 +13868,12 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
         return cors ? new Response(null, { status: 204, headers: cors }) : jsonResponse(404, { success: false, error: { code: "NOT_FOUND", message: "Unknown route" } });
       }
       const server = createSingleUserServer({ ...cfg, dispatchInstant: resolveDispatchInstant(cfg, env) });
-      const url = request.url;
+      const url = request2.url;
       const pathname = new URL(url).pathname.replace(/\/+$/, "") || "/";
-      const headers = headersToObject(request.headers);
+      const headers = headersToObject(request2.headers);
       let body = "";
       if (method === "POST" || method === "PUT" || method === "DELETE") {
-        const read = await readRequestBody(request, { maxBytes: cfg.maxRequestBodyBytes });
+        const read = await readRequestBody(request2, { maxBytes: cfg.maxRequestBodyBytes });
         if (!read.ok) return jsonResponse(read.error.status, read.error.body, cors);
         body = read.body;
       }
@@ -13923,7 +13936,7 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
       }
       console.error("[amsg single-user] fetch() unhandled error:", error && error.message);
       const cause = summarizeErrorCause(error, "request");
-      await reportError({ stage: "request", error, cause, path: pathOf(request) });
+      await reportError({ stage: "request", error, cause, path: pathOf(request2) });
       return internalErrorResponse(cors, cause);
     }
   }
@@ -14179,7 +14192,10 @@ var KIND_ALIASES = {
   \u8054\u7CFB\u4EBA: "chat",
   \u804A\u5929: "chat",
   \u7A97\u53E3: "chat",
-  \u804A\u5929\u7A97\u53E3: "chat"
+  \u804A\u5929\u7A97\u53E3: "chat",
+  phone: "phone",
+  \u624B\u673A: "phone",
+  \u771F\u673A: "phone"
 };
 var cleanField = (value) => value.replace(/[|｜]/gu, "/").replace(/[\[\]【】]/gu, "").replace(/\s+/gu, " ").trim();
 var toHalfWidthDigits = (value) => value.replace(/[０-９．]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 65248));
@@ -14193,7 +14209,7 @@ var parseMinutes = (input) => {
 var parseDirectiveBody2 = (input, tagLike) => {
   const parsed = parseDirectiveBodyLoose(input);
   if (tagLike || !parsed.recognized) return parsed;
-  const full = parsed.directive && (parsed.directive.op === "lock" || parsed.directive.kind);
+  const full = parsed.directive && (parsed.directive.op === "lock" || parsed.directive.target || parsed.directive.kind === "phone" && /[|｜]/u.test(input));
   return full ? parsed : { recognized: false };
 };
 var parseDirectiveBodyLoose = (input) => {
@@ -14206,6 +14222,7 @@ var parseDirectiveBodyLoose = (input) => {
   if (isUnlock) {
     if (fields.length === 0) return { recognized: true, directive: { op: "unlock" } };
     const kind2 = KIND_ALIASES[fields[0].toLowerCase()];
+    if (kind2 === "phone") return { recognized: true, directive: { op: "unlock", kind: kind2 } };
     const target2 = cleanField(fields.slice(1).join("/"));
     if (!kind2 || !target2) return { recognized: true, directive: null };
     return { recognized: true, directive: { op: "unlock", kind: kind2, target: target2.slice(0, 60) } };
@@ -16760,7 +16777,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2027-01-01";
+var AMSG_BUNDLE_VERSION = "2027-01-01.2";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -17079,11 +17096,11 @@ var sleep2 = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
 var GZIP_MAGIC = [31, 139];
-var readMaybeGzippedBody = async (request) => {
-  if ((request.headers.get("content-encoding") ?? "").toLowerCase() !== "gzip") {
-    return request.text();
+var readMaybeGzippedBody = async (request2) => {
+  if ((request2.headers.get("content-encoding") ?? "").toLowerCase() !== "gzip") {
+    return request2.text();
   }
-  const raw = new Uint8Array(await request.arrayBuffer());
+  const raw = new Uint8Array(await request2.arrayBuffer());
   if (raw.length < 2 || raw[0] !== GZIP_MAGIC[0] || raw[1] !== GZIP_MAGIC[1]) {
     return new TextDecoder().decode(raw);
   }
@@ -17102,22 +17119,22 @@ var isEncryptedEnvelope2 = (value) => {
   return typeof env.iv === "string" && typeof env.authTag === "string" && typeof env.encryptedData === "string";
 };
 var handleInstantChat = async (args) => {
-  const { request, env, upstream: upstream2, json } = args;
+  const { request: request2, env, upstream: upstream2, json } = args;
   const stateBackoffMs = args.stateBackoffMs ?? STATE_FORWARD_BACKOFF_MS;
   const fail3 = (status, code, message, extra) => json(status, { success: false, error: { code, message, ...extra ?? {} } });
   const token = (env.AMSG_SERVER_TOKEN ?? "").trim();
-  const clientToken = request.headers.get("X-Client-Token") ?? "";
+  const clientToken = request2.headers.get("X-Client-Token") ?? "";
   if (token) {
     if (!clientToken || !await constantTimeEqual2(clientToken, token)) {
       return fail3(401, "INVALID_CLIENT_TOKEN", "\u5171\u4EAB\u5BC6\u94A5\u65E0\u6548\u6216\u7F3A\u5931");
     }
   }
-  const userId = request.headers.get("X-User-Id") ?? "";
+  const userId = request2.headers.get("X-User-Id") ?? "";
   if (!userId) return fail3(400, "USER_ID_REQUIRED", "\u7F3A\u5C11\u7528\u6237\u6807\u8BC6\u7B26");
   if (!UUID_V4_RE.test(userId)) return fail3(400, "INVALID_USER_ID_FORMAT", "X-User-Id \u5FC5\u987B\u662F UUID v4 \u683C\u5F0F");
   let body;
   try {
-    const text2 = await readMaybeGzippedBody(request);
+    const text2 = await readMaybeGzippedBody(request2);
     const parsed = JSON.parse(text2);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
     body = parsed;
@@ -17186,10 +17203,10 @@ var handleInstantChat = async (args) => {
     }
     return fail3(400, "INVALID_INSTANT_INPUT", error instanceof Error ? error.message : "\u5373\u65F6\u8F93\u5165\u65E0\u6CD5\u89E3\u5BC6");
   }
-  const requestUrl = new URL(request.url);
+  const requestUrl = new URL(request2.url);
   const mountPath = requestUrl.pathname.replace(/\/+$/, "").replace(/\/instant-chat$/, "");
   const internalUrl = (path) => {
-    const url = new URL(request.url);
+    const url = new URL(request2.url);
     url.pathname = `${mountPath}${path}`;
     url.search = "";
     return url.toString();
@@ -17997,7 +18014,7 @@ var fetchWeatherJson = async (url, stage, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS
       controller.abort();
     }, timeoutMs);
   });
-  const request = async () => {
+  const request2 = async () => {
     let response;
     try {
       response = await fetch(url, { signal: controller.signal, __sullyHandlesFailure: true });
@@ -18015,7 +18032,7 @@ var fetchWeatherJson = async (url, stage, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS
     }
   };
   try {
-    return await Promise.race([request(), timeout]);
+    return await Promise.race([request2(), timeout]);
   } finally {
     clearTimeout(timer);
   }
@@ -19450,7 +19467,7 @@ function resolveObservability(existing) {
   if (current && typeof current.enabled === "boolean") return current;
   return { enabled: true, logs: { enabled: true } };
 }
-async function sha256Hex2(text2) {
+async function sha256Hex3(text2) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text2));
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -19526,7 +19543,7 @@ async function fetchLatestBundle(env = {}, channel = "stable") {
   if (!code.includes(BUNDLE_FINGERPRINT)) {
     return { ok: false, message: "\u83B7\u53D6\u7684\u6587\u4EF6\u4E0D\u662F\u6709\u6548\u7684\u4E3B\u52A8\u6D88\u606F Worker \u4EE3\u7801\uFF0C\u672A\u8986\u76D6\uFF0C\u5F53\u524D\u7248\u672C\u4FDD\u6301\u4E0D\u53D8\u3002" };
   }
-  const hash = (await sha256Hex2(code)).slice(0, 12);
+  const hash = (await sha256Hex3(code)).slice(0, 12);
   return { ok: true, bundle: { code, hash } };
 }
 function rebuildBindings(existing, env) {
@@ -19564,7 +19581,7 @@ function buildDurableObjectPlan(existing) {
     migrations: { new_tag: INSTANT_TICK_MIGRATION_TAG, new_sqlite_classes: [INSTANT_TICK_CLASS] }
   };
 }
-async function authorizeSelfUpdate(request, env) {
+async function authorizeSelfUpdate(request2, env) {
   const serverToken = env.AMSG_SERVER_TOKEN?.trim();
   if (!serverToken) {
     return fail(
@@ -19572,7 +19589,7 @@ async function authorizeSelfUpdate(request, env) {
       "\u6B64 Worker \u672A\u8BBE\u7F6E\u5171\u4EAB\u5BC6\u94A5\uFF08AMSG_SERVER_TOKEN\uFF09\uFF0C\u51FA\u4E8E\u5B89\u5168\u8003\u8651\u4E0D\u5F00\u653E\u81EA\u66F4\u65B0\u3002\u8BF7\u8BBE\u7F6E\u540E\u91CD\u8BD5\u3002"
     );
   }
-  const clientToken = request.headers.get("X-Client-Token");
+  const clientToken = request2.headers.get("X-Client-Token");
   if (!clientToken || !await constantTimeEqual2(clientToken, serverToken)) {
     return fail("UNAUTHORIZED", "\u5171\u4EAB\u5BC6\u94A5\u4E0D\u5339\u914D\u3002");
   }
@@ -19636,10 +19653,10 @@ async function performSelfUpdate(env, token, scriptName, bundle) {
     bundleHash: bundle.hash
   };
 }
-var readRequestedChannel = async (request) => {
+var readRequestedChannel = async (request2) => {
   let body;
   try {
-    body = JSON.parse(await request.text());
+    body = JSON.parse(await request2.text());
   } catch {
     return null;
   }
@@ -19648,10 +19665,10 @@ var readRequestedChannel = async (request) => {
   if (raw === void 0) return null;
   return parseAmsgBundleChannel(raw) ?? "invalid";
 };
-async function handleSelfUpdate(request, env, storedChannel = "stable") {
-  const gate = await authorizeSelfUpdate(request, env);
+async function handleSelfUpdate(request2, env, storedChannel = "stable") {
+  const gate = await authorizeSelfUpdate(request2, env);
   if (!gate.ok) return gate;
-  const requested = await readRequestedChannel(request);
+  const requested = await readRequestedChannel(request2);
   if (requested === "invalid") {
     return fail("INVALID_CHANNEL", "\u901A\u9053\u4EC5\u652F\u6301 stable \u6216 canary\u3002");
   }
@@ -19662,7 +19679,7 @@ async function handleSelfUpdate(request, env, storedChannel = "stable") {
       "\u6B64 Worker \u901A\u8FC7 AMSG_BUNDLE_URL \u6307\u5B9A\u4E86\u66F4\u65B0\u5305\u5730\u5740\uFF0C\u66F4\u65B0\u4EC5\u4ECE\u8BE5\u5730\u5740\u83B7\u53D6\uFF0C\u65E0\u6CD5\u5207\u6362\u901A\u9053\u3002\u5982\u9700\u4F7F\u7528\u5B98\u65B9\u901A\u9053\uFF0C\u8BF7\u5148\u5220\u9664\u6B64\u53D8\u91CF\u3002"
     );
   }
-  const scriptName = resolveScriptName(env, request.url);
+  const scriptName = resolveScriptName(env, request2.url);
   if (!scriptName) {
     return fail(
       "SCRIPT_NAME_UNKNOWN",
@@ -20142,7 +20159,7 @@ var ensureSchemaOnce = async (db, schemaVersion, ensure, nowMs = Date.now()) => 
 var AMSG_CRON_EXPRESSION = "* * * * *";
 var isCronTriggerAuthFailure = (code) => code === "SERVER_TOKEN_REQUIRED" || code === "UNAUTHORIZED";
 var fail2 = (code, message) => ({ code, message });
-async function prepare(env, request) {
+async function prepare(env, request2) {
   const serverToken = env.AMSG_SERVER_TOKEN?.trim();
   if (!serverToken) {
     return {
@@ -20153,7 +20170,7 @@ async function prepare(env, request) {
       )
     };
   }
-  const clientToken = request.headers.get("X-Client-Token");
+  const clientToken = request2.headers.get("X-Client-Token");
   if (!clientToken || !await constantTimeEqual2(clientToken, serverToken)) {
     return { ok: false, failure: fail2("UNAUTHORIZED", "\u5171\u4EAB\u5BC6\u94A5\u4E0D\u5339\u914D\u3002") };
   }
@@ -20167,7 +20184,7 @@ async function prepare(env, request) {
       )
     };
   }
-  const scriptName = resolveScriptName(env, request.url);
+  const scriptName = resolveScriptName(env, request2.url);
   if (!scriptName) {
     return {
       ok: false,
@@ -20189,8 +20206,8 @@ var readSchedules = (result) => {
   const schedules = result?.schedules;
   return Array.isArray(schedules) ? schedules : [];
 };
-async function handleCronTriggerRead(env, request) {
-  const prepared = await prepare(env, request);
+async function handleCronTriggerRead(env, request2) {
+  const prepared = await prepare(env, request2);
   if (!prepared.ok) return { supported: false, ...prepared.failure };
   const current = await cf(prepared.token, prepared.schedulesPath);
   if (!current.ok) {
@@ -20198,8 +20215,8 @@ async function handleCronTriggerRead(env, request) {
   }
   return { supported: true, enabled: readSchedules(current.result).length > 0 };
 }
-async function handleCronTriggerWrite(env, request, enabled) {
-  const prepared = await prepare(env, request);
+async function handleCronTriggerWrite(env, request2, enabled) {
+  const prepared = await prepare(env, request2);
   if (!prepared.ok) return { ok: false, ...prepared.failure };
   const schedules = enabled ? [{ cron: AMSG_CRON_EXPRESSION }] : [];
   const written = await cf(prepared.token, prepared.schedulesPath, {
@@ -22477,6 +22494,190 @@ var buildDuplicateToolMessage = (name, opts = {}) => [
   "\u524D\u9762\u5DF2\u7ECF\u8BF4\u51FA\u53BB\u7684\u5185\u5BB9\u548C\u6807\u7B7E\u4E0D\u8981\u91CD\u5199\uFF0C\u63A5\u7740\u5F80\u4E0B\u5199\u5C31\u884C\uFF1B\u5982\u679C\u524D\u9762\u5DF2\u7ECF\u5B8C\u6574\u8BF4\u5B8C\u4E86\uFF0C\u76F4\u63A5\u7559\u7A7A\u7ED3\u675F\u5373\u53EF\u3002]"
 ].join("\n");
 
+// utils/latch.ts
+var LATCH_API_BASE = "https://api.latchmcp.cn/v1";
+var READ_TIMEOUT_MS = 3e3;
+var WRITE_TIMEOUT_MS = 4e3;
+var LatchError = class extends Error {
+  constructor(code, { status, lock, cause } = {}) {
+    super(`Latch: ${code}`, { cause });
+    this.code = code;
+    this.name = "LatchError";
+    this.status = status;
+    this.lock = lock;
+  }
+  status;
+  lock;
+  /** 服务器没有给出明确答复：请求可能已经生效，也可能没有。 */
+  get unanswered() {
+    return this.status === void 0 || this.status >= 500;
+  }
+};
+var request = async (access, method, path, post) => {
+  const headers = { Authorization: `Bearer ${access.key}` };
+  const body = post && JSON.stringify(post.body);
+  if (post) {
+    headers["Content-Type"] = "application/json";
+    headers["Idempotency-Key"] = await sha256Hex(JSON.stringify([post.identity ?? "", path, body]));
+  }
+  let failure = new LatchError("no_response");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(`${access.base ?? LATCH_API_BASE}${path}`, {
+        method,
+        headers,
+        body,
+        signal: AbortSignal.timeout(method === "GET" ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS),
+        // 失败由调用方记日志、写提示；首次超时后重发成功的不算故障，不进「查看报错」
+        __sullyHandlesFailure: true
+      });
+      if (response.ok) return await response.json();
+      const problem = await response.json().catch(() => null);
+      failure = new LatchError(problem?.code ?? `http_${response.status}`, { status: response.status, lock: problem?.lock });
+      if (!failure.unanswered) break;
+    } catch (cause) {
+      failure = new LatchError("no_response", { cause });
+    }
+  }
+  if (failure.code === "invalid_key") access.onInvalidKey?.();
+  throw failure;
+};
+var fetchLatchPresets = async (access) => (await request(access, "GET", "/presets")).presets;
+var fetchStatus = (access) => request(access, "GET", "/status");
+var fetchPhoneLock = async (access) => (await fetchStatus(access)).lock;
+var failureOf = (error) => {
+  const code = error instanceof LatchError ? error.code : "";
+  if (code === "no_response") return "network";
+  if (code === "invalid_key") return "key";
+  if (code === "lock_conflict") return "occupied";
+  return code === "preset_not_found" ? "preset" : "server";
+};
+var confirmPhoneLock = (access) => fetchPhoneLock(access).catch((error) => {
+  console.warn("[latch] \u672A\u80FD\u6838\u5BF9\u624B\u673A\u9501\u5B9A\u72B6\u6001", error);
+  return void 0;
+});
+var latchPresetLabel = (name) => cleanField(name);
+var comparable = (name) => latchPresetLabel(name).toLowerCase();
+var DEFAULT_PRESET_WORD = "\u9ED8\u8BA4";
+var resolvePreset = (presets, wanted) => {
+  const match = presets.find((preset) => comparable(preset.name) === comparable(wanted));
+  if (match) return { presetId: match.id };
+  return [DEFAULT_PRESET_WORD, "default"].includes(comparable(wanted)) ? {} : null;
+};
+var lockPhone = async (access, { preset, until, note, reference, identity, onPresets, signal }) => {
+  try {
+    const presets = await fetchLatchPresets(access);
+    onPresets?.(presets);
+    const chosen = resolvePreset(presets, preset);
+    if (!chosen) return { ok: false, reason: "preset" };
+    const post = async (onConflict) => {
+      signal?.throwIfAborted();
+      return request(access, "POST", "/locks", {
+        identity,
+        body: { until: new Date(until).toISOString(), ...note ? { note } : {}, ...chosen, reference, onConflict }
+      });
+    };
+    let unanswered = null;
+    const answer = await post("reject").catch((error) => {
+      if (error instanceof LatchError && error.lock?.reference === reference) return post("replace");
+      throw error;
+    }).catch((error) => {
+      if (!(error instanceof LatchError && error.unanswered)) throw error;
+      unanswered = error;
+      return null;
+    });
+    const current = await confirmPhoneLock(access);
+    const lock = current === void 0 ? answer?.lock : answer ? current?.id === answer.lock.id ? current : null : current?.reference === reference && Date.parse(current.until ?? "") === until ? current : null;
+    if (lock) {
+      const name = presets.find((item) => item.id === lock.presetId)?.name;
+      return { ok: true, lockId: lock.id, until: Date.parse(lock.until), ...name ? { preset: name } : {}, push: answer?.push ?? "pending" };
+    }
+    if (answer) return { ok: false, reason: "ended" };
+    console.warn("[latch] \u9501\u5B9A\u624B\u673A\u672A\u6536\u5230\u7B54\u590D", unanswered);
+    return { ok: false, reason: current === void 0 ? "unknown" : failureOf(unanswered) };
+  } catch (error) {
+    if (signal?.aborted && !(error instanceof LatchError)) return { ok: false, reason: "ended" };
+    const reason = failureOf(error);
+    if (reason !== "occupied") console.warn("[latch] \u9501\u5B9A\u624B\u673A\u5931\u8D25", error);
+    return { ok: false, reason };
+  }
+};
+var unlockPhone = async (access, owns) => {
+  let lock = null;
+  try {
+    lock = await fetchPhoneLock(access);
+    if (!lock || !owns(lock)) return { ok: true, push: "none" };
+    const { push } = await request(access, "POST", `/locks/${encodeURIComponent(lock.id)}/end`, { body: { reason: "\u7531\u7CEF\u7C73\u673A\u89E3\u9664" } });
+    return { ok: true, lockId: lock.id, push };
+  } catch (error) {
+    if (lock && error instanceof LatchError && error.code === "lock_not_found") return { ok: true, lockId: lock.id, push: "none" };
+    console.warn("[latch] \u89E3\u9664\u624B\u673A\u9501\u5B9A\u5931\u8D25", error);
+    if (!lock || !(error instanceof LatchError && error.unanswered)) return { ok: false, reason: failureOf(error) };
+    const current = await confirmPhoneLock(access);
+    if (current === void 0) return { ok: false, reason: "unknown" };
+    return current?.id === lock.id ? { ok: false, reason: failureOf(error) } : { ok: true, lockId: lock.id, push: "pending" };
+  }
+};
+
+// worker/amsg/src/phoneLock.ts
+var createPhoneLockStash = (key, pack) => key && pack.phoneLockReference ? { access: { key }, reference: pack.phoneLockReference, closing: new AbortController() } : null;
+var runDirectives = async (directives, stash, identity) => {
+  const now = Date.now();
+  const out = [];
+  for (const [index, d] of directives.entries()) {
+    if (stash.closing.signal.aborted) break;
+    if (d.type === "app_lock" && d.kind === "phone") {
+      const until = now + d.minutes * 6e4;
+      if (stash.heldUntil === until) continue;
+      const phone = await lockPhone(stash.access, {
+        preset: d.target,
+        until,
+        note: d.note,
+        reference: stash.reference,
+        identity: `${identity}|${index}`,
+        signal: stash.closing.signal
+      });
+      if (phone.ok || phone.reason === "unknown") stash.heldUntil = until;
+      out.push({ ...d, phone });
+    } else if (d.type === "app_unlock" && !d.target) {
+      const phone = await unlockPhone(stash.access, (lock) => lock.reference === stash.reference);
+      if (phone.ok) stash.heldUntil = void 0;
+      out.push({ ...d, phone });
+    } else {
+      out.push(d);
+    }
+  }
+  return out;
+};
+var applyPhoneLocks = async (decision, stash, identity) => {
+  if (!stash) return decision;
+  const run = async (directives) => {
+    const running = runDirectives(directives, stash, identity);
+    stash.running = running;
+    return running;
+  };
+  if (decision.decision === "skip-push" && decision.sideEffects) {
+    return { ...decision, sideEffects: { ...decision.sideEffects, directives: await run(decision.sideEffects.directives) } };
+  }
+  if (decision.decision !== "finish") return decision;
+  const last = decision.pushPayloads.at(-1);
+  const metadata = last?.metadata;
+  if (!metadata?.directives) return decision;
+  return {
+    ...decision,
+    pushPayloads: [...decision.pushPayloads.slice(0, -1), { ...last, metadata: { ...metadata, directives: await run(metadata.directives) } }]
+  };
+};
+var settlePhoneLocks = async (stash, reachesPhone) => {
+  if (!stash) return;
+  stash.closing.abort();
+  await stash.running;
+  if (reachesPhone || stash.heldUntil === void 0) return;
+  const until = stash.heldUntil;
+  stash.heldUntil = void 0;
+  await unlockPhone(stash.access, (lock) => lock.reference === stash.reference && Date.parse(lock.until ?? "") === until);
+};
+
 // utils/emotionEvalCore.ts
 var EMOTION_EVAL_DEFAULT_MAX_TOKENS = 8e3;
 var EMOTION_EVAL_SYSTEM_SLOT = "__EMOTION_EVAL_SYSTEM_PROMPT__";
@@ -23230,7 +23431,7 @@ var rescueLockoutRemainingMs = (failures, nowMs) => {
   const unlockAt = recent[recent.length - RESCUE_LOCKOUT_FAILURES] + RESCUE_LOCKOUT_WINDOW_MS;
   return Math.max(0, unlockAt - nowMs);
 };
-var checkRescueToken = async (request, db, token, nowMs) => {
+var checkRescueToken = async (request2, db, token, nowMs) => {
   const failures = await readFailures(db);
   const lockedMs = rescueLockoutRemainingMs(failures, nowMs);
   if (lockedMs > 0) {
@@ -23241,7 +23442,7 @@ var checkRescueToken = async (request, db, token, nowMs) => {
       message: `\u53E3\u4EE4\u9519\u8BEF\u6B21\u6570\u8FC7\u591A\uFF0C\u5DF2\u9501\u5B9A\u3002\u8BF7 ${Math.ceil(lockedMs / 6e4)} \u5206\u949F\u540E\u518D\u8BD5\u3002`
     };
   }
-  const provided = request.headers.get("X-Rescue-Token")?.trim() ?? "";
+  const provided = request2.headers.get("X-Rescue-Token")?.trim() ?? "";
   if (provided && await constantTimeEqual2(provided, token)) {
     if (failures.length) await writeFailures(db, [], nowMs);
     return { ok: true };
@@ -23432,7 +23633,7 @@ var matchRescueRoute = (pathname) => {
   if (pathname.endsWith("/rescue/item")) return "item";
   return null;
 };
-var handleRescueRequest = async (request, env, deps, route) => {
+var handleRescueRequest = async (request2, env, deps, route) => {
   const tokenState = readRescueToken(env);
   if (tokenState.state === "off") {
     return new Response("Not Found", { status: 404, headers: RESCUE_SECURITY_HEADERS });
@@ -23458,12 +23659,12 @@ var handleRescueRequest = async (request, env, deps, route) => {
     return route === "page" ? rescuePage(message) : rescueError(503, "RESCUE_AUDIT_UNAVAILABLE", message);
   }
   if (route === "page") {
-    if (request.method.toUpperCase() !== "GET") return rescueError(405, "METHOD_NOT_ALLOWED", "/rescue \u53EA\u63A5\u53D7 GET");
+    if (request2.method.toUpperCase() !== "GET") return rescueError(405, "METHOD_NOT_ALLOWED", "/rescue \u53EA\u63A5\u53D7 GET");
     return rescuePage(null);
   }
-  if (request.method.toUpperCase() !== "POST") return rescueError(405, "METHOD_NOT_ALLOWED", "\u53EA\u63A5\u53D7 POST");
+  if (request2.method.toUpperCase() !== "POST") return rescueError(405, "METHOD_NOT_ALLOWED", "\u53EA\u63A5\u53D7 POST");
   const nowMs = deps.now?.() ?? Date.now();
-  const gate = await checkRescueToken(request, db, tokenState.token, nowMs);
+  const gate = await checkRescueToken(request2, db, tokenState.token, nowMs);
   if (!gate.ok) return rescueError(gate.status, gate.code, gate.message);
   if (route === "manifest") {
     await patchEpisode(db, nowMs, { increments: ["exportCount"], set: { lastExportAt: nowMs } });
@@ -23471,7 +23672,7 @@ var handleRescueRequest = async (request, env, deps, route) => {
   }
   let id;
   try {
-    id = (await request.json())?.id;
+    id = (await request2.json())?.id;
   } catch {
     id = void 0;
   }
@@ -23932,6 +24133,8 @@ var amsgFireSettled = async (info) => {
   if (cancelled) stash.selfLogTexts = null;
   const committed = !cancelled && (info.outboxed === true || stash.actionResultCommitted === true);
   const delivered = committed || (info.sentCount ?? 0) > 0;
+  const lastSegmentSent = !cancelled && (info.total ?? 0) > 0 && (info.sentCount ?? 0) >= (info.total ?? 0);
+  await settlePhoneLocks(stash.phoneLock, committed || lastSegmentSent);
   if (stash.instant && stash.taskUuid && !committed && !stash.modelCallsReceiptSent) {
     recordRetriedCalls(stash, info.scratch);
     const calls = stash.modelCalls ?? (stash.modelCalls = []);
@@ -24793,6 +24996,7 @@ var amsgHooks = {
       selfScheduleAllowed,
       thinkingChainEnabled: pack.thinkingChainEnabled === true,
       firePack: pack,
+      phoneLock: createPhoneLockStash(toolConfig.latchKey, pack),
       writeState: ctx.writeState,
       session: createFireSessionState(),
       toolCtx,
@@ -25212,6 +25416,8 @@ ${mcpTailReminder}` : "");
         }
       }
     }
+    decision = await applyPhoneLocks(decision, stash.phoneLock, `${stash.charId}|${stash.taskUuid}|${stash.occurrenceMs}`);
+    if (stash.phoneLock?.closing.signal.aborted) return { decision: "skip-push" };
     if (decision.decision === "skip-push" && decision.sideEffects) {
       const sideEffectUsage = readStashUsage(stash);
       const metadata = {
@@ -25775,13 +25981,13 @@ var inspectSchema = async (env) => {
   }
 };
 var InstantTickDO = upstream.InstantTick;
-var readServerVersion = async (request, env) => {
+var readServerVersion = async (request2, env) => {
   if (!inspectWorkerEnv(env).ok) return null;
   try {
-    const url = new URL(request.url);
+    const url = new URL(request2.url);
     url.pathname = "/capabilities";
     url.search = "";
-    const response = await upstream.fetch(new Request(url.toString(), { headers: request.headers }), env);
+    const response = await upstream.fetch(new Request(url.toString(), { headers: request2.headers }), env);
     if (response.status !== 200) return null;
     const body = await response.json();
     return { version: body.serverVersion ?? null, featureCount: body.features?.length ?? 0 };
@@ -25790,11 +25996,11 @@ var readServerVersion = async (request, env) => {
   }
 };
 var src_default = {
-  async fetch(request, env, ctx) {
-    const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
-    const method = request.method.toUpperCase();
+  async fetch(request2, env, ctx) {
+    const pathname = new URL(request2.url).pathname.replace(/\/+$/, "") || "/";
+    const method = request2.method.toUpperCase();
     const rescueRoute = matchRescueRoute(pathname);
-    if (rescueRoute) return handleRescueRequest(request, env, rescueDeps(env), rescueRoute);
+    if (rescueRoute) return handleRescueRequest(request2, env, rescueDeps(env), rescueRoute);
     if (isRescueActive(env) && !pathname.endsWith("/config-check")) await observeRescueQuietly(env, rescueDeps(env));
     if (pathname.endsWith("/config-check")) {
       if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -25849,7 +26055,7 @@ var src_default = {
           error: { code: "METHOD_NOT_ALLOWED", message: "/self-update/check \u53EA\u63A5\u53D7 POST" }
         });
       }
-      const gate = await authorizeSelfUpdate(request, env);
+      const gate = await authorizeSelfUpdate(request2, env);
       if (!gate.ok) {
         return jsonWithCors(gate.code === "CF_TOKEN_MISSING" ? 400 : 401, {
           success: false,
@@ -25865,7 +26071,7 @@ var src_default = {
       }
       const check = runAutoUpdate(env, db, {
         source: "client",
-        scriptName: resolveScriptName(env, request.url)
+        scriptName: resolveScriptName(env, request2.url)
       }).catch((error) => {
         console.warn("[amsg:auto-update] \u51B7\u542F\u52A8\u89E6\u53D1\u7684\u68C0\u67E5\u6CA1\u8DD1\u5B8C", error);
       });
@@ -25882,7 +26088,7 @@ var src_default = {
         data: {
           now: (/* @__PURE__ */ new Date()).toISOString(),
           config: inspectWorkerEnv(env),
-          server: await readServerVersion(request, env),
+          server: await readServerVersion(request2, env),
           storage,
           tick: judgeTick(storage),
           schema: probe.schema,
@@ -25899,7 +26105,7 @@ var src_default = {
         });
       }
       const db = env.DB;
-      const result = await handleSelfUpdate(request, env, await readBundleChannel(db));
+      const result = await handleSelfUpdate(request2, env, await readBundleChannel(db));
       await recordManualSelfUpdate(db, result);
       return jsonWithCors(result.ok ? 200 : 400, {
         success: result.ok,
@@ -25910,7 +26116,7 @@ var src_default = {
     if (pathname.endsWith("/cron-trigger")) {
       if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
       if (method === "GET") {
-        const state = await handleCronTriggerRead(env, request);
+        const state = await handleCronTriggerRead(env, request2);
         if (!state.supported && isCronTriggerAuthFailure(state.code)) {
           return jsonWithCors(401, {
             success: false,
@@ -25927,7 +26133,7 @@ var src_default = {
       }
       let enabled;
       try {
-        enabled = (await request.json())?.enabled;
+        enabled = (await request2.json())?.enabled;
       } catch {
         enabled = void 0;
       }
@@ -25937,7 +26143,7 @@ var src_default = {
           error: { code: "BAD_REQUEST", message: '\u8BF7\u6C42\u4F53\u8981\u662F { "enabled": true | false }' }
         });
       }
-      const result = await handleCronTriggerWrite(env, request, enabled);
+      const result = await handleCronTriggerWrite(env, request2, enabled);
       if (result.ok) return jsonWithCors(200, { success: true, data: result });
       return jsonWithCors(isCronTriggerAuthFailure(result.code) ? 401 : 400, {
         success: false,
@@ -25961,7 +26167,7 @@ var src_default = {
         });
       }
       const token = env.AMSG_SERVER_TOKEN?.trim() ?? "";
-      const clientToken = request.headers.get("X-Client-Token") ?? "";
+      const clientToken = request2.headers.get("X-Client-Token") ?? "";
       if (token && (!clientToken || !await constantTimeEqual2(clientToken, token))) {
         return jsonWithCors(401, {
           success: false,
@@ -25991,7 +26197,7 @@ var src_default = {
         });
       }
       return handleInstantChat({
-        request,
+        request: request2,
         env,
         upstream,
         json: jsonWithCors,
@@ -26007,7 +26213,7 @@ var src_default = {
         });
       }
       const token = env.AMSG_SERVER_TOKEN?.trim() ?? "";
-      const clientToken = request.headers.get("X-Client-Token") ?? "";
+      const clientToken = request2.headers.get("X-Client-Token") ?? "";
       if (token && (!clientToken || !await constantTimeEqual2(clientToken, token))) {
         return jsonWithCors(401, {
           success: false,
@@ -26015,7 +26221,7 @@ var src_default = {
         });
       }
       try {
-        const reqUserId = request.headers.get("X-User-Id")?.trim() || "";
+        const reqUserId = request2.headers.get("X-User-Id")?.trim() || "";
         const db = env.DB;
         const row = reqUserId ? await db.prepare("SELECT user_id, subscription FROM push_subscriptions WHERE user_id = ? LIMIT 1").bind(reqUserId).first() : await db.prepare("SELECT user_id, subscription FROM push_subscriptions LIMIT 1").first();
         const stored = row?.subscription;
@@ -26074,7 +26280,7 @@ var src_default = {
         error: { code: "VAPID_NOT_CONFIGURED", message: "Worker \u672A\u914D\u7F6E VAPID \u5BC6\u94A5\u5BF9\uFF0C\u6D4F\u89C8\u5668 Web Push \u4E0D\u53EF\u7528\uFF08\u53EF\u4F7F\u7528\u7B2C\u4E09\u65B9\u63A8\u9001 App\uFF09\u3002" }
       });
     }
-    return upstream.fetch(request, env);
+    return upstream.fetch(request2, env);
   },
   async scheduled(event, env) {
     const report = inspectWorkerEnv(env);

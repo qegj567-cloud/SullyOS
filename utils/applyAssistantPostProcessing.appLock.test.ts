@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installFakeLatch } from '../test/fixtures/fakeLatch';
 import * as agenticTools from './agenticTools';
 import { applyAssistantPostProcessing, type PostProcessCtx } from './applyAssistantPostProcessing';
 import { DB } from './db';
 import { APP_LOCKS_KEY, APP_LOCK_SETTINGS_KEY, readAppLocks } from './appLock';
 import { APP_LOCK_SOURCE } from './appLockActions';
+import { phoneLockReference } from './latch';
+import { connectLatch } from './latchConnection';
 import { AppID } from '../types';
 
 const MIN = 60_000;
@@ -84,7 +87,7 @@ describe('应用内锁标签的执行', () => {
         expect(notices).toHaveLength(1);
     });
 
-    it('云端指令拼回标签后走同一份执行，到期按消息说出口的时刻算', async () => {
+    it('云端指令走同一份执行，到期按消息说出口的时刻算', async () => {
         const char = lockChar('lock-replay');
         const spokenAt = Date.now() - 10 * MIN;
         await applyAssistantPostProcessing('去睡觉', makeCtx(char, {
@@ -101,8 +104,8 @@ describe('应用内锁标签的执行', () => {
         ]);
         const [lock] = readAppLocks();
         expect(lock.until).toBe(spokenAt + 45 * MIN);
-        // 竖线在拼回时换成了斜杠，标签边界没被留言撑破
-        expect(lock.note).toBe('明天 / 再玩');
+        // 指令不经标签转述，留言里的竖线不会把它拆坏
+        expect(lock.note).toBe('明天 | 再玩');
         const saved = (await DB.getRecentMessagesByCharId(char.id, 50)).find(m => m.role === 'system');
         expect(saved?.metadata?.source).toBe(APP_LOCK_SOURCE);
     });
@@ -168,5 +171,57 @@ describe('应用内锁标签的执行', () => {
         expect((await texts(char.id)).filter(r => r.role === 'system')).toHaveLength(1);
         const [lock] = readAppLocks();
         expect(lock.until).toBe(spokenAt + 45 * MIN);
+    });
+});
+
+describe('回连后的第二轮复述了前一轮的动作', () => {
+    /** 第一轮说 first 并查资料，第二轮说 second。返回聊天里的系统提示。 */
+    const twoRounds = async (char: any, first: string, second: string) => {
+        vi.spyOn(agenticTools, 'runSearch').mockResolvedValue({ ok: true, query: '天气', resultsText: '晴', rawResultCount: 1 } as any);
+        replyWith(second);
+        await applyAssistantPostProcessing(`我查查\n${first}\n[[SEARCH: 天气]]`, makeCtx(char, { fullMessages: [{ role: 'user', content: '在吗' }] as any }));
+        const rows = await texts(char.id);
+        expect(JSON.stringify(rows)).not.toContain('ACTION');
+        return rows.filter(r => r.role === 'system').map(r => r.content);
+    };
+    const LOCK_A = '[[ACTION:LOCK | app | 彼方 | 45]]';
+    beforeEach(() => { localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [AppID.VRWorld, AppID.Music], chat: true })); });
+    afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+
+    it('又新锁了别的 App 和聊天窗口：复述的不重做，新写的生效', async () => {
+        const char = lockChar('repeat-lock');
+        await DB.saveCharacter(char);
+        expect(await twoRounds(char, LOCK_A, `明天晴天\n${LOCK_A}\n[[ACTION:LOCK | app | 音乐 | 30]]\n[[ACTION:LOCK | chat | 自己 | 10]]`))
+            .toEqual(['阿澈 锁了『彼方』45 分钟', '阿澈 锁了『音乐』30 分钟', '阿澈 锁了『和阿澈的聊天窗口』10 分钟']);
+        expect(readAppLocks().map(l => l.targetId)).toEqual([AppID.VRWorld, AppID.Music, char.id]);
+    });
+
+    it('复述的是别的动作时，解锁照样生效', async () => {
+        const char = lockChar('repeat-unlock');
+        localStorage.setItem(APP_LOCKS_KEY, JSON.stringify([{ kind: 'app', targetId: AppID.VRWorld, byCharId: char.id, until: Date.now() + 90 * MIN, at: 1 }]));
+        expect(await twoRounds(char, '[[ACTION:POKE]]', '放过你\n[[ACTION:POKE]]\n[[ACTION:UNLOCK | app | 彼方]]')).toContain('阿澈 解开了『彼方』');
+        expect(readAppLocks()).toEqual([]);
+    });
+
+    it('新写的几条按先后执行：解开再锁上，最后是锁着的', async () => {
+        const char = lockChar('repeat-order');
+        expect(await twoRounds(char, LOCK_A, `${LOCK_A}\n[[ACTION:UNLOCK | app | 彼方]]\n[[ACTION:LOCK | app | 彼方 | 20]]`))
+            .toEqual(['阿澈 锁了『彼方』45 分钟', '阿澈 解开了『彼方』', '阿澈 锁了『彼方』20 分钟']);
+        expect(readAppLocks()).toHaveLength(1);
+    });
+
+    it('新写的是锁手机：真机锁上', async () => {
+        const latch = installFakeLatch();
+        await connectLatch('latch-key');
+        const inner = globalThis.fetch;
+        const char = lockChar('repeat-phone');
+        vi.spyOn(agenticTools, 'runSearch').mockResolvedValue({ ok: true, query: '天气', resultsText: '晴', rawResultCount: 1 } as any);
+        vi.stubGlobal('fetch', async (url: any, init: any) => String(url).includes('latchmcp') ? inner(url, init) : {
+            ok: true, status: 200, headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? 'application/json' : null) },
+            text: async () => JSON.stringify({ choices: [{ message: { content: `好\n${LOCK_A}\n[[ACTION:LOCK | phone | 学习 | 30]]` } }] }),
+        });
+        await applyAssistantPostProcessing(`我查查\n${LOCK_A}\n[[SEARCH: 天气]]`, makeCtx(char, { fullMessages: [{ role: 'user', content: '在吗' }] as any }));
+        expect(latch.lock).toMatchObject({ reference: phoneLockReference('default', char.id), presetId: 'p-study' });
+        expect(readAppLocks().map(l => l.kind)).toEqual(['app', 'phone']);
     });
 });

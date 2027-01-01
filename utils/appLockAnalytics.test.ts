@@ -9,7 +9,8 @@ vi.mock('./analytics', async (orig) => ({ ...(await orig<object>()), trackEvent 
 
 import { applyAssistantPostProcessing, type PostProcessCtx } from './applyAssistantPostProcessing';
 import { APP_LOCKS_KEY, APP_LOCK_SETTINGS_KEY } from './appLock';
-import { trackAppLockReleaseAll, trackAppLockResults, trackAppLockScreenShown } from './appLockAnalytics';
+import { trackAppLockReleaseAll, trackAppLockResults, trackAppLockScreenShown, trackLatchConnect } from './appLockAnalytics';
+import { LatchError } from './latch';
 import { AppID } from '../types';
 import { DB } from './db';
 
@@ -109,13 +110,41 @@ describe('应用锁统计', () => {
     it('遮罩页和一键解除只报固定值与档位', () => {
         trackAppLockScreenShown('chat');
         trackAppLockScreenShown(SECRET_NAME);
-        trackAppLockReleaseAll(5, true);
-        trackAppLockReleaseAll(1, false);
+        trackAppLockReleaseAll(5, 'done');
+        trackAppLockReleaseAll(1, 'notes-failed');
+        trackAppLockReleaseAll(1, 'phone-still-locked');
         expect(trackEvent.mock.calls).toEqual([
             ['撞上应用锁遮罩页', { 类型: '联系人窗口' }],
             ['撞上应用锁遮罩页', { 类型: '全部' }],
             ['一键解除应用锁', { 锁数: '4+', 结果: '完成' }],
             ['一键解除应用锁', { 锁数: '1', 结果: '记录没写进去' }],
+            ['一键解除应用锁', { 锁数: '1', 结果: '手机没解开' }],
+        ]);
+    });
+
+    it('锁手机和连接 Latch：预设名、密钥、错误原文都不上报', () => {
+        trackAppLockResults({
+            directives: [
+                { op: 'lock', kind: 'phone', target: SECRET_NAME, minutes: 45, note: SECRET_NAME },
+                { op: 'lock', kind: 'phone', target: SECRET_NAME, minutes: 45 },
+                { op: 'lock', kind: 'phone', target: SECRET_NAME, minutes: 45 },
+            ],
+            results: [
+                { status: 'failed', op: 'lock', reason: 'occupied', notice: SECRET_NAME },
+                { status: 'failed', op: 'lock', reason: SECRET_NAME as any, notice: SECRET_NAME },
+                { status: 'skipped', reason: 'ended' },
+            ],
+            fromCloud: true,
+            malformedCount: 0,
+        });
+        trackLatchConnect();
+        for (const error of ['format', new LatchError('invalid_key'), new LatchError('no_response'), new Error(SECRET_NAME)]) trackLatchConnect(error);
+        const common = { 操作: '上锁', 类型: '手机', 来源: '云端下发', 结果: '手机没成', 时长: '30分钟-1小时' };
+        expect(trackEvent.mock.calls).toEqual([
+            ['角色执行应用锁', { ...common, 原因: '手机已被锁定' }],
+            ['角色执行应用锁', { ...common, 原因: '其他' }],
+            ['连接Latch', { 结果: '成功' }],
+            ...['格式有误', '密钥无效', '无法连接', '其他'].map(原因 => ['连接Latch', { 结果: '失败', 原因 }]),
         ]);
     });
 });

@@ -49,6 +49,7 @@ import { BROWSER_STT_LABEL } from './companion/listening';
 import { readAppleHealthSettings } from './appleHealth';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
+import { readLatchConnection } from './latchConnection';
 import { isAppDisabled } from './disabledApps';
 import { INSTALLED_APPS } from '../constants';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
@@ -159,6 +160,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const recording = recordingAvailability(apiConfig);
     const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
     const appLockSettings = readAppLockSettings();
+    const latch = readLatchConnection();
     return {
         随行桌宠: await import('./desktopPet/snapshot').then(m=>m.petHelpSnapshot()).catch(()=>'未能读取'),
         当前平台: platform,
@@ -235,6 +237,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             同时锁定电话: appLockSettings.chatAlsoCall, 同时锁定见面: appLockSettings.chatAlsoDate,
             允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
             正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
+            // 锁定手机：「角色说锁了手机却没锁上」先看连没连、密钥还有没有效
+            Latch: latch ? latch.invalid ? '密钥已失效' : '已连接' : '未连接', Latch白名单预设数: latch?.presets.length ?? 0,
         },
         // 应用管理 → 内置应用。「图标不见了」「角色不去彼方了」先看是不是停用了。
         已停用的内置应用: INSTALLED_APPS.filter(app => isAppDisabled(app.id)).map(app => app.name),

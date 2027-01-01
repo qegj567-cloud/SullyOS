@@ -443,7 +443,7 @@ describe('答不了的如实说，不拿无关的闲聊顶替', () => {
 describe('用户没有明确要求时不执行动作', () => {
     // 应用锁、生活记录代记都开着，最容易误触发的情形
     const taught = [
-        buildAppLockTeaching({ proactive: false, appNames: ['相册', '音乐'], chatLockable: true, maxMinutes: 60 }),
+        buildAppLockTeaching({ proactive: false, appNames: ['相册', '音乐'], chatLockable: true, phonePresets: null, maxMinutes: 60 }),
         '[[LIFE:WATER|毫升数字|饮品名]] [[LIFE:EXPENSE|金额|用途]] [[LIFE:EXERCISE|运动|时长]] [[LIFE:MEAL|食物内容]]',
         '请单独起一行输出: `[schedule_message | YYYY-MM-DD HH:MM:SS | fixed | 消息内容]`',
         '[[ACTION:CHANGE_SCHEDULE | 19:00 | 去超市]]',
@@ -547,7 +547,7 @@ describe('要先打开的功能：提示词教了才写，没教时说明在哪�
     });
 
     it('应用内锁：只在用户要求时写，锁教学里的第一个应用', () => {
-        const system = { role: 'system', content: buildAppLockTeaching({ proactive: false, appNames: ['相册', '音乐'], chatLockable: true, maxMinutes: 60 }) };
+        const system = { role: 'system', content: buildAppLockTeaching({ proactive: false, appNames: ['相册', '音乐'], chatLockable: true, phonePresets: null, maxMinutes: 60 }) };
         const ask = (text: string) => extractAppLockDirectives(askDemo('聊天回复', [system, ...introduced, { role: 'user', content: text }]).content);
         expect(ask('帮我锁一下手机').directives).toMatchObject([{ op: 'lock', kind: 'app', target: '相册', minutes: 2 }]);
         expect(ask('解开吧').directives).toHaveLength(1);

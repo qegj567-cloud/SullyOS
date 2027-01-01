@@ -226,6 +226,7 @@ import {
   processLLMRound,
   type FireSessionState,
 } from './agentic';
+import { applyPhoneLocks, createPhoneLockStash, settlePhoneLocks, type PhoneLockStash } from './phoneLock';
 import {
   amsgSarSnapshotKey,
   amsgSarSurfaceKey,
@@ -468,6 +469,8 @@ interface SessionCtx {
 
 /** 一次 fire 的跨轮状态：工具执行上下文 + 旁白累积。挂在 ctx.scratch.fire 上。 */
 interface FireStash {
+  /** 替角色锁手机要用的；没连接 Latch 或角色没开应用锁时是 null。 */
+  phoneLock: PhoneLockStash | null;
   /** 用户的执行许可，与是否声明原生 tools 分开。 */
   selfScheduleAllowed?: boolean;
   thinkingChainEnabled?: boolean;
@@ -1185,6 +1188,8 @@ export const amsgFireSettled = async (
      */
     status?: string;
     sentCount?: number;
+    /** 这一批一共几段（没走到发送为 0）。 */
+    total?: number;
     /** D1 任务行原样（上游 notifyFireSettled 透传；retry_count 是明文列）。 */
     task?: { retry_count?: unknown } | null;
     /** 这一跳抛出的错误（status 'failed' 时才有）。 */
@@ -1239,6 +1244,9 @@ export const amsgFireSettled = async (
   if (cancelled) stash.selfLogTexts = null;
   const committed = !cancelled && (info.outboxed === true || stash.actionResultCommitted === true);
   const delivered = committed || (info.sentCount ?? 0) > 0;
+  // 指令挂在最后一段上：只送出前几段的，手机拿不到它。取消的即使已经入箱，手机也不会处理。
+  const lastSegmentSent = !cancelled && (info.total ?? 0) > 0 && (info.sentCount ?? 0) >= (info.total ?? 0);
+  await settlePhoneLocks(stash.phoneLock, committed || lastSegmentSent);
 
   // 成功正文/动作已在末条带上逐次用量。失败、取消、空回复也要留下已发生的调用，
   // 走可靠结果箱补收；不把「工具失败」或「推送失败」冒充一次新的模型请求。
@@ -2602,6 +2610,7 @@ export const amsgHooks = {
       selfScheduleAllowed,
       thinkingChainEnabled: pack.thinkingChainEnabled === true,
       firePack: pack,
+      phoneLock: createPhoneLockStash(toolConfig.latchKey, pack),
       writeState: ctx.writeState,
       session: createFireSessionState(),
       toolCtx,
@@ -3145,6 +3154,11 @@ export const amsgHooks = {
         }
       }
     }
+
+    // 过了上面的重叠检查，这条就一定会发。排在等情绪评估之前：那里会把剩余时间用到只留余量。
+    decision = await applyPhoneLocks(decision, stash.phoneLock, `${stash.charId}|${stash.taskUuid}|${stash.occurrenceMs}`);
+    // 等 Latch 期间总时限到了：上游已经收尾，锁也解开了，后面的动作结果不能再交出去
+    if (stash.phoneLock?.closing.signal.aborted) return { decision: 'skip-push' as const };
 
     if (decision.decision === 'skip-push' && decision.sideEffects) {
       // 没有聊天正文仍可能有有效卡片/动作。可靠落账后再让任务消费；失败抛出走原重试链。

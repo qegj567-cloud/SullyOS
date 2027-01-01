@@ -130,6 +130,11 @@ describe('buildToolConfig / parseToolConfig', () => {
     expect(parseToolConfig('{"v":1}')).toBeNull();
   });
 
+  it('Latch 密钥连接了才带，没连接时连字段都没有', () => {
+    expect(parseToolConfig(JSON.stringify(buildToolConfig(undefined, undefined, 'latch-key')))?.latchKey).toBe('latch-key');
+    expect(buildToolConfig(undefined, undefined, undefined)).not.toHaveProperty('latchKey');
+  });
+
   it('mcp 配置随 tool_config 往返, 坏条目被丢弃', () => {
     const servers = [{
       id: 's1', name: '探针', url: 'https://probe.example.com',

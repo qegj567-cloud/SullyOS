@@ -2,14 +2,15 @@
  * 应用内锁标签的容错解析 —— 纯函数，零依赖（连 type import 都没有），浏览器与
  * Cloudflare Worker 共用同一份。说明见 docs/app-lock.md。
  *
- * 为什么是叶子文件：云端生成的回复由 Worker 认出标签、转成指令随消息下发，手机再拼回标签
+ * 为什么是叶子文件：云端生成的回复由 Worker 认出标签、转成指令随消息下发，手机和本地回复
  * 走同一份执行代码。两边各写一份解析的话，前台认得的写法后台不认，同一个角色在聊天里
  * 锁得上、在主动消息里锁不上。同 utils/scheduleChangeParse.ts 是一条路子。
  */
 
 export const APP_LOCK_MAX_MINUTES = 1440;
 
-export type AppLockKind = 'app' | 'chat';
+/** phone 是用户连接了 Latch 的那台 iPhone / iPad，目标是白名单预设的名字。 */
+export type AppLockKind = 'app' | 'chat' | 'phone';
 
 export type AppLockDirective =
     | { op: 'lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
@@ -27,11 +28,12 @@ const KEYWORD_RE = /^\s*(?:ACTION\s*[:：]\s*)?(UNLOCK|LOCK|解除(?:锁定)?|�
 const KIND_ALIASES: Record<string, AppLockKind> = {
     app: 'app', 应用: 'app',
     chat: 'chat', contact: 'chat', 联系人: 'chat', 聊天: 'chat', 窗口: 'chat', 聊天窗口: 'chat',
+    phone: 'phone', 手机: 'phone', 真机: 'phone',
 };
 
-// 分隔符和括号不能留在字段里：拼回标签时它们会把一段切成两段、或提前闭合标签。
-// 解析端也过一遍，保证「解析 → 拼回 → 再解析」得到同一条指令。
-const cleanField = (value: string): string => value
+// 分隔符和括号不留在字段里：写进标签时它们会把一段切成两段、或提前闭合标签。
+// 白名单预设的名字写进提示词、和角色写回来的名字比对时，也用同一份（utils/latch.ts）。
+export const cleanField = (value: string): string => value
     .replace(/[|｜]/gu, '/')
     .replace(/[\[\]【】]/gu, '')
     .replace(/\s+/gu, ' ')
@@ -58,7 +60,9 @@ type ParsedBody =
 const parseDirectiveBody = (input: string, tagLike: boolean): ParsedBody => {
     const parsed = parseDirectiveBodyLoose(input);
     if (tagLike || !parsed.recognized) return parsed;
-    const full = parsed.directive && (parsed.directive.op === 'lock' || parsed.directive.kind);
+    // 解锁手机没有目标可以对照，要有竖线才算：「【解锁：手机】」是叙述里会出现的写法
+    const full = parsed.directive && (parsed.directive.op === 'lock' || parsed.directive.target
+        || (parsed.directive.kind === 'phone' && /[|｜]/u.test(input)));
     return full ? parsed : { recognized: false };
 };
 
@@ -74,6 +78,8 @@ const parseDirectiveBodyLoose = (input: string): ParsedBody => {
     if (isUnlock) {
         if (fields.length === 0) return { recognized: true, directive: { op: 'unlock' } };
         const kind = KIND_ALIASES[fields[0].toLowerCase()];
+        // 手机只有一台，解锁不用写目标，写了也不看
+        if (kind === 'phone') return { recognized: true, directive: { op: 'unlock', kind } };
         const target = cleanField(fields.slice(1).join('/'));
         if (!kind || !target) return { recognized: true, directive: null };
         return { recognized: true, directive: { op: 'unlock', kind, target: target.slice(0, 60) } };
@@ -95,7 +101,7 @@ const parseDirectiveBodyLoose = (input: string): ParsedBody => {
 /**
  * 从回复里取出应用内锁标签并隐藏标签本身。
  *
- * 正式格式：`[[ACTION:LOCK | app | 彼方 | 45 | 留言]]`、`[[ACTION:UNLOCK]]`。解析端额外接受：
+ * 正式格式：`[[ACTION:LOCK | app | 彼方 | 45 | 留言]]`、`[[ACTION:UNLOCK]]`、`[[ACTION:UNLOCK | phone]]`。解析端额外接受：
  * 单层 / 中文括号、漏写 `ACTION:`、中文关键字与类型别名、全角竖线与数字、分钟数带单位、
  * 以及带 `ACTION:` 但漏了括号、独占一行的写法。带 `ACTION:` 或双层括号、但参数残缺的计入
  * malformedCount 并从正文剥掉；单层括号又没有前缀的，参数不齐就当普通文字留着。
@@ -139,17 +145,4 @@ export const extractAppLockDirectives = (text: string): ExtractedAppLocks => {
         directives,
         malformedCount,
     };
-};
-
-/** 把指令拼回规范标签。云端下发的指令在客户端拼回标签后，和本地回复走同一份执行。 */
-export const formatAppLockTag = (directive: AppLockDirective): string => {
-    if (directive.op === 'unlock') {
-        const target = directive.target ? cleanField(directive.target) : '';
-        return directive.kind && target
-            ? `[[ACTION:UNLOCK | ${directive.kind} | ${target}]]`
-            : '[[ACTION:UNLOCK]]';
-    }
-    const note = directive.note ? cleanField(directive.note) : '';
-    const minutes = Math.min(APP_LOCK_MAX_MINUTES, Math.max(1, Math.round(directive.minutes)));
-    return `[[ACTION:LOCK | ${directive.kind} | ${cleanField(directive.target)} | ${minutes}${note ? ` | ${note}` : ''}]]`;
 };

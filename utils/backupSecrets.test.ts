@@ -37,6 +37,7 @@ const localSettings = (): Record<string, string> => ({
         customHeaders: [{ name: 'X-Key', value: secret('header') }], proxyKey: secret('proxy'),
     }]),
     sullyos_custom_app_proxy_v1: JSON.stringify({ url: 'https://sullyos-proxy.example.workers.dev', key: secret('app-proxy') }),
+    sullyos_latch_v1: JSON.stringify({ key: secret('latch'), presets: ['学习'] }),
     os_cloud_backup_config: JSON.stringify({ provider: 'github', username: 'me', password: secret('dav'), githubToken: secret('github') }),
     push_vapid_v1: JSON.stringify({ vapidPublicKey: 'public-part', vapidPrivateKey: secret('vapid') }),
     browser_brave_key: secret('brave'),
@@ -295,7 +296,7 @@ describe('登记表', () => {
     it('已知存密钥的本地设置键都登记了', () => {
         const known = [
             'os_api_config', 'os_api_presets', 'check_phone_api', 'study_api_config', 'world_home_api', 'vr_world_api', 'os_memory_palace_config',
-            'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'push_vapid_v1', 'aetheros.mcp.servers', 'sullyos_custom_app_proxy_v1',
+            'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'push_vapid_v1', 'aetheros.mcp.servers', 'sullyos_custom_app_proxy_v1', 'sullyos_latch_v1',
             'sully_music_cfg_v1', USER_LOCATION_STORAGE_KEY, 'browser_brave_key', 'sully_firecrawl_api_key_v1',
             'sully:tikhub:key:v1', 'sully_video_parse_key_v1', 'vr_po_admin_token', 'aetheros.luckin.mcpToken', 'aetheros.mcd.mcpToken',
             'sully-beauty-author-identity-v1', 'sully-beauty-author-session-v1', 'amsg2_pending_llm_creds', 'amsg2_llm_cred_fingerprints',

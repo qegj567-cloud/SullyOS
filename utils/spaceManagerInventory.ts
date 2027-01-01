@@ -7,7 +7,7 @@ import { backupAssetField } from './backupMissingAssets';
 import { CONTENT_FAVORITES_INDEX_ASSET_ID, imageFingerprint } from './contentFavorites';
 import { REF_SOURCE_STORES } from './blobGc';
 import { categoryOfAssetKey, categoryOfStore, STORAGE_CATEGORY_LABELS, type StorageCategoryKey } from './storageStats';
-import { readAppLocks, type AppLock } from './appLock';
+import { appLockCovers, readAppLocks, type AppLock } from './appLock';
 import { listMusicCovers } from './spaceManagerMusic';
 import { protectedChatImageIds } from './spaceManagerContext';
 import { startStepTrace } from './taskTrace';
@@ -88,7 +88,7 @@ export function pictureLocked(item: Picture, locks: AppLock[]) {
     const now=Date.now();
     return locks.some(l => l.until > now && (l.kind === 'chat'
         ? item.lockChats?.has(l.targetId) || item.lockChats?.has('*')
-        : item.lockApps?.has(l.targetId)));
+        : [...(item.lockApps ?? [])].some(app => appLockCovers(l, 'app', app))));
 }
 // A linked message, its photo and a separately uploaded alias must obey the same visibility rules.
 function applyLocks(items:Picture[], independentOwners:Map<string, {charId?:string; group?:string}>) {

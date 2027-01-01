@@ -36,6 +36,7 @@
 | `api/*` serverless | Vercel 类部署，含官方登记的 Vercel 站 | 语音合成与识别 | 该部署形态下用语音 | 用户 Key、文本、录音 | 函数日志里有文本长度、音色编号和上游报错片段 | 不适用 |
 | 用户自己的主动消息 Worker | 用户自部署 | 主动消息、即时对话、云端生成 | 填了 Worker 地址后默认每轮 | 完整提示词、聊天、图片、模型凭据、工具凭据、推送订阅 | 用户的 D1；部分无期限 | 保留，推送走 APNs 转发点 |
 | 用户自配 MCP 与其代理 | 用户自部署或第三方 | 工具调用 | 用户添加后 | 工具参数、用户的 token | 用户侧 | 保留 |
+| Latch `api.latchmcp.cn` | 第三方应用的服务器 | 角色锁定手机 | 用户在「设置 › 应用锁」连接后 | 密钥、到期时刻、预设编号、留言、角色与用户空间的内部编号；网页版加入白名单时带当前域名 | 锁的状态；记录和处理结果 24 小时 | 保留 |
 | 自定义 App 登记的服务 | 第三方，由 App 作者选定 | 过审的自定义 App 联网 | 过审的 App 调用联网；第一次连某个主机时用户同意，带填值的请求每次确认（可以选这次打开期间不再问） | App 填的值，可以是用户授权它读的角色资料、聊天、记忆等；用户给这个 App 填的那个服务的密钥 | 对方决定，宿主管不了 | 保留，走原生网络请求 |
 | 用户自己的联网代理（`sullyos-proxy`） | 用户自部署 | 网页版上转发自定义 App 的联网请求 | 用户配好代理的地址和密钥后，自定义 App 的全部联网请求都经它 | 同上一行，另有代理密钥 | 代理不存数据；平台日志看用户自己账号的设置 | 不用，没有入口 |
 | 用户填的模型、向量、Supabase、WebDAV、GitHub 地址 | 用户选择 | 对话生成、记忆、备份 | 用户配置后；iOS 包里第一次向某个域名发送对话、向量化、重排或决策模型请求之前经用户同意（按域名记一次，可撤回，见 [`in-use-notices.md`](./in-use-notices.md#发送前同意)）；自定义 App 调模型、识图时经用户确认；用户在写入确认上点「让 AI 判断」时；自定义 App 往记忆宫殿写入、用户放行后 | 聊天全文、记忆、备份文件、Key；自定义 App 的提示词和已授权的角色数据；用户打开「供角色使用」后，聊天请求里的快捷方式清单和 App 写的状态文字；自定义 App 要写入的内容；自定义 App 交来识图的图片和提问；自定义 App 写进记忆宫殿的正文（发给向量服务，开了云端向量时连向量一起传到 Supabase） | 服务商侧 | 保留 |
@@ -346,7 +347,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 | 用药和饮水提醒 | 用户打开提醒后上传：药名、剂量、频率、起止日、最近的打卡日期、当天饮水量与目标、通知文案（不含计划备注）；选角色提醒时，这些内容会进入发给模型的指令 | `utils/lifeReminders.ts`，`utils/lifeReminderCore.ts` |
 | 定位 | 即时对话和见面的云端生成里带地名文字，前提是该角色被授权看位置；不带坐标。定时任务固定写「位置未知」 | `utils/chatRequestPayload.ts`，`utils/datePrompts.ts`，`utils/userLocation.ts` 的 `getUserLocationContext` |
 | 模型凭据 | 每个角色的 API 地址、Key、模型名；即时对话每轮都带 | `utils/amsgLlmCredentials.ts` |
-| 工具配置 | 天气城市和 Key、热搜 Key、Notion Key 和库 id、飞书 app_id 和 app_secret、小红书 Cookie 与账号信息、自配 MCP 的地址和 token 与自定义请求头、代理地址 | `utils/amsgToolPack.ts`，`utils/mcpClient.ts` |
+| 工具配置 | 天气城市和 Key、热搜 Key、Notion Key 和库 id、飞书 app_id 和 app_secret、小红书 Cookie 与账号信息、自配 MCP 的地址和 token 与自定义请求头、Latch 密钥、代理地址 | `utils/amsgToolPack.ts`，`utils/mcpClient.ts` |
 | 推送订阅 | Web Push 的 endpoint 和密钥（iOS 包是 APNs 转发点地址加本机生成的公钥），或 FCM token，或第三方推送服务的 token | `utils/activeMsgClient.ts` |
 | 身份 | `X-User-Id`（本机生成的 UUID）和服务端令牌 | `utils/activeMsgStore.ts` |
 
@@ -388,6 +389,17 @@ iOS 包：保留，包括一键部署。WKWebView 没有 Web Push，推送走 AP
 ### MCP 代理与 MCP 服务器
 
 用户自配的 MCP 由客户端直连用户填的地址，可选套一层用户自己的 CORS 代理（`<代理>?target=<地址>`，本机程序或用户部署的 `worker/mcp-proxy`），不走官方代理（`utils/mcpClient.ts`）。带用户的 token、自定义请求头和工具参数。`worker/mcp-proxy` 不存数据，有内网地址拦截（`worker/mcp-proxy/worker.js`），模板里打开了平台日志（`wrangler.toml`），记不记目标地址取决于用户自己的账号设置。开启主动消息后，MCP 配置会上传到用户的 Worker，标成破坏性的工具默认不上传（`utils/mcpClient.ts`）。
+
+### Latch
+
+用户连接 Latch 后，角色锁定、解锁手机时由客户端或用户自己的主动消息 Worker 直连 `https://api.latchmcp.cn/v1`（`utils/latch.ts`），不经官方代理。什么时候锁、为什么由 Worker 执行见 [`app-lock.md`](./app-lock.md#锁手机)。
+
+- 每个请求都在 `Authorization` 头里带密钥。上锁带到期时刻、白名单预设编号、角色写的留言（最多 120 字），以及识别用的 `reference`，内容是固定前缀加用户空间和角色的内部编号，不含名字，接在同一把密钥上的其他应用和 AI 也读得到；解锁带锁的编号和固定的理由「由糯米机解除」。防重发的 `Idempotency-Key` 是哈希值。
+- 读取的是锁的状态、白名单预设和网站名单，在连接、打开设置页、上锁、解锁、启动和回到前台，以及处理过带手机锁的云端消息之后读。预设名会写进提示词发给模型。
+- 网页版用户点「加入 Latch 白名单」时，发送当前网站的域名。
+- 角色名、聊天内容不发送。
+- 对方保存锁的状态，以及最近 24 小时的记录和接口处理结果（含留言和上述编号），到时删除。
+- 密钥存在本机（`sullyos_latch_v1`），开启主动消息后随工具配置上传到用户的 Worker。
 
 ### 自定义 App 的联网代理
 

@@ -22,6 +22,7 @@
 import { extractTransferCommands, parseTransferAmount } from '../../../utils/transferFormat';
 import { extractScheduleChangeDirectives } from '../../../utils/scheduleChangeParse';
 import { extractAppLockDirectives, type AppLockKind } from '../../../utils/appLockParse';
+import type { PhoneLockOutcome } from '../../../utils/latch';
 import { extractCharInviteDirectives } from '../../../utils/charInviteParse';
 import {extractFriendFeedReplyTags} from '../../../utils/friendFeedReplyFormat';
 import { parseCustomAppShortcutTags } from '../../../utils/customApps/shortcutText';
@@ -63,9 +64,10 @@ export type Directive =
   // 跟客户端共用一份源码（utils/scheduleChangeParse）。
   | { type: 'change_schedule'; time: string; activity: string }
   // 应用内锁 [[ACTION:LOCK | app | 彼方 | 45 | 留言]] / [[ACTION:UNLOCK]]。同上走旁路：解析跟客户端
-  // 共用 utils/appLockParse。字段形状与客户端 PostProcessDirective 的同名两种一致，客户端拼回标签执行。
-  | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
-  | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+  // 共用 utils/appLockParse。字段形状与客户端 PostProcessDirective 的同名两种一致。
+  // phone 由 ./phoneLock 在回复确定要发出时填上，是真机那一半的执行结果。
+  | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string; phone?: PhoneLockOutcome }
+  | { type: 'app_unlock'; kind?: AppLockKind; target?: string; phone?: PhoneLockOutcome }
   // 主动来电 [[ACTION:CALL | 理由]] 与见面邀请 [[ACTION:MEET | 地点 | 一句话]]。解析跟客户端共用 utils/charInviteParse，
   // 开关、响不响铃都由手机判断（docs/character-invites.md）。
   | { type: 'invite_call'; note?: string }

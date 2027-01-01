@@ -53,7 +53,7 @@ describe('releaseAllAppLocksByUser', () => {
             { ...base, kind: 'app', targetId: 'vrworld', byCharId: 'gone' },
         ];
         writeAppLocks(locks);
-        expect(await releaseAllAppLocksByUser({ characters, apps: [{ id: 'vrworld', name: '彼方' }], userProfile: { name: '小明' } as any })).toBe(4);
+        expect(await releaseAllAppLocksByUser({ characters, apps: [{ id: 'vrworld', name: '彼方' }], userProfile: { name: '小明' } as any })).toEqual({ released: 4, phone: 'done' });
         expect(readAppLocks()).toEqual([]);
         expect(h.saveMessage.mock.calls.map(c => [c[0].charId, c[0].content, c[0].metadata.source])).toEqual([
             ['c1', '小明 在设置里解除了 阿澈 设下的锁：彼方、和小明的聊天窗口', APP_LOCK_USER_RELEASE_SOURCE],

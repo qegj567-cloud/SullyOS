@@ -113,6 +113,9 @@ import { observeRemoteStateUpdatedAt, stampStateUpdatedAt } from './amsgStateClo
 import { cleanApiMessages, flattenContentPartsToText } from './promptMessageCleanup';
 import { buildAmsg2NoticesText } from './amsg2TaskContext';
 import { getAppLockPromptContext } from './appLockPromptContext';
+import { phoneLockReference } from './latch';
+import { activeLatch } from './latchConnection';
+import { SESSION_SPACE_ID } from './userSpaces';
 import { buildCharInviteTeaching } from './charInvitePrompt';
 import { loadCustomAppChatPrompt } from './customApps/shortcuts';
 import { readAwayAnchorInfo } from './awayMessagePrompt';
@@ -1579,6 +1582,8 @@ export const buildFirePack = async (
     // 挑当前时段。烤成文字的话，凌晨三点触发时角色会说「我在健身房呢」。
     scene,
     ...(appLocks ? { appLocks } : {}),
+    // 占位模板也带：即时对话同样由 worker 锁手机
+    ...(char.appLockEnabled === true ? { phoneLockReference: phoneLockReference(SESSION_SPACE_ID, char.id) } : {}),
     awayAnchor,
     // 与 buildCoreContext 写进「互动对象」段的是同一份（角色专属用户资料优先）。
     userBioLength: (resolveCharacterUser(userProfile, char).bio || '无').length,
@@ -2460,11 +2465,11 @@ const buildToolConfigEntry = async (
   return {
   namespace: AMSG_GLOBAL_NAMESPACE,
   key: AMSG_TOOL_CONFIG_KEY,
-  // MCP 配置在这里现读现带。所有上传工具配置的地方都经过这里，不会有哪条路漏带。
+  // MCP 配置和 Latch 密钥在这里现读现带，断开后传上去的那份就没有它了。所有上传工具配置的地方都经过这里，不会有哪条路漏带。
   value: JSON.stringify(buildToolConfig(settings.realtime, {
     servers: settings.servers,
     useNativeTools: getMcpUseNativeTools(),
-  })),
+  }, activeLatch()?.key)),
   updatedAt,
   };
 };

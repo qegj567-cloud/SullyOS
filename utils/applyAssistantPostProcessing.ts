@@ -67,9 +67,10 @@ import { consumeSARChatSurfaceChunk, type SARModuleSurfaceMeta } from './vrWorld
 import { BLANK_REPLY_FALLBACK, bilingualBubbleContent, isBlankReply, stripLeakedSourceTags } from './sanitize';
 import { INSTALLED_APPS } from '../constants';
 import { listLockableApps, type AppLockExecResult } from './appLock';
-import { applyAppLockDirectives } from './appLockActions';
+import { applyAppLockDirectives, type AppLockAction } from './appLockActions';
 import { trackAppLockResults } from './appLockAnalytics';
-import { extractAppLockDirectives, formatAppLockTag, type AppLockKind } from './appLockParse';
+import { extractAppLockDirectives, type AppLockKind } from './appLockParse';
+import type { PhoneLockOutcome } from './latch';
 import { extractCharInviteDirectives, formatCharInviteTag, type CharInviteDirective } from './charInviteParse';
 import { deliverCharInvites } from './charInvites';
 import {consumeFriendFeedMainReply} from './friendFeedMain';
@@ -354,9 +355,9 @@ export type PostProcessDirective =
     | { type: 'contract'; fields: string }
     | { type: 'add_event'; title: string; date: string }
     | { type: 'change_schedule'; time: string; activity: string }
-    // 应用内锁：字段同 appLockParse 的 AppLockDirective，拼回标签时交给 formatAppLockTag。
-    | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
-    | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+    // 应用内锁：字段同 appLockParse 的 AppLockDirective。phone 是 Worker 已经在真机上执行过的结果（docs/app-lock.md）。
+    | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string; phone?: PhoneLockOutcome }
+    | { type: 'app_unlock'; kind?: AppLockKind; target?: string; phone?: PhoneLockOutcome }
     | { type: 'invite_call'; note?: string }
     | { type: 'invite_meet'; place: string; note?: string }
     // 自定义 App 的快捷方式。Worker 不核对，拼回标签后和本地回复走同一套核对、去重、落卡片。
@@ -426,13 +427,10 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
                 parts.push(`[schedule_message | ${d.time} | fixed | ${d.text}]`);
                 break;
             case 'app_lock':
-                parts.push(formatAppLockTag({ op: 'lock', kind: d.kind, target: d.target, minutes: d.minutes, note: d.note }));
-                break;
+            case 'app_unlock':
+                break; // 不经标签，由 appLockActionsOf 取走
             case 'app_shortcut':
                 parts.push(`[[APP:${[`${d.appId}:${d.shortcutId}`, ...Object.entries(d.args).map(([name, value]) => `${name}=${value}`)].join('|')}]]`);
-                break;
-            case 'app_unlock':
-                parts.push(formatAppLockTag({ op: 'unlock', kind: d.kind, target: d.target }));
                 break;
             case 'invite_call':
                 parts.push(formatCharInviteTag({ kind: 'call', note: d.note }));
@@ -488,6 +486,13 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
     }
     return parts.length > 0 ? `${parts.join('\n')}\n\n` : '';
 }
+
+/** 云端认出的锁指令。不拼回标签：真机那一半的执行结果只能随结构化字段走。 */
+export const appLockActionsOf = (directives: PostProcessDirective[] | undefined): AppLockAction[] =>
+    (directives ?? []).flatMap((d): AppLockAction[] => {
+        if (d.type === 'app_lock') return [{ op: 'lock', kind: d.kind, target: d.target, minutes: d.minutes, note: d.note, phone: d.phone }];
+        return d.type === 'app_unlock' ? [{ op: 'unlock', kind: d.kind, target: d.target, phone: d.phone }] : [];
+    });
 
 /** XHS reply-related caches — 跨消息存活, 调用方负责持有 (一般是 useRef 包起来) */
 export interface XhsCaches {
@@ -793,6 +798,8 @@ export async function applyAssistantPostProcessing(
     // 里剥光了). 我们重建原 tag 字符串塞回 rawAiContent 头部, 让下游 chatParser.parseAndExecuteActions
     // + 后置 XHS_* 内联 handler 用同一份代码执行 — 零重复实现, 跟本地 fetch 路径同一份 source of truth.
     // tag 末尾 +\n\n 保证不跟正文粘连导致 regex 漏匹配; chatParser.sanitize 会把它们清干净.
+    /** 已经认出、等 consumeAppLocks 执行的锁指令：云端随消息带来的，或这一轮去掉复述之后剩下的。 */
+    let pendingLocks = appLockActionsOf(directives);
     const replayedTagPrefix = reconstructDirectiveTags(directives);
     const hasReplayDirectives = !!directives && directives.length > 0;
 
@@ -1949,7 +1956,8 @@ export async function applyAssistantPostProcessing(
         keys.forEach(key => seenSideEffects.add(key));
         if (fresh.length === scanned.directives.length) return text;
         console.warn('[PostProcess] 这一轮复述了前面几轮已经执行过的副作用，这一次不执行', keys.filter((key, i) => !fresh.includes(scanned.directives[i])));
-        // 有重复时整轮按云端回放那条路重建：没重复的副作用拼回规范标签，正文用分类后剥净的那份。
+        // 有重复时整轮按云端回放那条路重建：没重复的副作用拼回规范标签（锁不经标签，直接排进待执行的），正文用分类后剥净的那份。
+        pendingLocks.push(...appLockActionsOf(fresh as PostProcessDirective[]));
         return `${reconstructDirectiveTags(fresh as PostProcessDirective[])}${scanned.cleanedText}`;
     };
     /** 带过来的半篇长日记没能接上就丢了，留痕（不记日记内容）。 */
@@ -1964,12 +1972,17 @@ export async function applyAssistantPostProcessing(
      * 锁的是这个聊天窗口自己时，界面会立刻换成遮罩页、卸载聊天组件；生成闭包照样跑完
      * （ReplyRun 只在用户点停止时中止），后面的气泡在遮罩页后面照常落库、计未读。
      *
+     * 锁手机要等 Latch 回应，这一轮的气泡排在后面等，平时不到一秒，最长见 docs/app-lock.md「执行时机」。
+     * 云端回复已经由 Worker 锁好，不用等。
+     *
      * 每一轮都用这句话说出口的时刻 utteranceAt 计到期，不像改日程那样后几轮改用「现在」：
      * 锁要幂等，同一条消息重放、回连后几轮照抄同一个标签，算出的到期时刻相同，
      * executeAppLockDirective 按 duplicate 跳过，不重新计时也不多写系统提示。
      */
     const consumeAppLocks = async (text: string): Promise<string> => {
-        const { cleanedText, directives: found, malformedCount } = extractAppLockDirectives(text);
+        const { cleanedText, directives: written, malformedCount } = extractAppLockDirectives(text);
+        const found = [...pendingLocks, ...written];
+        pendingLocks = [];
         let results: AppLockExecResult[] = [];
         if (found.length > 0) {
             const characters = await replyStep(async () => DB.getAllCharacters());
@@ -1980,6 +1993,7 @@ export async function applyAssistantPostProcessing(
                 characters,
                 lockableApps: listLockableApps(INSTALLED_APPS),
                 metadata: mcdInheritMeta,
+                signal: ctx.replyRun?.signal,
             }));
         }
         trackAppLockResults({

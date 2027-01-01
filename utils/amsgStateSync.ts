@@ -60,6 +60,7 @@ import { AMSG_OWNER_CONFLICT_EVENT } from './amsgOwnerReconcile';
 import { DB } from './db';
 import { defaultUserProfile } from './defaultProfiles';
 import { APP_LOCKS_CHANGED_EVENT } from './appLock';
+import { LATCH_CHANGED_EVENT } from './latchConnection';
 import { PROACTIVE_CALL_DEFAULT_CHANGED_EVENT } from './callPreferences';
 import { CHAR_INVITE_SETTLED_EVENT } from './charInviteCard';
 import { CUSTOM_APP_PROMPT_CHANGED_EVENT } from './customApps/installed';
@@ -288,6 +289,18 @@ const markStoredCharactersDirty = async (what: string, isAffected: (char: Charac
  */
 const onAppLocksChanged = () => markStoredCharactersDirty('应用内锁', (char) => char.appLockEnabled === true);
 
+/** 连接、断开 Latch，或白名单预设变了：教学里写着能不能锁手机和预设名。密钥变了时云端的工具配置也要换。 */
+const onLatchChanged = async (keyChanged: boolean) => {
+  void onAppLocksChanged();
+  if (!keyChanged) return;
+  try {
+    const { loadRealtimeConfigFromLocalStorage } = await import('./activeMsgRuntime');
+    syncAmsgToolConfig(loadRealtimeConfigFromLocalStorage());
+  } catch (error) {
+    console.warn(`${HEADER} Latch 连接变化后没能更新云端工具配置`, error);
+  }
+};
+
 /** 自定义 App 的状态变化引起的重传，同一个角色至少隔这么久。 */
 export const CUSTOM_APP_PROMPT_COOLDOWN_MS = 30_000;
 /** 冷却中的角色 → 冷却期间又变过没有。 */
@@ -353,6 +366,7 @@ subscribeScheduleGenerating(() => { void onScheduleGateChanged(); });
 // 只听本页的写入，不听 storage 事件：改动的那个标签页自己会打脏（同其他打脏点，不跨标签页转发）。
 if (typeof window !== 'undefined') {
   window.addEventListener(APP_LOCKS_CHANGED_EVENT, () => { void onAppLocksChanged(); });
+  window.addEventListener(LATCH_CHANGED_EVENT, (event) => { void onLatchChanged((event as CustomEvent<boolean>).detail); });
   window.addEventListener(CHAR_INVITE_SETTLED_EVENT, (event) => { void markStoredCharactersDirty('来电或邀请的回应', (char) => char.id === (event as CustomEvent<string>).detail); });
   window.addEventListener(PROACTIVE_CALL_DEFAULT_CHANGED_EVENT, () => { void markStoredCharactersDirty('默认主动来电', (char) => !char.proactiveCall); });
   window.addEventListener(CUSTOM_APP_PROMPT_CHANGED_EVENT, (event) => onCustomAppPromptChanged((event as CustomEvent<string[]>).detail));

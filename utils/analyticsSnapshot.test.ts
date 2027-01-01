@@ -309,6 +309,12 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expect(stage([enabledChar, proactiveOnly])).toBe('仅应要求');
         localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [], chat: true }));
         expect(stage([{ ...enabledChar, appLockProactive: true } as CharacterProfile])).toBe('可主动上锁');
+        localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [], chat: false }));
+        localStorage.setItem('sullyos_latch_v1', JSON.stringify({ key: POISON.key, presets: [POISON.myName] }));
+        expect(stage([enabledChar])).toBe('仅应要求·Latch');
+        localStorage.setItem('sullyos_latch_v1', JSON.stringify({ key: POISON.key, presets: [], invalid: true }));
+        expect(stage([enabledChar])).toBe('开了角色名单空');
+        localStorage.setItem('sullyos_latch_v1', JSON.stringify({ key: POISON.key, presets: [POISON.myName] }));
         localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [POISON.url, POISON.token], chat: true }));
         expectNoLeak(collectFeatureFlags(poisonedSources({ characters: [enabledChar] })));
     });

@@ -535,7 +535,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 
 **登记表。** 哪些地方算密钥，全部登记在 `utils/backupSecrets.ts`，导出和恢复都只认这一份：
 
-- 本地设置键（`LOCAL_SECRET_KEYS`，加上按名字规律的 `*_api_config`、`*_api_key`）：要么整个值都是密钥（Brave、Firecrawl、TikHub、解析 Key、瑞幸/麦当劳 token、邮局管理 token、美化作者身份和登录会话、主动消息 2.0 待上传的凭据和凭据指纹），要么按字段名去掉其中几项（各处 API 配置和预设里以 `apiKey` 结尾的字段、实时感知的天气/热点/Notion/飞书/小红书凭据、远程向量的 anon key、云备份的密码和 GitHub token、VAPID 私钥、MCP 服务器的 token/代理 key/自定义请求头的值、自定义 App 联网代理 `sullyos_custom_app_proxy_v1` 的 `key`、音乐登录 cookie、定位的高德/Geoapify Key）。
+- 本地设置键（`LOCAL_SECRET_KEYS`，加上按名字规律的 `*_api_config`、`*_api_key`）：要么整个值都是密钥（Brave、Firecrawl、TikHub、解析 Key、瑞幸/麦当劳 token、邮局管理 token、美化作者身份和登录会话、主动消息 2.0 待上传的凭据和凭据指纹、Latch 连接 `sullyos_latch_v1`，其中的预设名只是缓存），要么按字段名去掉其中几项（各处 API 配置和预设里以 `apiKey` 结尾的字段、实时感知的天气/热点/Notion/飞书/小红书凭据、远程向量的 anon key、云备份的密码和 GitHub token、VAPID 私钥、MCP 服务器的 token/代理 key/自定义请求头的值、自定义 App 联网代理 `sullyos_custom_app_proxy_v1` 的 `key`、音乐登录 cookie、定位的高德/Geoapify Key）。
 - 数据库表（`STORE_SECRETS`）：角色（独立对话 API、情绪 API、向量化、彼方 API）、家园世界、模拟人生、彼方设置的 `api` 行、`assets` 的 `friend_feed_api` 和 `desktop_pet_api` 行、协同工作的设置、自定义 App（`custom_apps`）的 `secretValues`。
 - 旧的单用户格式里按字段名存的设置（`apiConfig`、`realtimeConfig`、`*Local` 等）映射回上面的本地设置键，用同一条规则。
 

@@ -173,16 +173,17 @@ describe('分句与思考链', () => {
 
 describe('应用内锁场景：目标和「教没教」都从真实教学文字里取', () => {
     // 用真实的 buildAppLockTeaching 拼提示词：教学措辞一改，场景取不到目标，这里跟着挂。
-    const teaching = (appNames: string[], chatLockable: boolean) =>
-        buildAppLockTeaching({ proactive: false, appNames, chatLockable, maxMinutes: 1440 });
+    const teaching = (appNames: string[], chatLockable: boolean, phonePresets: string[] | null = null) =>
+        buildAppLockTeaching({ proactive: false, appNames, chatLockable, phonePresets, maxMinutes: 1440 });
     const lockReply = (tag: string, system: string) => (planResponse({
         model: `fake/tag-${tag}`, messages: [{ role: 'system', content: `你是小明的朋友。${system}` }, { role: 'user', content: '帮我锁一下' }],
     }).plan as ReplyPlan).content;
-    const full = teaching(['彼方', '音乐'], true);
+    const full = teaching(['彼方', '音乐'], true, ['学习']);
 
     it.each([
         ['lock', { op: 'lock', kind: 'app', target: '彼方', minutes: 2, note: expect.any(String) }, 'app_lock'],
         ['lock-chat', { op: 'lock', kind: 'chat', target: '自己', minutes: 2, note: expect.any(String) }, 'app_lock'],
+        ['lock-phone', { op: 'lock', kind: 'phone', target: '默认', minutes: 1, note: expect.any(String) }, 'app_lock'],
         ['unlock', { op: 'unlock' }, 'app_unlock'],
     ])('tag-%s：客户端解析器和云端分类器都认出指令，正文不残留标签', (tag, directive, type) => {
         const content = lockReply(tag, full);
@@ -195,6 +196,10 @@ describe('应用内锁场景：目标和「教没教」都从真实教学文字�
         if (result.kind !== 'finish') return;
         expect(result.directives.map(d => d.type)).toEqual([type]);
         expect(result.cleanedText).not.toContain('[[');
+    });
+
+    it('没连接 Latch 时 tag-lock-phone 不写标签', () => {
+        expect(extractAppLockDirectives(lockReply('lock-phone', teaching(['彼方'], true))).directives).toEqual([]);
     });
 
     it('教学里没教 chat 时 tag-lock-chat 不写标签，tag-lock 照常', () => {

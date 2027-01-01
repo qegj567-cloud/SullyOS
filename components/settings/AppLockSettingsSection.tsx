@@ -5,9 +5,11 @@ import { useDisabledApps } from '../../utils/disabledApps';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import Switch from '../os/Switch';
 import Checkbox from '../os/Checkbox';
-import { appLockTargetLabel, listLockableApps, readAppLockSettings, useAppLocks, writeAppLockSettings, type AppLockSettings } from '../../utils/appLock';
+import { appLockTargetLabel, isPhoneLockHere, listLockableApps, readAppLockSettings, useAppLocks, writeAppLockSettings, type AppLock, type AppLockSettings } from '../../utils/appLock';
 import { releaseAllAppLocksByUser } from '../../utils/appLockActions';
 import { trackAppLockReleaseAll } from '../../utils/appLockAnalytics';
+import { listUserSpaces, spaceDisplayName } from '../../utils/userSpaces';
+import LatchSettings from './LatchSettings';
 
 const SwitchRow: React.FC<{ label: string; checked: boolean; disabled?: boolean; onChange: (next: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
     <div className={`flex items-center justify-between gap-3 ${disabled ? 'opacity-40' : ''}`}>
@@ -39,6 +41,8 @@ export default function AppLockSettingsSection() {
         return () => window.clearInterval(timer);
     }, [locks]);
 
+    const [releasing, setReleasing] = useState(false);
+
     const save = (patch: Partial<AppLockSettings>) => {
         const next = { ...settings, ...patch };
         setSettings(next);
@@ -48,21 +52,38 @@ export default function AppLockSettingsSection() {
         save({ apps: settings.apps.includes(id) ? settings.apps.filter(a => a !== id) : [...settings.apps, id] });
     const selectedCount = lockableApps.filter(app => settings.apps.includes(app.id)).length;
 
+    /**
+     * 谁锁的。手机锁可能来自别的用户空间，那里的角色在这里查不到，写用户的名字；也可能来自共用同一把
+     * Latch 密钥的另一份糯米机，本机查不到角色不等于已经删除。
+     */
+    const lockerName = (lock: AppLock): string => {
+        const space = lock.kind === 'phone' && !isPhoneLockHere(lock) ? listUserSpaces().find(item => item.id === lock.spaceId) : undefined;
+        if (space) return `用户「${spaceDisplayName(space)}」的角色`;
+        const here = lock.kind !== 'phone' || isPhoneLockHere(lock);
+        const name = here ? characters.find(c => c.id === lock.byCharId)?.name : undefined;
+        return name || (lock.kind === 'phone' ? '其他角色' : '已删除的角色');
+    };
+
     const releaseAll = async () => {
         const ok = await requestConfirm({
             title: '解除全部应用锁？',
-            message: '所有角色设置的锁将立即解除，并在各自的聊天中留下一条记录。',
+            message: `所有角色设置的锁${locks.some(l => l.kind === 'phone') ? '将立即解除，手机上的锁定同时结束' : '将立即解除'}，并在各自的聊天中留下一条记录。`,
             confirmText: '全部解除',
             variant: 'warning',
         });
         if (!ok) return;
         const lockCount = locks.length;
+        setReleasing(true);
         try {
-            await releaseAllAppLocksByUser({ characters, apps: INSTALLED_APPS, userProfile });
-            trackAppLockReleaseAll(lockCount, true);
-        } catch {
-            trackAppLockReleaseAll(lockCount, false);
+            const { phone } = await releaseAllAppLocksByUser({ characters, apps: INSTALLED_APPS, userProfile });
+            trackAppLockReleaseAll(lockCount, phone === 'locked' ? 'phone-still-locked' : 'done');
+            if (phone === 'locked') addToast('糯米机中的锁已解除，手机仍处于锁定状态，请检查 Latch 连接后重试', 'error');
+        } catch (error) {
+            console.error('[应用锁] 一键解除后的聊天记录写入失败', error);
+            trackAppLockReleaseAll(lockCount, 'notes-failed');
             addToast('锁已解除，但聊天记录写入失败', 'error');
+        } finally {
+            setReleasing(false);
         }
     };
 
@@ -103,6 +124,8 @@ export default function AppLockSettingsSection() {
                 </div>
             </div>
 
+            <LatchSettings />
+
             {locks.length > 0 && (
                 <div className="border-t border-slate-100 pt-3 space-y-2">
                     <div className="text-xs font-bold text-slate-500">正在生效</div>
@@ -110,7 +133,7 @@ export default function AppLockSettingsSection() {
                         <div key={`${lock.byCharId}:${lock.kind}:${lock.targetId}`} className="flex items-center justify-between gap-3 text-sm">
                             <span className="min-w-0 truncate text-slate-600">
                                 {appLockTargetLabel(lock, { characters, apps: INSTALLED_APPS })}
-                                <span className="text-slate-500"> · {characters.find(c => c.id === lock.byCharId)?.name || '已删除的角色'}</span>
+                                <span className="text-slate-500"> · {lockerName(lock)}</span>
                             </span>
                             <span className="shrink-0 text-xs text-slate-500 tabular-nums">剩余 {formatMinutesLeft(lock.until - now)}</span>
                         </div>
@@ -118,10 +141,12 @@ export default function AppLockSettingsSection() {
                 </div>
             )}
 
-            <button type="button" disabled={!locks.length} onClick={releaseAll}
+            <div className={locks.length > 0 ? '' : 'border-t border-slate-100 pt-4'}>
+            <button type="button" disabled={!locks.length || releasing} onClick={releaseAll}
                 className="w-full py-2.5 rounded-2xl bg-slate-100 text-slate-600 text-sm font-medium active:scale-[0.98] transition disabled:opacity-40 disabled:active:scale-100">
                 一键解除
             </button>
+            </div>
             {confirmDialog}
         </div>
     );

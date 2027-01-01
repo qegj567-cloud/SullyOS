@@ -13,8 +13,9 @@ import { canMigrateLocalKey } from './independentUserRemap';
 import { openBackupZip } from './backupZipReader';
 import { importLegacyAsIndependentUser } from './legacyIndependentUserImport';
 import { stripSensitiveCardFields } from './characterCard';
-import { APP_LOCKS_KEY, APP_LOCK_SETTINGS_KEY } from './appLock';
+import { APP_LOCKS_KEY, APP_LOCK_SETTINGS_KEY, PHONE_LOCK_KEY } from './appLock';
 import { CHAT_UNREAD_KEY } from './chatUnread';
+import { LATCH_CONNECTION_KEY } from './latchConnection';
 
 const SETTINGS = JSON.stringify({ apps: ['vrworld'], chat: true, chatAlsoCall: false, chatAlsoDate: true });
 const LOCKS = JSON.stringify([{ kind: 'app', targetId: 'vrworld', byCharId: 'c1', until: Date.now() + 3_600_000, at: Date.now() }]);
@@ -58,12 +59,38 @@ describe('应用内锁的备份归属', () => {
         expect(localStorage.getItem(CHAT_UNREAD_KEY)).toBe('{"c1":2}');
     });
 
+    it('手机锁的记录各空间共用，但属于这台设备：不进备份，恢复时不动', async () => {
+        const record = JSON.stringify({ lock: null, seen: ['lock-1'], notes: [] });
+        expect(isSharedSpaceKey(PHONE_LOCK_KEY)).toBe(true);
+        localStorage.setItem(PHONE_LOCK_KEY, record);
+        const blob = await exportUserSpaces('full', 'all');
+        const manifest = JSON.parse(await (await JSZip.loadAsync(await blob.arrayBuffer())).file('user-spaces.json')!.async('string'));
+        expect(JSON.stringify(manifest)).not.toContain(PHONE_LOCK_KEY);
+        const zip = await openBackupZip(blob);
+        try { await importUserSpaces(zip, false); } finally { await zip.close(); }
+        expect(localStorage.getItem(PHONE_LOCK_KEY)).toBe(record);
+    });
+
     it('旧版单用户备份迁入独立用户：有名单就带过去，没有这一项的旧文件不凭空生成', async () => {
         const settings = JSON.parse(SETTINGS);
         const [withList] = await importLegacyAsIndependentUser({ characters: [{ id: 'c1', name: '阿澈' }], appLockSettings: settings } as any, null);
         expect(JSON.parse(readSpaceLocal(withList.id)[APP_LOCK_SETTINGS_KEY])).toEqual(settings);
         const [old] = await importLegacyAsIndependentUser({ characters: [{ id: 'c2', name: '阿澈' }] } as any, null);
         expect(readSpaceLocal(old.id)[APP_LOCK_SETTINGS_KEY]).toBeUndefined();
+    });
+
+    it('Latch 连接各空间共用、随备份带走；不带密钥的备份里整份没有，恢复时本机的连接留着', async () => {
+        const connection = JSON.stringify({ key: 'latch-secret', presets: ['学习'] });
+        expect(isSharedSpaceKey(LATCH_CONNECTION_KEY)).toBe(true);
+        localStorage.setItem(LATCH_CONNECTION_KEY, connection);
+        const settingsOf = async (blob: Blob) => JSON.parse(await (await JSZip.loadAsync(await blob.arrayBuffer())).file('user-spaces.json')!.async('string')).settings;
+        expect((await settingsOf(await exportUserSpaces('text_only', 'all')))[LATCH_CONNECTION_KEY]).toBe(connection);
+
+        const stripped = await exportUserSpaces('text_only', 'all', undefined, { includeApiKeys: false, includeBackendConnection: false });
+        expect(JSON.stringify(await settingsOf(stripped))).not.toContain('latch-secret');
+        const zip = await openBackupZip(stripped);
+        try { await importUserSpaces(zip, false); } finally { await zip.close(); }
+        expect(localStorage.getItem(LATCH_CONNECTION_KEY)).toBe(connection);
     });
 
     it('角色卡分享不带应用锁的两个开关', () => {

@@ -1606,8 +1606,8 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### 显示异常
 换装后看不清字或输入框被挡 → 先在受影响的角色上检查背景、换回默认部件对照。使用全体白框还原前核对范围，它影响所有角色。
 
-## 设置 | 推理强度 | 思考强度 | Reasoning Effort | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 心理援助 | 求助热线 | 模型服务商 | 发送前同意 | 撤回同意 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
-能力：测试模型连接、复制或删除 API 预设、换模型、推理强度、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、iOS 安装包里的心理援助热线、iOS 安装包里向模型服务商发送前的同意与撤回、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
+## 设置 | 推理强度 | 思考强度 | Reasoning Effort | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 心理援助 | 求助热线 | 模型服务商 | 发送前同意 | 撤回同意 | 隐私政策 | 用户协议 | 应用锁 | Latch | 锁手机 | 锁定手机 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
+能力：测试模型连接、复制或删除 API 预设、换模型、推理强度、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、iOS 安装包里的心理援助热线、iOS 安装包里向模型服务商发送前的同意与撤回、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、连接 Latch 让角色锁定手机、被锁时怎么办、iOS 安装包打开调试工具
 核对：[Settings.tsx](../apps/Settings.tsx)、[大陆连接优化](../components/settings/RelaySettings.tsx)、[amsg2-relay.md](amsg2-relay.md)、[decision-model.md](decision-model.md)、[reasoning-effort.md](reasoning-effort.md)、[auto-backup.md](auto-backup.md)、[自动备份设置](../components/settings/AutoBackupSettings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
 
 ### 大陆连接优化（中转）
@@ -1726,6 +1726,18 @@ canary 打不开 → 连续两次没启动成功会自动回到正式版，并�
 想让角色帮忙管住自己（比如到点不许再玩彼方）→ 先在神经链接 → 角色详情「设定」→「应用锁」打开「允许 TA 上锁」，再到设置 →「应用锁」→「可锁定的 App」勾选允许被锁的 App。想让角色能锁和某个联系人的聊天窗口，打开「联系人聊天窗口」，需要时再开「同时锁定电话」「同时锁定见面」。两边都要设：角色开关没开，或名单什么都没勾，角色都锁不了。之后在私聊里（包括家园手机里的私聊）跟角色说「帮我把彼方锁 45 分钟」，锁上后聊天里会出现一条「XX 锁了『彼方』45 分钟」的系统提示。时长最长 24 小时，到点自动解开；角色也可以提前解开自己上的锁。只开「允许 TA 上锁」时，角色只在你开口要求时才锁；开了「允许 TA 主动上锁」，TA 可以自己决定什么时候锁。网页版、安卓包和 iOS 安装包都有。
 永远不会被锁的：桌面、设置、应用管理、空间管家、使用帮助（Sully-11 在这里）、聊天 App 本身（聊天只能按联系人锁窗口），它们不在可选名单里。群聊不受联系人锁影响。
 （构建：customApps）自定义 App 也不在可选名单里，不能被锁。
+
+### 让角色锁定手机：连接 Latch
+Latch 是另一个 iOS 应用，能锁住 iPhone 和 iPad 上白名单以外的全部 App 和网站。连接后，角色在私聊里除了能锁糯米机里的 App，还能锁整台手机。步骤：在 iPhone 或 iPad 上安装 Latch，按它的引导设好白名单 → 在 Latch 首页「连接 AI」里复制密钥 → 糯米机设置 →「应用锁」→「锁定手机」，粘贴密钥或 MCP 网址 → 点「连接」。角色还要开着「允许 TA 上锁」（神经链接 → 角色详情「设定」→「应用锁」）。用糯米机的设备和被锁的手机可以不是同一台。
+锁手机时，设置里勾选的那些 App 也会一起锁上；聊天窗口不会锁，随时能回来找角色。白名单在 Latch 里分组，角色看得到每组的名字，可以挑一组，不挑就用 Latch 默认的。锁单个 App 或聊天窗口不会连带锁手机。
+手机锁定时还想打开糯米机：网页版（含添加到主屏幕）在同一处点「将 … 加入 Latch 白名单」；iOS 安装包在 Latch 的白名单里勾选糯米机。
+不想用了点「断开连接」，正在生效的手机锁定会一起结束。提示「密钥已失效」时，到 Latch 里重新复制密钥再填一次。
+
+### 手机被锁住了怎么解开
+三个办法：等它到点；在私聊里请上锁的角色解开；设置 →「应用锁」→「一键解除」。提示手机仍处于锁定状态时，说明没连上 Latch，检查网络后再点一次。在 Latch 里结束的锁，糯米机下次打开时会自己更新；手机锁着而列表里没有时，重新打开一次「应用锁」，会从 Latch 读取最新状态。切换到别的用户后，同样看得到、能解除这把锁，列表里写着是哪个用户的角色；写「其他角色」的，是本机没有的角色上的锁，比如用同一把密钥的另一份糯米机。
+
+### 角色说锁了手机，其实没锁上
+看聊天里的系统提示，没锁成时会写原因：「手机上已有其他锁定」是别的应用或 AI 正锁着，角色不会覆盖它；「没有找到对应的白名单预设」是角色写的名字对不上；「Latch 密钥已失效」要重新填写密钥；「未收到 Latch 的响应」是网络不通；「暂时无法确定手机是否已锁定」是请求发出去了但没等到结果，联网后重新打开糯米机会更新。提示「推送未送达」时，打开一次 Latch 就会开始锁定。连提示都没有时，看有没有连接 Latch、角色的「允许 TA 上锁」开没开；用主动消息 2.0 的还要把 Worker 更新到最新。
 
 ### 被应用锁锁住、打不开怎么办
 打开被锁的 App 或聊天窗口会看到锁屏页，写着谁锁的、留言和倒计时。三个办法：等倒计时走完，自动解开；点「去找 TA」到上锁角色的私聊里求情，TA 同意就会自己解开（上锁角色自己的窗口也被锁着时没有这个按钮）；设置 →「应用锁」→「一键解除」→ 确认，所有角色设下的锁立刻解开。「正在生效」里能看到现在锁着什么、谁锁的、还剩多久。

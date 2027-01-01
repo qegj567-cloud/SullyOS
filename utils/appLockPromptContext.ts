@@ -5,11 +5,12 @@
  */
 import { INSTALLED_APPS } from '../constants';
 import type { CharacterProfile } from '../types';
-import { appLocksByChar, appLockTargetLabel, listLockableApps, readAppLockSettings, readAppLocks } from './appLock';
-import { isAppDisabled } from './disabledApps';
+import { appLocksByChar, appLockTargetLabel, isAppListed, listLockableApps, readAppLockSettings, readAppLocks } from './appLock';
 import { APP_LOCK_MAX_MINUTES } from './appLockParse';
 import { buildAppLockTeaching } from './appLockPrompt';
 import { getCharNameById } from './charNameRegistry';
+import { latchPresetLabel } from './latch';
+import { readLatchConnection } from './latchConnection';
 
 export interface AppLockPromptContext {
     teaching: string;
@@ -23,10 +24,13 @@ export const getAppLockPromptContext = (
 ): AppLockPromptContext => {
     if (char.appLockEnabled !== true) return { teaching: '', locks: null };
     const settings = readAppLockSettings();
+    const latch = readLatchConnection();
     const teaching = buildAppLockTeaching({
         proactive: char.appLockProactive === true,
-        appNames: listLockableApps(INSTALLED_APPS).filter(app => settings.apps.includes(app.id) && !isAppDisabled(app.id)).map(app => app.name),
+        appNames: listLockableApps(INSTALLED_APPS).filter(app => isAppListed(settings, app.id)).map(app => app.name),
         chatLockable: settings.chat,
+        // 密钥失效时锁不了，不教
+        phonePresets: latch && !latch.invalid ? latch.presets.map(latchPresetLabel).filter(Boolean) : null,
         maxMinutes: APP_LOCK_MAX_MINUTES,
     });
     const ownLocks = appLocksByChar(readAppLocks(), char.id, now);
