@@ -38,14 +38,14 @@ const RoomNoteWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
     );
     const body = note
         ? <span className="sully-widget-text">{note.content}</span>
-        : note === null ? <WidgetPlaceholder className="!text-[12px]">TA 尚未留过纸条</WidgetPlaceholder> : null;
+        : note === null ? <WidgetPlaceholder className="!text-[11.5px]">TA 尚未留过纸条</WidgetPlaceholder> : null;
     const open = () => openCharApp(char.id, AppID.Room);
 
     if (compact) {
         return (
-            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col justify-center gap-1 px-3.5">
+            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col justify-center gap-1 px-3.5 leading-tight">
                 <WidgetAppHeader app={AppID.Room} title={`${char.name} 的纸条`} right={typeLabel} />
-                <span className="block text-[11.5px] leading-snug line-clamp-2 break-words">{body}</span>
+                <span className="text-[11.5px] leading-snug line-clamp-2 break-words">{body}</span>
             </WidgetCard>
         );
     }

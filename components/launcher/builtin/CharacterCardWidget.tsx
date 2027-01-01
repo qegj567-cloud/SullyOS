@@ -99,9 +99,9 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                         }} />
                 )}
 
-                <div className="relative flex items-center p-3 gap-3 h-full">
+                <div className={`relative flex items-center ${board ? 'p-3' : 'p-2'} gap-3 h-full`}>
                     {/* 头像 */}
-                    <div className={`board-portrait h-full max-h-[68px] aspect-square shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
+                    <div className={`board-portrait h-full max-h-[68px] aspect-square shrink-0 ${board ? 'rounded-2xl' : 'rounded-xl'} overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
                         style={board ? undefined : {
                             border: paper ? '1px solid rgba(91,72,51,0.14)' : '1.5px solid rgba(255,255,255,0.25)',
                             boxShadow: paper ? '0 5px 14px rgba(91,72,51,0.13)' : '0 4px 14px rgba(0,0,0,0.25)',
@@ -119,7 +119,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                     </div>
 
                     {/* 文本 */}
-                    <div className="flex-1 min-w-0 flex flex-col justify-center gap-1" style={{ color: contentColor }}>
+                    <div className={`flex-1 min-w-0 flex flex-col justify-center ${board ? 'gap-1' : ''}`} style={{ color: contentColor }}>
                         <div className="flex items-center gap-1.5">
                             <h3 className={`text-[15px] font-bold tracking-wide truncate ${paper ? '' : 'drop-shadow-md'}`}>
                                 {char?.name || '暂无角色'}
@@ -138,7 +138,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                                 className="shrink-0 mt-[0.42em] opacity-45"
                                 style={{ width: 0, height: 0, borderTop: '3px solid transparent', borderBottom: '3px solid transparent', borderLeft: '4px solid currentColor' }}
                             />
-                            <span className="line-clamp-2">{lastMessage}</span>
+                            <span className={board ? 'line-clamp-2' : 'line-clamp-1'}>{lastMessage}</span>
                         </div>}
                     </div>
                     {board && <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" className="board-next">

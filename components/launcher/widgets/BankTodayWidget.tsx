@@ -41,14 +41,17 @@ const BankTodayWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticP
 
     if (size.h < 2) {
         return (
-            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex items-center gap-2.5 px-3.5">
-                {budget > 0 && <Ring ratio={ratio} accent={accent} track={color} staticPreview={staticPreview} className="w-11 h-11" />}
+            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex items-center gap-2 px-3">
+                {budget > 0 && <Ring ratio={ratio} accent={accent} track={color} staticPreview={staticPreview} className="w-9 h-9" />}
                 <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-                    <WidgetAppHeader app={AppID.Bank} title="今日预算" />
-                    <span className="sully-widget-value block truncate text-[17px] font-bold leading-tight tabular-nums" style={{ opacity: valueOpacity }}>{money(spent)}</span>
-                    {budget > 0
-                        ? <span className="sully-widget-meta block truncate text-[10.5px] font-semibold opacity-65 tabular-nums" style={{ opacity: valueOpacity }}>{remainingLabel} {money(Math.abs(remaining))}</span>
-                        : today && <WidgetPlaceholder className="!text-[10.5px] truncate">未设置日预算</WidgetPlaceholder>}
+                    {/* 有环时横向只剩七十多像素，抬头让给数字 */}
+                    {budget <= 0 && <WidgetAppHeader app={AppID.Bank} title="今日预算" />}
+                    <span className="sully-widget-row flex items-baseline gap-1 min-w-0">
+                        {budget > 0 && <span className="sully-widget-label shrink-0 text-[10.5px] font-semibold opacity-65">今日</span>}
+                        <span className="sully-widget-value min-w-0 truncate text-[16px] font-bold leading-tight tabular-nums" style={{ opacity: valueOpacity }}>{money(spent)}</span>
+                        {budget <= 0 && today && <WidgetPlaceholder className="!text-[10.5px] min-w-0 truncate">未设置日预算</WidgetPlaceholder>}
+                    </span>
+                    {budget > 0 && <span className="sully-widget-meta block truncate text-[10.5px] font-semibold opacity-65 tabular-nums" style={{ opacity: valueOpacity }}>{remainingLabel} {money(Math.abs(remaining))}</span>}
                 </span>
             </WidgetCard>
         );

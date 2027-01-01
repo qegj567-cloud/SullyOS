@@ -12,6 +12,7 @@ import {
 } from './launcherWidgetKinds';
 import { packageHas } from './iosPackage';
 import { matchesSearch } from './textSearch';
+import { APP_ICON_SIZE_REM, LOW_WIDGET_HEIGHT_REM, ROOT_FONT_PX } from './appIconMetrics';
 
 /** 组件库里列不列这种组件，能不能从组件库加到桌面。已经摆在桌面上的不受影响。 */
 export const isInWidgetGallery = (def: LauncherWidgetKind): boolean => def.inGallery !== false && (!def.feature || packageHas(def.feature));
@@ -110,12 +111,14 @@ export interface LauncherCellMetrics {
     cellH: number;
     colGap: number;
     rowGap: number;
+    /** 特殊皮肤的组件页没有图标可对齐，卡面铺满占格 */
+    fill?: boolean;
 }
 
 /** 量不到桌面网格时用的近似值：常见手机竖屏 / 平板横屏下一格的大小。 */
 export const DEFAULT_CELL_METRICS: Record<LauncherOrientation, LauncherCellMetrics> = {
     portrait: { cellW: 76, cellH: 96, colGap: 12, rowGap: 6 },
-    landscape: { cellW: 112, cellH: 120, colGap: 16, rowGap: 8 },
+    landscape: { cellW: 112, cellH: 140, colGap: 16, rowGap: 8 },
 };
 
 /** 由网格的宽高、行列数和间距算出一格多大；量出来不合理（网格还没布局、被隐藏）时返回 null。 */
@@ -131,35 +134,35 @@ export function launcherCellMetrics(
     return { cellW, cellH, colGap, rowGap };
 }
 
-/**
- * 一个 w×h 的组件在桌面上卡面的像素宽高。占格是 w 列 × h 行（含中间的格子间距），卡面在占格里按 w:h 定比、
- * 取放得下的最大尺寸，和 Launcher.tsx 里 `.launcher-widget-face` 的算法一致。
- */
-export const widgetPreviewBox = ({ w, h }: WidgetSize, m: LauncherCellMetrics): { width: number; height: number } => {
-    const slotW = w * m.cellW + (w - 1) * m.colGap;
-    const slotH = h * m.cellH + (h - 1) * m.rowGap;
-    const ratio = w / h;
-    return { width: Math.min(slotW, slotH * ratio), height: Math.min(slotH, slotW / ratio) };
-};
+/** 一行「图标带」最少多高才装得下居中的图标和它的名字，以及带与带之间留多少（px）。 */
+const ROOMY_BAND_MIN = 98;
+const ROOMY_BAND_GAP = 32;
+const ICON_PX = APP_ICON_SIZE_REM.md * ROOT_FONT_PX;
 
-/** 一个 w×h 的组件占格的像素宽高：w 列 × h 行，含中间的格子间距。 */
-export const widgetSlotBox = ({ w, h }: WidgetSize, m: LauncherCellMetrics): { width: number; height: number } => ({
-    width: w * m.cellW + (w - 1) * m.colGap,
-    height: h * m.cellH + (h - 1) * m.rowGap,
-});
-
-/** 这种组件下面要不要让出一行写 App 的名字：只有自定义 App 自带的组件（种类 `capp:` 开头）要。内置组件和自制模板不加。 */
-export const widgetReservesCaption = (kind: string): boolean => kind.startsWith('capp:');
+/** 2×1 比图标高一点，画到图标名字的下沿；下面要写 App 名字的不加高。 */
+export const isLowWidget = ({ w, h }: WidgetSize, caption: boolean): boolean => w === 2 && h === 1 && !caption;
 
 /**
- * 自定义 App 组件本体的像素宽高：从占格顶上到最后一行图标的底边（最后一行只占图标那么高，下面留给名字），
- * 宽按 w:h 取、不超过占格宽。和 Launcher.tsx 里 `[data-widget-kind^="capp:"]` 那条样式的算法一致。iconPx 是图标边长（utils/appIconMetrics.ts）。
+ * 一个 w×h 的组件在桌面上卡面的像素宽高，和 Launcher.tsx 样式表里 --launcher-band 那一段同一个算法
+ * （说明在 docs/launcher-layout.md「组件和图标对齐」）：每行有一条图标带，卡面从第一行的带顶到最后一行的带底。
+ * caption = 下面要写一行名字：特殊皮肤的组件页上卡面铺满占格，只有这种组件让出那一行。
  */
-export function appWidgetBodyBox(size: WidgetSize, m: LauncherCellMetrics, iconPx: number): { width: number; height: number } {
-    const slot = widgetSlotBox(size, m);
-    const height = slot.height - m.cellH + iconPx;
-    return { width: Math.min(slot.width, height * size.w / size.h), height };
+export function widgetFaceBox({ w, h }: WidgetSize, m: LauncherCellMetrics, caption = false): { width: number; height: number } {
+    const pitchX = m.cellW + m.colGap;
+    const pitchY = m.cellH + m.rowGap;
+    let band = caption ? ICON_PX : m.cellH;
+    let bandW = m.cellW;
+    if (!m.fill) {
+        const roomy = pitchY > ROOMY_BAND_MIN + ROOMY_BAND_GAP;
+        band = roomy ? Math.min(pitchY - ROOMY_BAND_GAP, Math.max(ROOMY_BAND_MIN, m.cellW - (pitchY - pitchX))) : ICON_PX;
+        bandW = Math.max(ICON_PX, Math.min(m.cellW, band + pitchY - pitchX));
+    }
+    if (isLowWidget({ w, h }, caption)) band = Math.min(m.cellH, Math.max(band, LOW_WIDGET_HEIGHT_REM * ROOT_FONT_PX));
+    return { width: (w - 1) * pitchX + (w === 1 ? Math.min(m.cellW, band) : bandW), height: (h - 1) * pitchY + band };
 }
+
+/** 这种组件下面要不要写一行 App 的名字：只有自定义 App 自带的组件（种类 `capp:` 开头）要。内置组件和自制模板不加。 */
+export const widgetReservesCaption = (kind: string): boolean => kind.startsWith('capp:');
 
 /** 放进 maxWidth × maxHeight 要缩多少；放得下就不放大（1）。 */
 export function fitScale(box: { width: number; height: number }, maxWidth: number, maxHeight: number): number {

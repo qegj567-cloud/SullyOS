@@ -30,14 +30,14 @@ const ApiUsageWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPr
         <WidgetCard kind={KIND} size={size} editing={editing} onClick={open}
             className="flex flex-col p-3.5">
             <WidgetAppHeader app={AppID.Settings} title="API 用量" />
-            <span className="sully-widget-label block mt-2 text-[10.5px] font-semibold opacity-65">今天调用</span>
+            <span className="sully-widget-label block mt-1 text-[10.5px] font-semibold opacity-65">今天调用</span>
             <span className="flex items-baseline gap-1 leading-tight">
-                <span className="sully-widget-value text-[28px] font-bold tabular-nums truncate" style={{ opacity: valueOpacity }}>{calls}</span>
+                <span className="sully-widget-value text-[26px] font-bold tabular-nums truncate" style={{ opacity: valueOpacity }}>{calls}</span>
                 <span className="sully-widget-label text-[11px] font-semibold opacity-65">次</span>
             </span>
             <span className="flex-1" />
             {rows.map(([name, value]) => (
-                <span key={name} className="sully-widget-row flex items-baseline gap-2 min-w-0 py-1 border-t" style={DIVIDER}>
+                <span key={name} className="sully-widget-row flex items-baseline gap-2 min-w-0 py-0.5 border-t" style={DIVIDER}>
                     <span className="sully-widget-label shrink-0 text-[10.5px] font-semibold opacity-65">{name}</span>
                     <span className="sully-widget-value flex-1 min-w-0 truncate text-right text-[13px] font-semibold tabular-nums" style={{ opacity: valueOpacity }}>{value}</span>
                 </span>

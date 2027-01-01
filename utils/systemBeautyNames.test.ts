@@ -37,8 +37,6 @@ const UNLISTED: Record<string, string> = {
     'launcher-widget': '协同制作器的种类 id，不是类名',
     'launcher-widget-css': '同上',
     'launcher-edit-bar-in': '整理模式顶栏的动画名，不是类名',
-    'launcher-square': '方形内容的布局容器，没有外观',
-    'launcher-square-slot': '同上',
     'sully-phone-shell': '包着整个手机界面，登记后系统样式能选中所有应用',
     'sully-shell-content': '包着所有应用，同上',
     'special-moments': '特别时刻的应用标识，不是类名',
@@ -76,7 +74,7 @@ describe('系统界面的稳定类名', () => {
     it('作用域只认完整的登记名字', () => {
         for (const selector of ['.launcher-desktop [data-launcher-item="chat"] .sully-app-icon', '.sully-dock-item[data-launcher-item="chat"]', '.sully-app-icon:active',
             '.sully-widget[data-widget-kind="clock"] span', '.sully-statusbar', '.navigation-ball-panel>button']) expect(selector).toMatch(SYSTEM_SCOPE_REGEX);
-        for (const selector of ['body', '*', '.sully-statusbar-hidden body', '.sully-statusbar-compact', '.sully-dockyard', '.launcher-square', '.sully-phone-shell',
+        for (const selector of ['body', '*', '.sully-statusbar-hidden body', '.sully-statusbar-compact', '.sully-dockyard', '.sully-phone-shell',
             '.sully-chat-root', '[data-launcher-item="chat"]', 'body .sully-dock']) expect(selector).not.toMatch(SYSTEM_SCOPE_REGEX);
         // 群聊列表不加载白框 CSS，名字不能落进白框的作用域，否则选得到却不生效
         for (const name of listed) expect(`.${name}`).not.toMatch(WHITEBOX_SCOPE_REGEX);

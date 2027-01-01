@@ -65,7 +65,7 @@ const LastCallWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
                     <span className="sully-widget-label block mt-1 text-[11px] font-semibold opacity-65">{call ? `上次${mode}` : ''}</span>
                     {duration('text-[32px]')}
                     <span className="flex-1" />
-                    {call?.keepsake && <span className="sully-widget-text block text-[11.5px] leading-snug opacity-80 line-clamp-2 break-words">{call.keepsake}</span>}
+                    {call?.keepsake && <span className="sully-widget-text text-[11.5px] leading-snug opacity-80 line-clamp-2 break-words">{call.keepsake}</span>}
                 </>
             )}
         </WidgetCard>

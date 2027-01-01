@@ -88,7 +88,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                 <div className="absolute right-3 top-3 z-20" style={{ '--schedule-text': '#725d42', '--schedule-line': 'rgba(91,72,51,.16)' } as React.CSSProperties}>
                     <ScheduleAppearanceButton />
                 </div>
-                <div className="flex flex-col justify-center h-full p-4 gap-3">
+                <div className="flex flex-col justify-center h-full px-4 py-2.5 gap-2">
                     <div className="sully-schedule-header flex items-center gap-2 pr-8">
                         <span className="text-[12px] font-extrabold" style={{ color: '#725d42' }}>🍃 今日日程</span>
                         <div className="h-[2px] flex-1 rounded-full" style={{ background: '#e8e2d6' }} />
@@ -207,7 +207,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                 style={{ background: originalBoard ? 'none' : `radial-gradient(circle, ${accentHsl}, transparent 70%)` }}
             />
 
-            <div className="relative flex flex-col justify-center h-full p-4 gap-3">
+            <div className="relative flex flex-col justify-center h-full px-4 py-2.5 gap-2">
                 {/* Header row: label + character name + time */}
                 <div className="sully-schedule-header flex items-center gap-2 pr-8 text-[9px] tracking-[0.22em] uppercase opacity-60">
                     <span className="font-bold">{originalBoard?'今日日程':'Daily Schedule'}</span>
@@ -218,7 +218,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                 {/* Main row: avatar | activity */}
                 <div className="flex items-center gap-4">
                     {!originalBoard && <div
-                        className={`w-[72px] h-[72px] shrink-0 rounded-2xl overflow-hidden relative ${effectivePaper ? 'bg-[#ded2c1]' : 'bg-slate-800/60'}`}
+                        className={`w-16 h-16 shrink-0 rounded-2xl overflow-hidden relative ${effectivePaper ? 'bg-[#ded2c1]' : 'bg-slate-800/60'}`}
                         style={{
                             border: effectivePaper ? '1px solid rgba(91,72,51,0.14)' : `1.5px solid ${palette.line}`,
                             boxShadow: effectivePaper ? '0 6px 16px rgba(91,72,51,0.13)' : '0 6px 18px rgba(0,0,0,0.3)',

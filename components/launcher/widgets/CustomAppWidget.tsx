@@ -53,7 +53,7 @@ function useCustomAppWidgetData(appId: string | undefined, widgetId: string | un
 /**
  * 来源标记：组件下面由宿主写一行 App 的名字，和桌面图标下面的名字用同一个组件（AppIconLabel）、同一套外观，
  * 离组件本体的距离也和图标到名字的一样，所以和同一行图标的名字在一条线上。组件本体的高度在 apps/Launcher.tsx 的 App 组件样式里
- * 让出了这一行。名字画在 iframe 外面，模板碰不到；宽度取整个占格（100cqw），一格宽的和图标一样截断。
+ * 让出了这一行。名字画在 iframe 外面，模板碰不到；宽度比本体多出 1.5rem，一格宽的也和图标的名字差不多宽。
  * onClick 给了就和图标的名字一样，点了打开 App；占位时不给，点了没有反应。
  */
 function SourceCaption({ name, onClick }: { name: string; onClick?: () => void }) {
@@ -63,7 +63,7 @@ function SourceCaption({ name, onClick }: { name: string; onClick?: () => void }
     const appearance = useMemo(() => iconAppearance(theme, reducedBlur), [theme.skin, theme.wallpaper, theme.contentColor, reducedBlur]); // eslint-disable-line react-hooks/exhaustive-deps
     // 特殊皮肤的组件页没有图标，名字跟那一页组件的字色走
     const color = look.board ? look.contentColor : appearance.contentColor;
-    const style: React.CSSProperties = { top: `calc(100% + ${APP_ICON_LABEL_GAP_REM}rem)`, width: '100cqw' };
+    const style: React.CSSProperties = { top: `calc(100% + ${APP_ICON_LABEL_GAP_REM}rem)`, width: 'calc(100% + 1.5rem)' };
     const label = <AppIconLabel name={name} appearance={appearance} contentColor={color} className="block" />;
     return onClick
         ? <button type="button" tabIndex={-1} aria-hidden="true" onClick={onClick} className="absolute left-1/2 -translate-x-1/2 flex justify-center p-0 border-0 bg-transparent" style={style}>{label}</button>

@@ -35,9 +35,9 @@ const TrpgProgressWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stat
         right={view.themeLabel && <span className="sully-widget-label shrink-0 text-[10px] font-bold" style={{ color: accent }}>{view.themeLabel}</span>} />;
     const story = (lines: string) => (
         <>
-            <span className="sully-widget-title block text-[14px] font-bold truncate">{view.title}</span>
-            {view.location && <span className="sully-widget-meta block text-[10.5px] opacity-65 truncate">{view.location}</span>}
-            {view.gmLine && <span className={`sully-widget-text block mt-1 text-[11.5px] leading-snug break-words opacity-90 ${lines}`}>{view.gmLine}</span>}
+            <span className="sully-widget-title block text-[14px] leading-tight font-bold truncate">{view.title}</span>
+            {view.location && <span className="sully-widget-meta block text-[10.5px] leading-tight opacity-65 truncate">{view.location}</span>}
+            {view.gmLine && <span className={`sully-widget-text mt-0.5 text-[11.5px] leading-snug break-words opacity-90 ${lines}`}>{view.gmLine}</span>}
         </>
     );
 
@@ -65,7 +65,7 @@ const TrpgProgressWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stat
         <WidgetCard kind={KIND} size={size} editing={editing} onClick={open}
             className="flex flex-col gap-1.5 p-3.5">
             {header}
-            <span className="flex-1 min-h-0 flex flex-col">{story('line-clamp-2')}</span>
+            <span className="flex-1 min-h-0 flex flex-col">{story('line-clamp-1')}</span>
             <span className="sully-widget-row grid grid-cols-3 pt-1.5 border-t" style={DIVIDER}>
                 {stats(view).map(([name, value]) => (
                     <span key={name} className="min-w-0 flex flex-col">

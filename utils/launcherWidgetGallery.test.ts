@@ -11,7 +11,7 @@ import {
     recommendedGalleryPages,
     searchGalleryApps,
     wallpaperBackgroundImage,
-    widgetPreviewBox,
+    widgetFaceBox,
 } from './launcherWidgetGallery';
 
 const NAMES = new Map([
@@ -106,14 +106,47 @@ describe('预览尺寸', () => {
         expect(launcherCellMetrics({ width: 340, height: 606 }, { cols: 4, rows: 6 }, 12, 6)).toEqual({ cellW: 76, cellH: 96, colGap: 12, rowGap: 6 });
         expect(launcherCellMetrics({ width: 0, height: 0 }, { cols: 4, rows: 6 }, 12, 6)).toBeNull();
     });
-    it('预览框是占格里按 w:h 定比的卡面；放不下等比缩小，放得下不放大', () => {
-        const metrics = { cellW: 76, cellH: 96, colGap: 12, rowGap: 6 };
-        const box = widgetPreviewBox({ w: 2, h: 2 }, metrics);
-        expect(box).toEqual({ width: 164, height: 164 });
-        expect(widgetPreviewBox({ w: 4, h: 2 }, metrics)).toEqual({ width: 340, height: 170 });
+    it('放不下等比缩小，放得下不放大', () => {
+        const box = { width: 164, height: 164 };
         expect(fitScale(box, 82, 400)).toBeCloseTo(0.5);
         expect(fitScale(box, 1000, 1000)).toBe(1);
         expect(fitScale(box, 0, 100)).toBe(1);
+    });
+});
+
+describe('组件卡面和图标对齐', () => {
+    const phone = { cellW: 76, cellH: 96, colGap: 12, rowGap: 6 };
+    const tablet = { cellW: 120, cellH: 148, colGap: 16, rowGap: 8 };
+    const pitch = (m: typeof phone) => ({ x: m.cellW + m.colGap, y: m.cellH + m.rowGap });
+
+    it('手机：上沿和首行图标齐平，下沿和末行图标的底边齐平，不压到名字', () => {
+        for (const h of [1, 2, 4, 6]) expect(widgetFaceBox({ w: 4, h }, phone).height).toBe((h - 1) * pitch(phone).y + 56);
+        expect(widgetFaceBox({ w: 1, h: 1 }, phone)).toEqual({ width: 56, height: 56 });
+    });
+    it('2×1 在手机上画到图标名字的下沿，下面要写名字的仍和图标一样高；平板上和别的一行高组件一样', () => {
+        expect(widgetFaceBox({ w: 2, h: 1 }, phone).height).toBe(74);
+        expect(widgetFaceBox({ w: 2, h: 1 }, phone, true).height).toBe(56);
+        expect(widgetFaceBox({ w: 2, h: 1 }, { ...phone, cellH: 70 }).height).toBe(70);
+        expect(widgetFaceBox({ w: 2, h: 1 }, tablet).height).toBe(widgetFaceBox({ w: 4, h: 1 }, tablet).height);
+    });
+    it('2×2 是正方形，左右比图标多出来的宽度各种宽度都一样', () => {
+        for (const m of [phone, tablet]) {
+            const small = widgetFaceBox({ w: 2, h: 2 }, m);
+            expect(small.width).toBe(small.height);
+            expect(widgetFaceBox({ w: 4, h: 2 }, m)).toEqual({ width: small.width + 2 * pitch(m).x, height: small.height });
+        }
+    });
+    it('平板：一行的卡面放得下居中的图标和它的名字', () => {
+        // 图标 56 居中，下面是间距 6 和一行 15 的字
+        expect(widgetFaceBox({ w: 2, h: 1 }, tablet).height).toBeGreaterThanOrEqual(56 + 2 * (6 + 15));
+    });
+    it('列比行宽时不窄于图标，行比列高很多时不超出占格', () => {
+        expect(widgetFaceBox({ w: 2, h: 2 }, { ...phone, cellH: 76 }).width).toBe(pitch(phone).x + 56);
+        expect(widgetFaceBox({ w: 2, h: 2 }, { ...tablet, cellH: 240 }).width).toBe(2 * tablet.cellW + tablet.colGap);
+    });
+    it('特殊皮肤的组件页没有图标，卡面铺满占格，只有写名字的组件让出那一行', () => {
+        expect(widgetFaceBox({ w: 2, h: 2 }, { ...phone, fill: true })).toEqual({ width: 164, height: 198 });
+        expect(widgetFaceBox({ w: 2, h: 2 }, { ...phone, fill: true }, true)).toEqual({ width: 164, height: 158 });
     });
 });
 

@@ -35,16 +35,16 @@ const AskSullyWidget: React.FC<LauncherWidgetProps> = ({ size, editing }) => {
     if (size.w < 2) {
         return (
             <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} bare
-                className="flex flex-col items-center justify-center gap-1.5">
+                className="flex flex-col items-center gap-1.5 pt-[calc((100cqh-3.5rem)/2)]">
                 <WidgetAvatar char={SULLY} className="w-[3.5rem] h-[3.5rem] text-xl" rounded="rounded-[1.125rem]" />
-                <span className={`sully-widget-title block max-w-full truncate ${LABEL_CLASS[look]}`}>问 Sully</span>
+                <span className={`sully-widget-title shrink-0 block max-w-[calc(100%+1.5rem)] truncate ${LABEL_CLASS[look]}`}>问 Sully</span>
             </WidgetCard>
         );
     }
 
     return (
         <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex items-center gap-3 px-3">
-            <WidgetAvatar char={SULLY} className="w-11 h-11 text-lg" rounded="rounded-2xl" />
+            <WidgetAvatar char={SULLY} className="w-10 h-10 text-base" rounded="rounded-2xl" />
             <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                 <span className="sully-widget-title block text-[14px] font-bold truncate">问 Sully</span>
                 <span className="sully-widget-text block text-[11px] leading-snug opacity-75 truncate">功能使用与报错排查</span>

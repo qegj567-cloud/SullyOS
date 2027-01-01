@@ -53,9 +53,9 @@ describe('桌面小组件图的 blobref 读写路径', () => {
     // 左上 / 右上 / 宽图三个装饰图组件共用 decorImageWidget，各自读自己的槽位
     expect(imageWidgetsSource).toContain('const image = theme.launcherWidgets?.[slot];');
     expect(imageWidgetsSource).toContain('<TokenImg value={image} className="w-full h-full object-cover" alt="" loading="lazy" />');
-    expect(widgetRegistrySource).toContain("imageTL: decorImageWidget('tl', true),");
-    expect(widgetRegistrySource).toContain("imageTR: decorImageWidget('tr', true),");
-    expect(widgetRegistrySource).toContain("imageWide: decorImageWidget('wide', false),");
+    expect(widgetRegistrySource).toContain("imageTL: decorImageWidget('tl'),");
+    expect(widgetRegistrySource).toContain("imageTR: decorImageWidget('tr'),");
+    expect(widgetRegistrySource).toContain("imageWide: decorImageWidget('wide'),");
     expect(widgetRegistrySource).not.toContain('SquareImageWidget');
     // 照片组件（每个实例一张图，config.image）也在下面的 <img> 计数范围里
     expect(widgetRegistrySource).toContain('photo: PhotoWidget,');

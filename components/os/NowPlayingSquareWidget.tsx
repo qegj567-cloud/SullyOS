@@ -1,7 +1,7 @@
 /**
  * 方形「正在播放」组件 — 桌面上占 2×2 格的音乐组件
  * — 全局 Music Context 驱动，点击跳到 Music App。
- * — 填满父容器（桌面把它放进一个居中的正方形区域）。
+ * — 填满父容器（桌面上就是组件的卡面）。
  */
 import React from 'react';
 import { isSpecialHome } from '../../utils/homeWidgetPage';

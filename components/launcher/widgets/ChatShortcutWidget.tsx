@@ -36,9 +36,9 @@ const ChatShortcutWidget: React.FC<LauncherWidgetProps> = ({ size, config, editi
     if (!wide) {
         return (
             <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={onClick} bare
-                className="flex flex-col items-center justify-center gap-1.5">
+                className="flex flex-col items-center gap-1.5 pt-[calc((100cqh-3.5rem)/2)]">
                 <WidgetAvatar char={char} className="w-[3.5rem] h-[3.5rem] text-xl" unread={unread} />
-                <span className={`sully-widget-title block max-w-full truncate ${LABEL_CLASS[look]}`}>
+                <span className={`sully-widget-title shrink-0 block max-w-[calc(100%+1.5rem)] truncate ${LABEL_CLASS[look]}`}>
                     {char?.name || '暂无角色'}
                 </span>
             </WidgetCard>
@@ -51,7 +51,7 @@ const ChatShortcutWidget: React.FC<LauncherWidgetProps> = ({ size, config, editi
     return (
         <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={onClick}
             className="flex items-center gap-3 px-3">
-            <WidgetAvatar char={char} className="w-11 h-11 text-lg" unread={unread} />
+            <WidgetAvatar char={char} className="w-10 h-10 text-base" unread={unread} />
             <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                 {char ? (
                     <>

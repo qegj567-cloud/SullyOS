@@ -50,7 +50,9 @@
     max-width:520px;max-width:min(520px,calc(66.6667cqh - 6px));max-height:calc(150cqw + 3rem);
     margin:auto;--launcher-row-gap:12px;row-gap:var(--launcher-row-gap);
 }
-.special-widget-board [data-launcher-orientation="portrait"] .launcher-widget-face:is([data-widget-kind="character"],[data-widget-kind="schedule"]){width:100%}
+/* 这一页没有图标可对齐，组件铺满占格；自定义 App 的组件仍让出下面写名字的一行 */
+.special-widget-board :is(.launcher-cell,.launcher-drop-slot){--launcher-band:var(--launcher-cell-h);--launcher-band-w:var(--launcher-cell-w)}
+.special-widget-board .launcher-widget-slot:has(>[data-widget-kind^="capp:"]){--launcher-band:3.5rem}
 .special-widget-board .launcher-desktop[data-launcher-orientation="landscape"] .launcher-page{padding-bottom:1.4rem}
 .special-board-tools{
     position:absolute;z-index:30;top:max(var(--chrome-top,24px),var(--safe-top,0px));left:50%;transform:translateX(-50%);

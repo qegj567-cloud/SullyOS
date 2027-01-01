@@ -46,7 +46,7 @@ const TodaySpecialWidget: React.FC<LauncherWidgetProps> = ({ size, editing }) =>
             {today.length ? (
                 <>
                     <span className="sully-widget-label block mt-2 text-[11px] font-semibold opacity-65">今天是</span>
-                    <span className="sully-widget-value block text-[24px] font-bold leading-tight line-clamp-2 break-words">{today.join('、')}</span>
+                    <span className="sully-widget-value text-[24px] font-bold leading-tight line-clamp-2 break-words">{today.join('、')}</span>
                     <span className="flex-1" />
                     {next && <span className="sully-widget-meta block text-[10.5px] opacity-60 truncate">下一个：{next.name}，{next.days} 天后</span>}
                 </>

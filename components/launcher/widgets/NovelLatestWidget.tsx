@@ -42,7 +42,7 @@ const NovelLatestWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stati
     const body = (
         <>
             <span className="sully-widget-title block text-[15px] font-bold leading-snug truncate">{book.title}</span>
-            <span className="sully-widget-text block flex-1 min-h-0 mt-1 text-[12px] leading-relaxed opacity-75 line-clamp-3 break-words">{book.excerpt}</span>
+            <span className="sully-widget-text flex-1 min-h-0 mt-1 text-[12px] leading-snug opacity-75 line-clamp-2 break-words">{book.excerpt}</span>
             <Collaborators list={book.collaborators} />
         </>
     );

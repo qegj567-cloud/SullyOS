@@ -75,11 +75,12 @@ export interface WidgetCardProps {
 /** 整张卡片是一个按钮。整理模式下点击什么都不做，长按拖动交给桌面。 */
 export function WidgetCard({ kind, size, label, editing, onClick, bare = false, className = '', style, children }: WidgetCardProps) {
     const { look, color } = useWidgetLook();
-    const radius = size.h >= 2 ? 'rounded-[1.75rem]' : 'rounded-3xl';
+    // 一行高的卡片在手机上和图标一样高（3.5rem），圆角取到和图标相同；平板上卡片高，圆角跟着放大
+    const radius = size.h >= 2 ? 'rounded-[1.75rem]' : 'rounded-[min(1.5rem,32cqh)]';
     return (
         <button
             type="button"
-            className={`sully-widget-card relative w-full h-full min-w-0 min-h-0 overflow-hidden text-left animate-fade-in transition-transform active:scale-[0.98] ${bare ? '' : radius} ${className}`}
+            className={`sully-widget-card relative w-full h-full min-w-0 min-h-0 ${bare ? '' : 'overflow-hidden'} text-left animate-fade-in transition-transform active:scale-[0.98] ${bare ? '' : radius} ${className}`}
             data-widget-kind={kind}
             data-widget-size={`${size.w}x${size.h}`}
             data-widget-look={look}

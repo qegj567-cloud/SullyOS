@@ -4,7 +4,7 @@ import { useOS } from '../context/OSContext';
 import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
 import { AppIconBadge, AppIconView, iconAppearance, type IconAppearance } from '../components/os/AppIcon';
-import { APP_ICON_SIZE_REM } from '../utils/appIconMetrics';
+import { APP_ICON_SIZE_REM, LOW_WIDGET_HEIGHT_REM } from '../utils/appIconMetrics';
 import { useReducedBlur } from '../utils/blurPolicy';
 import { AppID, type AppConfig, type OSTheme } from '../types';
 import { SpecialHomePages } from '../components/os/SpecialHomePages';
@@ -63,7 +63,7 @@ import { LauncherOverlayContext, isEventFromPortal } from '../components/launche
 import { WidgetGallery } from '../components/launcher/WidgetGallery';
 import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import { createDragGhost, prefersReducedMotion, rectOffset, type DragGhost } from '../components/launcher/dragGhost';
-import { launcherCellMetrics } from '../utils/launcherWidgetGallery';
+import { isLowWidget, launcherCellMetrics, widgetReservesCaption } from '../utils/launcherWidgetGallery';
 import { isLandscapeViewport } from '../utils/iosStandalone';
 import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
 import { WidgetInstanceSheet } from '../components/launcher/WidgetInstanceSheet';
@@ -77,7 +77,7 @@ const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
 // 网格里的一个条目。props 全是稳定引用或原始值：翻页、拖动中换落点格、别的组件数据到达时都不重渲染。
 // 组件条目按 kind 从注册表取组件，组件自己取数据；整理模式下右上角的删除角标做在这一层，各组件不用自己写。
 // 整理模式里点一下组件就打开它的设置（见 finishLayoutPointer），这里那个看不见的「设置」按钮只留给读屏。
-// sully-widget 和部件放在同一个定比外框里，格子的完整区域留给拖动定位。
+// sully-widget 和部件放在同一个外框里，格子的完整区域留给拖动定位。
 const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPreview, app, customAppIcon, customIcon, appearance, openApp, widgetKind, widgetName = '', config = EMPTY_WIDGET_CONFIG, removable = false, configurable = false, onRemove, onSettings, onConfigChange }: {
     id: string;
     col: number;
@@ -111,11 +111,11 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
             data-launcher-item={id}
             data-launcher-kind={Widget ? 'widget' : 'app'}
             className={`launcher-cell ${Widget ? 'launcher-widget-slot' : 'launcher-cell-app'} ${editing ? 'launcher-edit-item' : ''}`}
+            data-widget-shape={Widget ? widgetShape(widgetKind ?? '', w, h) : undefined}
             style={{ gridColumn: `${col + 1} / span ${w}`, gridRow: `${row + 1} / span ${h}` }}
         >
             {Widget ? (
-              <div className="launcher-widget-face sully-widget" data-widget-kind={widgetKind} data-widget-size={`${w}x${h}`}
-                  style={widgetRatioStyle(w, h)}>
+              <div className="launcher-widget-face sully-widget" data-widget-kind={widgetKind} data-widget-size={`${w}x${h}`}>
                 <Widget id={id} size={size} config={config} editing={editing} staticPreview={staticPreview} onSettings={configurable ? openSettings : undefined} onConfigChange={onConfigChange ? saveConfig : undefined} />
                 {editing && configurable && (
                     <button type="button" data-launcher-control className="sr-only"
@@ -198,7 +198,10 @@ type DropTarget = { id: string; page: number; col: number; row: number; w: numbe
 /** 整理模式的工作布局。dirty：这次整理里在这个方向成功放下过。 */
 type WorkingLayout = { orientation: LauncherOrientation; layout: LauncherLayout; dirty: boolean };
 
-const widgetRatioStyle = (w: number, h: number) => ({ '--launcher-widget-ratio': w / h, '--launcher-widget-rows': h } as React.CSSProperties);
+
+/** 占格里有两种形状不按通用规则收：一格宽的取正方形；2×1 加高一点（下面要写 App 名字的除外，那一行要留给名字）。 */
+const widgetShape = (kind: string, w: number, h: number): 'narrow' | 'low' | undefined =>
+    w === 1 ? 'narrow' : isLowWidget({ w, h }, widgetReservesCaption(kind)) ? 'low' : undefined;
 
 const gridArea = (item: { col: number; row: number; w?: number; h?: number }): React.CSSProperties => {
     const { w, h } = itemSize(item);
@@ -1059,7 +1062,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       const grid = scrollContainerRef.current?.children[activePageIndexRef.current]?.querySelector<HTMLElement>('[data-launcher-grid]');
       if (!grid) return null;
       const style = getComputedStyle(grid);
-      return launcherCellMetrics({ width: grid.clientWidth, height: grid.clientHeight }, LAUNCHER_GRID[orientation], parseFloat(style.columnGap) || 0, parseFloat(style.rowGap) || 0);
+      const cell = launcherCellMetrics({ width: grid.clientWidth, height: grid.clientHeight }, LAUNCHER_GRID[orientation], parseFloat(style.columnGap) || 0, parseFloat(style.rowGap) || 0);
+      return cell && { ...cell, fill: board };
   };
 
   // Android 返回键、悬浮球「上一级」先关组件库和设置面板，不直接退出整理
@@ -1137,8 +1141,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           transition: transform 120ms ease;
         }
         .launcher-edit-button:active > span { transform: scale(.92); }
+        .launcher-page { container-type: inline-size; }
         .launcher-desktop[data-launcher-orientation="portrait"] .launcher-page {
-          container-type: inline-size;
           padding-left: max(1rem, var(--safe-left, 0px));
           padding-right: max(1rem, var(--safe-right, 0px));
         }
@@ -1150,9 +1154,13 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           display: grid;
           grid-template-columns: repeat(${portraitGrid.cols}, minmax(0, 1fr));
           grid-template-rows: repeat(${portraitGrid.rows}, minmax(0, 1fr));
-          column-gap: 0.75rem;
-          /* 行距放进变量：自定义 App 组件按它算出同一行图标的底边（见下面 App 组件那条） */
+          container-type: size;
+          /* 列数、行数和间距放进变量，下面按它们算组件卡面和图标的位置 */
+          --launcher-cols: ${portraitGrid.cols};
+          --launcher-rows: ${portraitGrid.rows};
+          --launcher-col-gap: 0.75rem;
           --launcher-row-gap: 0.375rem;
+          column-gap: var(--launcher-col-gap);
           row-gap: var(--launcher-row-gap);
         }
         /* 六行正方格约为四列总宽的 1.5 倍。高屏让出少量页边留白，避免大卡之间累积整条空带。 */
@@ -1180,48 +1188,43 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           grid-template-rows: repeat(${landscapeGrid.rows}, minmax(6rem, 1fr));
           height: max(100%, calc(${landscapeGrid.rows} * 6rem + ${landscapeGrid.rows - 1} * 0.5rem));
           max-width: 1100px;
-          margin-inline: auto;
-          column-gap: 1rem;
+          /* 大平板横屏时行距不再跟着屏幕长高，多出来的高度留在页边：每行最多比每列多 24px，2×2 才仍是正方形 */
+          max-height: max(${landscapeGrid.rows} * 6rem + ${landscapeGrid.rows - 1} * 0.5rem, min(100cqw, 1100px) / 2 + 6rem);
+          margin: auto;
+          --launcher-cols: ${landscapeGrid.cols};
+          --launcher-rows: ${landscapeGrid.rows};
+          --launcher-col-gap: 1rem;
           --launcher-row-gap: 0.5rem;
         }
+        /* 组件和图标怎么对齐，照 iOS（桌面布局文档「组件和图标对齐」）。每一行有一条「图标带」，高 --launcher-band：
+           图标方块在带里垂直居中，组件从第一行的带顶画到最后一行的带底。手机行距小，带就是图标那么高，组件上下沿和图标齐平；
+           平板行距宽（130px 起），带放高到连名字一起装下。左右两侧比图标多出来的宽度按「2×2 是正方形」取，各种宽度的组件都一样，
+           所以上下排的组件左右沿也对得上。utils/launcherWidgetGallery.ts 的 widgetFaceBox 用同一个算法给预览定尺寸 */
+        .launcher-cell, .launcher-drop-slot {
+          --launcher-cell-w: calc((100cqw - (var(--launcher-cols) - 1) * var(--launcher-col-gap)) / var(--launcher-cols));
+          --launcher-cell-h: calc((100cqh - (var(--launcher-rows) - 1) * var(--launcher-row-gap)) / var(--launcher-rows));
+          /* 一行的高减一列的宽（都含间距） */
+          --launcher-pitch-diff: calc(var(--launcher-cell-h) + var(--launcher-row-gap) - var(--launcher-cell-w) - var(--launcher-col-gap));
+          --launcher-band: clamp(${APP_ICON_SIZE_REM.md}rem, (var(--launcher-cell-h) + var(--launcher-row-gap) - 130px) * 1000, min(var(--launcher-cell-h) + var(--launcher-row-gap) - 32px, max(98px, var(--launcher-cell-w) - var(--launcher-pitch-diff))));
+          --launcher-band-w: clamp(${APP_ICON_SIZE_REM.md}rem, var(--launcher-band) + var(--launcher-pitch-diff), var(--launcher-cell-w));
+        }
         .launcher-cell { position: relative; min-width: 0; min-height: 0; }
-        .launcher-cell-app { display: flex; align-items: flex-start; justify-content: center; }
+        .launcher-cell-app {
+          display: flex; align-items: flex-start; justify-content: center;
+          padding-top: calc((var(--launcher-band) - ${APP_ICON_SIZE_REM.md}rem) / 2);
+        }
         .launcher-cell-app > * { max-width: 100%; }
         .launcher-widget-slot {
           container-type: size;
-          display: grid; place-items: start center;
-          grid-template: minmax(0, 1fr) / minmax(0, 1fr);
           min-width: 0; min-height: 0;
+          padding: 0 calc((var(--launcher-cell-w) - var(--launcher-band-w)) / 2) calc(var(--launcher-cell-h) - var(--launcher-band));
         }
-        .launcher-widget-face {
-          position: relative;
-          width: 100%; height: 100%;
-        }
-        @supports (width: 1cqw) {
-          .launcher-widget-face {
-            width: min(100cqw, calc(100cqh * var(--launcher-widget-ratio)));
-            height: min(100cqh, calc(100cqw / var(--launcher-widget-ratio)));
-          }
-          /* 自定义 App 自带的组件下面由宿主写一行 App 的名字，和图标的名字对齐：
-             组件本体从格子顶上一直到最后一行图标的底边（最后一行只占图标那么高），宽按 w:h 取、不超过占格宽；
-             名字由组件自己画在本体下面，离本体的距离和图标到名字的距离一样。
-             utils/launcherWidgetGallery.ts 的 appWidgetBodyBox 用同一个算法给预览定尺寸 */
-          .launcher-widget-face[data-widget-kind^="capp:"] {
-            --app-widget-body-h: calc(100cqh - (100cqh - (var(--launcher-widget-rows) - 1) * var(--launcher-row-gap, 0.375rem)) / var(--launcher-widget-rows) + ${APP_ICON_SIZE_REM.md}rem);
-            height: var(--app-widget-body-h);
-            width: min(100cqw, calc(var(--app-widget-body-h) * var(--launcher-widget-ratio)));
-          }
-        }
-        .launcher-square-slot {
-          width: 100%; height: 100%;
-          container-type: size;
-          display: flex; align-items: center; justify-content: center;
-        }
-        .launcher-square {
-          position: relative; flex: none;
-          width: 100%; height: 100%;
-          width: min(100cqw, 100cqh); height: min(100cqw, 100cqh);
-        }
+        /* 一格宽的组件取正方形：手机上就和图标一样大。
+           属性值不加引号：美化分享的预览把这段样式转成静态 HTML，引号会被转义，带引号的选择器在那里不生效 */
+        .launcher-widget-slot[data-widget-shape=narrow] { padding-inline: calc((var(--launcher-cell-w) - min(var(--launcher-cell-w), var(--launcher-band))) / 2); }
+        /* 2×1 在手机上画到图标名字的下沿，平板上带已经够高 */
+        .launcher-widget-slot[data-widget-shape=low] { padding-bottom: calc(var(--launcher-cell-h) - min(var(--launcher-cell-h), max(var(--launcher-band), ${LOW_WIDGET_HEIGHT_REM}rem))); }
+        .launcher-widget-face { position: relative; width: 100%; height: 100%; }
         .launcher-widget-placeholder {
           width: 100%; height: 100%;
           display: flex; align-items: center; justify-content: center;
@@ -1364,12 +1367,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                           <div
                               aria-hidden="true"
                               className={`launcher-drop-slot ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-slot' : ''}`}
+                              data-widget-shape={isLauncherWidgetId(dropTarget.id) ? widgetShape(widgetKindOf(dropTarget.id) ?? '', dropTarget.w, dropTarget.h) : undefined}
                               style={{ ...gridArea(dropTarget), color: contentColor }}
                           >
-                              {/* 带上种类：自定义 App 组件的落点框和它的本体一样矮一行名字 */}
+                              {/* 带上种类：特殊皮肤组件页上，自定义 App 组件的落点框要和它的本体一样让出名字那一行 */}
                               <div className={`launcher-drop-preview ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-face' : 'w-full h-full'} ${dropTarget.ok ? '' : 'is-blocked'}`}
-                                  data-widget-kind={widgetKindOf(dropTarget.id) ?? undefined}
-                                  style={widgetRatioStyle(dropTarget.w, dropTarget.h)} />
+                                  data-widget-kind={widgetKindOf(dropTarget.id) ?? undefined} />
                           </div>
                       )}
                       {/* 自由贴纸：一层叠在内容上的装饰，不进网格模型（z-20 浮在组件之上） */}

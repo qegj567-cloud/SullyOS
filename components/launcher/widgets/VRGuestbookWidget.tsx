@@ -35,7 +35,7 @@ const VRGuestbookWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stati
                                     <span className="sully-widget-label block truncate text-[10.5px] font-bold" style={{ color: accent }}>
                                         {entry.author}{entry.replyTo && <span className="font-semibold opacity-70"> 回复 {entry.replyTo}</span>}
                                     </span>
-                                    <span className="sully-widget-text block text-[11.5px] leading-snug line-clamp-2 break-words">{entry.content}</span>
+                                    <span className="sully-widget-text text-[11.5px] leading-snug line-clamp-2 break-words">{entry.content}</span>
                                 </>
                             )}
                         </span>

@@ -10,15 +10,15 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { trackEvent } from '../../utils/analytics';
 import { removeCustomWidgetPatch } from '../../utils/launcherLayout';
 import { parseWidgetSize } from '../../utils/launcherWidgetKinds';
+import { DEFAULT_CELL_METRICS, widgetFaceBox } from '../../utils/launcherWidgetGallery';
 import { validateCustomWidget, WIDGET_TEMPLATE_FIELDS } from '../../utils/launcherWidgetTemplate';
 import { TemplateWidgetFrame } from './TemplateWidgetFrame';
 
 /** 预览用的示例数据：词表里每个占位符的 sample 值。 */
 const SAMPLE_DATA: Readonly<Record<string, string>> = Object.fromEntries(WIDGET_TEMPLATE_FIELDS.map(field => [field.key, field.sample]));
 
-/** 预览里一格的边长和格间距（px），只用来保持各尺寸之间的比例。 */
+/** 预览里一格的宽（px）。按手机桌面上的真实大小排版，再整体缩到这个比例，看到的和放上桌面一样。 */
 const PREVIEW_CELL = 56;
-const PREVIEW_GAP = 10;
 
 /** 模板在示例数据下每个声明尺寸的样子，摆在一块像桌面的底上。能被 renderToStaticMarkup 同步渲染。 */
 export function CustomWidgetPreview({ widget, cell = PREVIEW_CELL }: { widget: LauncherCustomWidget; cell?: number }) {
@@ -30,12 +30,14 @@ export function CustomWidgetPreview({ widget, cell = PREVIEW_CELL }: { widget: L
             {widget.sizes.map(sizeKey => {
                 const size = parseWidgetSize(sizeKey);
                 if (!size) return null;
-                const width = size.w * cell + (size.w - 1) * PREVIEW_GAP;
-                const height = size.h * cell + (size.h - 1) * PREVIEW_GAP;
+                const face = widgetFaceBox(size, DEFAULT_CELL_METRICS.portrait);
+                const scale = cell / DEFAULT_CELL_METRICS.portrait.cellW;
                 return (
-                    <figure key={sizeKey} className="m-0 flex flex-col items-center gap-1.5" style={{ width, maxWidth: '100%' }}>
-                        <div className="w-full" style={{ aspectRatio: `${width} / ${height}` }}>
-                            <TemplateWidgetFrame widget={widget} data={SAMPLE_DATA} sizeKey={sizeKey} />
+                    <figure key={sizeKey} className="m-0 flex flex-col items-center gap-1.5">
+                        <div className="relative" style={{ width: face.width * scale, height: face.height * scale }}>
+                            <div className="absolute left-0 top-0" style={{ width: face.width, height: face.height, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
+                                <TemplateWidgetFrame widget={widget} data={SAMPLE_DATA} sizeKey={sizeKey} />
+                            </div>
                         </div>
                         <figcaption className="text-[11px] font-semibold text-[#4b4136]">{size.w}×{size.h}</figcaption>
                     </figure>

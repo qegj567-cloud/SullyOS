@@ -42,14 +42,14 @@ const JournalLatestWidget: React.FC<LauncherWidgetProps> = ({ size, config, edit
     );
     const body = diary
         ? <span className="sully-widget-text">{diary.opening || '（空白页）'}</span>
-        : diary === null ? <WidgetPlaceholder className="!text-[12px]">还没写过日记，点一下写第一篇</WidgetPlaceholder> : null;
+        : diary === null ? <WidgetPlaceholder className="!text-[11.5px]">还没写过日记，点一下写第一篇</WidgetPlaceholder> : null;
     const open = () => openCharApp(char.id, AppID.Journal);
 
     if (compact) {
         return (
-            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col justify-center gap-1 px-3.5">
+            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col justify-center gap-1 px-3.5 leading-tight">
                 <WidgetAppHeader app={AppID.Journal} title={char.name} right={replied || (diary && <span className="sully-widget-time shrink-0 text-[10px] font-medium opacity-60 tabular-nums">{dateText(diary.date)}</span>)} />
-                <span className="block text-[11.5px] leading-snug line-clamp-2 break-words">{body}</span>
+                <span className="text-[11.5px] leading-snug line-clamp-2 break-words">{body}</span>
             </WidgetCard>
         );
     }
@@ -58,7 +58,7 @@ const JournalLatestWidget: React.FC<LauncherWidgetProps> = ({ size, config, edit
         <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col gap-1.5 p-3.5">
             <WidgetAppHeader app={AppID.Journal} title={char.name} />
             {diary && <span className="sully-widget-time block text-[15px] font-bold leading-tight tabular-nums">{dateText(diary.date)}</span>}
-            <span className="flex-1 min-h-0 text-[12px] leading-relaxed line-clamp-3 break-words opacity-85">{body}</span>
+            <span className="flex-1 min-h-0 text-[12px] leading-snug line-clamp-3 break-words opacity-85">{body}</span>
             {replied && <span className="flex">{replied}</span>}
         </WidgetCard>
     );

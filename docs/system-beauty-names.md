@@ -77,7 +77,7 @@
 
 ### 桌面组件
 
-`.launcher-widget-slot` 是组件占的格子，`.launcher-widget-face` 是定比的外框，`.launcher-widget-placeholder` 是整理模式下组件无法显示时的提示。组件本体 `.sully-widget`、卡片和部件的清单见 [`launcher-widgets.md`](./launcher-widgets.md)。
+`.launcher-widget-slot` 是组件占的格子，`.launcher-widget-face` 是卡面的外框，`.launcher-widget-placeholder` 是整理模式下组件无法显示时的提示。组件本体 `.sully-widget`、卡片和部件的清单见 [`launcher-widgets.md`](./launcher-widgets.md)。
 
 ### 整理模式
 
