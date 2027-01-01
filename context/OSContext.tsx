@@ -95,7 +95,7 @@ import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiC
 import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
 import { isUserLocationLookupUrl } from '../utils/userLocationPrivacy';
 import { CUSTOM_APP_NETWORK_META } from '../utils/customApps/networkSend';
-import { SUPPORT_RECEIPT_LOOKUP, SUPPORT_RECEIPT_NAMES } from '../utils/supportReceiptEndpoint';
+import { isReceiptRequest } from '../utils/supportReceiptEndpoint';
 import { shouldUpgradeChatRequestToStream, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
 import type { LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
@@ -1280,7 +1280,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // capture, network diagnostics and request comparison caches; direct only.
           if (isUserLocationLookupUrl(urlStr)) return originalFetch(...args);
           // The receipt body contains both lookup factors. Keep the request direct and out of diagnostics.
-          if (urlStr === SUPPORT_RECEIPT_LOOKUP || urlStr.startsWith(SUPPORT_RECEIPT_NAMES + '?')) return originalFetch(...args);
+          if (isReceiptRequest(urlStr)) return originalFetch(...args);
           // Custom App network requests must leave exactly as the user confirmed them and may carry the user's
           // secrets: no sampling/stream rewriting, no API call log, no diagnostics.
           if ((config as any)?.__sullyMeta?.appId === CUSTOM_APP_NETWORK_META.appId) return originalFetch(...args);

@@ -55,7 +55,7 @@ try {
     const fixture = `${base}test/fixtures/sully-support.html`;
     await page.goto(`${fixture}?notices`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     const notice = page.locator('dialog.november-notice');
-    await notice.getByRole('heading', { name: '11月打赏报告已出，快来看看吧！', exact: true }).waitFor();
+    await notice.getByRole('heading', { name: '下一站，明年', exact: true }).waitFor();
     await notice.locator('img').evaluate(image => image.decode());
     for (const [width, height, chromeTop, safeBottom] of [[390, 844, 83, 34], [320, 568, 24, 0], [844, 390, 24, 21]]) {
         await page.setViewportSize({ width, height });

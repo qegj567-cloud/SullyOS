@@ -5,7 +5,7 @@ import SearchField from '../../os/SearchField';
 import TokenImg from '../../os/TokenImg';
 import { matchesSearch } from '../../../utils/textSearch';
 
-const PortraitCreator = lazy(async () => {
+export const PortraitCreator = lazy(async () => {
     const { CreatorIframe, sullyPresets } = await import('../../Like520Event');
     return { default: (props: React.ComponentProps<typeof CreatorIframe>) =>
         <CreatorIframe {...props} temporary presets={props.isSully ? sullyPresets() : undefined} /> };

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; style-src 'unsafe-inline'; script-src 'self' file:">
+<title>下一站，明年 · 八张车票</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ebeae6;color:#1a2438;font:15px "Microsoft YaHei",sans-serif}
+main{max-width:1640px;margin:auto;padding:36px 4% 60px}
+.brand{font:700 12px Georgia,serif;letter-spacing:.21em}
+h1{font:700 clamp(28px,3vw,44px) STZhongsong,serif;margin:14px 0 8px}
+p{font-size:14px;color:#576070;line-height:1.6;margin:8px 0 22px}
+nav{display:flex;flex-wrap:wrap;align-items:end;gap:10px;border-bottom:1px solid #26334255;padding-bottom:22px}
+label{display:grid;gap:7px;font-size:12px;line-height:1.4;color:#495164}
+button,select,input{font:inherit;min-width:0;color:inherit}
+button,select{cursor:pointer}
+nav button,select,input{font-size:15px;height:42px;border:1px solid #aab1b9;border-radius:7px;background:#ffffff99;padding:6px 12px;color:#1d263d}
+nav button{background:#162641;color:white;border-color:#162641;padding:0 20px}
+input{width:110px}.message{flex:1;min-width:210px}.message input{width:100%}
+#gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 3%;margin-top:29px}
+article{min-width:0}
+header{display:flex;gap:12px;align-items:baseline;margin:0 0 12px;font-size:17px}
+header span{color:#6c715c;font:italic 19px Georgia,serif}
+header em{font:14px STKaiti,KaiTi,serif;color:#515e73}
+.ticket{display:block;position:relative;width:100%;aspect-ratio:860/410;padding:0;border:0;isolation:isolate;border-radius:1.1%/2.3%;background:#fff;box-shadow:0 1px 2px #131b2c5c,0 7px 14px #11122b24;overflow:hidden}
+.ticket div,.ticket .print{display:block;width:100%;height:100%}
+.ticket:after{position:absolute;inset:0;content:"";pointer-events:none;background:linear-gradient(117deg,transparent calc(var(--shine,-40%) - 20%),#fff4b522 calc(var(--shine,-40%) - 6%),#fff6 var(--shine,-40%),#62ccf822 calc(var(--shine,-40%) + 4%),transparent calc(var(--shine,-40%) + 20%));mix-blend-mode:screen}
+.ticket .reverse,.flipped .cover,.pets,.pet .pair{display:none}.flipped .reverse,.pet .pets{display:block}
+@media(max-width:840px){main{padding:28px 14px}#gallery{grid-template-columns:1fr}header{font-size:15px;gap:7px}header em{font-size:12px}nav label{flex:1}input{width:100%}.message{flex-basis:100%}nav button{flex:1;white-space:nowrap}}
+</style>
+<div id="shared"></div>
+<main>
+<div class="brand">SULLYOS RAILWAY　 /　 DEC. 2026</div>
+<h1>下一站，明年</h1>
+<p>轻点任意一张票翻面。可以替换署名和寄语，留空同行者就只印自己的名字。</p>
+<nav>
+<label>我的名字<input id="name" value="小满" maxlength="12"></label>
+<label>同行者<input id="role" value="冬青" maxlength="12"></label>
+<label class="message">寄语<input id="note" maxlength="52" placeholder="留空看每张票自己的寄语"></label>
+<label>双人合影<select id="pose"><option value="pair">双人 Chibi</option><option value="pet">桌宠趴趴</option></select></label>
+<button id="turn">全部看背面</button>
+</nav>
+<section id="gallery"></section></main>
+<script src="./conductor.js"></script>
+<script src="./tickets.js"></script>
+<script src="./posters.js"></script>
+</html>
