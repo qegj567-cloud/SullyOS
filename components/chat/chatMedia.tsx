@@ -62,7 +62,7 @@ export async function acquireChatCssImage(key: string, paper = false) {
     const entry = resources.get(key)!;
     await entry.ready;
     const texture = paper && entry.svg ? await (entry.texture ??= paperTexture(entry.svg)) : undefined;
-    return { url: texture ?? entry.url, release };
+    return { url: texture ?? entry.url, svg: entry.svg, release };
 }
 
 const noop = () => {};

@@ -1,5 +1,5 @@
 import {svg} from './geometry.js';
-import {figureParts,figurePath,figureNames,figureLayer,figurePlane,layerLimit} from './figure.js';
+import {figureParts,figurePath,figureNames,figurePlanes,figureStack,figureLayer,figurePlane,layerLimit} from './figure.js';
 import {trimCatalog,trimInsideDefault,trimPath,trimInk,flowerCenter,hemFoldPaths} from './trims.js';
 import {addTrim,canHostTrim,copyTrim,removeTrim,rebindTrim,splitTrim,centerHemTrim,centerHost} from './trimOperations.js';
 
@@ -17,6 +17,9 @@ export function moveFigureLayer(state,parts,id,direction){
   if(target===index || !order[target])return state;
   order.splice(index,1);order.splice(target,0,part);
 
+  return rankLayer(state,parts,order,index,target);
+}
+function rankLayer(state,parts,order,index,target){
   // Keep implicit garment defaults and stacking offsets. Only open a local
   // gap when adjacent pieces share a rank or reach the saved layer limits.
   const rank=i=>i<0?-layerLimit:i>=order.length?layerLimit:figureLayer(order[i],state,parts);
@@ -43,7 +46,52 @@ export function moveFigureLayer(state,parts,id,direction){
   return next;
 }
 
-export function trimEditor({data,get,set,select,render,show,button,attachedColors,worePart}){
+// The same stack drives the editor, saved picture and pet. Anchors refer
+// to complete painted groups; moving through one crosses it in one step.
+export function studioLayers(data,state,parts,visible=()=>true){
+  const groups=figureStack(data,state,parts);
+  const rows=[];
+  for(const [plane,,anchor,name] of figurePlanes){
+    for(const p of groups.get(plane))if(!p.glassLeg)rows.push({id:p.id,plane,part:p});
+    if(anchor && visible(anchor))rows.push({id:anchor,plane,name});
+  }
+  return rows;
+}
+export function moveStudioLayer(state,parts,rows,id,direction,plane){
+  const index=rows.findIndex(row=>row.id===id);
+  if(!rows[index]?.part)return state;
+  const target=direction==='top'?rows.length-1:direction==='bottom'?0:index+direction;
+  if(!rows[target] || (target===index && (!plane || plane===rows[index].plane)))return state;
+  const next=rows.slice();
+  const [moved]=next.splice(index,1);
+  next.splice(target,0,moved);
+  const above=next[target+1];
+  const dest=plane || (direction==='top'?'front':direction==='bottom'?'underHair':above?.plane || 'front');
+  if(dest===moved.plane && !['underHair','behindHead'].includes(dest)){
+    return moveFigureLayer(state,parts,id,target-index);
+  }
+  const edits={...state.edits};
+  // Freeze the legacy split before moving its first wing. Preserve the
+  // position of a bound trim when only its host was moved.
+  for(const row of rows){
+    const p=row.part;
+    if(!p || p.id===id)continue;
+    const legacy=figurePlane(p,state)==='back' && [moved.plane,dest].some(key=>key==='underHair' || key==='behindHead');
+    if(legacy || p.trim?.host===id){
+      edits[p.id]={...edits[p.id],plane:row.plane,layer:figureLayer(p,state,parts)};
+    }
+  }
+  edits[id]={...edits[id],plane:dest};
+  const group=next.filter(row=>row.part && (row===moved || row.plane===dest));
+  const at=group.indexOf(moved);
+  if(group.length===1){
+    edits[id].layer=figureLayer(moved.part,state,parts);
+    return {...state,edits};
+  }
+  return rankLayer({...state,edits},parts,group.map(row=>row.part),at-Math.sign(target-index),at);
+}
+
+export function trimEditor({data,get,visibleLayer,set,select,render,show,button,attachedColors,worePart}){
   let hostOpen=false,layersOpen=false;
   const all=()=>figureParts(data,get());
   const label=p=>p.name || figureNames[p.key] || p.id;
@@ -111,25 +159,41 @@ export function trimEditor({data,get,set,select,render,show,button,attachedColor
     const details=document.createElement('details');details.className='figure-layers';details.open=layersOpen;
     details.ontoggle=()=>{if(details.isConnected)layersOpen=details.open;};
     const summary=document.createElement('summary');summary.textContent='图层 · 调整前后遮挡';details.append(summary);
-    const planes=document.createElement('div');planes.className='layer-actions';
-    for(const [value,name] of [['back','身体后面'],['clothes','衣服之间'],['front','整个形象前面']])planes.append(button(name,()=>{
-      set({...get(),edits:{...get().edits,[part.id]:{...get().edits[part.id],plane:value}}});render();show();
-    },figurePlane(part,get())===value));
-    details.append(planes);
-    const ordered=layersIn(get(),all(),figurePlane(part,get())),index=ordered.findIndex(p=>p.id===part.id);
-    const move=direction=>{
-      const state=get(),next=moveFigureLayer(state,all(),part.id,direction);
-      if(next===state)return;
-      set(next);render();show();
+    const state=get(),parts=all(),ordered=studioLayers(data,state,parts,visibleLayer);
+    const index=ordered.findIndex(p=>p.id===part.id);
+    if(index<0)return;
+    const apply=next=>{if(next!==state){set(next);render();show();}};
+    const planes=document.createElement('div');planes.className='layer-actions layer-shortcuts';
+    const jump=value=>{
+      const rest=ordered.filter(row=>row.id!==part.id);
+      const keys=figurePlanes.map(([key])=>key);
+      const target=rest.findIndex(row=>keys.indexOf(row.plane)>keys.indexOf(value) || (!row.part && row.plane===value));
+      const to=target<0?rest.length:target;
+      // An absent anchor still has a persistent gap when the user adds hair later.
+      apply(moveStudioLayer(state,parts,ordered,part.id,to-index,value));
     };
+    for(const [value,name] of [['underHair','身体后面'],['behindHead','后发与头之间'],['clothes','衣服之间'],['front','整个形象前面']])
+      planes.append(button(name,()=>jump(value),ordered[index].plane===value));
+    details.append(planes);
     const actions=document.createElement('div');actions.className='layer-actions';
     for(const [name,direction] of [['上移一层',1],['下移一层',-1],['置顶','top'],['置底','bottom']]){
-      const b=button(name,()=>move(direction));b.disabled=(direction===1 || direction==='top')?index===ordered.length-1:index===0;actions.append(b);
+      const b=button(name,()=>apply(moveStudioLayer(state,parts,ordered,part.id,direction)));
+      b.disabled=(direction===1 || direction==='top')?index===ordered.length-1:index===0;actions.append(b);
     }
     details.append(actions);
+    const note=document.createElement('p');note.className='trim-hint';note.textContent='全部图层 · 从前到后。点分界线，把当前单件移到它后面。';
+    details.append(note);
     const list=document.createElement('div');list.className='layer-list';list.setAttribute('aria-label','在用图层');
-    for(const p of ordered){const b=button(label(p),()=>select(p.id),p.id===part.id);b.dataset.layerPart=p.id;list.prepend(b);}
+    for(const row of ordered){
+      if(row.part){
+        const b=button(label(row.part),()=>select(row.id),row.id===part.id);b.dataset.layerPart=row.id;list.prepend(b);
+      }else{
+        const b=button('─  '+row.name+'  ─',()=>jump(row.plane));b.dataset.anchor=row.id;b.title='移到'+row.name+'后面';list.prepend(b);
+      }
+    }
     details.append(list);container.append(details);
+    const selected=list.querySelector('[aria-pressed=true]');
+    if(selected)list.scrollTop=selected.offsetTop-list.offsetTop-(list.clientHeight-selected.offsetHeight)/2;
   }
   return {attachments,controls,layers};
 }

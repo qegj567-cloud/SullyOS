@@ -583,6 +583,7 @@ export function collectSARFeatureFlags(api?: Partial<APIConfig>, storyReview?: b
         // 主对话 API 的档位，固定六个取值，不报模型名；「当前功能启用」那一组没有余量，放在这里
         推理强度: describeReasoningEffort(api?.reasoningEffort),
         发送键生成: onOff(input.sendButtonGenerates),
+        加号已整理: onOff(!!input.actionOrders),
         私聊语音键位置: input.voiceInMenuOnly ? '仅加号' : '输入框与加号',
         回车发送: onOff(input.enterToSend),
         自动回复: onOff(input.autoReply),

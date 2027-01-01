@@ -2,7 +2,7 @@ import {showCloset} from './closetPage.js';
 import {index as pieceIndex} from './pieces/index.js';
 import {visibleClothes} from './specialBody.js';
 import {isLegwearPart} from './glassLeg.js';
-import {drawFigure,figureParts,garmentShelf,garmentTemplate,outfitFitsBody,readFigure,withoutWithdrawnClothes,wornCombinations,wornStyles} from './figure.js';
+import {figureStack,drawFigure,figureParts,garmentShelf,garmentTemplate,outfitFitsBody,readFigure,withoutWithdrawnClothes,wornCombinations,wornStyles} from './figure.js';
 import {svg} from './geometry.js';
 import {shareFigureImages} from './partImages.js';
 
@@ -543,7 +543,7 @@ export function wardrobeThumbnail(data,figure,body,savePreview=false){
   const image=document.createElement('img');image.alt='';
   const drawing=svg('svg',{});
   const state={edits:{},...figure,body},parts=figureParts(data,state);
-  for(const plane of ['back','clothes','front'])drawing.append(drawFigure(data,state,null,'clothes',plane,parts,false));
+  for(const group of figureStack(data,state,parts).values())if(group.length)drawing.append(drawFigure(data,state,null,'clothes',undefined,group,false,true));
   // Measure the edited garment in its fitted coordinates before isolating SVG clip IDs.
   drawing.style.cssText='position:fixed;visibility:hidden;pointer-events:none';document.body.append(drawing);
   const box=drawing.getBBox();drawing.remove();drawing.removeAttribute('style');

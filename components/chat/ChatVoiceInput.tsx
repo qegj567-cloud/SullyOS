@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PaperPlaneTilt, X } from '@phosphor-icons/react';
+import type { SpeechTone } from '../../utils/companion/doubaoProtocol';
 import type { APIConfig } from '../../types';
 import { resolveSttProvider, startStt, type SttCallbacks, type SttSession } from '../../utils/speechToText';
 import { countVoiceInput } from '../../utils/chatVoiceUsage';
@@ -16,6 +17,7 @@ function RecordingIcon() {
 }
 
 interface Take {
+    tones?: SpeechTone[];
     session?: SttSession;
     released?: boolean;
     recording?: Blob;
@@ -25,7 +27,7 @@ interface Take {
 
 interface VoiceDialogProps {
     listen?: (callbacks: SttCallbacks) => Promise<SttSession>;
-    onSend(text: string, recording?: Blob): Promise<void>;
+    onSend(text: string, recording?: Blob, tones?: SpeechTone[]): Promise<void>;
     onClose(): void;
 }
 
@@ -73,7 +75,8 @@ function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
     const send = async (current: Take, text: string) => {
         current.sending = true; setLabel('正在发送…');
         try {
-            await onSend(text, current.recording);
+            if (current.tones?.length) await onSend(text, current.recording, current.tones);
+            else await onSend(text, current.recording);
             countVoiceInput(mode, '发出');
             if (take.current === current) setDraft('');
         } catch {
@@ -102,9 +105,10 @@ function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
                 onListening() { capturing = true; if (take.current === current && !current.released) setLabel('松开发送'); },
                 onTranscribing(active) { if (active && take.current === current) setLabel('正在转文字…'); },
                 onRecording(blob) { current.recording = blob; },
-                onFinal(text) {
+                onFinal(text, tones) {
                     if (take.current !== current || !current.recording || current.sending) return;
                     current.transcript = text;
+                    current.tones = tones;
                     if (current.released) void send(current, text);
                     else setLabel('录音已结束，松开发送');
                 },

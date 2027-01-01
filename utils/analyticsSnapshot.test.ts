@@ -884,7 +884,7 @@ describe('SAR / 私聊 / 周年赠礼快照', () => {
         expect(collectSARFeatureFlags()).toMatchObject({ 凯恩已触发对话数: '读取失败', 艾文已触发对话数: '读取失败', SAR角色: '未选择' });
     });
     it('明确开关进入枚举快照，字段内容与用户输入不泄漏', () => {
-        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: true, enterToSend: false, autoReply: true, voiceInMenuOnly: true, private: POISON.key }));
+        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: true, enterToSend: false, autoReply: true, voiceInMenuOnly: true, actionOrders: { private: ['image', POISON.key] }, private: POISON.key }));
         localStorage.setItem('vr_sar_club_state_v1', JSON.stringify({ npcPreference: 'hide', roomView: 'characters-hidden', introReaction: POISON.myName }));
         localStorage.setItem('vr_fishing_simple_mode', 'true');
         localStorage.setItem('vr_sar_session_theme_v1', 'light');
@@ -892,6 +892,7 @@ describe('SAR / 私聊 / 周年赠礼快照', () => {
         const flags = collectSARFeatureFlags();
         expect(flags).toMatchObject({ 发送键生成: '开', 回车发送: '关', 自动回复: '开', SAR角色: '关', SAR房间显示: '隐藏角色', SAR简易钓鱼: '开', SAR对话配色: '浅色', 周年赠礼已阅: '是' });
         expect(flags.私聊语音键位置).toBe('仅加号');
+        expect(flags.加号已整理).toBe('开');
         expectNoLeak(flags);
     });
     it('各新来源都塞入毒药也只输出缺省枚举', () => {
@@ -965,7 +966,7 @@ describe('快照事件的属性宽度', () => {
     it('SAR 发布功能保持小快照', () => {
         // 正式版的剧情记忆和开发版的推理强度共用这一组，各占一个固定枚举。
         const flags = collectSARFeatureFlags({ reasoningEffort: 'high' }, true, true);
-        expect(Object.keys(flags)).toHaveLength(16);
+        expect(Object.keys(flags)).toHaveLength(17);
         expect(flags).toMatchObject({ 剧情记忆自定义: '有', 推理强度: '高' });
         expect(collectSARFeatureFlags(undefined, true, true).剧情记忆自定义).toBe('有');
         expect(collectSARFeatureFlags(undefined, null, null).剧情记忆自定义).toBe('读取失败');

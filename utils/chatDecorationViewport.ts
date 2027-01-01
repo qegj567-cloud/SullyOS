@@ -1,6 +1,8 @@
 // Test once per stylesheet change. A static theme needs no row subscriptions.
 export function hasDecorationMotion(...styles: Array<string | null | undefined>) {
-    return styles.some(css => css && /\banimation(?:-name)?\s*:/i.test(css));
+    // Snow Knit explicitly disables animations. Do not watch every row for
+    // a reset, but keep watching if the author adds even one animation.
+    return styles.some(css => css && /\banimation(?:-name)?\s*:(?!\s*none\s*(?:!important\s*)?[;}])/i.test(css));
 }
 
 /**

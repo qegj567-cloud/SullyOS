@@ -115,7 +115,7 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 
 自定义 App 写进私聊的消息，入口登记了 `openButton` 时，消息下方有一颗「打开」加 App 名字的小按钮 `.sully-chat-app-open`（规则见 [`custom-apps.md`](./custom-apps.md) 的「写入」）。和工具记录胶囊同一套写法：放在气泡列的正常文档流里、卡片外面，`.sully-chat-card` 和卡面的选择器碰不到它；自带浅底和主题色字，深浅色白框下都看得清；多选时不画。它是界面按钮，不是正文，不进复制、上下文和导出。
 
-聊天加号功能按单一顺序列表每页 8 项自动分页，第二页补入相册；各页固定两行，避免第三页内容少导致面板和翻页圆点跳动。
+私聊加号功能按用户排序每页 8 项自动分页，未整理和装扮预览使用默认顺序；各页固定两行，避免第三页内容少导致面板和翻页圆点跳动。
 
 ## 白框统一契约（2026-09）
 
@@ -195,7 +195,7 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 | 心象 | `.sully-psyche-subtitle`、`-status`、`-parallel`、`-parallel-pair`、`-parallel-original`、`-parallel-translation`、`-translation-tools`、`-view-switch`、`-translation-error`、`-actions-button` |
 | 心象操作菜单 | `.sully-psyche-actions`、`-actions-title`、`-actions-item`、`-actions-cancel` |
 
-加号功能按钮的 `data-chat-action` 标明是哪个功能，取值登记在 `utils/chatWhitebox.ts` 的 `CHAT_ACTIONS`，私聊和群聊共用，例如 `.sully-chat-action[data-chat-action="transfer"]`。「发语音」另带 `.sully-chat-action-voice`。
+加号功能按钮的 `data-chat-action` 标明是哪个功能，排序后请按功能编号定位，按页码或位置写的样式会随位置变化。取值登记在 `utils/chatActions.ts` 的 `CHAT_ACTIONS`，私聊和群聊共用，例如 `.sully-chat-action[data-chat-action="transfer"]`。「发语音」另带 `.sully-chat-action-voice`。
 
 心象操作菜单挂在 `body` 下的弹窗里，选择器写 `.sully-psyche-actions-item`，前面不加 `.sully-chat-root` 或 `.sully-psyche`。
 
@@ -311,6 +311,8 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 回归：`pnpm vitest run utils/chatWhitebox.test.ts utils/chatDecoration.test.ts utils/collaborationMakers.test.ts utils/beautyShare.test.ts`；另做手机宽度下的心象、转账、长卡片、滚动和旧预设验证。
 
 内置白框「星轨 · 深空」「星轨 · 雾紫」「银晕」「黑猫织雪」在聊天装扮的全部/白框分类和「我的搭配」选择器中展示。入口由 `utils/builtinWhitebox.ts` 注册，使用本地静态素材，应用沿用角色选择确认流程。「银晕」的布局与配色在 `presets/chat/silver-halo.ts`，它合并同目录下的 `silver-halo.css` 和 `silver-halo-spacing.css` 供预览、安装和导出。图标下的淡星影只作用于加号功能页，发起转账的独立表单通过 `.sully-chat-transfer-compose` 定向适配。
+
+黑猫织雪仅在显示时将两张原版 SVG 气泡边框缓存为三倍像素位图，同步放大切片坐标。原图或切片不匹配、解码失败时沿用原样。保存、分享及编辑继续使用 SVG。只有动画重置声明的样式无需注册逐行的动画监听。
 
 「黑猫织雪」的布局和配色在 `presets/chat/snow-knit/index.ts`。同目录 `knit.css` 通过相对路径引用手绘 SVG，装扮加载时将图案内嵌到 CSS，预览、角色安装、单独更换背景和导出都走现有白框流程。围巾猫、蕾丝心垫和毛线团随壁纸撤换。顶栏用心形蒙版裁切头像，在线圆点跟随头像右下角。自定义状态和群聊人数保留原文。名字行沿用聊天备注开关，下面的情绪行超宽时显示省略号。聊天顶栏和输入栏共用带蝴蝶结的雪边。雪人的对话框显示实际 Token 数。生成星星和停止方形根据 `.sully-chat-trigger[data-icon]` 切换。加号与纸飞机使用 `tools.svg` 的左右两半，切换到底部生成或停止时保留操作提示。菜单的小配件共用 `charms.svg`，每格 80 × 80，四列五行，按功能定位。
 

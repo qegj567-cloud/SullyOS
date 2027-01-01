@@ -207,7 +207,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             视频计费入口: isCompanionArkPlan(videoApi?.baseUrl || '') ? '已购 Agent Plan' : '普通或自定义 API',
         },
         私聊与群聊输入: { 自动回复: input.autoReply, 发送键代替生成: input.sendButtonGenerates, 回车发送: input.enterToSend, 表情联想: input.emojiSuggestions, 查找聊天记录模糊匹配: input.fuzzyHistorySearch === true,
-            私聊语音键位置: input.voiceInMenuOnly ? '仅在＋菜单最后一页' : '输入框和＋菜单最后一页' },
+            加号已整理: !!input.actionOrders, 私聊语音键位置: input.voiceInMenuOnly ? '仅在＋菜单' : '输入框和＋菜单' },
         共用心象提示词模式: os.userProfile?.thinkingChainPrompt?.mode === 'replace' ? '替换默认提示词' : '追加',
         全局记忆服务: {
             副API: { ...endpointFields(effectiveMemoryLight), 输出上限: effectiveMemoryLight.maxTokens ?? '按任务默认', 来源: isBlankApiSlot(memoryPalaceConfig.lightLLM) ? '回退主对话' : '独立配置' }, Embedding: endpointFields(memoryPalaceConfig.embedding),

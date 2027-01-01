@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { restoreSARLocalBackup } from './vrWorld/sarBackup';
-import { loadChatInputPreferences, saveChatInputPreferences, CHAT_INPUT_PREFERENCES_KEY, DEFAULT_CHAT_INPUT_PREFERENCES } from './chatInputPreferences';
+import { panelOrder, savePanelOrder, loadChatInputPreferences, saveChatInputPreferences, CHAT_INPUT_PREFERENCES_KEY, DEFAULT_CHAT_INPUT_PREFERENCES } from './chatInputPreferences';
 import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 
@@ -37,8 +37,18 @@ describe('SAR / 私聊偏好备份兼容', () => {
         expect(loadChatInputPreferences()).toEqual({ ...DEFAULT_CHAT_INPUT_PREFERENCES, enterToSend: false });
         expect(localStorage.getItem(CHAT_INPUT_PREFERENCES_KEY)).not.toContain('poison');
     });
+    it('切换可用项时保留隐藏按钮位置，群聊独立，恢复时过滤异常编号', () => {
+        saveChatInputPreferences({ ...DEFAULT_CHAT_INPUT_PREFERENCES, actionOrders: { private: ['voice','image','voice','__proto__','html','x'] } });
+        expect(loadChatInputPreferences().actionOrders).toEqual({private:['voice','image','html']});
+        savePanelOrder('private', ['html','image']);
+        savePanelOrder('group', ['settings','image']);
+        const orders = loadChatInputPreferences().actionOrders;
+        expect(orders?.group).toEqual(['settings','image']);
+        expect(panelOrder(['image','voice','html','archive'], orders?.private)).toEqual(['voice','html','image','archive']);
+    });
     it('从备份 ZIP 还原只在加号菜单显示的私聊语音键', async () => {
         saveChatInputPreferences({ ...DEFAULT_CHAT_INPUT_PREFERENCES, voiceInMenuOnly: true });
+        savePanelOrder('private', ['voice','image','settings']);
         const source = new JSZip();
         await writeV2Backup(source, { chatInputPreferences: loadChatInputPreferences() });
         const archive = await JSZip.loadAsync(await source.generateAsync({ type: 'uint8array' }));
@@ -47,6 +57,7 @@ describe('SAR / 私聊偏好备份兼容', () => {
         const restored = await assembleV2Backup(archive, manifest);
         saveChatInputPreferences(restored.chatInputPreferences);
         expect(loadChatInputPreferences().voiceInMenuOnly).toBe(true);
+        expect(loadChatInputPreferences().actionOrders?.private).toEqual(['voice','image','settings']);
     });
 });
 

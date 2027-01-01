@@ -529,6 +529,9 @@ button,.file-button{touch-action:manipulation}
 #figurePanel .trim-in-use>div{display:flex;gap:4px}
 #figurePanel .trim-in-use button,#figurePanel .layer-list button{flex:1;text-align:left;min-height:36px;padding:6px 10px;font-size:12px}
 #figurePanel .trim-hosts button[aria-pressed=true],#figurePanel .trim-in-use button[aria-pressed=true],#figurePanel .figure-layers button[aria-pressed=true]{border-color:var(--accent);color:var(--accent-ink);background:var(--accent-soft)}
+#figurePanel .layer-shortcuts button{flex-basis:42%}
+#figurePanel .figure-layers .layer-list{max-height:238px;position:relative}
+#figurePanel .layer-list button[data-anchor]{text-align:center;color:inherit;background:transparent;opacity:.8;min-height:32px}
 #figurePanel .figure-layers{border-top:1px solid var(--line);padding-top:8px}
 #figurePanel .figure-layers[open]>div{margin-top:7px}
 #stage [data-trim-anchor]{cursor:move;touch-action:none}
