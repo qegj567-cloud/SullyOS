@@ -622,8 +622,8 @@ class CommunityTest(CommunityCase):
             self.relay.community.day = None
             with mock.patch.object(C, limit, 250):
                 got = await asyncio.gather(*(media(i) for i in ids))
-                # 其余的传到一半断开；aiohttp 新版本里个别来得及在开始前拒绝
-                self.assertEqual((got.count(200), set(got) - {200, 429}), (2, {"断开"}))
+                # 其余四张都要拦下：已经开始传的断开，还没开始的直接拒绝，各有几张取决于调度先后
+                self.assertEqual((got.count(200), set(got) - {200, 429, "断开"}), (2, set()), got)
                 self.assertEqual(self.relay.community.traffic_total, 200)
                 together.set()
                 # 剩下的额度放不下这一张：还没开始传，直接说明原因
