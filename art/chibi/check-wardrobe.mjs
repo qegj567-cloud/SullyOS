@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const args=process.argv.slice(2),catalog=JSON.parse(fs.readFileSync(path.join(root,'apps/room3d/chibi/approvedWardrobe.json'),'utf8'));
 if(!args.length||args.includes('--help')){
- console.log('用法：pnpm wardrobe:check <服装ID...> | --all\n逐件生成相关搭配，检查正式资产、三种站姿与疑似穿插，报告写入 output/wardrobe-check。\n--all 用于修改共用叠穿算法后的完整接入检查。');
+ console.log('用法：pnpm wardrobe:check <服装ID...> | --all\n逐件生成相关搭配，检查正式资产、四种姿势与疑似穿插，报告写入 output/wardrobe-check。\n--all 用于修改共用叠穿算法后的完整接入检查。');
  process.exit(args.length?0:1);
 }
 if(args.includes('--all')&&args.length!==1)throw Error('--all 不能和服装 ID 混用');

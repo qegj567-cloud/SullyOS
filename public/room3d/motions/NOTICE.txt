@@ -1,5 +1,6 @@
-SullyOS body-2 default walking animation: Overte / High Fidelity,
+SullyOS wardrobe motions nod, relaxed and think: Overte / High Fidelity,
 converted to VRMA by Hanami / Undi95.
+Motions under selected/ are credited in selected/CREDITS.md.
 
 Copyright (c) 2013-2019 High Fidelity, Inc.
 Copyright (c) 2019-2021 Vircadia contributors.
@@ -7,12 +8,21 @@ Copyright (c) 2022-2026 Overte e.V.
 Licensed under the Apache License, Version 2.0; see LICENSE-Apache-2.0.txt.
 Upstream conversion notice: Hanami-NOTICE.md.
 
-Original: Overte interface/resources/avatar/animations/walk_fwd.fbx
-Converted source: world-walk.vrma
-https://github.com/Undi95/Hanami/blob/6787685c8d40e4e79bffbb0d389b478f32ef88d6/vrma/world-walk.vrma
-SHA256: 1a41df323c51599bbafb1c7d2b72e723a6f6a95c61286e3ec9f38385a2b841b3
+Originals: Overte interface/resources/avatar/animations/
+
+nod: emote_agree_headnod.fbx
+https://github.com/Undi95/Hanami/blob/6787685c8d40e4e79bffbb0d389b478f32ef88d6/vrma/nod.vrma
+SHA256: c5f715092eacacc827b52c984ebd5c8b8d991b2e34102fbc03235b01c6bcbbe8
+
+relaxed: idle_once_neckstretch.fbx
+https://github.com/Undi95/Hanami/blob/6787685c8d40e4e79bffbb0d389b478f32ef88d6/vrma/relaxed.vrma
+SHA256: 5e3849bc677f63fb5952583c39102ffdf1adb08b32baa3e4b9de54630a3bb3b9
+
+think: idle_once_lookaround.fbx (first look-around only)
+https://github.com/Undi95/Hanami/blob/6787685c8d40e4e79bffbb0d389b478f32ef88d6/vrma/think.vrma
+SHA256: e28485c2606b4b27869dee84d0a4be7cff9d6eb1a573cf1ea33b3d5a4b5aa3f9
 
 SullyOS changes: retargeted rotations to the local rig, merged chest hierarchy,
-retained local finger curls and forearm twist distribution; excluded source
-avatar meshes and root translations. Runtime lower-ankle height adaptation and
-movement speed estimation use the target character's actual proportions.
+light finger curls and forearm twist distribution, pelvis and legs replaced by
+the standing pose, loop return to the first frame when needed; excluded source
+avatar meshes and root translations.

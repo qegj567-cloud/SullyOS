@@ -60,7 +60,7 @@
 - `pnpm node art/chibi/publish-original-wardrobe.mjs` 调用原 `prepareHoodie`，在当前 48 骨绑定姿势导出 `original-outfit.glb`。鞋袜按既有材质分组拆开并压紧索引，原三角面/位置/权重保留，不导出素体。配套清单 `art/chibi/original-wardrobe.json` 由总发布脚本保留。换色目录沿用 `publish-wardrobe-colors.mjs`，缩略图沿用现有实际模型渲染脚本（可通过 `PLAYWRIGHT_MODULE` 指向外部运行时）。
 - 原鞋袜在默认版型下共享接缝，不再次裁切；改变版型或混搭其他鞋袜仍使用已有遮挡。原长袜不含脚掌，单穿时保留裸足，只隐藏袜筒内的身体。新增回归对照原套装全部衣物三角点/权重、独立穿脱/换色/版型恢复与单穿袜子保留脚部。
 
-- 全部已发布服装支持按部位换色；万圣节单品按主色、副色、装饰色、金属色四个通道换色（`halloweenColors.ts`）。`wardrobeColorRegions.json` 登记稳定部位 ID、中文名、原色和 GLB 材质索引；用 `pnpm node art/chibi/publish-wardrobe-colors.mjs` 从发布资产重新生成。兽耳、兽尾的部位由 `import-meshy-ears.mjs` 与 `build-animal-accessories.mjs` 直接写入，这个脚本还没有登记它们，运行会停在 `cat-ears`，重新生成前先补上沿用现有部位的分支。更新 GLB 时须复核部位与材质索引，不能使用运行时遍历次序当 ID。水手服按原手绘深浅色区换色；系带外套的衣身、翻领、腰带与金属、连帽外套的帽内/袖口等顶点色区分别控制。
+- 全部已发布服装支持按部位换色；万圣节单品按主色、副色、装饰色、金属色四个通道换色（`halloweenColors.ts`）。`wardrobeColorRegions.json` 登记稳定部位 ID、中文名、原色和 GLB 材质索引；用 `pnpm node art/chibi/publish-wardrobe-colors.mjs` 从发布资产重新生成。兽耳、兽尾的部位由 `import-meshy-ears.mjs` 与 `build-animal-accessories.mjs` 直接写入，这个脚本沿用已登记的部位。更新 GLB 时须复核部位与材质索引，不能使用运行时遍历次序当 ID。水手服按原手绘深浅色区换色；系带外套的衣身、翻领、腰带与金属、连帽外套的帽内/袖口等顶点色区分别控制。
 - `HairSettings.wardrobeColors` 按服装 ID → 部位 ID 保存 HEX 颜色，支持三位 HEX 输入转六位、常用色、自定义色、单部位/整件恢复原色。草稿、保存搭配、撤销重做及小屋 `createVisitor` 均使用同一字段；换装不会清除该件的配色。无字段的旧搭配保留原材质，非法颜色/未知服装/未知部位不应用。
 - `wardrobeColors.ts` 只修改每个角色独立克隆的材质，不写入共享 GLB、贴图或顶点色。纯色直接设置材质颜色；混合配色在采样贴图/顶点色之后、光照之前应用原始色区的线性颜色差值，保留 UV、手绘细节、透明度、粗糙度和金属度。清除覆盖时恢复精确原材质。`Puppet` 的颜色更新仅更新材质/着色器 uniform，不重建骨架或重复入场动作。
 - 袖筒拆成 `sleeveUpperWidth`（靠肩上段）、`sleeveLowerWidth`（靠袖口下段）和 `sleeveOpening`（袖口张开 0–100%）。按该件实际袖长分段，长短袖均适用，中段平滑过渡；0% 张开保持原轮廓，向右只把末段逐渐外扩。旧 `sleeveWidth` 保留作迁移来源，缺少新字段时两段均继承旧值。该调整不拆网格、不模拟真实解扣，和版型一起保存、撤销、重置。

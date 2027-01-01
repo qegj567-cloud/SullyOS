@@ -563,4 +563,4 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 
 ### 同行 demo 的本轮调试
 
-同行输入区上方提供默认收起的「本轮调试」，直接查看短回复、召回、上下文准备、长回复和播放的同轴时间线，以及两次实际交给共享传输层的完整请求消息。它是用户主动要求的 demo 内检查入口，不依赖全局扳手解锁或 capture 开关；只在同行页面内存保留最近 5 轮，换角色/离开清空，不写全局日志、持久存储或遥测，不记录请求地址与鉴权头。迟到结果无法更新已打断轮次。实现位于 `utils/companion/debug.ts` 与 `components/companion/CompanionDebugPanel.tsx`，计时口径和读图例子见 [同行 demo](./companion-demo.md#同行内的调试面板)。
+同行的「扳手 → 本轮调试」可直接查看短回复、召回、上下文准备、长回复和播放的同轴时间线，以及两次实际交给共享传输层的完整请求消息。它是用户主动要求的 demo 内检查入口，不依赖全局扳手解锁或 capture 开关；只在同行页面内存保留最近 5 轮，换角色/离开清空，不写全局日志、持久存储或遥测，不记录请求地址与鉴权头。迟到结果无法更新已打断轮次。实现位于 `utils/companion/debug.ts` 与 `components/companion/CompanionDebugPanel.tsx`，计时口径和读图例子见 [同行 demo](./companion-demo.md#同行内的调试面板)。

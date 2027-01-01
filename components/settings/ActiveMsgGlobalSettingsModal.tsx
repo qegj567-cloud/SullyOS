@@ -1818,7 +1818,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               ) : null}
             </div>
             <p className="text-xs text-slate-500">
-              必须与「推送凭据 (VAPID)」面板中的是<strong>同一对</strong>。
+              公钥与私钥必须为<strong>同一次生成的一对</strong>，可在「推送凭据 (VAPID)」面板中生成并复制。
             </p>
           </div>
 

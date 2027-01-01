@@ -51,7 +51,7 @@ export const pickCloudGenPill = (
 // 收起过的在飞任务（这次打开应用内）。下一次交云端是新的 jobId，照样弹；重开应用也会再弹一次。
 const collapsedJobIds = new Set<string>();
 
-// 全局「云端生成」提示 —— 挂在 PhoneShell，贴着安全区下方（与挂起的通话、见面条同一高度）。
+// 全局「云端生成」提示 —— 挂在 PhoneShell，贴着 --chrome-top 下沿，挂起的通话、见面横条在时排在它们下面。
 // 在飞的提示是一次性的：弹出停 3 秒、或者上滑，就往上收起；完成后的「… · 进入」一直留着，上滑收走。
 const CloudGenIndicator: React.FC = () => {
     const { openApp } = useOS();

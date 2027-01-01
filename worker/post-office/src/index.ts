@@ -9,7 +9,7 @@
  *
  * ── 互动 / 防护（本版新增）──────────────────────────────────────────
  *  - 点赞 / 点踩：一台设备一票（可改可撤）。**点踩即举报**，不另设举报。
- *  - 自动删除：一封信点踩数达阈值（PO_DISLIKE_LIMIT，默认 5）即被删除。
+ *  - 自动删除：给一封信点踩的不同 IP 数达阈值（PO_DISLIKE_LIMIT，默认 5）即被删除。
  *  - 管理员：纯 API（无前端）。GET /admin/list 看信、POST /admin/delete 删信，
  *           凭 ADMIN_TOKEN（Authorization: Bearer，或 ?token=）。
  *  - 限流：按客户端 IP 的加盐哈希做固定窗口限流（不存原始 IP）。
@@ -52,11 +52,11 @@
 
 export interface Env {
     DB: D1Database;
-    /** 可选：一封信最多被几个设备回信（默认 3） */
+    /** 可选：一封信最多收几条回信（默认 3） */
     PO_MAX_REPLIES?: string;
-    /** 可选：一封信点踩数达此值即自动删除（默认 5） */
+    /** 可选：给一封信点踩的不同 IP 数达此值即自动删除（默认 5） */
     PO_DISLIKE_LIMIT?: string;
-    /** 管理员令牌（secret）。未配置时管理接口一律 503 关闭。 */
+    /** 管理员令牌（secret）。未配置时管理接口一律返回 401。 */
     ADMIN_TOKEN?: string;
     /** 限流用的哈希盐（secret）。仅用于不可逆化 IP，建议配置。 */
     PO_IP_SALT?: string;

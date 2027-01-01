@@ -736,7 +736,7 @@ const writeCredSyncMark = (pending: boolean) => {
 /**
  * 按底账里记着的 credId，用当前配置重算出这几行现在该是什么值。
  * 角色已删 / 凭据配不齐的那些直接跳过——没得算，也不该拿一份残缺的去覆盖云端。
- * 包含 chat、emotion 与 memory（当记忆宫殿副 API 留空回退主 API 时，换主 Key 也必须重刷 memory 行）。
+ * 只含 chat 和 emotion 两种用途的行。
  * 用户没同意的服务商那几行也跳过，其余照传。
  */
 export const buildCredentialRowsToResync = async (

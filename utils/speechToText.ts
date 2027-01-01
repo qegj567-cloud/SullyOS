@@ -2,9 +2,10 @@ import { fishSpeech, scribeSpeech } from './speechCues';
 import { AsrTranscript, type AsrResult, shiftedTones, type SpeechTone } from './companion/doubaoProtocol';
 import { startDoubaoListening } from './companion/doubaoListening';
 /**
- * Unified speech-to-text (STT) — used by the Call app for voice input.
+ * Unified speech-to-text (STT), used by the Call app, private chat voice input and the Companion app.
  *
- * Supports three user-selectable STT routes:
+ * Supports four user-selectable STT routes:
+ *   - 'doubao'     → Doubao streaming ASR 2.0 over WebSocket (`companion/doubaoListening.ts`)
  *   - 'minimax'    → MiniMax official ASR (`POST /v1/speech_to_text`, model `asr-1.0`)
  *   - 'fishaudio'  → Fish Audio official ASR (`POST /v1/asr`, model `transcribe-1-pro`)
  *   - 'elevenlabs' → ElevenLabs official Scribe (`POST /v1/speech-to-text`, model `scribe_v2`)

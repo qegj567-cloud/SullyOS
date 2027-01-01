@@ -23,7 +23,7 @@ function Check(){
    const panel=document.createElement('aside');panel.setAttribute('aria-label','角色大小控制器');
    panel.style.cssText='position:fixed;right:18px;top:100px;z-index:1000;width:230px;box-sizing:border-box;padding:14px;background:#fff8f1f5;color:#5d5067;border:1px solid #d7cbdc;border-radius:12px;box-shadow:0 4px 20px #30203018;font:14px sans-serif';
    const title=document.createElement('strong');title.textContent='角色大小';
-   const hint=document.createElement('p');hint.textContent='172% = 已确认的默认大小';hint.style.cssText='font-size:12px;margin:8px 0';
+   const hint=document.createElement('p');hint.textContent=`${NEW_BODY_HOME_PERCENT}% = 已确认的默认大小`;hint.style.cssText='font-size:12px;margin:8px 0';
    const slider=document.createElement('input'),number=document.createElement('input'),unit=document.createElement('span');slider.type='range';number.type='number';unit.textContent=' %';
    for(const input of [slider,number]){input.min='30';input.max='300';input.step='1';input.setAttribute('aria-label',input===slider?'角色大小':'角色大小百分比');}
    slider.style.cssText='display:block;width:100%;margin:14px 0';number.style.cssText='width:70px;padding:5px';

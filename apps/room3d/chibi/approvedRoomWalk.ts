@@ -1,3 +1,3 @@
 import {meshyMotions} from './meshyMotions';
-// User selected Meshy candidate 10 on 2026-09-30. Previous choices remain in the fixture.
+// Meshy candidate 10, selected on 2026-09-30. Credits: art/chibi/motion-sources/MESHY-SELECTED-CREDITS.md
 export const approvedRoomWalk=meshyMotions.walk;

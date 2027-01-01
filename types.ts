@@ -3811,7 +3811,8 @@ export interface GroupProfile {
     memberTimelineCap?: number;
     /**
      * 群回复生成模式：director = 一次调用生成整轮（默认，快、省 token）；
-     * roundRobin = 每位成员单独调用一次 API，按成员顺序逐个发言（更真实、防串号，token ≈ 成员数倍）。
+     * roundRobin = 每位成员并行写草稿，再由一次编排排出先后，被点名的成员依次补话，排好后逐条播放
+     * （更真实、防串号，一轮请求数约为成员数 + 1 + 被点名人数）。见 docs/group-chat.md「轮询模式」。
      */
     replyMode?: 'director' | 'roundRobin';
     /**
@@ -3849,7 +3850,7 @@ export interface GroupNpc {
     id: string;
     name: string;
     persona: string;
-    /** 头像：和群头像同一种存法（blobref 令牌，转不动时是 data URL）。没有时用首字头像。 */
+    /** 头像：裁剪后存进图片池，这里是 blobref 令牌。没有时用首字头像。 */
     avatar?: string;
     createdAt: number;
     removedAt?: number;

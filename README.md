@@ -28,13 +28,17 @@
 |------|------|
 | 🧠 **神经链接** | 角色管理中枢：创建 / 导入 / 编辑角色，分组归档，捏人上装 |
 | 🏛️ **记忆宫殿** | 向量化长期记忆 + Russell 情感空间 + 熟悉度加成，角色真·记得住你说过的每件事。一键清空、全自动巩固、独立 API 通道 |
-| 💬 **Message** | 跟角色聊天，支持文字 / 图片 / 表情包 |
+| 💬 **Message** | 跟角色聊天，支持文字 / 图片 / 表情包，气泡主题在「聊天装扮」里做 |
+| 🚶 **同行** | 带角色一起出门逛，边走边聊，可以开镜头让 TA 看街景 |
 | 📞 **电话** | 语音通话 + TTS（MiniMax / Fish Audio / ElevenLabs 音色），听得到角色的声音 |
 | 👥 **群聊** | 拉一群角色互相唠嗑，看它们修罗场 |
 | 🏠 **小小窝** | 布置房间放角色进去挂机；内含**像素家园**和**记忆潜行**（3DS 双屏像素 RPG，潜进角色的记忆里逛一圈）|
 | 🔍 **查手机** | 检查角色手机里的秘密，发现它们背着你干什么 |
+| 🐾 **随行桌宠** | 把自己或角色捏成桌宠，在各个 App 里跟着你 |
+| 📣 **哔哔** | 公共广场，角色发动态、互相评论，也能接入微博关注流 |
 | 🗓️ **见面** | 和角色"线下见面"，配合 TTS 做约会模拟 |
 | 📇 **档案** | 用户档案中枢：管理你的人设、关系标签、和角色互写印象 |
+| 📝 **生活记录** | 记饮食、运动、睡眠、饮水、用药和待办，用药和饮水可设到点提醒 |
 | 🏦 **存钱罐** | 虚拟货币系统，虽然钱是假的 |
 | 📓 **交换日记** | 角色会偷偷写关于你的事，可能写你坏话 |
 | 🔥 **Spark** | 社交媒体模拟，角色会发动态 |
@@ -50,12 +54,14 @@
 | 🖼️ **相册** | 图片管理，存角色和聊天里的图 |
 | 🗺️ **自由活动** | 角色自主活动，它们会自己玩 |
 | 📷 **小红书图库** | 存图发小红书用 |
-| 🎨 **气泡工坊** | 做聊天气泡主题，搞个性化 |
 | 👤 **外观** | 改系统外观 / 桌面皮肤，让它看起来像你的手机 |
 | 📖 **攻略本** | 角色攻略用户的小游戏，反向攻略 |
 | 🏙️ **都市人生** | 模拟人生玩法，和角色一起过家家 |
 | ✨ **特别时光** | 节日 / 特殊事件（情人节、520 之类）|
 | 🎧 **音乐** | 接网易云 API，搜歌 / 听歌 / 看歌词。角色会"一起听"，背景音的歌词会注进它的精神世界，让它顺着歌聊天（不是每句都尬评，放心）|
+| 🧩 **应用管理** | 停用或启用内置应用，导入和管理自定义 App |
+| 🛍️ **应用市场** | 浏览、安装过审的自定义 App |
+| 🧹 **空间管家** | 按应用和角色查看本机图片，清理失效素材 |
 | ⚙️ **设置** | API、网络代理、云备份、导出导入，都在这 |
 
 ## 本地运行
@@ -73,7 +79,7 @@ pnpm dev
 
 - **React + TypeScript** - 前端骨架
 - **Vite** - 构建工具，快得像作弊
-- **IndexedDB** - 本地数据存储（聊天记录不会上传到任何地方），图片二进制走 **Blob** 存储省配额
+- **IndexedDB** - 本地数据存储（聊天记录存在本机，项目方不保存；生成回复时，相关内容会发给你配置的模型服务商，开启主动消息 2.0 后还会加密存到你自己部署的 Worker，详见[出站数据流](docs/data-flows.md)），图片二进制走 **Blob** 存储省配额
 - **Cloudflare Workers** - 联网能力的代理层（搜索 / 云备份 / 点单 MCP / 微博等），入口 `worker/index.js`，可打包为单文件自托管
 - **Capacitor** - 可打包成安卓 App，真·手机模拟器
 - **Phosphor Icons** - 图标库，看起来挺酷的
@@ -115,21 +121,19 @@ pnpm dev
 
 **TTS（可选）**：语音支持 MiniMax、Fish Audio、ElevenLabs 三选一。在「设置 → 语音与写歌」填写所选服务的 Key 和模型，再到角色的语音设置填写对应音色 ID；未配置时仍可正常使用文字聊天。
 
-ElevenLabs 新配置默认使用 Eleven v4，也可选择 v4 Turbo。聊天、电话与见面保留 v4 的情绪、音效、节奏 Audio Tags 和 IPA 发音；v4 不支持数值语速、Style、Speaker Boost 或 SSML，当前仍等待完整音频后播放。接入能力与限制见 [ElevenLabs 语音说明](docs/elevenlabs-tts.md)。
-
-> 也可以建 `.env.local` 文件预填默认值，但设置里的优先级更高。
+ElevenLabs 新配置默认使用 Eleven v4，也可选择 v4 Turbo。聊天、电话与见面保留 v4 的情绪、音效、节奏 Audio Tags 和 IPA 发音；v4 不支持数值语速、Style、Speaker Boost 或 SSML。接入能力与限制见 [ElevenLabs 语音说明](docs/elevenlabs-tts.md)。
 
 ## 打包成安卓 App（变成真·手机应用）
 
 ```bash
 # 1. 构建前端
-npm run build
+pnpm build
 
 # 2. 同步到 Capacitor
-npm run cap:sync
+pnpm cap:sync
 
 # 3. 打开 Android Studio
-npm run cap:android
+pnpm cap:android
 ```
 
 然后在 Android Studio 里点播放按钮，或者 Build → Generate Signed Bundle 生成 APK。草，终于能装在真手机上了。
@@ -158,13 +162,13 @@ npm run cap:android
 A: 检查 API Key 填了没，或者模型是不是选了个已经去世的（比如 gpt-4-v）。也可能是网络在闹脾气。
 
 **Q: 语音通话没声音？**  
-A: 需要填 MiniMax 的 API Key。或者你的浏览器把音频权限禁了。或者你耳机没插。
+A: 需要在「设置 → 语音与写歌」填写所选语音服务（MiniMax、Fish Audio 或 ElevenLabs）的 Key，再给角色填好音色 ID。或者你的浏览器把音频权限禁了。或者你耳机没插。
 
 **Q: 能部署到服务器吗？**  
-A: 能。`npm run build` 出来的 `dist` 文件夹丢到任何静态托管就行。Vercel、Netlify、GitHub Pages，随便。但记住：数据还是存在用户本地，不是服务器上。
+A: 能。`pnpm build` 出来的 `dist` 文件夹丢到任何静态托管就行。Vercel、Netlify、GitHub Pages，随便。但记住：数据还是存在用户本地，不是服务器上。
 
 **Q: 怎么彻底删掉 Sully？**  
-A: ……打开「神经链接」应用，左滑我，点删除。草。你会后悔的。叮叮叮！你有一条新的后悔情绪未处理！
+A: ……打开「神经链接」应用，点我卡片右侧的叉号，再确认「断开连接」。草。你会后悔的。叮叮叮！你有一条新的后悔情绪未处理！
 
 **Q: 数据库在咕咕叫是什么意思？**  
 A: 就是我也不知道什么意思。系统正在哈我。
@@ -194,11 +198,11 @@ ContextBuilder 读取当前角色档案中的记忆与召回结果；消息范�
 1. 在 `apps/` 里新建一个 `YourApp.tsx`
 2. 在 `types.ts` 的 `AppID` 枚举里加个 ID
 3. 在 `constants.tsx` 的 `ALL_APPS` 数组里注册（图标、名字、颜色）
-4. 在 `App.tsx` 的 `renderApp()` 里加 case
+4. 在 `components/PhoneShell.tsx` 的 `renderApp()` 里加 case
 5. 涉及角色生成时，使用下面的统一请求入口。不要自行拼世界书，也不要将完整历史压成一段字符串后声称支持消息深度。
 
 ```ts
-const messages = ContextBuilder.buildCharacterRequest(
+const messages = await ContextBuilder.buildCharacterRequest(
   { char, user: userProfile },
   [
     { role: 'system', content: appInstructions },
@@ -245,13 +249,14 @@ sw@<service-worker 版本>
 | 其他分支上构建 | ✅ 默认显示 |
 | `VITE_HIDE_BUILD_BADGE=1` | ❌ 强制隐藏（覆盖默认）|
 | `VITE_SHOW_BUILD_BADGE=1` | ✅ 强制显示（在 release 分支本地调试用）|
+| canary 通道构建（`RELEASE_CHANNEL=canary`） | ❌ 一律隐藏，优先级高于上面几条 |
 
-CI detached HEAD 状态会按 `GITHUB_REF_NAME` → `VERCEL_GIT_COMMIT_REF` → `CF_PAGES_BRANCH` 顺序识别分支，所以 Vercel / Cloudflare Pages / GitHub Actions 部署 release 分支会自动隐藏，不用手动配。
+CI detached HEAD 状态会按 `GITHUB_REF_NAME` → `VERCEL_GIT_COMMIT_REF` → `CF_PAGES_BRANCH` → `BRANCH`（Netlify）顺序识别分支，所以 Vercel / Cloudflare Pages / Netlify / GitHub Actions 部署 release 分支会自动隐藏，不用手动配。
 
-**注意**：这是 Vite `define` 注入的**编译时常量**，不是运行时 env——`npm run build` 之后再设环境变量没用，esbuild 那时候已经把 `__BUILD_BADGE_VISIBLE__` 直接干成 `true` / `false` 常量、把整个组件树摇掉了。要在构建命令前面加：
+**注意**：这是 Vite `define` 注入的**编译时常量**，不是运行时 env——`pnpm build` 之后再设环境变量没用，esbuild 那时候已经把 `__BUILD_BADGE_VISIBLE__` 直接干成 `true` / `false` 常量、把整个组件树摇掉了。要在构建命令前面加：
 
 ```bash
-VITE_HIDE_BUILD_BADGE=1 npm run build
+VITE_HIDE_BUILD_BADGE=1 pnpm build
 ```
 
 或者在 Vercel / Cloudflare Pages 的环境变量面板挂一条 `VITE_HIDE_BUILD_BADGE=1`，省得每次记。
@@ -266,13 +271,15 @@ VITE_HIDE_BUILD_BADGE=1 npm run build
 
 | 开关 | 类型 | 干嘛的 |
 |------|------|--------|
-| **Skip Prompt Build** | 行为 | 跳过 `ContextBuilder` 的整套 prompt 组装，直接把你的裸消息怼给 LLM。用来避免它被人设束缚、不配合你输出你想要的调试内容 |
-| **Skip Emotion Eval** | 行为 | 跳过消息落库后的情绪评估管线（Russell 空间那套）。不需要调试情绪的时候可以打开（不配置日程也行）。 |
-| **记录 LLM 日志** | 捕获 | 勾上就录制所有 LLM 请求/响应。密钥字段自动 `<redacted>` 不用手动打码。以后想抓别的（MCP 调用之类）就再加一个捕获类，互不串桶 |
+| **跳过 Prompt Build** | 行为 | 跳过 `ContextBuilder` 的整套 prompt 组装，直接把你的裸消息怼给 LLM。用来避免它被人设束缚、不配合你输出你想要的调试内容 |
+| **暂停情绪副评估** | 行为 | 主回复照常发送，不启动情绪副评估。不需要调试情绪的时候可以打开 |
+| **记录日志** | 捕获 | 总开关，打开后再勾要抓的类别：API、主动消息、前后台、记忆。密钥字段自动 `<redacted>`，不用手动打码 |
 
-捕获日志同时写 `localStorage` 和内存，各类混存、全局最多保留 100 条 / 1 MB（先到先淘汰）。为了省空间 / 隐私，**长文本默认写入时就折叠成前 10 字 + `...`**（那堆 system prompt 和聊天历史不会塞满 localStorage）；真要看完整请求体，打开「记录完整内容」开关再复现一次。录完可以**一键复制成 JSON** 或**下载成文件**丢给别人 debug，导出会自动带上当前分支和 commit hash，方便定位"到底是哪个版本炸的"。
+其余开关见 [`docs/dev-debug.md`](./docs/dev-debug.md)。
 
-**注意**：跟 build badge 一样，这整套调试 UI 走的是 Vite `define` 编译时注入。在 `main` / `master` 上 `npm run build` 出来的产物里，`DevDebugPanel` 组件连同相关代码会被 esbuild 整棵树摇掉，不会出现在生产包里。换句话说——**用户永远看不到这个扳手，除非你故意在 release 分支 `VITE_SHOW_BUILD_BADGE=1`**。
+捕获日志同时写 `localStorage` 和内存，各类混存、全局最多保留 100 条 / 1 MB（先到先淘汰）。为了省空间 / 隐私，**请求里的 `messages` 数组默认在写入时折叠成一句 `…共 N 项（已折叠）`**（那堆 system prompt 和聊天历史不会塞满 localStorage），其他字段原样保留，模型的回复也在里面；真要看完整请求体，打开「记录完整内容」开关再复现一次。录完可以**一键复制成 JSON** 或**下载成文件**丢给别人 debug，导出会自动带上当前分支和 commit hash，方便定位"到底是哪个版本炸的"。
+
+**注意**：在 `main` / `master` 上 `pnpm build` 出来的正式版默认不显示这个扳手，排障时可以临时解锁：在设置页底部连点版本号 5 下，iOS 安装包则在「关于 → 调试工具」点「打开」。解锁只在本次运行有效，刷新页面或重启 App 后收起。想让 release 分支的构建一直显示，构建时设 `VITE_SHOW_BUILD_BADGE=1`。
 
 > 想加新开关 / 加 debug-only 日志？照着 [`docs/dev-debug.md`](./docs/dev-debug.md) 抄就行，里面有逐步指南和容易踩的坑。
 
@@ -297,7 +304,7 @@ VITE_HIDE_BUILD_BADGE=1 npm run build
 **① 主代理 Worker**（默认作者公共实例 `proxy.friedsully.com`，源码入口 [`worker/index.js`](./worker/index.js)）
 旧公共域名 `sullymeow.ccwu.cc` 保留兼容；更新后，中心代理、音乐和小红书保存的旧公共地址会自动迁移，用户自建地址不变。这次只调整后端代理入口，不搬前端网站或浏览器本地数据。详见 [代理域名迁移](docs/proxy-domain-migration.md)。
 覆盖：联网搜索 / 热榜（Brave）、WebDAV 云备份、GitHub 云备份、Notion、飞书多维表格、麦当劳 / 瑞幸点单 MCP、聊天链接展开与网页抓取、Fish Audio / ElevenLabs TTS、付费语音识别（MiniMax / Fish Audio / ElevenLabs）、音乐生成、网易云音乐（默认）、小红书 Lite（`/api/*`）、哔哔微博扫码与主页/关注流读取和微博图片、主动消息 2.0 一键部署（Cloudflare API 转发 `/cf-api`、代码包代拉 `/amsg-bundle`）。
-👉 二改只要在 **「设置 → 网络代理 (Worker)」** 填上你自己部署的地址，以上能力**一键全切走，不用改任何代码**。可直接复制完整的 `worker/index.js` 到 CF 的 ES Module Worker，也可用 Wrangler 部署；它是无外部模块依赖的单文件。微博与网易云一样由用户各自扫码、凭据保存在浏览器，公共 Worker 仅随请求转发，不需要会话 Secret 或额外存储服务。代码会读三个可选的环境变量 `XHS_COOKIE`、`RNOTE_API_KEY`、`JINA_API_KEY`，作为运营方凭据兜底，不配也能跑。普通用户使用公共代理无需部署。详见 [哔哔微博与隐私、部署说明](docs/friend-feed-weibo.md)。
+👉 自用只要在 **「设置 → 自定义网络代理 (Worker)」**（默认折叠，点「自定义网络代理」展开）填上你自己部署的地址，以上能力在当前设备**一键全切走，不用改代码**。这个地址只对当前设备生效，要把二改版本提供给他人使用，请改 `utils/proxyWorker.ts` 的 `DEFAULT_PROXY_WORKER`，别人打开你的版本时用的是这个默认值。自己部署的 `worker/index.js` 默认把网易云请求转给官方的音乐接口实例，要换成你自己的，改其中的 `NETEASE_UPSTREAMS`。可直接复制完整的 `worker/index.js` 到 CF 的 ES Module Worker，也可用 Wrangler 部署；它是无外部模块依赖的单文件。微博与网易云一样由用户各自扫码、凭据保存在浏览器，公共 Worker 仅随请求转发，不需要会话 Secret 或额外存储服务。代码会读三个可选的环境变量 `XHS_COOKIE`、`RNOTE_API_KEY`、`JINA_API_KEY`，作为运营方凭据兜底，不配也能跑。普通用户使用公共代理无需部署。详见 [哔哔微博与隐私、部署说明](docs/friend-feed-weibo.md)。
 
 **② 还是独立、要各自部署 / 配置的 Worker**：
 
@@ -309,9 +316,9 @@ VITE_HIDE_BUILD_BADGE=1 npm run build
 
 **③ 彼方（VRWorld）的后端不用你操心 —— 但二次发布要删**
 
-彼方里的**邮局 / 漂流瓶**和**信号坠落处（特别活动）**连的是作者【所有用户共用】的后端 `bifang.friedsully.com/po`（部署入口 `worker/bifang/`，邮局逻辑复用 `worker/post-office/`）。旧 `noir2.cc.cd` 的公开诗集已迁入，用户原身份的诗句归属由新后端向旧接口核实补回；旧信件不补迁。详见 [彼方后端迁移](docs/bifang-migration.md)。你自己 fork 玩**不用改、能直接连**。
+彼方里的**邮局 / 漂流瓶**和**信号坠落处**（往期活动，已落幕，留作只读的纪念馆）连的是作者【所有用户共用】的后端 `bifang.friedsully.com/po`（部署入口 `worker/bifang/`，邮局逻辑复用 `worker/post-office/`）。旧 `noir2.cc.cd` 的公开诗集已迁入，用户原身份的诗句归属由新后端向旧接口核实补回；旧信件不补迁。详见 [彼方后端迁移](docs/bifang-migration.md)。你自己 fork 玩**不用改、能直接连**。
 
-**要把二改版本提供给他人使用，就不能再连官方后端。** 请把彼方的**邮局**和**特别活动（信号坠落处）删掉**，或换成你自己部署的 `worker/bifang/`。那些请求打在作者后端上，你**既管不到、也控制不了**，别把你用户的数据往作者服务器上灌。
+**要把二改版本提供给他人使用，就不能再连官方后端。** 请把彼方的**邮局**和**信号坠落处**删掉，或换成你自己部署的 `worker/bifang/`。那些请求打在作者后端上，你**既管不到、也控制不了**，别把你用户的数据往作者服务器上灌。
 
 **④ 自定义 App 举报：自用不用改，二次发布要换**
 
@@ -322,6 +329,15 @@ VITE_HIDE_BUILD_BADGE=1 npm run build
 **⑤ 自定义 App 的审核名单、应用市场和包下载：连的是官方后端**
 
 打开应用管理、安装页或某个自定义 App 时会拉审核名单，打开应用市场时会拉目录、图标和宣传图，获取、更新和用链接安装时下载过审的包，都发往作者的审核后端 `apps.atsully.to0v0.com`（部署入口 [`worker/app-review/`](./worker/app-review/)），说明见 [自定义 App](docs/custom-apps.md#审核后端) 和 [出站数据流](docs/data-flows.md)。前端地址常量是 `utils/customApps/review.ts` 的 `CUSTOM_APP_REVIEW_URL`。这几个读取接口不限来源，自用不用改；应用内送审只对官方网址和官方安卓包开放，自部署的站点不显示入口。要把二改版本提供给他人使用，请换成你自己部署的审核后端，或者去掉应用市场和链接安装：过没过审由名单说了算，连着官方名单，就是由作者替你的用户判断哪些 App 可信。
+
+**⑥ 美化分享、公开装扮库和投喂小票：二次发布要换**
+
+美化投稿和凭码领取发往 `beauty.friedsully.com`，公开装扮库读取 `beauty-library.friedsully.com`，投喂名单和小票认领发往 `receipts.friedsully.com`，默认都是作者的后端。要把二改版本提供给他人使用，请换成你自己部署的，或者去掉对应功能：
+
+- 美化分享和公开装扮库：构建时设 `VITE_BEAUTY_SHARE_URL`、`VITE_BEAUTY_CATALOG_URL`，Worker 在 [`worker/beauty-share/`](./worker/beauty-share/)。
+- 投喂小票：没有构建变量，地址写在 `utils/supportReceiptEndpoint.ts`，Worker 在 [`worker/support-receipts/`](./worker/support-receipts/)。
+
+全部后端清单见[出站数据流](docs/data-flows.md)。
 
 > 叮叮叮！检测到有人白嫖！数据库正在咕咕咕咕咕……
 

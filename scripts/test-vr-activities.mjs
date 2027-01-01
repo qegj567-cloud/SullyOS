@@ -8,13 +8,13 @@ try{
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto('http://127.0.0.1:5177/test/fixtures/kanata.html');
     const button=name=>page.getByRole('button',{name,exact:true});
-    await button('接入').waitFor();
+    await button('角色接入').waitFor();
     await page.evaluate(async()=>{
         const {DB}=await import('/utils/db.ts');
         await DB.saveCharacter({id:'qa-activity',name:'活动测试',avatar:'',systemPrompt:'QA',vrState:{enabled:true,activityMode:'manual',intervalMinutes:120}});
         await DB.saveVRNovel({id:'qa-activity-book',title:'活动读物',segments:[{idx:0,text:'正文',chars:2}],totalChars:2,createdAt:1,updatedAt:1});
     });
-    await page.reload();await button('接入').click();
+    await page.reload();await button('角色接入').click();
     const card=page.locator('[data-vr-character="qa-activity"]');
     await card.waitFor();await card.locator('.vra-restrictions summary').click();
     await card.getByLabel('不自动玩抽芯片演绎',{exact:true}).check();
@@ -29,11 +29,11 @@ try{
     await page.screenshot({path:'output/vr-activities/03-restrictions.png'});
     const saved=await page.evaluate(async()=>{const{DB}=await import('/utils/db.ts');return(await DB.getAllCharacters()).find(c=>c.id==='qa-activity').vrState;});
     assert.equal(saved.excludedAutoRooms.length,7);assert.deepEqual(saved.excludedAutoSARActivities,['cabinet']);
-    await page.reload();await button('接入').click();await card.locator('.vra-restrictions summary').click();
+    await page.reload();await button('角色接入').click();await card.locator('.vra-restrictions summary').click();
     assert(await card.getByLabel('不自动去整个SAR活动室',{exact:true}).isChecked());
     // Capture UI routing without calling a model. Scheduler forwarding is separately unit-tested.
     await page.evaluate(()=>{window.activityCalls=[];window.kanataQA.scheduler.triggerNow=(...args)=>window.activityCalls.push(args);});
-    const open=()=>card.getByRole('button',{name:'让 ta 现在去逛一次',exact:true}).click();
+    const open=()=>card.getByRole('button',{name:'让 TA 现在去逛一次',exact:true}).click();
     await open();const modal=page.getByRole('dialog',{name:'邀请活动测试活动'});
     await modal.waitFor();await page.screenshot({path:'output/vr-activities/01-groups.png'});
     assert.equal(await modal.locator('main > button').count(),2);
@@ -75,7 +75,7 @@ try{
         const{DB}=await import('/utils/db.ts');const c=(await DB.getAllCharacters()).find(c=>c.id==='qa-activity');
         await DB.saveCharacter({...c,memoryPalaceEnabled:false,vrState:{...c.vrState,excludedAutoRooms:['sar'],api:{baseUrl:'http://127.0.0.1:5177/qa-activity-api/v1',apiKey:'qa-local',model:'qa'}}});
     });
-    await page.reload();await button('接入').click();
+    await page.reload();await button('角色接入').click();
     for(const [label,mode,meta] of [['模块商店','module-shop','sarModuleShop'],['抽芯片演绎','cabinet','sarCabinetNote']]){
         modelMode=mode;await open();await modal.getByRole('button',{name:/^SAR 活动室/}).click();await modal.getByRole('button',{name:new RegExp('^'+label)}).click();
         await page.waitForFunction(async meta=>{const{DB}=await import('/utils/db.ts');return(await DB.getVRCardsByCharId('qa-activity')).some(m=>m.metadata?.[meta]);},meta);

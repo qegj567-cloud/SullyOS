@@ -310,7 +310,7 @@ const DevDebugPanel: React.FC = () => {
             setBlobGcRunning(false);
         }
     };
-    // 面板挂在 OSProvider 外面，云备份配置直接读它落盘的那份。
+    // 云备份配置直接读落盘的那份，不经 OSContext。
     const readWebdavBackupConfig = () => {
         try {
             const config = JSON.parse(localStorage.getItem('os_cloud_backup_config') || 'null');

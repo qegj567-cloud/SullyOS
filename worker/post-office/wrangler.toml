@@ -22,7 +22,7 @@ enabled = true
 #   （表结构 Worker 会自动建，加性、不破坏老数据；不必手动跑 schema.sql）
 #
 # Secrets（用 `wrangler secret put <名字>` 设置，别写进本文件）：
-#   ADMIN_TOKEN   管理员令牌；未配置则 /admin/* 一律 503 关闭
+#   ADMIN_TOKEN   管理员令牌；未配置则 /admin/* 一律返回 401
 #   PO_IP_SALT    限流哈希盐；用于不可逆化 IP，建议配置
 #
 # 路由到 noir2.cc.cd/po/*（二选一）：
@@ -37,8 +37,8 @@ database_id = "REPLACE_WITH_YOUR_D1_ID"
 
 # 可选环境变量（非密钥，可放这里）：
 [vars]
-PO_MAX_REPLIES = "3"      # 一封信最多被几个设备回信
-PO_DISLIKE_LIMIT = "5"    # 点踩(=举报)数达此值即自动删信
+PO_MAX_REPLIES = "3"      # 一封信最多收几条回信
+PO_DISLIKE_LIMIT = "5"    # 点踩(=举报)的不同 IP 数达此值即自动删信
 # 正文上限固定 400 字（按字符，1 汉字/标点=1 字），见 src/index.ts MAX_CONTENT
 # PO_RATE_LETTERS = "5"   # 每 IP 每 5 小时投信上限（窗口固定 5 小时）
 # PO_RATE_REPLIES = "60"  # 每 IP 每分钟回信上限

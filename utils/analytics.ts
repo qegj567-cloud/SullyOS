@@ -17,10 +17,12 @@
  *      不创建 script 标签、window.umami 不存在、所有上报都是空调用。
  *      自部署实例默认就是这个状态，一个统计请求都不会发。
  *
- *   3. 除开关、告知状态和计数日期外，统计不在本机留记录。会话级节流只存内存变量，
- *      标签页一关就没了。localStorage 里只有三个键：os_analytics 存开关本身的状态
- *      （用户偏好），sullyos_notice_analytics_v1 存告知弹窗点没点过，
- *      os_analytics_counted_on 存最近一次活跃计数的日期。第三个只能是日期：同一天打开的人
+ *   3. 除下面四个 localStorage 键外，统计不在本机留记录。会话级节流只存内存变量，
+ *      标签页一关就没了。os_analytics 存开关本身的状态（用户偏好），
+ *      sullyos_notice_analytics_v1 存告知弹窗点没点过，
+ *      sullyos_notice_local_gen_inflight_v1 存页面进后台时还没返回的本机生成的用途标签
+ *      （固定枚举，由 utils/localGenInterruption.ts 读写，回到前台或下次启动时删除），
+ *      os_analytics_counted_on 存最近一次活跃计数的日期。最后这个只能是日期：同一天打开的人
  *      存的值都一样，区分不出谁。不许换成编号、次数或首次使用日期。
  *
  *   4. 每条出站都要先过 data-before-send 那道闸门（挂在 window 上的一个函数），
@@ -39,8 +41,8 @@
  * 它不看开关和告知弹窗，事件名写死、不收任何参数，其他事件不能走那里。理由见 docs/analytics.md「求助卡片」。
  *
  * 另外刻意关掉了 umami 自动发的页面访问（data-auto-pageview="false"），改成由本模块
- * 显式发一次。tracker 自己会往外发的就只剩性能指标那一条，其余全部经过 trackEvent，
- * 审计时看这一个函数加它的调用点就够。
+ * 显式发一次，不经过 trackEvent。tracker 自己会往外发的只剩性能指标那一条。功能使用事件
+ * 全部经过 trackEvent，审计时看这个文件加 trackEvent 的调用点就够。
  *
  * 官方原生安装包（iOS / 安卓）不加载远程脚本，由本模块直接向同一个收集接口发同样的事件，
  * 见 sendDirect。口径与网页版相同，只少页面性能那一条。

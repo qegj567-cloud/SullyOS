@@ -32,7 +32,7 @@
 
 完整共同生活预览：`/test/fixtures/home-pets.html`（七只宠物、两个小人，独立内存数据，不写用户家园）。持久化验证页：`/test/fixtures/room3d-pet-life.html`（使用独立 `test-pet-life` 本地存储）。原素材转台仍为 `/test/fixtures/room3d-pets.html`。
 
-验证：`pnpm vitest run utils/room3dPetLife.test.ts utils/room3dPets.test.ts`；`art/pets/life-qa.mjs` 的流程包括桌面与 390px 手机、喂养完成、暂停、改名、预设、恢复/局部换色、刷新和容量限制；脚本按固定序号取猫和乌龟，而两个预览页现在只放排序后的前七种，序号已对不上，也不含乌龟；运行前须改成按 `assetId` 查找，并把用到的宠物放进预览页。`art/pets/supplies.mjs` 可重建小球/休息垫。
+验证：`pnpm vitest run utils/room3dPetLife.test.ts utils/room3dPets.test.ts`；`art/pets/life-qa.mjs` 的流程包括桌面与 390px 手机、喂养完成、暂停、改名、预设、恢复/局部换色、刷新和容量限制；脚本按 `assetId` 找宠物，两个预览页固定放水母、仓鼠、小鸟、猫、狗、龟、鲨鱼七种，换用别的宠物时先加进预览页。`art/pets/supplies.mjs` 可重建小球/休息垫。
 
 ## 鲨鱼补入与乌龟圆头修正 · 2026-10-03
 
@@ -99,7 +99,7 @@ pnpm vitest run utils/room3dPets.test.ts utils/room3dBathroom.test.ts
 
 可交互预览：`test/fixtures/room3d-pets.html`，拖动各只模型查看多方向、切换预设和自选色。此页不写入用户房屋存档。
 
-`art/pets/render.py` 渲染正面、侧面、背面、底面；`manifest.json` 记录由 `register.mjs` 注册的九种的来源面数、最终面数、字节、尺寸和默认材质色。`art/pets/qa.mjs` 对配色做实际模型材质检查，并验证正式编辑器中的分类、预设、主体/局部改色、复制独立性、撤销重做、刷新持久化、恢复原色及手机布局。默认连接本地 5174；浏览器工具包可通过 `ROOM3D_PLAYWRIGHT_MODULE` 指定，服务地址可用 `PET_QA_URL` 修改。脚本按预览页只有 7 只等待和遍历，运行前须改成按目录里的实际数量。
+`art/pets/render.py` 渲染正面、侧面、背面、底面；`manifest.json` 记录由 `register.mjs` 注册的九种的来源面数、最终面数、字节、尺寸和默认材质色。`art/pets/qa.mjs` 对配色做实际模型材质检查，并验证正式编辑器中的分类、预设、主体/局部改色、复制独立性、撤销重做、刷新持久化、恢复原色及手机布局。默认连接本地 5174；浏览器工具包可通过 `ROOM3D_PLAYWRIGHT_MODULE` 指定，服务地址可用 `PET_QA_URL` 修改。数量和配色都从目录读取。
 
 ## 宠物小屋面板
 

@@ -65,9 +65,9 @@ export interface DevDebugFlags {
     /** 勾选了哪些捕获类别（纯选择）。取消勾选只影响此后抓取，不清已有日志。 */
     captureLogs: DevDebugCaptureCategory[];
     /**
-     * 导出（复制 / 下载）时是否输出完整内容。
-     * 默认 false：长文本折叠成「前 N 字 + ...」，省隐私 / 省体积。
-     * 只影响导出那一层，不改变实际抓取 / 存储的数据。
+     * 抓取时是否存完整内容。
+     * 默认 false：写入前把 messages 数组整组换成一句计数，省隐私 / 省体积。
+     * 只对打开之后新抓的条目生效，已经折叠的无法还原。
      */
     exposeLogDetail: boolean;
     /**
@@ -85,9 +85,9 @@ export interface DevDebugLogEntry {
     category: DevDebugCaptureCategory;
     /** 列表 / 导出里用的一行摘要，比如 "POST https://.../chat/completions"。 */
     label?: string;
-    /** 抓取时是否折叠了长文本（即抓的那一刻没开 exposeLogDetail）。 */
+    /** 抓取时是否折叠了 messages（即抓的那一刻没开 exposeLogDetail）。 */
     collapsed?: boolean;
-    /** 该类自定义的 payload，写入前会递归脱敏；默认还会折叠长文本。 */
+    /** 该类自定义的 payload，写入前会递归脱敏；默认还会折叠 messages 数组。 */
     data: unknown;
 }
 
@@ -427,7 +427,7 @@ export function clearDevDebugLog(): void {
 /**
  * 通用捕获入口：所有分类日志都走这里。
  * 自带门禁（该类没勾就空操作）、脱敏、折叠、限容、双写（内存 + localStorage）、广播，调用方不用操心。
- * 默认只折 messages 数组（聊天历史几十条会刷屏，留首条 + 计数提示）；其它字段（reason / outcome /
+ * 默认只折 messages 数组（聊天历史几十条会刷屏，整组换成一句计数）；其它字段（reason / outcome /
  * url / status / 任意 response 值）原样保留。开了 exposeLogDetail 后连 messages 也整段存。
  */
 export function appendDevDebugLog(category: DevDebugCaptureCategory, input: { label?: string; data: unknown }): void {

@@ -1,6 +1,6 @@
 import {Matrix4,Quaternion,Vector3,type Bone} from 'three';
 
-/** Retargeted, rotation-only walking cycles. Source/credits live with the fixture. */
+/** Retargeted, rotation-only walking cycles. Credits: art/chibi/motion-sources/MESHY-SELECTED-CREDITS.md */
 export interface RoomWalkClip {sourceName:string;duration:number;times:number[];tracks:Record<string,number[]>}
 export function createRoomWalkSampler(clip:RoomWalkClip){
  const samples=Object.entries(clip.tracks),q=new Quaternion();

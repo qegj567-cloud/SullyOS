@@ -34,8 +34,8 @@ import { pickStaleStoppedReplyKeys, reconcileStoppedReplies, stoppedReplyKey } f
  * `GET /debug`：配置 + 库的 schema + cron 有没有在按时处理任务，全只读、不带敏感信息，
  * 隔着屏幕帮人看部署时用它。
  *
- * VAPID 必须和 SullyOS「推送凭据 (VAPID)」面板里的是同一对：整个站点
- * 共用一个浏览器 push 订阅，worker 用别的密钥对签推送会 403。
+ * VAPID 公钥和私钥必须是同一次生成的一对：前端按这里自报的公钥订阅，
+ * 用别的私钥签推送会 403。
  */
 
 import {

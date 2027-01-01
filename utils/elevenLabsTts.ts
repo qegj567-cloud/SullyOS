@@ -1,8 +1,8 @@
 /**
  * ElevenLabs TTS 适配器。
  *
- * 第一阶段沿用 SullyOS 现有的「拿到完整 Blob 后播放 + IndexedDB 缓存」契约，
- * 因而聊天、见面、电话无需引入第二套 PCM 播放器。浏览器走同源 /api 或主代理
+ * 这里只管整段合成：拿到完整 Blob 后播放，并存进 IndexedDB 缓存。边合成边播放的流式合成在
+ * elevenLabsStream.ts，请求体和模型解析共用这里的函数。浏览器走同源 /api 或主代理
  * Worker，Capacitor 原生端直连官方接口；三条路径的请求体完全一致。
  */
 import { Capacitor, CapacitorHttp } from '@capacitor/core';

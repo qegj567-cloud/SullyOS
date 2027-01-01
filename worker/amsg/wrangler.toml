@@ -61,7 +61,7 @@ crons = ["* * * * *"]
 
 # Secrets（用 `wrangler secret put <名字>` 或面板设置，别写进本文件）：
 #   AMSG_MASTER_KEY     64 位 hex；SullyOS 设置页能一键生成
-#   VAPID_PUBLIC_KEY    必须和 SullyOS「推送凭据 (VAPID)」面板里的是同一对，
-#   VAPID_PRIVATE_KEY   否则 worker 用别的密钥对签推送会 403
+#   VAPID_PUBLIC_KEY    公钥和私钥必须是同一次生成的一对，否则推送会被拒绝（403）；
+#   VAPID_PRIVATE_KEY   SullyOS「推送凭据 (VAPID)」面板能生成
 #   VAPID_EMAIL         可选；缺则回退 mailto: 默认值
 #   AMSG_SERVER_TOKEN   可选；配了则所有端点强制校验 X-Client-Token

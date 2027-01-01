@@ -8,5 +8,5 @@
   "rigAsset": "output/cardigan-controller/cardigan-rig-detail.glb",
   "editableAsset": "output/cardigan-controller/cardigan-detail.blend",
   "defaultPose": "output/cardigan-controller/default-pose.json",
-  "notes": "用户确认 Q 版粗罗纹与大纽扣版，接受轻微穿模。已登记为外套素材，尚未接入正式游戏衣橱；原版保留。"
+  "notes": "用户确认 Q 版粗罗纹与大纽扣版，接受轻微穿模。已作为外套 slouch-cardigan 接入正式游戏衣橱；原版保留。"
 }

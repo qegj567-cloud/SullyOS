@@ -2460,8 +2460,7 @@ const buildToolConfigEntry = async (
   return {
   namespace: AMSG_GLOBAL_NAMESPACE,
   key: AMSG_TOOL_CONFIG_KEY,
-  // MCP 配置在这里现读现带：三条上传路径（排程 / fire_pack 冲刷 / 设置保存）
-  // 全走这个咽喉，不会出现某条路漏带的版本分叉。
+  // MCP 配置在这里现读现带。所有上传工具配置的地方都经过这里，不会有哪条路漏带。
   value: JSON.stringify(buildToolConfig(settings.realtime, {
     servers: settings.servers,
     useNativeTools: getMcpUseNativeTools(),

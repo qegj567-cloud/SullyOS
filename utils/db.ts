@@ -244,7 +244,8 @@ function putApiCallRow(store: IDBObjectStore, row: any): void {
 
 /** 每个写入事务末尾：按时间索引删掉超过 5 天的，再按条数上限从最旧删。 */
 function pruneApiCallLog(store: IDBObjectStore): void {
-    // canary 与正式版同网址共用数据库：还在 v80 的版本打开 v81 库时走不带版本号的兜底，会继续写旧的整份记录。master 也升到 81 之后删掉这两句
+    // canary 与正式版同网址共用数据库：v80 及更早的版本打开 v81 库时走不带版本号的兜底，会继续写旧的整份记录。
+    // 库已经升过级，之后更新上来不会再走升级时的删除，旧记录只能在这里清掉。没有人再用 v80 及更早的版本后可以删掉这两句
     store.delete('log');
     store.delete('usage-daily');
     const index = store.index(API_CALL_DIGEST_INDEX);

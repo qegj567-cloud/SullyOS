@@ -85,7 +85,7 @@ const LifeReminderField: React.FC<FieldProps> = ({ type, idTail, label, value, o
                         if (text !== value.text) void onChange({ ...value, text });
                     }} />
             )}
-            {value && sender !== 'app' && perDay > 1 && <p>每天最多调用模型 {perDay} 次</p>}
+            {value && sender !== 'app' && perDay > 1 && <p>每天最多提醒 {perDay} 次，每次至少调用一次模型</p>}
             {value && !scheduled && <p role="status">等待同步至云端</p>}
         </div>
     );

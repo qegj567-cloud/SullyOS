@@ -46,7 +46,7 @@ Crisis support: when a message the user types expresses self-harm intent, the ap
 
 Content: characters and chats are private to the device. The only shared content is a library of visual themes, which we review before publishing and which has a report option. There is no public feed or user-to-user messaging. This build does not install or run third-party mini apps.
 
-Apple Health (read-only, optional): the app reads sleep, steps, active energy and workouts for 生活记录 (Life Record). To try it: 生活记录 > 锻炼 (Exercise) or 睡眠 (Sleep) > 连接 (Connect) on the Apple 健康 row. Health data is never written to HealthKit, stored in the app or its backups, sent to us, or used for advertising or analytics. Sharing a short daily text summary with a character is off by default and has its own consent dialog naming the recipient (the user's model provider).
+Apple Health (read-only, optional): the app reads sleep, steps, active energy and workouts so users can review them in 生活记录 (Life Record) and characters can encourage better rest and exercise. To try it: 生活记录 > 锻炼 (Exercise) or 睡眠 (Sleep) > 连接 (Connect) on the Apple 健康 row. Health data is never written to HealthKit, stored in the app or its backups, sent to us, or used for advertising or analytics. Sharing a short daily text summary with a character is off by default and has its own consent dialog naming the recipient: the user's model provider and, if the optional backend is on, the user's own server.
 
 Ordering mini apps (McDonald's, Luckin Coffee) connect to each brand's official open platform with a token the user applies for. Purchases are physical goods. The app is free and has no in-app purchases.
 
