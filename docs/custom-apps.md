@@ -62,10 +62,11 @@ App 写的是接近普通网页的代码：`document.createElement`、`innerHTML
 
 ### 运行库
 
-Worker 里的页面接口替身来自 [Remote DOM](https://github.com/Shopify/remote-dom)（`@remote-dom/core` 的 polyfill 和 elements 两个入口）。它负责节点树、选择器、`innerHTML` 解析，以及把变化序列化成消息。在它之上补三样它不管的东西：
+Worker 里的页面接口替身来自 [Remote DOM](https://github.com/Shopify/remote-dom)（`@remote-dom/core` 的 polyfill 和 elements 两个入口）。它负责节点树、选择器、`innerHTML` 解析，以及把变化序列化成消息。在它之上补这些它不管的东西：
 
 - 原生标签的事件：App 第一次监听某个元素的某种事件时，通知宿主「这个元素要听这种事件」。
 - 表单控件的 `value`、`checked` 等属性，以及 `el.onclick = fn` 这种写法（document 上也能用）。
+- `innerHTML` 里不成标签的尖括号：Remote DOM 的解析器遇到它们直接丢掉，`<style>`、`<textarea>` 的内容也当标签拆，样式里的 `.a > .b` 会变成 `.a  .b`，不报错。运行库先把这些尖括号写成字符引用再交给它，解析时会还原；同一步里还处理了它不认的跨行注释、空注释和带空白的结束标签。`<style>` 里的字符引用照旧会被还原，这一点和网页不同：已有的 App 可能靠 `&gt;` 写子选择器，而且 `innerHTML +=` 读出来的样式就是这种写法。
 - `innerHTML` 里漏写的结束标签：Remote DOM 的解析器不补 HTML 的隐式结束标签，`<option>A<option>B` 会把后一个套进前一个里，屏幕上的下拉框就少一项。运行库先在没挂上的容器里解析，把套错的 option / optgroup / li / p / dt / dd 挪回外层之后，再整体插入一次；直接在页面上逐个挪的话，每挪一次渲染器都要重建剩下的整条深链，耗时按平方增长，卡的是页面主线程。其余情形（块级元素结束 `<p>`、表格的行和单元格）要照搬整套 HTML 解析规则，不补，开发文档要求作者把标签写闭合。
 - `el.style` 对象，改动落到 `style` 属性上。
 - 逗号分隔的选择器列表：Remote DOM 的选择器不认逗号，运行库在 `querySelector(All)`、`matches`（`closest` 随之）上按最外层逗号拆开逐段查，结果按文档顺序合并去重；任何一段写错照样抛错。它不支持的其余写法（`:first-child` 这类伪类、`^=` 这类属性运算符、不加引号的非标识符属性值、`:not()` / `:has()` 括号里的逗号）不补，开发文档列出能用的范围。
@@ -481,6 +482,7 @@ App 可以在 `requiredPermissions` 里把几项权限标成必需。宿主在�
   - **为什么。** 声音是交给宿主页面里的 `<audio>` 播的，宿主页面没有内容策略。`data:audio/mpegurl` 这类流媒体播放列表的内容是一串网址，浏览器拿到后可能去请求里面的地址，App 就借此把数据发出去了，而没过审的包不能有任何联网通道。
   - **交给 `<audio>` 的是宿主生成的 `blob:` 地址。** 数据解成 Blob，类型用宿主按容器定的（`audio/mpeg`、`audio/mp4` 这类），浏览器看到的类型不由 App 给的字符串决定；这一路停掉、播完、播不出来或 App 关掉时释放地址。
 - 同时最多播 4 路（`AUDIO_MAX_CHANNELS`），满了报 `busy`。返回这一路的编号；`sully.audio.stop(编号)` 停一路，不给编号停全部；播完的那一路自己空出来。
+- **切到后台时全部暂停，回来从原处接着放**，朗读也一样（`hostAudio.ts` 听页面的 `visibilitychange`）。App 没有后台，也收不到自己被切走的通知，宿主不停的话，循环的背景音乐在锁屏后会一直响。暂停对 App 不可见：那一路照常占着，`speak` 照常等读完才返回；后台期间才要播的先不出声，照常给编号，回来再放。回来时接不上（浏览器不放行）就空出那一路，原因进日志。
 - 走上面「播放」那一套。App 关掉时全部停掉，循环播放的也关掉循环，不会在 App 关掉后留着响（`hostAudio.test.ts` 钉着）。
 
 ### 写入

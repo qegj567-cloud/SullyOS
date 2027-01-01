@@ -568,6 +568,17 @@ const API_V2_MANIFEST_ITEMS = [
   API_VERSION_FEATURES.fields.filter((field) => field.since === 2).map((field) => field.name).join('、'),
 ].join('；');
 
+/** 「选图片」里的缩图示例。 */
+export const CUSTOM_APP_SHRINK_IMAGE_EXAMPLE = `async function shrink(dataUrl, maxSide) {
+  const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes]));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+  return new FileReaderSync().readAsDataURL(blob);
+}`;
+
 /** 第 1–12 节：规则。制作器的提示词用这一段，示例由它自己的作品块给出，不重复带一遍。 */
 export const CUSTOM_APP_DEV_GUIDE_RULES = `# SullyOS 自定义 App 开发文档（接口版本 ${CUSTOM_APP_API_VERSION}）
 
@@ -607,7 +618,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - console.log / warn / error：进运行页菜单里的「运行日志」，用户可以复制给你排错。
 
 不要用（不存在或不起作用）：
-- insertAdjacentHTML、insertAdjacentElement、innerText（用 textContent）。
+- template 元素、insertAdjacentHTML、insertAdjacentElement、innerText（用 textContent）。
 - 量尺寸和滚动：getBoundingClientRect、offsetWidth、clientWidth、scrollTop、scrollIntoView、getComputedStyle、matchMedia、window.innerWidth。布局全交给 CSS。
 - focus()、blur() 是空操作，代码没法让输入框获得焦点或收起键盘。
 - requestAnimationFrame 不一定存在：动画用 CSS 的 transition / animation，逐步变化用 setTimeout。
@@ -638,7 +649,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 - 屏幕是手机，用手指点。平时竖屏，宽约 360–430px，高度不定；手机横过来时宽约 650–840px、高只有 300px 上下，按钮别只靠贴着屏幕底部才看得见，也别让一块内容占满屏高。宽度用百分比、flex、grid，别写死超过 360px 的宽度；正文字号不小于 14px，辅助说明不小于 12px，输入框字号用 16px；可点的东西尽量不小于 44×44px，彼此留出间距，月历这类密集的格子可以小一些，但不要小于 36px。
 - 内容超出一屏时整页上下滚动，不用自己做滚动容器。
-- 样式由真实的浏览器渲染：flex、grid、渐变、阴影、transition、animation、emoji 都能用。
+- 样式由真实的浏览器渲染，不做过滤：flex、grid、渐变、阴影、filter、transition、animation、position: sticky / fixed、emoji 都能用，@media 也能用，减弱动态效果用 (prefers-reduced-motion: reduce)。横屏用 (min-width: 600px)，别用 orientation，弹出键盘会被误判。
 - 样式写在 <style> 里（放进 body 的 innerHTML，或 append 到 document.head），也可以用 style 属性和 el.style。宿主默认给了 box-sizing: border-box、body 无外边距和系统字体。
 - 样式里的外链都加载不了：@import、url(https://…)、网络字体无效。自定义字体写 @font-face { src: url(data:font/woff2;base64,…) }。
 - 运行页顶部有宿主的标题栏（关闭和菜单），App 不用画返回或关闭键。全屏时标题栏收起，右上角留一颗宿主的「⋯」按钮，约 48×48px，那里别放东西，也不用画「退出全屏」。状态栏和刘海的安全区由宿主处理。
@@ -766,15 +777,18 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
   - purpose：必填，modelPurposes 里登记过的 id
   - messages：[{ role: 'user' 或 'assistant', content: 非空字符串 }]，1–${MODEL_MAX_MESSAGES} 条。只有一句用户消息时可以改写成 prompt: '…'
   - system：可选，系统提示
-  - character：可选，挑过的角色 id，以这个角色的身份回答，宿主会带上角色设定和挂载的世界书；这时 system 作为这次玩法的规则和角色设定一起生效
+  - character：可选，挑过的角色 id，以这个角色的身份回答，宿主会带上角色设定、挂载的世界书，和已授权的用户资料、记忆（见下）；这时 system 作为这次玩法的规则和角色设定一起生效
   - maxTokens：可选，正整数，不传就用用户在对话 API 里设的输出上限（没设时 8000），传得比它大也按它发。带思考的模型会把思考也算进去，设小了思考就把它用完、拿不到回答（output_limit），没有把握就不要传；想要短回答，在 system 里写明
   - system 加全部消息不超过 ${MODEL_INPUT_MAX_LENGTH} 字
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed、output_limit
 - 流式：sully.model.generate(request, { onText(delta) { … } })。delta 是正文新增的片段，拼起来等于最后的 text，不含思考；用户的接口没开流式时最后一次给完。onText 抛错只记日志；失败照样抛错，已收到的片段作废。
-- 宿主不会替你把聊天记录、记忆放进请求：要用就先调 chat.recent、memory.recall，把结果写进 messages 或 system。请求不带工具，模型也不能联网搜索。
+- 聊天记录不会自动带，要用就先调 chat.recent，把结果写进 messages。写了 character 时，已授权的自动带上，别再拼一遍：user.profile 带用户的名字和人设，memory.recall 带这个角色的月度总结、详细记忆，以及按最后一条用户消息召回的记忆；两项都授权时还带印象和当天日程。generate 不会为它们弹授权，没授权就不带；需要时先调一次对应的接口，或标成必需。没写 character 时只有你给的 system 和消息。
+- 请求不带工具，模型也不能联网搜索。
 
 选图片（images.pick）：
 - sully.images.pick() → 宿主弹窗请用户选图 → { dataUrl, width, height }，取消返回 null。已重新编码成 JPEG，长边不超过 ${IMAGE_PICK_MAX_SIDE} 像素，去掉了拍摄位置等信息，能直接放进 img 的 src 或交给识图。每次都弹窗，开着时再调抛 busy。
+- 要存下来就先缩小，省配额。用 OffscreenCanvas（不能显示在界面上；iOS 16.4 以前没有，用 typeof 判断），data: 图片不能 fetch，要解码：
+${CUSTOM_APP_SHRINK_IMAGE_EXAMPLE}
 
 识图（vision）：
 - sully.vision.describe({ purpose, image, prompt }) → { text }，用用户的识图 API。purpose 是 kind 为 vision 的用途；image 是 data:image/…;base64 内嵌图片，不超过 ${VISION_IMAGE_MAX_LENGTH} 个字符，不收网址；prompt 可选，最多 ${VISION_PROMPT_MAX_LENGTH} 字，不给就描述图片。
@@ -785,7 +799,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、unavailable、model_failed
 
 播放声音（audio，申请了就能用，不弹授权）：
-- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/格式;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}，内容必须真是这种格式的文件（MP4 不能引用外部数据），否则抛 invalid_argument；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止。
+- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/格式;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}，内容必须真是这种格式的文件（MP4 不能引用外部数据），否则抛 invalid_argument；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止；切到后台或锁屏时宿主先暂停（朗读也是），回来接着放。
 - 会抛：invalid_argument、input_too_long、busy、unavailable
 
 写入（write）：
