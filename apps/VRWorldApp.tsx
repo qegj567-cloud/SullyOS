@@ -54,7 +54,7 @@ import { decodeBytes } from '../utils/vrWorld/decodeText';
 import { extractPdfText, isPdfFile, PDF_UNREADABLE_MESSAGE } from '../utils/pdfText';
 import { stripLeakedAttrs } from '../utils/vrWorld/leakedAttrs';
 import { PostOffice, MAX_LETTER_CHARS, exportIdentity, importIdentity, getAdminToken, setAdminToken, type RemoteReply, type RemoteLetterStat, type RemoteAdminLetter } from '../utils/vrWorld/postOffice';
-import { SIGNAL_OWNERSHIP_RECOVERED } from '../utils/vrWorld/signalRecovery';
+import { canClaimOldLines, claimOldLines } from '../utils/vrWorld/signalRecovery';
 import { IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
 import { Signal, getMyAuthorship, type SignalState } from '../utils/vrWorld/signal';
 import type { SignalPoem, SignalBooklet } from '../types';
@@ -131,7 +131,7 @@ import { KanataSeasonProvider, useKanataSeason } from './vrWorld/KanataSeason';
 import { KanataHolidayDialogue } from './vrWorld/KanataHolidayDialogue';
 import type { HolidayTalk } from '../utils/vrWorld/kanataHolidayScenes';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
-import { trackEvent } from '../utils/analytics';
+import { bucketMemoryCount, bucketMessageCount, trackEvent } from '../utils/analytics';
 import { formatHours } from '../utils/format';
 import TokenImg from '../components/os/TokenImg';
 
@@ -2276,9 +2276,17 @@ function useSignalBGM(active: boolean) {
 // 写入停止后，这一页从「等下一次坠落」变成落幕仪式：参与过的用户会收到一封
 // 专属信笺——ta 的角色在这本册子里写下的每一句，按诗折好、署上角色名、盖火漆
 // 签还给 ta；没参与过的看到见证页。数据全部来自 feed 的 mine 标记 + 本地归属
-// （getMyAuthorship），不新增任何后端调用。星图（sky tab）不受影响。
+// （getMyAuthorship）；早期写在旧服务器上的句子，要用户点「认领旧诗句」才去核对。星图（sky tab）不受影响。
 const SIG_SERIF = `'Noto Serif SC',serif`;
-const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null; onOpen: (p: SignalPoem) => void }> = ({ feed, leftover, onOpen }) => {
+export const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null; onOpen: (p: SignalPoem) => void; onClaimed: () => Promise<unknown> }> = ({ feed, leftover, onOpen, onClaimed }) => {
+    const [claim, setClaim] = useState<'idle' | 'busy' | 'done' | 'rejected' | 'failed'>('idle');
+    const claimLines = async () => {
+        setClaim('busy');
+        const result = await claimOldLines();
+        trackEvent('认领彼方旧诗句', { 结果: result === 'done' ? '核对完成' : result === 'rejected' ? '对不上' : '失败' });
+        if (result === 'done') await onClaimed();
+        setClaim(result);
+    };
     // 我的回声：每首参与过的诗（含落幕时没写满的那首）→ 我这台机器写下的句子 + 本地归属的角色名
     const echoes = useMemo(() => {
         const sources = leftover && (leftover.mineCount || 0) > 0 ? [...feed, leftover] : feed;
@@ -2355,7 +2363,18 @@ const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null
                     <p className="mt-1.5 text-xs leading-relaxed" style={{ fontFamily: SIG_SERIF, color: 'rgba(224,208,176,.7)' }}>
                         没有落笔也是一种在场。{feed.length > 0 ? `${feed.length} 颗卫星仍在星图里绕着不开口的核心转，` : '封存的诗都收在星图里，'}随时回来读。
                     </p>
-                    <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}>参与过但换了设备？去邮局导入身份码，你的信笺会回来。</p>
+                    <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}>参与过但换了设备？先去邮局导入身份码，再回来认领。</p>
+                    {claim === 'done' || claim === 'rejected' ? (
+                        <p role="status" className="mt-2.5 text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}>{claim === 'done' ? '核对完了。诗集里若有这台设备写下的句子，重新进来就能看到信笺。' : '旧服务器留下的记录和诗集对不上，这些诗句已无法认领。'}</p>
+                    ) : (claim !== 'idle' || canClaimOldLines()) && (
+                        <div className="mt-2.5">
+                            <button type="button" onClick={() => void claimLines()} disabled={claim === 'busy'} className="min-h-[44px] px-4 rounded-md text-xs tracking-[0.12em] disabled:opacity-50"
+                                style={{ fontFamily: SIG_SERIF, color: '#e0c98f', border: '1px solid rgba(201,168,106,.45)', background: 'rgba(201,168,106,.1)' }}>{claim === 'busy' ? '正在核对…' : '认领旧诗句'}</button>
+                            <p role={claim === 'failed' ? 'alert' : undefined} className="mt-1.5 text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}>
+                                {claim === 'failed' ? '旧服务器暂时没有回应，过一会儿再来认领。' : '早期的诗句写在旧服务器上，那台服务器已不受本项目控制。认领时会把这台设备的匿名身份码送去那里核对。'}
+                            </p>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -2402,11 +2421,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ ad
         void load(); void loadFeed();
         const h = () => { void load(); void loadFeed(); };
         window.addEventListener('vr-session-done', h);
-        window.addEventListener(SIGNAL_OWNERSHIP_RECOVERED, h);
-        return () => {
-            window.removeEventListener('vr-session-done', h);
-            window.removeEventListener(SIGNAL_OWNERSHIP_RECOVERED, h);
-        };
+        return () => window.removeEventListener('vr-session-done', h);
     }, [load, loadFeed]);
 
     const bk = state?.booklet;
@@ -2490,7 +2505,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ ad
                 ) : offline ? (
                     <p className="text-xs text-center py-8 leading-relaxed" style={{ color: 'rgba(224,208,176,.75)', fontFamily: `'Noto Serif SC',serif` }}>连不上信号坠落处。<br />检查邮局后端地址，或稍后再来。</p>
                 ) : tab === 'memorial' ? (
-                    <SignalMemorial feed={feed} leftover={poem?.status === 'open' ? poem : null} onOpen={setOpenPoem} />
+                    <SignalMemorial feed={feed} leftover={poem?.status === 'open' ? poem : null} onOpen={setOpenPoem} onClaimed={() => Promise.all([load(), loadFeed()])} />
                 ) : (
                     visibleFeed.length === 0 ? (
                         <p className="text-xs text-white/60 text-center py-8 leading-relaxed">{mineOnly ? '你的回声还没落进任何一颗卫星。' : '还没有写完封存的诗。'}</p>
@@ -3037,7 +3052,7 @@ type UploadFileInfo = {
     pages?: number;
 };
 
-const UploadModal: React.FC<{
+export const UploadModal: React.FC<{
     categories: VRLibraryCategory[]; initialCategoryId?: string;
     onClose: () => void;
     onCommit: (novel: VRWorldNovel) => Promise<void> | void;
@@ -3106,7 +3121,7 @@ const UploadModal: React.FC<{
                     kind: 'pdf',
                     pages: result.pageCount,
                 });
-                trackEvent('导入 PDF 小说到彼方书库', { pages: result.pageCount, chars: content.length });
+                trackEvent('导入 PDF 小说到彼方书库', { pages: bucketMemoryCount(result.pageCount), chars: bucketMessageCount(content.length) });
             } else {
                 fileBufRef.current = buf;
                 setChosenEncoding('auto');

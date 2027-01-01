@@ -25,10 +25,12 @@ import {
     setMcpAllowCloudDestructive,
     setMcpUseNativeTools,
     testMcpConnection,
+    withMcpChat,
     type McpConnectionStage,
     type McpServerConfig,
 } from '../../utils/mcpClient';
 import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { MCP_UNASSIGNED_CHATS } from '../../utils/userSpaces';
 
 type TestState = {
     tone: 'running' | 'ok' | 'error' | 'stale';
@@ -77,6 +79,7 @@ const McpConnectionConsole: React.FC<{
     onMcpConfigChanged?: () => void;
 }> = ({ addToast, onMcpConfigChanged }) => {
     const { characters, groups } = useOS();
+    const chats = [...characters, ...groups];
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [servers, setServers] = useState<McpServerConfig[]>(() => loadMcpServers());
     const [expandedId, setExpandedId] = useState<string | null>(() => {
@@ -395,20 +398,11 @@ const McpConnectionConsole: React.FC<{
                                         <div className="mb-2 text-xs font-bold text-slate-600">适用聊天</div>
                                         <div className="flex flex-wrap gap-1.5">
                                             <button type="button" onClick={() => update(server.id, { charIds: [] })} className={chipClass(!server.charIds?.length)}>全部聊天</button>
-                                            {characters.map(character => {
-                                                const selected = !!server.charIds?.includes(character.id);
-                                                return <button key={character.id} type="button" onClick={() => {
-                                                    const current = server.charIds || [];
-                                                    update(server.id, { charIds: selected ? current.filter(id => id !== character.id) : [...current, character.id] });
-                                                }} className={chipClass(selected)}>{character.name}</button>;
+                                            {chats.map(chat => {
+                                                const selected = !!server.charIds?.includes(chat.id);
+                                                return <button key={chat.id} type="button" onClick={() => update(server.id, { charIds: withMcpChat(server.charIds || [], chat.id, !selected) })} className={chipClass(selected)}>{chat.name}</button>;
                                             })}
-                                            {groups.map(group => {
-                                                const selected = !!server.charIds?.includes(group.id);
-                                                return <button key={group.id} type="button" onClick={() => {
-                                                    const current = server.charIds || [];
-                                                    update(server.id, { charIds: selected ? current.filter(id => id !== group.id) : [...current, group.id] });
-                                                }} className={chipClass(selected)}>{group.name}</button>;
-                                            })}
+                                            <button type="button" onClick={() => update(server.id, { charIds: [...MCP_UNASSIGNED_CHATS] })} className={chipClass(!!server.charIds?.length && !chats.some(chat => server.charIds!.includes(chat.id)))}>暂不分配</button>
                                         </div>
                                     </div>
 

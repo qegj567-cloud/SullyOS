@@ -22,6 +22,7 @@ import {
     removeContentFavoriteById,
     saveGalleryImageContentFavorite,
 } from '../utils/contentFavorites';
+import { favoriteFailureText } from '../utils/favoritesIndex';
 
 const getCharGradient = (name: string): string => {
     const gradients = [
@@ -142,8 +143,10 @@ const Gallery: React.FC = () => {
         // 连续翻页时，上一张较晚读到的结果不能盖住当前这张
         let current = true;
         const refresh = async () => {
-            const favorite = selectedImage && await getContentFavoriteById(makeImageContentFavoriteId(selectedImage.url)).catch(() => null);
-            if (current) setImageFavorited(!!favorite);
+            try {
+                const favorite = selectedImage && await getContentFavoriteById(makeImageContentFavoriteId(selectedImage.url));
+                if (current) setImageFavorited(!!favorite);
+            } catch (error) { console.warn('[Gallery] 收藏状态未刷新', error); }
         };
         setImageFavorited(false);
         void refresh();
@@ -167,7 +170,7 @@ const Gallery: React.FC = () => {
             trackEvent('收藏相册图片');
         } catch (error) {
             console.warn('[Gallery] favorite image failed', error);
-            addToast('收藏失败，请稍后重试', 'error');
+            addToast(favoriteFailureText(error, imageFavorited ? '取消收藏' : '收藏'), 'error');
         }
     };
 

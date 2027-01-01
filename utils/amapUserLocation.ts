@@ -1,7 +1,5 @@
-import { isLocationFix, type LocationFix } from './userLocationPrivacy';
+import { AMAP_LOCATION_ENDPOINT, isLocationFix, type LocationFix } from './userLocationPrivacy';
 import { wgs84ToAmap } from './amapCoordinates';
-
-export const AMAP_LOCATION_ENDPOINT = 'https://restapi.amap.com/v3/geocode/regeo';
 
 const AMAP_FAILURE_HINTS = {
     key: '高德 Key 无效、过期或已删除，请重新复制有效的 Key。',

@@ -607,7 +607,8 @@ const DateSession: React.FC<DateSessionProps> = ({
         if (!target) return;
         setVoiceFavoriteTarget(target);
         setVoiceFavoriteBusy(false);
-        setVoiceFavoriteSaved(!!await getVoiceFavorite('date', target.sourceKey).catch(() => null));
+        setVoiceFavoriteSaved(!!await getVoiceFavorite('date', target.sourceKey)
+            .catch(error => { console.warn('[Date] 语音收藏状态未读取', error); return null; }));
     };
 
     const startDateVoiceLongPress = (event: React.TouchEvent, target: DateVoiceFavoriteTarget | null) => {
@@ -659,6 +660,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             setVoiceFavoriteSaved(true);
             addToast('已收藏见面语音', 'success');
         } catch (error: any) {
+            console.warn('[Date] favorite voice failed', error);
             addToast(error?.message || '收藏失败，请检查存储空间', 'error');
         } finally {
             setVoiceFavoriteBusy(false);

@@ -67,6 +67,24 @@ const choose = (value: string) => act(async () => {
     select.dispatchEvent(new Event('change', { bubbles: true }));
 });
 
+it('读取失败时说明原因并可重试，不显示成没有收藏', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failure = new Error('read failed');
+    mocks.content.mockRejectedValueOnce(failure);
+    await render();
+    expect(host.textContent).toContain('无法读取收藏');
+    expect(host.textContent).not.toContain('暂无');
+    expect(warn).toHaveBeenCalledWith(expect.any(String), failure);
+    let load!: (items: ContentFavorite[]) => void;
+    mocks.content.mockReturnValueOnce(new Promise(resolve => { load = resolve; }));
+    await act(async () => { [...host.querySelectorAll('button')].find(button => button.textContent === '重试')!.click(); });
+    expect(host.textContent).toContain('正在整理收藏'); // 点了要有反应
+    expect(host.textContent).not.toContain('无法读取收藏');
+    await act(async () => load([chat]));
+    expect(rows()).toHaveLength(1);
+    warn.mockRestore();
+});
+
 it('关键词混排聊天和语音，译文、朗读文本、来源也可搜索，播放前不读取音频', async () => {
     await render();
     await search();

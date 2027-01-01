@@ -53,7 +53,7 @@ import { emptyThemeAsset, isMediaAsset, isTextAsset, mayBeTextAsset, readThemeSe
 import { applyImagePatches, applyLocalImagePatches, createPatchReport, imagePatch, logPatchReport, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
 import { finishTextTables, keepsLocalMedia, settingStaysOnTextRestore, settingsWithLocalMedia, TextTableRestore, withLocalMedia } from './backupTextRestore';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
-import { spaceDisplayName, listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
+import { spaceDisplayName, listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, DEFAULT_SPACE_ID, keepDefaultMcpChats, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
 import { flushLocalDocuments, localDocumentsReady, prepareLocalDocumentsForSpaces } from './localDocuments';
 import { collectLocalDocuments, documentEntries, filterBackupMirror, isChatDraft, isPortableDocument, mergeDiaryDrafts, musicCoverPatches, partitionCreatorDrafts, PENDING_DIARIES } from './localDocumentBackup';
@@ -1658,6 +1658,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         if (clearsSettings) for (const key of storageKeys(rawSpaceStorage)) if (restorable(key) && !Object.hasOwn(settings, key) && !(keepsMedia && settingStaysOnTextRestore(rawSpaceStorage.getItem(key)))) settings[key] = null;
         // 换成备份里的作者时，备份没带的默认署名和本机的登录会话一起清掉
         if (replacesLocalBeautyAuthor(...authors)) settings = { ...Object.fromEntries(BEAUTY_AUTHOR_KEYS.map(key => [key, null])), ...settings };
+        // 服务器清单各用户共用。包里没有默认用户时，包带来的新服务器不能变成默认用户的全部聊天可用
+        const servers = settings['aetheros.mcp.servers'];
+        if (typeof servers === 'string' && !prepared.some(({ space }) => space.id === DEFAULT_SPACE_ID)) keepDefaultMcpChats(rawSpaceStorage, servers);
         writeRestoredSettings(settings, rawSpaceStorage);
     }
     if (userLocation && rawSpaceStorage) {

@@ -537,10 +537,14 @@ const StatusMessage: React.FC<{ msg: string | null | undefined }> = ({ msg }) =>
     );
 };
 
+/** 一次迁移要做的部分：哪些时段或批次（不写是全部），以及上次停止时还没整合的事件盒 */
+interface MigrationWork { batches?: string[]; boxIds: string[] }
+
 const migrationLabel = ({ phase, current, total, currentMonth }: MigrationProgress): string => ({
     grouping: '正在按月分组',
     extracting: `正在提取 ${currentMonth ?? ''}，第 ${current} / ${total} 个时段`,
     vectorizing: `正在向量化 ${currentMonth ?? ''}，第 ${current} / ${total} 个时段`,
+    compressing: '正在整合事件盒',
     linking: '正在建立记忆关联',
     done: '正在收尾',
 })[phase];
@@ -814,7 +818,7 @@ export default function MemoryPalaceApp() {
     const retryRange = () => void runRangeSummary(recallRunInput(memoryRunKey.chatRange(char?.id || '')));
     // 停止后还要把已迁移的记忆建好关联才算收尾，这期间不能开新一轮，否则旧的会把过时的剩余批次写回来
     const migrationWrapping = !migrateRun.running && !!recallRunInput(`${memoryRunKey.migrate(char?.id || '')}:active`);
-    const migrationRest = recallRunInput<string[]>(`${memoryRunKey.migrate(char?.id || '')}:rest`);
+    const migrationRest = recallRunInput<MigrationWork>(`${memoryRunKey.migrate(char?.id || '')}:rest`);
     const renderRun = (run: Generation, key: string, onRetry: () => void, className = 'mb-2') => {
         const text = recallRunInput<string>(`${key}:note`);
         const tone = text?.startsWith('[ok]') ? '#16a34a' : text?.startsWith('[err]') ? '#dc2626' : text?.startsWith('[warn]') ? '#d97706' : '#6b7280';
@@ -2241,8 +2245,8 @@ export default function MemoryPalaceApp() {
         }
     };
 
-    /** retry：只补上次失败的那几批 */
-    const handleMigrate = async (retry?: string[]) => {
+    /** retry：只做上次失败或停止时没做完的部分 */
+    const handleMigrate = async (retry?: MigrationWork) => {
         if (!char || migrateRun.running || migrationWrapping) return;
         const key = memoryRunKey.migrate(char.id);
         trackEvent('迁移旧记忆到记忆宫殿');
@@ -2265,10 +2269,9 @@ export default function MemoryPalaceApp() {
         }
 
         setNote(key, null);
-        rememberRunInput(`${key}:rest`, undefined);
-        // 存的是分块 key（如 "2026-03 上旬"），重试时是其中失败的那几批
-        const selection = retry ?? (selectedMonths.size > 0 ? Array.from(selectedMonths) : undefined);
-        rememberRunInput(key, selection);
+        // 存的是分块 key（如 "2026-03 上旬"），重试时是其中失败的那几批。改选时段重新开始，上次没整合的事件盒一并带上
+        const work: MigrationWork = retry ?? { batches: selectedMonths.size > 0 ? Array.from(selectedMonths) : undefined, boxIds: migrationRest?.boxIds ?? [] };
+        rememberRunInput(key, work);
         rememberRunInput(`${key}:active`, true);
         await migrateRun.run('正在准备迁移', async gen => {
             try {
@@ -2281,31 +2284,31 @@ export default function MemoryPalaceApp() {
                 { ...emb, signal: gen.signal },
                 p => gen.progress(migrationLabel(p)),
                 charContext,
-                selection,
+                work.batches,
                 userProfile?.name,
                 remoteVectorConfig,
+                work.boxIds,
             );
-            const { failures, remaining } = result;
-            const migrated = `${result.migrated} 条记忆，${result.skipped} 条去重跳过`;
-            if (gen.signal.aborted) {
-                rememberRunInput(`${key}:rest`, [...failures.map(item => item.label), ...remaining]);
-                setNote(key, result.batches > failures.length + 1 || result.migrated ? `[ok]停止前新增 ${migrated}` : null);
+            const { failures, batches } = result;
+            const rest = { batches: [...failures.map(item => item.label), ...result.remaining], boxIds: result.unfinishedBoxIds } satisfies MigrationWork;
+            // 停止、失败、盒子没整合完，都从这里留下「继续」
+            const unfinished = rest.batches.length > 0 || rest.boxIds.length > 0;
+            rememberRunInput(`${key}:rest`, unfinished ? rest : undefined);
+            rememberRunInput(key, unfinished ? rest : undefined);
+            const added = `新增 ${result.migrated} 条记忆，${result.skipped} 条去重跳过`;
+            if (!unfinished) {
+                setNote(key, batches ? `[ok]迁移完成：${added}` : work.boxIds.length ? '[ok]事件盒整合已完成' : '[warn]所选时段已没有旧记忆，请重新选择');
                 return;
             }
-            if (result.batches === 0) {
-                setNote(key, '[warn]所选时段已没有旧记忆，请重新选择');
-                rememberRunInput(key, undefined);
+            const done = result.migrated || result.skipped ? `已完成的部分${added}` : '';
+            if (gen.signal.aborted || !failures.length) {
+                // 自己停的，下面「继续」那一栏已写明剩什么；没停却没整合完的要说一声
+                setNote(key, gen.signal.aborted ? done && `[ok]${done}` : `[warn]${done && `${done}。`}${rest.boxIds.length} 个事件盒尚未整合，可稍后继续`);
                 return;
             }
-            if (failures.length === 0) {
-                setNote(key, `[ok]迁移完成：新增 ${migrated}`);
-                rememberRunInput(key, undefined);
-                return;
-            }
-            if (failures.length < result.batches) setNote(key, `[ok]已完成的部分新增 ${migrated}`);
-            rememberRunInput(key, failures.map(item => item.label));
+            setNote(key, done && `[ok]${done}`);
             throw partialFailure({
-                done: result.batches - failures.length, failed: failures.length, unit: '批',
+                done: batches - failures.length, failed: failures.length, unit: '批',
                 error: failures[0].cause, which: failures.map(item => item.label),
             });
             } finally {
@@ -4772,7 +4775,7 @@ export default function MemoryPalaceApp() {
                     {migrationWrapping && <div role="status" className="mb-2 text-[13px] text-slate-600">已停止，正在收尾</div>}
                     {!migrateRun.running && !migrationWrapping && !migrateRun.failure && migrationRest && (
                         <div className="mb-2 flex items-center gap-2 rounded-2xl bg-white/70 py-1.5 pl-3 pr-1.5">
-                            <p className="min-w-0 flex-1 text-[13px] leading-5 text-slate-600">上次停止时还有 {migrationRest.length} 批未迁移</p>
+                            <p className="min-w-0 flex-1 text-[13px] leading-5 text-slate-600">{migrationRest.batches?.length ? `上次停止时还有 ${migrationRest.batches.length} 批未迁移` : '所选时段已迁移，事件盒整合尚未完成'}</p>
                             <button onClick={() => void handleMigrate(migrationRest)} className="min-h-[40px] shrink-0 rounded-xl bg-white px-3.5 text-[13px] font-bold text-slate-700 ring-1 ring-slate-200 active:scale-95 transition-transform">继续</button>
                         </div>
                     )}

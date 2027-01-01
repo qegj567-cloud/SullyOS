@@ -72,6 +72,7 @@ import {
     saveGroupConversationContentFavorite,
     saveMessageContentFavorite,
 } from '../utils/contentFavorites';
+import { favoriteFailureText } from '../utils/favoritesIndex';
 import { DEFAULT_MEMBER_TIMELINE_CAP } from '../utils/groupChat/timeline';
 import { buildGroupShortcutPrompt } from '../utils/groupChat/appShortcuts';
 import { loadCustomAppChatPrompt } from '../utils/customApps/shortcuts';
@@ -482,7 +483,7 @@ const GroupChat: React.FC = () => {
 
     // 收藏状态：长按菜单里显示收藏 / 取消收藏
     useEffect(() => {
-        const refresh = () => { listContentFavorites().then(items => setFavoriteIds(new Set(items.map(item => item.id)))).catch(() => undefined); };
+        const refresh = () => { listContentFavorites().then(items => setFavoriteIds(new Set(items.map(item => item.id)))).catch(error => console.warn('[GroupChat] 收藏状态未刷新', error)); };
         refresh();
         window.addEventListener(CONTENT_FAVORITES_CHANGED_EVENT, refresh);
         return () => window.removeEventListener(CONTENT_FAVORITES_CHANGED_EVENT, refresh);
@@ -732,6 +733,7 @@ const GroupChat: React.FC = () => {
             addToast(`已将 ${selected.length} 条消息合并收藏`, 'success');
             exitSelection();
         } catch (error) {
+            console.warn('[GroupChat] favorite conversation failed', error);
             addToast(error instanceof Error ? error.message : '收藏失败，请重试', 'error');
         } finally {
             savingGroupFavorite.current = false;
@@ -755,7 +757,7 @@ const GroupChat: React.FC = () => {
             trackEvent(msg.type === 'image' ? '收藏聊天图片' : '收藏聊天消息');
         } catch (error) {
             console.warn('[GroupChat] favorite content failed', error);
-            addToast('收藏失败，请稍后重试', 'error');
+            addToast(favoriteFailureText(error, favoriteIds.has(favoriteId) ? '取消收藏' : '收藏'), 'error');
         }
     };
 

@@ -157,7 +157,7 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 
 用户能做的删除：作者可以删自己寄出的信，连同信上的回复、抽取记录、投票一起删（`POST /release`，`index.ts:431-443`、`:157-164`）。自己写的回信、投的票、写的诗句，用户自己删不了；删诗只有管理员能做（`:493-516`）。
 
-认领旧诗句：`/poem/recover-ownership`（`worker/bifang/src/recoverOwnership.ts:55-59`）由彼方服务端拿着用户提交的设备 id 去请求旧后端 `noir2.cc.cd/po/poem/feed?device=…&mine=1`。按 `docs/bifang-migration.md:3`、`:22`，旧后端的原账号已失去访问权限，上面的旧信件和带设备 id 的旧诗句原样留着，无法删除。
+认领旧诗句：用户在信号坠落处的纪念馆点「认领旧诗句」时才发一次（`utils/vrWorld/signalRecovery.ts`），没点过不发，也不自动重试。`/poem/recover-ownership`（`worker/bifang/src/recoverOwnership.ts:55-59`）由彼方服务端拿着用户提交的设备 id 去请求旧后端 `noir2.cc.cd/po/poem/feed?device=…&mine=1`。按 `docs/bifang-migration.md:3`、`:22`，旧后端的原账号已失去访问权限，上面的旧信件和带设备 id 的旧诗句原样留着，无法删除。
 
 ### 主动消息中转 `amsg-relay.friedsully.com`
 
@@ -444,7 +444,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 | MiniMax 合成（官方网页版和原生包都直连） | 用户配置语音后 | 文本、Key | `utils/minimaxEndpoint.ts:145-197` |
 | 浏览器或系统语音识别 | 通话里选免费识别 | 音频交给浏览器或系统处理 | `utils/speechToText.ts:691-715` |
 | BigDataCloud | 开启真实定位，选免费档 | 设备坐标（URL 参数）；`credentials: 'omit'`，不带 Referer | `utils/userLocation.ts:85-89` |
-| 高德 | 开启真实定位，选高德 | 用户的高德 Key、GCJ02 坐标（URL 参数） | `utils/amapUserLocation.ts:32-47` |
+| 高德 | 开启真实定位，选高德 | 用户的高德 Key、GCJ02 坐标（URL 参数） | `utils/amapUserLocation.ts:28-52` |
 | Geoapify | 开启真实定位，选 Geoapify | 用户的 Key、坐标（URL 参数） | `utils/geoapifyUserLocation.ts:16-29` |
 | wttr.in、Open-Meteo、OpenWeatherMap | 开启天气后聊天取天气；桌面放了天气组件时，组件挂载或回到前台、缓存满 30 分钟才再取一次（失败后也隔 30 分钟，多个组件只发一个请求） | 用户手填的城市名；OpenWeatherMap 的 Key 在 URL 参数里。不带设备坐标，直连、不经过 Worker 或代理 | `utils/realtimeWorldCore.ts:132`、`:152`、`:185`、`:226`（当前天气），`:340`、`:382`、`:421`（桌面组件的预报），频率控制在 `components/launcher/widgetData/online.ts` |
 | `news.orz.ai`、Hacker News | 开启新闻 | 平台名 | `utils/realtimeWorldCore.ts:619`、`:649` |

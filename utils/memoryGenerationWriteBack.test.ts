@@ -67,6 +67,8 @@ import MemoryPalaceApp from '../apps/MemoryPalaceApp';
 import { DB } from './db';
 import { characterLaunch } from './characterLaunch';
 import { safeFetchJson } from './safeApi';
+import * as compression from './memoryPalace/eventBoxCompression';
+import { EventBoxDB } from './memoryPalace/db';
 import { extractExternalMemoryText } from './memoryPalace/externalMemory';
 import { dismissGeneration, getGenerationState, stopGeneration } from './generationRuns';
 import { memoryRunKey, recallRunInput, rememberRunInput } from './memoryRuns';
@@ -328,12 +330,8 @@ describe('神经链接：记忆页的几种生成', () => {
 });
 
 describe('记忆宫殿：导入外部原始记忆', () => {
-    it('把同一批记忆并进最新的神经链接档案', async () => {
-        store.characters = [{ ...structuredClone(base), memoryPalaceEnabled: true, personalityStyle: 'narrative' }];
-        vi.stubGlobal('fetch', vi.fn(async (_url: string, init: any) => {
-            const input = JSON.parse(init.body).input as string[];
-            return new Response(JSON.stringify({ data: input.map((_, index) => ({ index, embedding: [1, index, 0, 0] })) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-        }));
+    /** 打开小梨的宫殿设置页，返回等到元素出现再点的函数 */
+    const openPalaceSettings = async () => {
         await mount(React.createElement(MemoryPalaceApp));
         const click = (find: () => HTMLElement | undefined | null) => act(async () => {
             await vi.waitFor(() => expect(find()).toBeTruthy());
@@ -341,6 +339,15 @@ describe('记忆宫殿：导入外部原始记忆', () => {
         });
         await click(() => [...host.querySelectorAll<HTMLElement>('div')].reverse().find(item => item.textContent?.trim() === '小梨'));
         await click(() => [...host.querySelectorAll<HTMLElement>('div')].find(item => item.style.position === 'absolute' && item.style.width === '32px' && item.querySelector('svg')));
+        return click;
+    };
+    it('把同一批记忆并进最新的神经链接档案', async () => {
+        store.characters = [{ ...structuredClone(base), memoryPalaceEnabled: true, personalityStyle: 'narrative' }];
+        vi.stubGlobal('fetch', vi.fn(async (_url: string, init: any) => {
+            const input = JSON.parse(init.body).input as string[];
+            return new Response(JSON.stringify({ data: input.map((_, index) => ({ index, embedding: [1, index, 0, 0] })) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }));
+        const click = await openPalaceSettings();
         const input = host.querySelector<HTMLTextAreaElement>('textarea[placeholder^="粘贴从其它应用"]')!;
         await act(async () => {
             Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '一段旧记忆');
@@ -363,6 +370,51 @@ describe('记忆宫殿：导入外部原始记忆', () => {
         expect(host.textContent).toContain('已导入至【小梨】');
         expectMeanwhileKept();
         expect(latest().memories.map(item => item.summary).join()).toContain('导入的记忆');
+    });
+
+    it('迁移旧记忆停在收尾：不显示「还有 0 批」，点「继续」只整合剩下的事件盒，不重新提取', async () => {
+        store.characters = [{ ...structuredClone(base), memoryPalaceEnabled: true, personalityStyle: 'narrative' }];
+        rememberRunInput(`${memoryRunKey.migrate('char')}:rest`, { batches: [], boxIds: ['box-left'] });
+        const compress = vi.spyOn(compression, 'maybeCompressEventBoxes').mockResolvedValue({ compressed: 1, skipped: 0 });
+        const click = await openPalaceSettings();
+        expect(host.textContent).toContain('事件盒整合尚未完成');
+        expect(host.textContent).not.toContain('还有 0 批');
+        await click(() => button('继续'));
+        await act(async () => { await vi.waitFor(() => {
+            expect(compress).toHaveBeenCalledTimes(1);
+            expect(getGenerationState(memoryRunKey.migrate('char')).status).not.toBe('running');
+        }); });
+        expect([...compress.mock.calls[0][0]]).toEqual(['box-left']);
+        expect(safeFetchJson).not.toHaveBeenCalled();
+        expect(host.textContent).toContain('事件盒整合已完成');
+        expect(() => button('继续')).toThrow();
+    });
+
+    it('第一次跑完就有盒子没整合：不报迁移完成，留下「继续」，改选时段重新开始也带上', async () => {
+        store.characters = [{ ...structuredClone(base), memoryPalaceEnabled: true, personalityStyle: 'narrative' }];
+        const key = memoryRunKey.migrate('char');
+        for (const part of ['', ':rest', ':note']) rememberRunInput(key + part, undefined);
+        vi.mocked(safeFetchJson).mockResolvedValue({ choices: [{ message: { content: '[]' }, finish_reason: 'stop' }] });
+        const box = { id: 'box-failed', charId: 'char', name: '海边', tags: [], summaryNodeId: null, liveMemoryIds: ['1', '2', '3', '4'],
+            archivedMemoryIds: [], compressionCount: 0, createdAt: 1, updatedAt: 1, lastCompressedAt: null };
+        await EventBoxDB.save(box);
+        rememberRunInput(`${key}:rest`, { batches: [], boxIds: [box.id] });
+        vi.stubGlobal('fetch', vi.fn(async (_url: string, init: any) => Response.json({ data: (JSON.parse(init.body).input as string[]).map((_, index) => ({ index, embedding: [1, index, 0, 0] })) })));
+        const compress = vi.spyOn(compression, 'maybeCompressEventBoxes').mockResolvedValue({ compressed: 0, skipped: 1 });
+        const click = await openPalaceSettings();
+        await click(() => button('开始迁移（全部）'));
+        await act(async () => { await vi.waitFor(() => {
+            expect(compress).toHaveBeenCalledTimes(1);
+            expect(getGenerationState(key).status).not.toBe('running');
+        }); });
+        expect([...compress.mock.calls[0][0]]).toEqual([box.id]);
+        expect(safeFetchJson).toHaveBeenCalled();
+        expect(host.textContent).not.toContain('迁移完成');
+        expect(host.textContent).toContain('1 个事件盒尚未整合');
+        expect(button('继续')).toBeTruthy();
+        expect(recallRunInput(`${key}:rest`)).toEqual({ batches: [], boxIds: [box.id] });
+        rememberRunInput(`${key}:rest`, undefined);
+        await EventBoxDB.delete(box.id);
     });
 
     it('历史同步停在半路时，角色卡片上有「继续」；同步完就收起', async () => {

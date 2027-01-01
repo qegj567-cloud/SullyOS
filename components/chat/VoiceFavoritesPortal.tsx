@@ -24,6 +24,7 @@ import {
     type ChatContentFavorite,
     type ResolvedContentFavorite,
 } from '../../utils/contentFavorites';
+import { favoriteFailureText } from '../../utils/favoritesIndex';
 import {
     VOICE_FAVORITES_CHANGED_EVENT,
     getVoiceFavoriteBlob,
@@ -127,9 +128,10 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     const [owner, setOwner] = useState('');
     const [page, setPage] = useState(0);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [resolving, setResolving] = useState(false);
     const [playingId, setPlayingId] = useState<string | null>(null);
-    const [audioError, setAudioError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
     const [exportingVoice, setExportingVoice] = useState<string | null>(null);
     const exportInFlight = useRef(false);
     const { show, viewer } = useImageViewer();
@@ -144,6 +146,10 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             ]);
             setContentItems(content);
             setVoiceItems(voices);
+            setLoadFailed(false);
+        } catch (error) {
+            console.warn('[favorites] 收藏列表未读取', error);
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -198,7 +204,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
 
     useEffect(() => {
         setPage(0);
-        setAudioError(null);
+        setActionError(null);
     }, [activeTab, voiceFilter, owner]);
 
     useEffect(() => {
@@ -239,7 +245,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     useEffect(() => { if (hidden) stopPlayback(); }, [hidden, stopPlayback]);
 
     const playVoice = async (item: VoiceFavorite) => {
-        setAudioError(null);
+        setActionError(null);
         if (playingId === item.id) {
             stopPlayback();
             return;
@@ -247,7 +253,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         stopPlayback();
         const blob = await getVoiceFavoriteBlob(item.id);
         if (!blob) {
-            setAudioError('该收藏的音频文件缺失，请返回来源重新收藏。');
+            setActionError('该收藏的音频文件缺失，请返回来源重新收藏。');
             return;
         }
         const url = URL.createObjectURL(blob);
@@ -258,14 +264,14 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         audio.onended = stopPlayback;
         audio.onerror = () => {
             stopPlayback();
-            setAudioError('音频暂时无法播放。');
+            setActionError('音频暂时无法播放。');
         };
         try {
             await audio.play();
             setPlayingId(item.id);
         } catch {
             stopPlayback();
-            setAudioError('播放被阻止，请再次点击。');
+            setActionError('播放被阻止，请再次点击。');
         }
     };
 
@@ -275,16 +281,28 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         confirmText: '取消收藏',
     });
 
+    const unfavorite = async (remove: () => Promise<boolean>) => {
+        setActionError(null);
+        try {
+            await remove();
+            return true;
+        } catch (error) {
+            console.warn('[favorites] 取消收藏失败', error);
+            setActionError(favoriteFailureText(error, '取消收藏') + '。');
+            return false;
+        }
+    };
+
     const removeVoice = async (item: VoiceFavorite) => {
         if (!(await confirmUnfavorite())) return;
         if (playingId === item.id) stopPlayback();
-        await removeVoiceFavoriteById(item.id);
+        if (!(await unfavorite(() => removeVoiceFavoriteById(item.id)))) return;
         setVoiceItems(previous => previous.filter(candidate => candidate.id !== item.id));
     };
 
     const removeContent = async (item: ContentFavorite) => {
         if (!(await confirmUnfavorite())) return;
-        await removeContentFavoriteById(item.id);
+        if (!(await unfavorite(() => removeContentFavoriteById(item.id)))) return;
         setContentItems(previous => previous.filter(candidate => candidate.id !== item.id));
         setResolvedItems(previous => {
             const next = { ...previous };
@@ -368,7 +386,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         if (exportInFlight.current) return;
         exportInFlight.current = true;
         setExportingVoice(item.id);
-        setAudioError(null);
+        setActionError(null);
         try {
             const blob = await getVoiceFavoriteBlob(item.id);
             if (!blob?.size) throw new Error('该收藏的音频文件缺失，请返回来源重新收藏。');
@@ -379,7 +397,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             const result = await shareOrDownloadBlob({ blob, fileName: `${name}_收藏语音_${item.sourceTimestamp}.${ext}`,
                 nativeChunked: true, preferDownloadOnWeb: true });
             if (result !== 'cancelled') trackEvent('下载收藏音频');
-        } catch (cause) { setAudioError(cause instanceof Error ? cause.message : '音频保存失败，请重试。'); }
+        } catch (cause) { setActionError(cause instanceof Error ? cause.message : '音频保存失败，请重试。'); }
         finally { exportInFlight.current = false; setExportingVoice(null); }
     };
 
@@ -545,6 +563,13 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                 <main className="favorites-list flex-1 min-h-0 overflow-x-hidden overflow-y-auto">
                     {loading ? (
                         <div className="h-full grid place-items-center text-sm text-slate-600">正在整理收藏…</div>
+                    ) : loadFailed ? (
+                        <div className="h-full min-h-64 grid place-items-center text-center px-8">
+                            <div>
+                                <p className="text-sm font-bold text-slate-700">无法读取收藏</p>
+                                <button type="button" onClick={() => { setLoading(true); void refresh(); }} className="mt-4 h-10 rounded-full bg-slate-800 px-5 text-xs font-bold text-white">重试</button>
+                            </div>
+                        </div>
                     ) : visibleItems.length === 0 ? (
                         <div className="h-full min-h-64 grid place-items-center text-center px-8">
                             <div>
@@ -559,7 +584,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     {resolving && activeTab !== 'voice' && <div className="py-2 text-center text-xs text-slate-600">正在核对原始内容…</div>}
                 </main>
 
-                {audioError && <div className="shrink-0 py-2 text-center text-xs text-rose-700">{audioError}</div>}
+                {actionError && <div className="shrink-0 py-2 text-center text-xs text-rose-700">{actionError}</div>}
                 <footer className="shrink-0 min-h-[62px] pb-[max(12px,env(safe-area-inset-bottom))] pt-2 border-t border-slate-900/10 flex items-center justify-between">
                     <button type="button" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))} className="w-10 h-10 grid place-items-center rounded-full text-slate-600 disabled:opacity-20 active:bg-black/5" aria-label="上一页"><CaretLeft size={18} weight="bold" /></button>
                     <span className="text-[11px] tabular-nums text-slate-600">第 {page + 1} / {pageCount} 页 · {searchActive ? `共 ${activeItems.length} 条` : `每页 ${PAGE_SIZE} 条`}</span>

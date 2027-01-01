@@ -14,7 +14,7 @@ Geoapify 同样先检查设备定位与隐藏地点；命中隐私圈或边界�
 
 响应仅选国家、省市、区镇、街道、门牌及地点名称文字；不使用 `formatted` 兜底，不读取经纬度、邮编、Plus Code、电话、place_id 或完整原始数据。实际查到的 Geoapify 地址在位置提示词中标明来源，预览同一信息框显示 Geoapify 与 OpenStreetMap 链接；隐藏地点别名不标成地图查询结果。`geoapifyKey` 与隐私配置同存 `os_user_location_privacy_v1`，随个人备份迁移，不进角色卡、Worker 状态或 localStorage 镜像。
 
-`isUserLocationLookupUrl` 对 Geoapify 固定接口直接透传原 fetch，避免坐标及 Key 进入 API 抓取、请求比较缓存和失败诊断。短缓存仍只在内存保留所选时长（默认十分钟），复用前必须重新取定位并检查隐藏地点。没有新增定位埋点、后台轮询或轨迹。
+`isUserLocationLookupUrl` 对 Geoapify 固定接口（以及 BigDataCloud、高德）直接透传原 fetch，避免坐标及 Key 进入 API 抓取、请求比较缓存和失败诊断。短缓存仍只在内存保留所选时长（默认十分钟），复用前必须重新取定位并检查隐藏地点。没有新增定位埋点、后台轮询或轨迹。
 
 验证：`geoapifyUserLocation.test.ts` 检查直连接口与响应过滤；`userLocation.test.ts` 覆盖海外地址、圈内及边界零请求、服务切换、新增隐私圈时取消旧响应、失败不回退；`userLocationSettings.test.ts` 检查 Key 自动选用、遮罩和预览来源。`test/fixtures/user-location.html` 的 5192 端口模拟 Geoapify 与旧服务，不发送真实坐标或真实 Key。实际服务连通性和地区覆盖仍须用用户自有 Key 在目标设备复测。
 
@@ -59,7 +59,7 @@ BigDataCloud 会收到区域外坐标及请求 IP，并将它们用于改进其 
 
 Umami 只在 `当前功能启用` 冷启动快照中报告「真实定位」开关（开／关／读取失败），不收位置、隐藏地点、半径或 Key，不在定位或保存时逐次打点。本地开发照常不发送统计。
 
-地点查询 URL 含坐标，OSContext 的 fetch 拦截器对 BigDataCloud 和 Geoapify 这两个固定地址直接透传原 fetch，避免落入 API 完整抓取、请求比较缓存及网络失败诊断。高德的查询地址不在透传名单里，会照常经过拦截器：完整 URL（含 Key 和 GCJ02 坐标）作为请求比较缓存的键留在内存里；网络失败时写一条本机失败日志，日志里的地址按通用规则打码，Key 被遮掉，`location` 坐标参数保留。这些都只在本机，不会自动上传。此功能不把服务商原始错误写入日志，界面与提示词只显示不带坐标的失败说明。浏览器自身开发者工具仍能查看本机发起的网络请求。
+地点查询 URL 含坐标，高德和 Geoapify 的还带用户的 Key。OSContext 的 fetch 拦截器对 BigDataCloud、Geoapify、高德这三个固定地址直接透传原 fetch，避免落入 API 完整抓取、请求比较缓存及网络失败诊断；名单是 `utils/userLocationPrivacy.ts` 的 `LOCATION_LOOKUP_ENDPOINTS`，接入新的地图服务时加在那里。此功能不把服务商原始错误写入日志，查询失败时只用 `console.warn` 记固定的失败说明；界面与提示词同样只显示不带坐标的失败说明。浏览器自身开发者工具仍能查看本机发起的网络请求。
 
 查询期间关闭开关、修改隐私区域或切后台会丢弃结果；已有地点请求可被中止，但已发出的网络数据无法撤回。新增隐私圈保护下一次查询。隐私配置损坏或不可读取时不定位、不查询。权限拒绝、精度不足或网络／CORS 失败时只标记位置未知，不复用旧位置，也不回退代理。
 

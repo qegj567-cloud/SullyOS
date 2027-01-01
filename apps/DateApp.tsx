@@ -1065,13 +1065,14 @@ const DateApp: React.FC = () => {
         }
     });
 
-    const exportHistoryGroups = async (groups: DateHistoryGroup[], scope: string) => {
-        if (!char || groups.length === 0 || historyBusy) return;
+    const exportHistoryGroup = async (group: DateHistoryGroup) => {
+        if (!char || historyBusy) return;
+        const scope = historyView === 'encounter' ? '本次' : '当天';
         setHistoryBusy(true);
         try {
             const result = await shareOrDownloadFile({
-                content: formatDateHistoryExport(char.name, groups, historyView),
-                fileName: makeDateHistoryFileName(char.name, scope),
+                content: formatDateHistoryExport(char.name, [group], historyView),
+                fileName: makeDateHistoryFileName(char.name, `${scope}_${group.dateKey}`),
                 mimeType: 'text/plain;charset=utf-8',
                 shareTitle: `${char.name}的见面记录`,
             });
@@ -1327,7 +1328,7 @@ const DateApp: React.FC = () => {
                                 <button
                                     onClick={(event) => {
                                         event.stopPropagation();
-                                        exportHistoryGroups([group], `${historyView === 'encounter' ? '本次' : '当天'}_${group.dateKey}`);
+                                        void exportHistoryGroup(group);
                                     }}
                                     disabled={historyBusy}
                                     className="shrink-0 text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full disabled:opacity-40"

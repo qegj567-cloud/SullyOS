@@ -18,6 +18,7 @@ vi.mock('./db', async importOriginal => {
     return { ...actual, DB: { ...actual.DB, syncPhoneEvidenceToChat: mocks.sync } };
 });
 import CheckPhone from '../apps/CheckPhone';
+import { trackEvent } from './analytics';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -59,4 +60,18 @@ it('同步期间防连点，已有卡片给出提示，失败后仍可再试', a
     mocks.sync.mockResolvedValueOnce({ inserted: false, messageId: 99 });
     await act(async () => sync.click());
     expect(mocks.toast).toHaveBeenLastCalledWith('私聊中已有此记录，无需重复同步', 'info');
+});
+
+it.each([['order', 'taobao', 'order'], ['app-1767225600000', 'app-1767225600000', 'custom']])('同步 %s 记录时，统计只带固定的应用类型', async (type, page, reported) => {
+    mocks.characters = [{ ...mocks.characters[0], phoneState: {
+        records: [{ id: 'r', type, title: '一条记录', detail: '内容', timestamp: 100, systemMessageId: 99 }],
+        customApps: [{ id: 'app-1767225600000', name: '秘密日记', icon: 'x', color: '#8b9cff', prompt: '日记' }],
+    } }];
+    await act(async () => root.render(React.createElement(CheckPhone)));
+    await act(async () => mocks.shortcut({ characterId: 'c', entryId: page }));
+    const record = host.querySelector('[aria-label="查看一条记录详情，长按可同步到私聊"]')!;
+    await act(async () => record.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    await act(async () => button('检查并补同步到私聊').click());
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === '事后同步查手机记录到私聊'))
+        .toEqual([['事后同步查手机记录到私聊', { kind: reported }]]);
 });

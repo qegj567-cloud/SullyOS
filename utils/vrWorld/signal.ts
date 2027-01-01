@@ -4,7 +4,6 @@
 
 import { SignalBooklet, SignalPoem } from '../../types';
 import { getPostOfficeBase, getDeviceId } from './postOffice';
-import { recoverSignalOwnership } from './signalRecovery';
 import { formatUnknownError } from '../errorSelfCheck';
 import { summarizeHtmlErrorBody } from '../networkFailureDiagnosis';
 import { packageHas } from '../iosPackage';
@@ -65,13 +64,11 @@ export const Signal = {
 
     /** 读册子与未封卷的诗，句子按本机身份标出 mine。 */
     async current(): Promise<SignalState> {
-        void recoverSignalOwnership();
         return await call<SignalState>('/poem/current', { query: { device: getDeviceId() } });
     },
 
     /** 翻阅诗集：已封存的诗（含全文），最近优先。带 device → 句子回 mine 标记。 */
     async feed(limit = 30): Promise<SignalPoem[]> {
-        void recoverSignalOwnership();
         const r = await call<{ poems: SignalPoem[] }>('/poem/feed', {
             query: { limit: String(limit), device: getDeviceId() },
         });

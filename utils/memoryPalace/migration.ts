@@ -9,9 +9,9 @@
 
 import { isStillBusy } from '../requestFailure';
 import type { MemoryFragment } from '../../types';
-import type { MemoryNode, MemoryRoom, EmbeddingConfig } from './types';
+import { EVENT_BOX_COMPRESSION_THRESHOLD, type MemoryNode, type MemoryRoom, type EmbeddingConfig } from './types';
 import type { LightLLMConfig } from './pipeline';
-import { MemoryNodeDB } from './db';
+import { EventBoxDB, MemoryNodeDB } from './db';
 import { vectorizeAndStore } from './vectorStore';
 import { buildLinks } from './links';
 import { runConsolidation } from './consolidation';
@@ -245,7 +245,7 @@ date 字段填记忆对应的大概日期。`;
 // ─── 主迁移函数 ─────────────────────────────────────
 
 export interface MigrationProgress {
-    phase: 'grouping' | 'extracting' | 'vectorizing' | 'linking' | 'done';
+    phase: 'grouping' | 'extracting' | 'vectorizing' | 'compressing' | 'linking' | 'done';
     current: number;
     total: number;
     currentMonth?: string;
@@ -323,10 +323,13 @@ export async function migrateOldMemories(
     embeddingConfig: EmbeddingConfig,
     onProgress?: (p: MigrationProgress) => void,
     charContext?: string,
+    /** 只处理这些时段或批次；不传是全部，空数组是一批都不跑（只补 pendingBoxIds 的收尾） */
     selectedMonths?: string[],
     userName?: string,
     /** 可选：传入则迁移尾部的 consolidation room 变更会同步到 Supabase */
     remoteConfig?: import('./types').RemoteVectorConfig,
+    /** 上次停止时还没压缩的事件盒（unfinishedBoxIds），这次收尾时一并压缩 */
+    pendingBoxIds: readonly string[] = [],
     ): Promise<{
         migrated: number;
         skipped: number;
@@ -337,9 +340,11 @@ export async function migrateOldMemories(
         failures: { label: string; reason: string; cause: unknown }[];
         /** 停止时还没迁移的批次，可作为 selectedMonths 传回来接着跑 */
         remaining: string[];
+        /** 碰到过、但收尾时还没压缩的事件盒（停止、压缩失败、排在云端那份后面、读不出来），传回 pendingBoxIds 接着做，不用重跑已完成的批次 */
+        unfinishedBoxIds: string[];
     }> {
 
-    if (memories.length === 0) return { migrated: 0, skipped: 0, months: 0, batches: 0, failures: [], remaining: [] };
+    if (memories.length === 0) return { migrated: 0, skipped: 0, months: 0, batches: 0, failures: [], remaining: [], unfinishedBoxIds: [] };
 
     // 1. 按月分组
     onProgress?.({ phase: 'grouping', current: 0, total: memories.length });
@@ -356,7 +361,7 @@ export async function migrateOldMemories(
 
     // 如果指定了分块，只处理选中的分块
     let filteredChunks = chunks;
-    if (selectedMonths && selectedMonths.length > 0) {
+    if (selectedMonths) {
         const selected = new Set(selectedMonths);
         filteredChunks = chunks.filter(c => selected.has(c.key) || selectedMonths.some(label => label.startsWith(`${c.key} (`)));
         console.log(`🏰 [Migration] 已选分块: [${selectedMonths.join(', ')}]，共 ${filteredChunks.length} 个分块`);
@@ -368,7 +373,7 @@ export async function migrateOldMemories(
     console.log(`🏰 [Migration] 待处理 ${total} 个分块（每月拆上旬/中旬/下旬）`);
 
     // 累计：所有分块产生的 EventBox 触达 ID（最后统一压缩）
-    const allTouchedBoxIds = new Set<string>();
+    const allTouchedBoxIds = new Set<string>(pendingBoxIds);
     let migrated = 0;
     let skipped = 0;
     let batches = 0;
@@ -400,7 +405,7 @@ export async function migrateOldMemories(
         for (let sbIdx = 0; sbIdx < subBatches.length; sbIdx++) {
             const { logs: dailyLogs, label: currentLabel } = subBatches[sbIdx];
             // 选的可以是整个时段，也可以是其中一批（重试失败批次）
-            if (selectedMonths?.length && !wholeChunk && !picked.includes(currentLabel)) continue;
+            if (selectedMonths && !wholeChunk && !picked.includes(currentLabel)) continue;
             if (signal?.aborted) { remaining.push(currentLabel); continue; }
             if (haltError) {
                 batches++;
@@ -562,15 +567,11 @@ export async function migrateOldMemories(
         }
     }
 
-    if (migrated === 0 && skipped === 0) {
-        onProgress?.({ phase: 'done', current: 0, total: 0 });
-        return { migrated: 0, skipped: 0, months: filteredChunks.length, batches, failures, remaining };
-    }
-
     // 停止后仍走完下面的本地收尾（关联、巩固），已迁移的记忆才是完整的；只有事件盒压缩要请求模型，会自己跳过
     // 5) EventBox 压缩：所有 chunk 处理完后统一扫一遍触达的 box
     if (allTouchedBoxIds.size > 0 && !isStillBusy(haltError)) {
         console.log(`🗜️ [Migration] 开始压缩 ${allTouchedBoxIds.size} 个被触达的事件盒...`);
+        onProgress?.({ phase: 'compressing', current: 0, total: allTouchedBoxIds.size });
         try {
             await maybeCompressEventBoxes(allTouchedBoxIds, llmConfig, embeddingConfig, charName, userName);
         } catch (e: any) {
@@ -578,23 +579,45 @@ export async function migrateOldMemories(
         }
     }
 
+    const unfinishedBoxIds: string[] = [];
+    for (const id of allTouchedBoxIds) {
+        try {
+            const box = await EventBoxDB.getById(id);
+            if (!box || box.liveMemoryIds.length < EVENT_BOX_COMPRESSION_THRESHOLD) continue;
+        } catch (error) {
+            // 批次都已入库，这里抛出去会让重试把它们重新提取一遍
+            console.warn(`🗜️ [Migration] ${id} 无法读取，按未整合记下`, error);
+        }
+        unfinishedBoxIds.push(id);
+    }
+
+    // 没有新入库的记忆：关联和巩固都没有要补的（停止时这两步也会走完，不会留到下次）
+    if (migrated === 0 && skipped === 0) {
+        onProgress?.({ phase: 'done', current: 0, total: 0 });
+        return { migrated: 0, skipped: 0, months: filteredChunks.length, batches, failures, remaining, unfinishedBoxIds };
+    }
+
     // 6) buildLinks：保留 temporal/co-activation 弱关联（不影响 EventBox）
     console.log(`🏰 [Migration] 开始建立 MemoryLink 弱关联...`);
     const linkStart = Date.now();
     onProgress?.({ phase: 'linking', current: 0, total: migrated });
 
-    const allStored = await MemoryNodeDB.getByCharId(charId);
-    const migratedNodes = allStored.filter(n =>
-        n.origin === 'extraction' && !n.archived && !n.isBoxSummary
-    );
+    try {
+        const allStored = await MemoryNodeDB.getByCharId(charId);
+        const migratedNodes = allStored.filter(n =>
+            n.origin === 'extraction' && !n.archived && !n.isBoxSummary
+        );
 
-    if (migratedNodes.length >= 2) {
-        const linkBatchSize = 30;
-        for (let i = 0; i < migratedNodes.length; i += linkBatchSize) {
-            const batch = migratedNodes.slice(i, i + linkBatchSize);
-            const rest = migratedNodes.filter(n => !batch.some(b => b.id === n.id));
-            await buildLinks(batch, rest.slice(0, 50));
+        if (migratedNodes.length >= 2) {
+            const linkBatchSize = 30;
+            for (let i = 0; i < migratedNodes.length; i += linkBatchSize) {
+                const batch = migratedNodes.slice(i, i + linkBatchSize);
+                const rest = migratedNodes.filter(n => !batch.some(b => b.id === n.id));
+                await buildLinks(batch, rest.slice(0, 50));
+            }
         }
+    } catch (error) {
+        console.warn('🏰 [Migration] 弱关联建立失败（不影响已存记忆）', error);
     }
 
     const linkElapsed = ((Date.now() - linkStart) / 1000).toFixed(1);
@@ -619,7 +642,7 @@ export async function migrateOldMemories(
     onProgress?.({ phase: 'done', current: migrated, total: migrated + skipped });
 
     console.log(`✅ [Migration] 迁移完成：${migrated} 条存储, ${skipped} 条去重跳过, 来自 ${filteredChunks.length} 个分块（${months.length} 个月），触发 ${allTouchedBoxIds.size} 个 EventBox 压缩扫描`);
-    return { migrated, skipped, months: filteredChunks.length, batches, failures, remaining };
+    return { migrated, skipped, months: filteredChunks.length, batches, failures, remaining, unfinishedBoxIds };
 }
 
 /**

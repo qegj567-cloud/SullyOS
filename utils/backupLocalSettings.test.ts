@@ -246,7 +246,7 @@ describe('本机设置', () => {
                 'sully_music_cfg_v1', 'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'future_text_setting'].map(key => [key, localStorage.getItem(key)]));
             return all;
         };
-        const theirServers = [server('same', 'shared.test', 'theirs', { charIds: ['c1'] }), server('moved', 'theirs.test', 'theirs', { charIds: ['c1'] }), server('theirs-only', 'theirs.test', 'theirs')];
+        const theirServers = [server('same', 'shared.test', 'theirs', { charIds: ['c1'] }), server('moved', 'theirs.test', 'theirs', { charIds: ['c1'] }), server('theirs-only', 'theirs.test', 'theirs', { charIds: [] })];
         const myServers = [server('same', 'shared.test', 'mine', { charIds: ['c2'] }), server('moved', 'mine.test', 'mine', { charIds: ['c2'] }), server('mine-only', 'mine.test', 'mine', { charIds: ['c2'] })];
         const prepare = async () => {
             seed('theirs.test', 'theirs', []); seedView(theirServers);

@@ -1,4 +1,5 @@
 import { DB } from './db';
+import { readFavoritesIndex } from './favoritesIndex';
 
 export const VOICE_FAVORITES_INDEX_ASSET_ID = 'voice_favorites_index_v1';
 export const VOICE_FAVORITE_AUDIO_PREFIX = 'voice_favorite_audio_';
@@ -75,12 +76,9 @@ const sanitizeFavorite = (value: unknown): VoiceFavorite | null => {
     };
 };
 
-const loadIndex = async (): Promise<VoiceFavorite[]> => {
-    const raw = await DB.getAssetRaw(VOICE_FAVORITES_INDEX_ASSET_ID).catch(() => null) as Partial<VoiceFavoriteIndex> | null;
-    const items = raw?.items;
-    if (!Array.isArray(items)) return [];
-    return items.map(sanitizeFavorite).filter((item): item is VoiceFavorite => !!item);
-};
+const loadIndex = async (): Promise<VoiceFavorite[]> => (
+    (await readFavoritesIndex(VOICE_FAVORITES_INDEX_ASSET_ID)).map(sanitizeFavorite).filter((item): item is VoiceFavorite => !!item)
+);
 
 const saveIndex = async (items: VoiceFavorite[]): Promise<void> => {
     await DB.saveAssetRaw(VOICE_FAVORITES_INDEX_ASSET_ID, { version: 1, items } satisfies VoiceFavoriteIndex);
@@ -109,7 +107,7 @@ export const sortVoiceFavorites = (items: VoiceFavorite[]): VoiceFavorite[] => (
     [...items].sort((a, b) => b.sourceTimestamp - a.sourceTimestamp || b.favoritedAt - a.favoritedAt || b.id.localeCompare(a.id))
 );
 
-/** Reads metadata only; no audio Blob is pulled into memory. */
+/** Reads metadata only; no audio Blob is pulled into memory. 读取失败时抛出，不返回空列表。 */
 export const listVoiceFavorites = async (): Promise<VoiceFavorite[]> => sortVoiceFavorites(await loadIndex());
 
 export const getVoiceFavorite = async (source: VoiceFavoriteSource, sourceKey: string): Promise<VoiceFavorite | null> => {

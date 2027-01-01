@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CompanionDialog } from './CompanionDialog';
 import type { CompanionLine } from '../../utils/companion/session';
 import { companionHistoryAudio } from '../../utils/companion/historyAudio';
+import { favoriteFailureText } from '../../utils/favoritesIndex';
 import { listVoiceFavorites, saveVoiceFavorite, removeVoiceFavorite } from '../../utils/voiceFavorites';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
 import { playVoiceAudio, primeVoiceAudio, stopVoiceAudio, voicePlaybackErrorMessage } from '../../utils/voicePlayback';
@@ -38,7 +39,7 @@ export function CompanionHistory({ lines, charId, charName, userName, liveSpeaki
     setFavoritesLoaded(false);
     void listVoiceFavorites().then(all => {
       if (active) setFavorites(new Set(all.filter(item => item.source === 'companion' && item.charId === charId).map(item => item.sourceKey)));
-    }).catch(() => {}).finally(() => { if (active) setFavoritesLoaded(true); });
+    }).catch(error => console.warn('[companion] 语音收藏状态未读取', error)).finally(() => { if (active) setFavoritesLoaded(true); });
     const hidden = () => { if (document.hidden) stopReplay(); };
     document.addEventListener('visibilitychange', hidden);
     return () => { active = false; mounted.current = false; stopReplay(); document.removeEventListener('visibilitychange', hidden); };
@@ -97,7 +98,7 @@ export function CompanionHistory({ lines, charId, charName, userName, liveSpeaki
           trackEvent('收藏通话语音');
         }
       }
-    } catch { if (mounted.current) setMessage(download ? '下载失败，请重试。' : '收藏未能保存，请检查本机存储后重试。'); }
+    } catch (error) { console.warn(download ? '[companion] 下载语音失败' : '[companion] 收藏语音失败', error); if (mounted.current) setMessage(download ? '下载失败，请重试。' : favoriteFailureText(error, favorites.has(key) ? '取消收藏' : '收藏') + '。'); }
     finally { pending.current = false; if (mounted.current) setBusy(undefined); }
   };
   return <CompanionDialog title="本次同行记录" close={close}>

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as safeApi from '../safeApi';
 import { DB } from '../db';
 import type { CharacterProfile } from '../../types';
-import { MemoryNodeDB, RoomPlateDB } from './db';
+import { EventBoxDB, MemoryNodeDB, RoomPlateDB } from './db';
 import { detectPersonalityStyle, getLastDigestTs, runCognitiveDigestion, savePersonalityMemory } from './digestion';
+import * as compression from './eventBoxCompression';
 import * as extraction from './extraction';
 import { SHOWN_IN_PLACE } from '../requestFailure';
 import { getEmbeddings } from './embedding';
@@ -120,6 +121,47 @@ describe('旧记忆迁移', () => {
         request.mockResolvedValue(reply('[]'));
         expect(await migrateOldMemories('mig-stop', '小梨', many, llm, embedding, undefined, undefined, stopped.remaining)).toMatchObject({ batches: 1, failures: [], remaining: [] });
         expect(JSON.parse((request.mock.calls[1][1] as any).body).messages[1].content).not.toContain('第 1 天');
+    });
+});
+
+describe('旧记忆迁移：只剩收尾时停止', () => {
+    it('返回没压缩的事件盒，接着做时只压缩这些盒子，不重新提取', async () => {
+        vi.spyOn(related, 'fetchRelatedMemoriesForExtraction').mockResolvedValue([]);
+        const memories = [{ id: 'a', date: '2026-03-01', summary: '一起去看了海边的日落', mood: 'auto' }];
+        const box = { id: 'mig-box', charId: 'mig-tail', name: '海边', tags: [], summaryNodeId: null, liveMemoryIds: ['1', '2', '3', '4'],
+            archivedMemoryIds: [], compressionCount: 0, createdAt: 1, updatedAt: 1, lastCompressedAt: null };
+        await EventBoxDB.save(box);
+        const stop = new AbortController();
+        const request = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply('[]'));
+        const compress = vi.spyOn(compression, 'maybeCompressEventBoxes').mockImplementationOnce(async () => { stop.abort(); return { compressed: 0, skipped: 0 }; });
+        const stopped = await migrateOldMemories('mig-tail', '小梨', memories, { ...llm, signal: stop.signal }, embedding, undefined, undefined, undefined, undefined, undefined, [box.id]);
+        expect(stopped).toMatchObject({ batches: 1, failures: [], remaining: [], unfinishedBoxIds: [box.id] });
+        expect(request).toHaveBeenCalledTimes(1);
+
+        compress.mockImplementationOnce(async ids => {
+            expect([...ids]).toEqual([box.id]);
+            await EventBoxDB.save({ ...box, liveMemoryIds: [] });
+            return { compressed: 1, skipped: 0 };
+        });
+        const resumed = await migrateOldMemories('mig-tail', '小梨', memories, llm, embedding, undefined, undefined, stopped.remaining, undefined, undefined, stopped.unfinishedBoxIds);
+        expect(resumed).toMatchObject({ batches: 0, failures: [], remaining: [], unfinishedBoxIds: [] });
+        expect(compress).toHaveBeenCalledTimes(2);
+        expect(request).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('旧记忆迁移：收尾时读库失败', () => {
+    it('已入库的批次照样算完成，读不出的盒子记为未整合', async () => {
+        vi.spyOn(related, 'fetchRelatedMemoriesForExtraction').mockResolvedValue([]);
+        vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply(JSON.stringify([{ content: '我们看了日落', room: 'study', importance: 5 }])));
+        vi.spyOn(vectorStore, 'vectorizeAndStore').mockResolvedValue({ stored: 1, skipped: 0, storedIds: [] } as any);
+        vi.spyOn(compression, 'maybeCompressEventBoxes').mockResolvedValue({ compressed: 0, skipped: 1 });
+        const broken = new Error('read failed');
+        vi.spyOn(EventBoxDB, 'getById').mockRejectedValue(broken);
+        vi.spyOn(MemoryNodeDB, 'getByCharId').mockRejectedValue(broken);
+        const result = await migrateOldMemories('mig-read', '小梨', [{ id: 'a', date: '2026-03-01', summary: '看日落', mood: 'auto' }], llm, embedding, undefined, undefined, undefined, undefined, undefined, ['box']);
+        expect(result).toMatchObject({ migrated: 1, batches: 1, failures: [], remaining: [], unfinishedBoxIds: ['box'] });
+        expect(vi.mocked(console.warn).mock.calls.filter(call => call.includes(broken)).length).toBeGreaterThanOrEqual(2);
     });
 });
 

@@ -199,6 +199,9 @@ const TermHeader: React.FC<{ title: string; sub?: string; accent: string; onBack
 
 // 生成状态的 key：按角色和内容分开，几个页签可以同时各自生成
 const NO_API = '尚未配置 API。请在设置中填写后重试。';
+/** 使用统计里的应用类型。虚构应用的编号带创建时间，一律归成 custom。 */
+const REPORTED_APP_TYPES: readonly string[] = ['chat', 'call', 'order', 'delivery', 'social', 'contacts'];
+const reportedAppType = (type: string) => REPORTED_APP_TYPES.includes(type) ? type : 'custom';
 const phoneKey = (charId: string | undefined, part: string) => `checkphone:${charId ?? 'none'}:${part}`;
 const sessionKey = (charId: string | undefined, sessionId: string | null) => phoneKey(charId, `session:${sessionId}`);
 /** 真实角色互聊写进双方手机，从哪一方发起都算同一段，不能同时生成两份。 */
@@ -756,10 +759,7 @@ const CheckPhone: React.FC = () => {
         if (getGenerationState(genKey).status === 'running') return;
         const label = customPrompt ? `刷新「${customApps.find(a => a.id === type)?.name || type}」`
             : ({ contacts: '扫描通讯录', call: '生成通话记录', order: '生成购物订单', delivery: '生成外卖记录', social: '生成朋友圈动态' } as Record<string, string>)[type] || '生成手机应用数据';
-        // 只上报内置 App 的固定类型；虚构应用的 id 是用户造的，一律归成 custom
-        trackEvent('刷新生成手机 App 数据', {
-            appType: ['call', 'order', 'delivery', 'social', 'contacts'].includes(type) ? type : 'custom',
-        });
+        trackEvent('刷新生成手机 App 数据', { appType: reportedAppType(type) });
 
         const saved = await runGeneration(genKey, `正在${label}`, async gen => {
             if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
@@ -2092,7 +2092,7 @@ ${olderText}
             const { inserted } = await DB.syncPhoneEvidenceToChat(targetChar.id, record.id, app);
             setEvidenceMenu(current => current?.record === record ? null : current);
             addToast(inserted ? '已将此记录同步到私聊' : '私聊中已有此记录，无需重复同步', inserted ? 'success' : 'info');
-            if (inserted) trackEvent('事后同步查手机记录到私聊', { kind: record.type });
+            if (inserted) trackEvent('事后同步查手机记录到私聊', { kind: reportedAppType(record.type) });
         } catch (error: any) {
             addToast(error?.message || '同步失败，请重试', 'error');
         } finally {

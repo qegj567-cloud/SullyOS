@@ -5,7 +5,7 @@ import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-    toast: vi.fn(), updateCharacter: vi.fn(), fetch: vi.fn(), startLeave: vi.fn(async (_deps: unknown) => {}), armLeave: vi.fn(async (_deps: unknown) => {}),
+    share: vi.fn(async (_file: { fileName: string }) => 'downloaded'), toast: vi.fn(), updateCharacter: vi.fn(), fetch: vi.fn(), startLeave: vi.fn(async (_deps: unknown) => {}), armLeave: vi.fn(async (_deps: unknown) => {}),
     session: null as any, rows: [] as any[],
     suspended: null as any, suspendDate: vi.fn(), openApp: vi.fn(), autoStart: null as string | null, invitation: null as any, settle: vi.fn(async () => {}),
     characters: [{ id: 'c', name: '测试角色', avatar: '', savedDateState: { currentText: '旧快照' } }],
@@ -37,6 +37,7 @@ vi.mock('../components/date/story/StoryTheater', () => ({ default: () => null })
 vi.mock('./charInvites', async importOriginal => ({ ...await importOriginal<typeof import('./charInvites')>(), settleCharInvite: mocks.settle }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('./dateLeaveReminder', () => ({ armDateLeaveReminder: mocks.armLeave, startLocalDateLeaveTimer: mocks.startLeave }));
+vi.mock('./shareExport', async importOriginal => ({ ...await importOriginal<typeof import('./shareExport')>(), shareOrDownloadFile: mocks.share }));
 vi.mock('./amsgStateSync', () => ({ markAmsgStateDirty: vi.fn() }));
 vi.mock('./chatContextRange', async importOriginal => ({
     ...await importOriginal<typeof import('./chatContextRange')>(),
@@ -376,4 +377,15 @@ it.each([['直接见面', true], ['靠近 TA', false]] as const)('赴约的开�
         expect(mocks.rows[0].metadata.dateInvitation).toBeUndefined();
     }
     expect(mocks.settle.mock.calls).toEqual(kept ? [['c', 9, 'accepted']] : []);
+});
+
+it('导出单次见面记录时，文件名带日期，统计只带固定范围', async () => {
+    const { trackEvent } = await import('./analytics');
+    mocks.rows = [{ id: 1, charId: 'c', role: 'user', type: 'text', content: '你好', timestamp: Date.UTC(2026, 0, 15, 4), metadata: { source: 'date', dateEncounterId: 'e1' } }];
+    await act(async () => root.render(React.createElement(DateApp)));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[title="见面记录"]')!.click());
+    await clickText('导出本次');
+    expect(mocks.share.mock.calls[0][0].fileName).toContain('2026');
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === '导出见面记录'))
+        .toEqual([['导出见面记录', { 范围: '本次', 整理方式: '按次' }]]);
 });

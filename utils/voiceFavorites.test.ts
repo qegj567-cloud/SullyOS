@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB } from './db';
+import { favoriteFailureText } from './favoritesIndex';
 import { restoreVoiceMessageBlobs } from './voiceMessageBackup';
 import {
     VOICE_FAVORITES_INDEX_ASSET_ID,
@@ -31,6 +32,26 @@ beforeEach(async () => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('voice favorites repository', () => {
+    it('名单读取失败时拒绝收藏和取消收藏，不写库，原有收藏仍在', async () => {
+        await saveVoiceFavorite({ ...base, blob: new Blob(['a']) });
+        const cause = new Error('Internal error opening backing store');
+        const read = vi.spyOn(DB, 'getAssetRaw').mockRejectedValue(cause);
+        const save = vi.spyOn(DB, 'saveAssetRaw');
+        const blocked = { message: '无法读取收藏，请稍后重试', cause };
+        await expect(saveVoiceFavorite({ ...base, sourceKey: 'char-1:message-2', blob: new Blob(['b']) })).rejects.toMatchObject(blocked);
+        await expect(removeVoiceFavorite('chat', base.sourceKey)).rejects.toMatchObject(blocked);
+        await expect(listVoiceFavorites()).rejects.toMatchObject(blocked);
+        expect(save).not.toHaveBeenCalled();
+        // 提示说真实原因：读不到名单、空间不足、其他
+        const failure = await removeVoiceFavorite('chat', base.sourceKey).catch(error => error);
+        expect(favoriteFailureText(failure, '取消收藏')).toBe('无法读取收藏，请稍后重试');
+        expect(favoriteFailureText(new DOMException('full', 'QuotaExceededError'), '收藏')).toBe('收藏失败，存储空间不足');
+        expect(favoriteFailureText(new Error('aborted'), '取消收藏')).toBe('取消收藏失败，请稍后重试');
+        read.mockRestore();
+        save.mockRestore();
+        expect((await listVoiceFavorites()).map(item => item.sourceKey)).toEqual([base.sourceKey]);
+    });
+
     it('uses a stable id and keeps metadata newest-first without loading audio', async () => {
         expect(makeVoiceFavoriteId('chat', base.sourceKey)).toBe(makeVoiceFavoriteId('chat', base.sourceKey));
         expect(makeVoiceFavoriteId('chat', base.sourceKey)).not.toBe(makeVoiceFavoriteId('call', base.sourceKey));

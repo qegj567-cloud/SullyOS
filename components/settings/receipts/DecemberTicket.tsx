@@ -187,7 +187,7 @@ export default function DecemberTicket({ name, memo, month, onClose, onPaper, ..
             if (image) {
                 const result = await shareOrDownloadBlob({blob:image,nativeChunked:true,fileName:'SullyOS-' + month + '-' + route.title + (poster ? '-纪念海报.png' : '.png'),shareTitle:'下一站，明年'});
                 trackEvent('制作投喂小票', {结果: result === 'shared' ? '系统分享' : result === 'downloaded' ? '浏览器下载' : '取消分享'});
-                if (live.current) setStatus(result === 'shared' ? '已完成系统分享。' : result === 'downloaded' ? '车票已交由浏览器下载。' : '');
+                if (live.current) setStatus(result === 'shared' ? '已完成系统分享。' : result === 'downloaded' ? '车票已开始下载。' : '');
             } else {
                 const png = await ticketPng(ticket, poster);
                 if (live.current) {

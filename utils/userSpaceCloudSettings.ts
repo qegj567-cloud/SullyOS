@@ -2,7 +2,7 @@ import type { CharacterProfile, RealtimeConfig } from '../types';
 import type { McpFireServer } from './mcpFireCore';
 import { DB, openSpaceDB } from './db';
 import { prepareSpaceSelections } from './localDocuments';
-import { createSpaceStorage, listUserSpaces, rawSpaceStorage, SESSION_SPACE_ID, isUserSpaceDeleting } from './userSpaces';
+import { createSpaceStorage, listUserSpaces, MCP_UNASSIGNED_CHATS, rawSpaceStorage, SESSION_SPACE_ID, isUserSpaceDeleting } from './userSpaces';
 
 async function spaceCharacters(id: string): Promise<CharacterProfile[]> {
     if (id === SESSION_SPACE_ID) return DB.getAllCharacters();
@@ -50,6 +50,6 @@ export async function collectSpaceToolSettings(realtime: RealtimeConfig | undefi
     }
     return {
         realtime: realtime ? { ...realtime, weatherCities } : realtime,
-        servers: servers.map(server => ({ ...server, charIds: audiences.get(server.id)!.size ? [...audiences.get(server.id)!] : ['__space_unselected__'] })),
+        servers: servers.map(server => ({ ...server, charIds: audiences.get(server.id)!.size ? [...audiences.get(server.id)!] : [...MCP_UNASSIGNED_CHATS] })),
     };
 }

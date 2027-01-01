@@ -28,6 +28,7 @@ import {
 } from './mcpFireCore';
 import { isWorkerReachableUrl } from './amsgToolPack';
 import { IS_PACKAGED_APP } from './iosPackage';
+import { MCP_UNASSIGNED_CHATS } from './userSpaces';
 
 export type { McpToolResult };
 
@@ -76,7 +77,7 @@ export interface McpServerConfig {
     /**
      * 绑定聊天：空/缺省 = 通用（所有私聊和群聊可用）；非空 = 只有这些角色/群聊能用。
      * 为兼容已有本地配置沿用 charIds 字段名，数组项也可以是 GroupProfile.id。
-     * 老配置没有该字段，天然落在通用语义上。
+     * 老配置没有该字段，天然落在通用语义上。谁都不能用时存 MCP_UNASSIGNED_CHATS，不存空数组。
      */
     charIds?: string[];
     updatedAt: number;
@@ -130,6 +131,13 @@ export const createMcpServer = (name: string, url: string): McpServerConfig => (
     enabled: false,
     updatedAt: Date.now(),
 });
+
+/** 勾选或取消一个聊天后的绑定名单。取消到一个不剩是「暂不分配」，不会变回全部聊天。 */
+export const withMcpChat = (charIds: readonly string[], id: string, on: boolean): string[] => {
+    const rest = charIds.filter(item => item !== id && !MCP_UNASSIGNED_CHATS.includes(item));
+    const next = on ? [...rest, id] : rest;
+    return next.length ? next : [...MCP_UNASSIGNED_CHATS];
+};
 
 /**
  * 启用且已发现工具、且对当前聊天可见的服务器。

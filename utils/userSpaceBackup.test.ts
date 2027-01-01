@@ -4,7 +4,7 @@ import type { AuthoredLive2DMotion, Live2DTouchGroup } from '../types';
 import { editMotionTuning, readMotionTuning, writeMotionTuning } from './live2dMotionTuning';
 import sampleMotion from '../skills/live2d-motion-authoring/examples/gentle-nod.motion3.json';
 import { DB, openSpaceDB } from './db';
-import { saveUserSpaces, readSpaceLocal, createSpaceStorage, SPACE_DELETIONS_KEY, isUserSpaceDeleting } from './userSpaces';
+import { MCP_UNASSIGNED_CHATS, saveUserSpaces, readSpaceLocal, createSpaceStorage, SPACE_DELETIONS_KEY, isUserSpaceDeleting } from './userSpaces';
 import { commitSpaceRows, readSpaceRow, readSpaceStore, inheritSpaceCharacters } from './userSpaceData';
 import { LEGACY_MARKET_KEY, MARKET_RECORD_ID, readMarketRaw } from './vrWorld/marketStore';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
@@ -1129,6 +1129,23 @@ it('exports only the selected users tool audiences, including legacy default sel
     const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
     expect(JSON.stringify(manifest)).not.toContain('other-c');
     expect(JSON.stringify(manifest)).toContain('default-c');
+});
+it('只恢复另一位用户时，包带来的新工具对默认用户是暂不分配，默认用户原来的选择不变', async () => {
+    const key = 'aetheros.mcp.servers';
+    const view = (id: string) => createSpaceStorage(localStorage, id);
+    const old = { id: 'old', url: 'https://old.test', charIds: ['default-c'] };
+    view('u_backup').setItem(key, JSON.stringify([{ ...old, charIds: [] }, { id: 'new', url: 'https://new.test', charIds: ['other-c'] }]));
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    manifest.spaces = manifest.spaces.filter((space: any) => space.id === 'u_backup');
+    zip.file('user-spaces.json', JSON.stringify(manifest));
+    localStorage.removeItem(key); localStorage.removeItem(`space_selection:${key}`);
+    view('default').setItem(key, JSON.stringify([old]));
+
+    await importUserSpaces(zip, true);
+    const chats = (id: string) => Object.fromEntries(JSON.parse(view(id).getItem(key)!).map((s: any) => [s.id, s.charIds]));
+    expect(chats('default')).toEqual({ old: ['default-c'], new: [...MCP_UNASSIGNED_CHATS] });
+    expect(chats('u_backup')).toEqual({ old: [], new: ['other-c'] });
 });
 it('aborts an entire space transaction if a later row has an invalid key', async () => {
     const db = await openSpaceDB('default');

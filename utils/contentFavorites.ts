@@ -1,6 +1,8 @@
 import type { GalleryImage, Message } from '../types';
 import { DB } from './db';
 import { migrateDataUrlToRef } from './blobRef';
+import { readFavoritesIndex } from './favoritesIndex';
+import { markSaveFailure } from './saveFailureNotice';
 
 export const CONTENT_FAVORITES_INDEX_ASSET_ID = 'content_favorites_index_v1';
 export const CONTENT_FAVORITES_CHANGED_EVENT = 'sully:content-favorites-changed';
@@ -168,12 +170,9 @@ const sanitizeFavorite = (value: unknown): ContentFavorite | null => {
     return null;
 };
 
-const loadIndex = async (): Promise<ContentFavorite[]> => {
-    const raw = await DB.getAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID).catch(() => null) as Partial<ContentFavoritesIndex> | null;
-    const items = raw?.items;
-    if (!Array.isArray(items)) return [];
-    return items.map(sanitizeFavorite).filter((item): item is ContentFavorite => !!item);
-};
+const loadIndex = async (): Promise<ContentFavorite[]> => (
+    (await readFavoritesIndex(CONTENT_FAVORITES_INDEX_ASSET_ID)).map(sanitizeFavorite).filter((item): item is ContentFavorite => !!item)
+);
 
 const saveIndex = async (items: ContentFavorite[]): Promise<void> => {
     await DB.saveAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID, { version: 1, items } satisfies ContentFavoritesIndex);
@@ -203,7 +202,7 @@ export const sortContentFavorites = (items: ContentFavorite[]): ContentFavorite[
     [...items].sort((a, b) => b.sourceTimestamp - a.sourceTimestamp || b.favoritedAt - a.favoritedAt || b.id.localeCompare(a.id))
 );
 
-/** Lists compact favorites metadata; chat snapshots are small, while image bodies stay outside the index. */
+/** Lists compact favorites metadata; chat snapshots are small, while image bodies stay outside the index. 读取失败时抛出，不返回空列表。 */
 export const listContentFavorites = async (): Promise<ContentFavorite[]> => sortContentFavorites(await loadIndex());
 
 export const getContentFavoriteById = async (id: string): Promise<ContentFavorite | null> => (
@@ -396,20 +395,24 @@ interface FavoriteImageAsset {
     savedAt: number;
 }
 
-const resolveImageReference = async (reference: ContentFavoriteReference): Promise<string | null> => {
+/** 引用指向的图片；原图已不在或是空的（仅恢复过文字备份）时为 null，读取失败时抛出。 */
+const readImageReference = async (reference: ContentFavoriteReference): Promise<string | null> => {
     if (reference.source === 'favorite_asset') {
-        const raw = await DB.getAssetRaw(reference.assetId).catch(() => null) as Partial<FavoriteImageAsset> | null;
+        const raw = await DB.getAssetRaw(reference.assetId) as Partial<FavoriteImageAsset> | null;
         return typeof raw?.imageUrl === 'string' && raw.imageUrl ? raw.imageUrl : null;
     }
     if (reference.source === 'gallery') {
-        const image = await DB.getGalleryImageById(reference.galleryImageId).catch(() => null);
-        return image?.charId === reference.charId ? image.url : null;
+        const image = await DB.getGalleryImageById(reference.galleryImageId);
+        return image?.charId === reference.charId ? image.url || null : null;
     }
-    const message = await DB.getMessageById(reference.messageId).catch(() => null);
-    return message?.charId === reference.charId && message.type === 'image' ? message.content : null;
+    const message = await DB.getMessageById(reference.messageId);
+    return message?.charId === reference.charId && message.type === 'image' ? message.content || null : null;
 };
 
 type DeletionIntent<T> = { ids?: T[]; charId?: string };
+
+/** 删除入口很多，没有自行处理失败的由全局提示条说明原因。 */
+const deletionBlocked = (message: string, cause?: unknown) => markSaveFailure(new Error(message, { cause }), message);
 
 const referenceMatchesDeletion = (
     reference: ContentFavoriteReference,
@@ -428,7 +431,7 @@ const preserveImageFavoritesBeforeDeletion = async (
     source: 'chat' | 'gallery',
     intent: DeletionIntent<number | string>,
 ): Promise<void> => withWriteLock(async () => {
-    const current = await loadIndex();
+    const current = await loadIndex().catch(error => { throw deletionBlocked('无法读取收藏，已取消删除', error); });
     let changed = false;
     const nextItems: ContentFavorite[] = [];
 
@@ -445,18 +448,27 @@ const preserveImageFavoritesBeforeDeletion = async (
 
         const candidates = item.references.filter(reference => !referenceMatchesDeletion(reference, source, intent));
         const surviving: ContentFavoriteReference[] = [];
+        let readError: unknown;
+        const read = (reference: ContentFavoriteReference) => readImageReference(reference)
+            .catch(error => { readError = error; return null; });
         for (const reference of candidates) {
-            const url = await resolveImageReference(reference);
+            const url = await read(reference);
             if (url && makeImageContentFavoriteId(url) === item.id) surviving.push(reference);
         }
 
         if (!surviving.length) {
             let imageUrl: string | null = null;
             for (const reference of affected) {
-                imageUrl = await resolveImageReference(reference);
+                imageUrl = await read(reference);
                 if (imageUrl) break;
             }
-            if (!imageUrl) throw new Error('无法保留已收藏图片，已取消删除原图');
+            if (!imageUrl) {
+                // 读不出来时图可能还在，删了就没了；确实没有图时没有可保留的内容，放行。
+                // 收藏和它的全部引用原样留着：别处的引用现在也可能是空的，之后恢复媒体备份会补上。
+                if (readError) throw deletionBlocked('无法读取已收藏的图片，已取消删除', readError);
+                nextItems.push(item);
+                continue;
+            }
             const assetId = favoriteImageAssetId(item.fingerprint);
             await DB.saveAssetRaw(assetId, {
                 version: 1,
@@ -515,7 +527,10 @@ export const resolveContentFavorite = async (favorite: ContentFavorite): Promise
         Number(b.source === 'gallery') - Number(a.source === 'gallery')
     ));
     for (const reference of references) {
-        const imageUrl = await resolveImageReference(reference);
+        const imageUrl = await readImageReference(reference).catch(error => {
+            console.warn('[favorites] 读取收藏原图失败', reference.source, error);
+            return null;
+        });
         if (imageUrl && makeImageContentFavoriteId(imageUrl) === favorite.id) {
             return { favorite, imageUrl, reference };
         }

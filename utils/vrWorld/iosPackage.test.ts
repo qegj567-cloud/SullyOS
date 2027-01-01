@@ -10,7 +10,7 @@ import { rollRoom } from './runSession';
 import { vrRoomInPackage } from './constants';
 import { PostOffice } from './postOffice';
 import { Signal } from './signal';
-import { recoverSignalOwnership } from './signalRecovery';
+import { canClaimOldLines, claimOldLines } from './signalRecovery';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { VRActivityRestrictions } from '../../apps/vrWorld/VRActivityPicker';
@@ -45,7 +45,8 @@ it('邮局与诗集的请求出口不发请求，导入的身份原样保留', a
     await expect(PostOffice.uploadLetters([{ pen: '小明', content: '你好' }])).rejects.toThrow();
     await expect(Signal.current()).rejects.toThrow();
     await expect(Signal.feed()).rejects.toThrow();
-    expect(await recoverSignalOwnership()).toBe(false);
+    expect(canClaimOldLines()).toBe(false);
+    expect(await claimOldLines()).toBe('failed');
     expect(fetcher).not.toHaveBeenCalled();
     expect(localStorage.getItem('vr_po_device')).toBe('imported-id');
     expect(localStorage.getItem('signal_ownership_recovery')).toBeNull();

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { createSpaceStorage, spaceDatabaseName } from './userSpaces';
+import { createSpaceStorage, MCP_UNASSIGNED_CHATS, spaceDatabaseName } from './userSpaces';
 import { openSpaceDB, DB } from './db';
 import { cloneCharacterForSpace, commitSpaceRows, readSpaceStore } from './userSpaceData';
 import { resolveCharacterUser } from './userPersona';
@@ -37,6 +37,41 @@ describe('user spaces', () => {
         expect(JSON.parse(b.getItem('os_user_location_privacy_v1')!).characterIds).toEqual(['new']);
         a.setItem('aetheros.mcp.servers', JSON.stringify([{ id: 's', url: 'https://example.test', charIds: [] }]));
         expect(JSON.parse(b.getItem('aetheros.mcp.servers')!)[0].charIds).toEqual(['__space_unselected__']);
+    });
+    it('在任何用户空间新增的 MCP 服务器，没选聊天就是该空间的全部聊天；暂不分配保持原样', () => {
+        for (const space of ['default', 'u_b']) {
+            const view = createSpaceStorage(localStorage, space);
+            view.setItem('aetheros.mcp.servers', JSON.stringify([{ id: 'new', url: 'https://example.test' }, { id: 'off', url: 'https://off.test', charIds: MCP_UNASSIGNED_CHATS }]));
+            expect(JSON.parse(view.getItem('aetheros.mcp.servers')!).map((s: any) => s.charIds), space).toEqual([[], MCP_UNASSIGNED_CHATS]);
+        }
+    });
+    it('新增的 MCP 服务器只给新增它的用户用，已有服务器和其他用户的选择不变', () => {
+        const key = 'aetheros.mcp.servers', none = [...MCP_UNASSIGNED_CHATS];
+        const view = (space: string) => createSpaceStorage(localStorage, space);
+        const read = (space: string) => Object.fromEntries(JSON.parse(view(space).getItem(key)!).map((s: any) => [s.id, s.charIds]));
+        const write = (space: string, change: (servers: any[]) => any[]) => view(space).setItem(key, JSON.stringify(change(JSON.parse(view(space).getItem(key) || '[]'))));
+        // 旧数据：清单里直接带着选择，没写的是全部聊天
+        localStorage.setItem(key, JSON.stringify([{ id: 'bound', charIds: ['a'] }, { id: 'all' }]));
+        write('u_b', servers => [...servers, { id: 'from-b', charIds: [] }]);
+        expect(read('default')).toEqual({ bound: ['a'], all: [], 'from-b': none });
+        expect(read('u_b')).toEqual({ bound: none, all: none, 'from-b': [] });
+        expect(read('u_c')).toEqual({ bound: none, all: none, 'from-b': none });
+
+        write('default', servers => [...servers, { id: 'from-default' }]);
+        expect(read('default')['from-default']).toEqual([]);
+        for (const space of ['u_b', 'u_c']) expect(read(space)['from-default']).toEqual(none);
+
+        // 默认用户自己分配之后，别人只改工具配置不会动到它
+        write('default', servers => servers.map(s => s.id === 'from-b' ? { ...s, charIds: ['a'] } : s));
+        write('u_c', servers => servers.map(s => ({ ...s, name: '改过名字' })));
+        expect(read('default')).toEqual({ bound: ['a'], all: [], 'from-b': ['a'], 'from-default': [] });
+    });
+    it('默认用户没有记录的已有服务器仍是全部聊天，不因别人保存变成暂不分配', () => {
+        const key = 'aetheros.mcp.servers';
+        localStorage.setItem(key, JSON.stringify([{ id: 'legacy' }]));
+        localStorage.setItem(`space_selection:${key}`, '{}');
+        createSpaceStorage(localStorage, 'u_b').setItem(key, JSON.stringify([{ id: 'legacy', name: '改名', charIds: MCP_UNASSIGNED_CHATS }]));
+        expect(JSON.parse(createSpaceStorage(localStorage, 'default').getItem(key)!)[0].charIds).toBeUndefined();
     });
     it('isolates colliding primary keys at the database boundary', async () => {
         const a = await openSpaceDB('default'), b = await openSpaceDB('u_test');

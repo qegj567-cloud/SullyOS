@@ -130,8 +130,10 @@ async function locate(signal: AbortSignal, deadline: number, force: boolean): Pr
             : mapTimedOut ? `${providerName}地点查询超时，请检查网络后重试。`
             : error instanceof AmapLocationError || error instanceof GeoapifyLocationError ? error.message
             : `${providerName}地点查询未成功，请检查网络或稍后重试。`;
-        return allowed() ? { kind: 'unavailable', failureHint,
-            description: '本次定位或地点查询未成功，当前位置未知。' } : null;
+        if (!allowed()) return null;
+        console.warn('[userLocation] 本次定位未成功', failureHint);
+        return { kind: 'unavailable', failureHint,
+            description: '本次定位或地点查询未成功，当前位置未知。' };
     }
 }
 

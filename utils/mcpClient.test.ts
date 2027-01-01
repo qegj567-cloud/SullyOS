@@ -15,6 +15,7 @@ import {
     setMcpAllowCloudDestructive,
     collectMcpFireServers,
     callMcpTool,
+    withMcpChat,
     type McpServerConfig,
 } from './mcpClient';
 import { MCP_REQUEST_TIMEOUT_MS, MCP_RESULT_MAX_CHARS, normalizeMcpToolArguments } from './mcpFireCore';
@@ -169,6 +170,11 @@ describe('服务器配置持久化', () => {
         expect(getEnabledMcpServers().map(s => s.id)).toEqual(['srv_common', 'srv_empty']);
         expect(isMcpChatAvailable('char_b')).toBe(true);
         // 只剩绑定服务器时, 未绑定角色不进 MCP 模式
+        saveMcpServers([mkServer({ id: 'srv_a', charIds: withMcpChat(['char_a'], 'char_a', false) })]);
+        for (const id of ['char_a', 'group_game', undefined]) expect(isMcpChatAvailable(id)).toBe(false); // 取消到一个不剩：谁都不能用
+        expect(collectMcpFireServers()[0].charIds).toEqual(withMcpChat([], 'x', false)); // 上云时保留标识，不变成缺省的全部聊天
+        expect(withMcpChat(withMcpChat([], 'x', false), 'char_b', true)).toEqual(['char_b']);
+
         saveMcpServers([mkServer({ id: 'srv_a', charIds: ['char_a'] })]);
         expect(isMcpChatAvailable('char_a')).toBe(true);
         expect(isMcpChatAvailable('char_b')).toBe(false);

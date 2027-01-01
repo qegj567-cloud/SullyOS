@@ -154,6 +154,11 @@ it('keeps global worker tools and credential maintenance available to characters
     expect(merged.servers[0].charIds).toEqual(['a', 'b']);
     expect(merged.realtime?.weatherCities).toEqual({ a: 'A-city', b: 'B-city' });
     expect((await allSpaceCharacters()).map(c => c.id)).toEqual(['a', 'b']);
+    // b 那边新增的工具，云端名单里只有 b
+    const added = { ...server, id: 'added' };
+    b.setItem('aetheros.mcp.servers', JSON.stringify([...JSON.parse(b.getItem('aetheros.mcp.servers')!), added]));
+    const sessionServers = JSON.parse(a.getItem('aetheros.mcp.servers')!);
+    expect((await collectSpaceToolSettings(JSON.parse(a.getItem('os_realtime_config')!), sessionServers)).servers.map(s => s.charIds)).toEqual([['a', 'b'], ['b']]);
     a.setItem('amsg2_pending_llm_creds', '1'); expect(b.getItem('amsg2_pending_llm_creds')).toBe('1');
 });
 

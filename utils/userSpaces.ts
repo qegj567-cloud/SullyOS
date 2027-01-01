@@ -121,6 +121,12 @@ export function spaceCreatorDraftKey(draft: string | undefined, mode: string, na
     return id === DEFAULT_SPACE_ID ? draft : `${id}:${draft || `${mode}:${name || 'default'}`}`;
 }
 
+/**
+ * MCP「适用聊天」的「暂不分配」：空数组一直表示全部聊天可用，所以谁都不能用要存这个保留标识。
+ * 它不等于任何角色或群聊编号，前台、云端快照和 Worker 按普通绑定判断，结果都是不可用。
+ */
+export const MCP_UNASSIGNED_CHATS: readonly string[] = ['__space_unselected__'];
+
 /** Per-space fields inside otherwise global settings. Explicit empty audiences never mean all. */
 function splitSettings(key: string, input: any): { shared: any; private: any } | null {
     if (key === 'os_user_location_privacy_v1') {
@@ -132,10 +138,27 @@ function splitSettings(key: string, input: any): { shared: any; private: any } |
         return { shared, private: { weatherCities: weatherCities || {} } };
     }
     if (key === 'aetheros.mcp.servers' && Array.isArray(input)) {
-        return { shared: input.map(({ charIds, ...s }) => s), private: Object.fromEntries(input.map(s => [s.id, s.charIds])) };
+        return { shared: input.map(({ charIds, ...s }) => s), // 没写 charIds 就是全部聊天，要存成空数组：存 undefined 会被 JSON 丢掉，非默认空间读回来就成了暂不分配
+            private: Object.fromEntries(input.map(s => [s.id, s.charIds ?? []])) };
     }
     return null;
 }
+const MCP_SERVERS_KEY = 'aetheros.mcp.servers';
+/**
+ * 别的空间要写进 MCP 服务器清单前，先固定默认空间的「适用聊天」。默认空间里没有记录的服务器按全部聊天读（旧数据就是这样存的），
+ * 所以这次才出现的服务器要替它记成暂不分配；已有的服务器不动。其余空间没有记录时本来就是暂不分配，不用写。
+ */
+export function keepDefaultMcpChats(storage: Storage, next: string): void {
+    const list = (value: string | null): any[] => { try { const parsed = JSON.parse(value || '[]'); return Array.isArray(parsed) ? parsed : []; } catch { return []; /* 清单损坏时当作没有服务器，原值由写入方处理 */ } };
+    const current = list(storage.getItem(MCP_SERVERS_KEY));
+    const own = storage.getItem(`space_selection:${MCP_SERVERS_KEY}`);
+    const selection = own ? JSON.parse(own) : splitSettings(MCP_SERVERS_KEY, current)!.private;
+    for (const { id } of list(next)) {
+        if (!Object.hasOwn(selection, id) && !current.some(server => server.id === id)) selection[id] = MCP_UNASSIGNED_CHATS;
+    }
+    storage.setItem(`space_selection:${MCP_SERVERS_KEY}`, JSON.stringify(selection));
+}
+
 export function createSpaceStorage(storage: Storage, id: string): Storage {
     const changed = (key: string) => { if (id === SESSION_SPACE_ID) for (const listener of changeListeners) listener(key); };
     const keys = () => {
@@ -164,7 +187,7 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
                 }
                 if (key === 'os_realtime_config') return JSON.stringify({ ...parsed, weatherCities: own ? JSON.parse(own).weatherCities : id === DEFAULT_SPACE_ID ? parsed.weatherCities : {} });
                 const selections = own ? JSON.parse(own) : null;
-                return JSON.stringify(parsed.map((s: any) => ({ ...s, charIds: selections && Object.prototype.hasOwnProperty.call(selections, s.id) ? selections[s.id] : id === DEFAULT_SPACE_ID ? s.charIds : ['__space_unselected__'] })));
+                return JSON.stringify(parsed.map((s: any) => ({ ...s, charIds: selections && Object.prototype.hasOwnProperty.call(selections, s.id) ? selections[s.id] : id === DEFAULT_SPACE_ID ? s.charIds : MCP_UNASSIGNED_CHATS })));
             }
             return value;
         },
@@ -175,7 +198,8 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
                 const parsed = JSON.parse(value), split = splitSettings(key, parsed);
                 if (split) {
                     // Preserve legacy default-space selections before removing them from the global document.
-                    if (id !== DEFAULT_SPACE_ID && !storage.getItem(`space_selection:${key}`)) {
+                    if (id !== DEFAULT_SPACE_ID && key === MCP_SERVERS_KEY) keepDefaultMcpChats(storage, value);
+                    else if (id !== DEFAULT_SPACE_ID && !storage.getItem(`space_selection:${key}`)) {
                         const old = storage.getItem(key);
                         if (old) { const legacy = splitSettings(key, JSON.parse(old)); if (legacy) storage.setItem(`space_selection:${key}`, JSON.stringify(legacy.private)); }
                     }

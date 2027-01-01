@@ -25,6 +25,9 @@ export const isPrivateLocationKey = (key: string): boolean => /location|latitude
     && key !== 'chat_location_pin_visible' && key !== 'sullyos_real_location_intro_v1_seen';
 export const USER_LOCATION_LOOKUP_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
 export const GEOAPIFY_LOCATION_ENDPOINT = 'https://api.geoapify.com/v1/geocode/reverse';
+export const AMAP_LOCATION_ENDPOINT = 'https://restapi.amap.com/v3/geocode/regeo';
+/** 网址里带设备坐标（和用户的地图 Key）的全部接口；接入新的地图服务时加在这里。 */
+const LOCATION_LOOKUP_ENDPOINTS: readonly string[] = [USER_LOCATION_LOOKUP_URL, GEOAPIFY_LOCATION_ENDPOINT, AMAP_LOCATION_ENDPOINT];
 export const MAX_PRIVACY_REGIONS = 12;
 
 export function isLocationFix(value: LocationFix): boolean {
@@ -95,8 +98,7 @@ export function userLocationPlaceName(data: any): string {
 export function isUserLocationLookupUrl(value: string): boolean {
     try {
         const url = new URL(value);
-        return url.origin === 'https://api.bigdatacloud.net' && url.pathname === '/data/reverse-geocode-client'
-            || url.origin === 'https://api.geoapify.com' && url.pathname === '/v1/geocode/reverse';
+        return LOCATION_LOOKUP_ENDPOINTS.includes(url.origin + url.pathname);
     } catch { return false; }
 }
 

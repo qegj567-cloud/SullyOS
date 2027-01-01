@@ -536,7 +536,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 角色和用户资料（`updateCharacter`、`updateUserProfile`、分组改名和删除）写库失败时，返回的 promise 带着原错误 reject：
 
 - 调用方接住了，由它给出更具体的提示（比如「美化保存失败，请重试」、彼方称号的行内报错），不再弹通用提示；
-- 没人接住，冒成未处理拒绝时，全局处理器认出这是资料写库失败，只弹一句「角色资料保存失败」这类通用提示，不写错误池；同一句 3 秒内只弹一次，配额满时后台接连失败也不会刷屏。实现在 `utils/saveFailureNotice.ts`，回归在 `utils/saveFailureNotice.test.ts`。
+- 没人接住，冒成未处理拒绝时，全局处理器认出这是资料写库失败，只弹一句「角色资料保存失败」这类通用提示，不写错误池；同一句 3 秒内只弹一次，配额满时后台接连失败也不会刷屏。实现在 `utils/saveFailureNotice.ts`，回归在 `utils/saveFailureNotice.test.ts`。收藏名单无法读取、删除消息或相册图片前无法保留已收藏的图片，也用同一套登记：名单整份写回，读取失败当成空列表会覆盖原有收藏，所以收藏、取消收藏和删除都中止（`utils/favoritesIndex.ts`）。
 
 所以不要给这几个函数的返回值挂 `.catch(() => {})` 吞掉失败：那样用户什么也看不到。只关心成功时写 `.then(成功提示)` 即可。
 

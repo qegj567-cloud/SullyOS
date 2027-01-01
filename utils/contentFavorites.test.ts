@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GalleryImage, Message } from '../types';
 import { DB, openDB } from './db';
 import JSZip from 'jszip';
 import { stripBackupImages } from './backupExport';
 import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip } from './backupBlobs';
+import { claimSaveFailureNotice } from './saveFailureNotice';
 import { getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
 import {
     CONTENT_FAVORITES_INDEX_ASSET_ID,
@@ -167,6 +168,94 @@ describe('content favorites reference index', () => {
 
         await removeContentFavoriteById(retained.id);
         expect(await DB.getAssetRaw(retainedAssetId)).toBeNull();
+    });
+});
+
+describe('收藏名单读取失败', () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+    /** 只让收藏名单读不出来，其余资源照常读。 */
+    const breakIndexRead = (cause: Error) => {
+        const read = DB.getAssetRaw;
+        vi.spyOn(DB, 'getAssetRaw').mockImplementation(async id => {
+            if (id === CONTENT_FAVORITES_INDEX_ASSET_ID) throw cause;
+            return read(id);
+        });
+    };
+
+    it('不写库、不覆盖原有收藏，并带上原始错误', async () => {
+        await saveMessageContentFavorite(message(), 'Sully');
+        const cause = new Error('Internal error opening backing store');
+        breakIndexRead(cause);
+        const save = vi.spyOn(DB, 'saveAssetRaw');
+
+        const blocked = { message: '无法读取收藏，请稍后重试', cause };
+        await expect(saveMessageContentFavorite(message({ id: 702 }), 'Sully')).rejects.toMatchObject(blocked);
+        await expect(saveConversationContentFavorite([message({ id: 703 })], CHAR_ID, 'Sully', '小明')).rejects.toMatchObject(blocked);
+        await expect(saveGalleryImageContentFavorite({ id: 'g', charId: CHAR_ID, url: 'data:image/png;base64,QQ==', timestamp: 1 }, 'Sully')).rejects.toMatchObject(blocked);
+        await expect(removeContentFavoriteById('x')).rejects.toMatchObject(blocked);
+        await expect(listContentFavorites()).rejects.toMatchObject(blocked);
+        expect(save).not.toHaveBeenCalled();
+
+        vi.restoreAllMocks();
+        expect((await listContentFavorites()).map(item => item.kind === 'chat' && item.messageId)).toEqual([701]);
+    });
+
+    it('删除消息和相册图片会中止，原件保留，没人接住时有书面提示', async () => {
+        const url = 'data:image/png;base64,QUJDREVGRw==';
+        const id = await DB.saveMessage({ charId: CHAR_ID, role: 'assistant', type: 'image', content: url });
+        await DB.saveGalleryImage({ id: 'kept-image', charId: CHAR_ID, url, timestamp: 1 });
+        await saveMessageContentFavorite(message({ id, type: 'image', content: url }), 'Sully');
+        breakIndexRead(new Error('read failed'));
+
+        const failure = await DB.deleteMessage(id).then(() => null, error => error);
+        expect(failure).toBeInstanceOf(Error);
+        expect(claimSaveFailureNotice(failure)).toBe('无法读取收藏，已取消删除');
+        await expect(DB.clearMessages(CHAR_ID)).rejects.toThrow('已取消删除');
+        await expect(DB.deleteGalleryImage('kept-image')).rejects.toThrow('已取消删除');
+
+        vi.restoreAllMocks();
+        expect((await DB.getMessageById(id))?.content).toBe(url);
+        expect((await DB.getGalleryImageById('kept-image'))?.url).toBe(url);
+    });
+});
+
+describe('仅恢复文字备份后，已收藏图片的原图是空的', () => {
+    const url = 'data:image/png;base64,QUJDREVGRw==';
+    const gallery: GalleryImage = { id: 'text-only-image', charId: CHAR_ID, url, timestamp: 1 };
+    /** 收藏一张聊天和相册里都有的图，再像文字备份那样把两处原图置空。 */
+    const seed = async () => {
+        const id = await DB.saveMessage({ charId: CHAR_ID, role: 'assistant', type: 'image', content: url });
+        await DB.saveGalleryImage(gallery);
+        const favorite = await saveMessageContentFavorite(message({ id, type: 'image', content: url }), 'Sully');
+        await DB.updateMessage(id, '');
+        await DB.saveGalleryImage({ ...gallery, url: '' });
+        return { id, favorite };
+    };
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it.each(['单条', '多选', '清空'])('%s删除放行，收藏和引用原样保留，相册补回图片后能再看到', async way => {
+        const { id, favorite } = await seed();
+        const text = await DB.saveMessage({ charId: CHAR_ID, role: 'user', type: 'text', content: '一起删的文字' });
+        if (way === '单条') await DB.deleteMessage(id);
+        else if (way === '多选') await DB.deleteMessages([text, id]);
+        else await DB.clearMessages(CHAR_ID);
+        expect(await DB.getMessageById(id)).toBeNull();
+        expect(await listContentFavorites()).toEqual([favorite]);
+
+        await DB.saveGalleryImage(gallery);
+        expect(await resolveContentFavorite(favorite)).toMatchObject({ imageUrl: url, reference: { source: 'gallery' } });
+    });
+
+    it('相册里的空图可以删；有一处读取失败时仍中止', async () => {
+        const { id, favorite } = await seed();
+        const cause = new Error('read failed');
+        vi.spyOn(DB, 'getGalleryImageById').mockRejectedValue(cause);
+        await expect(DB.deleteMessage(id)).rejects.toMatchObject({ message: '无法读取已收藏的图片，已取消删除', cause });
+        expect(await DB.getMessageById(id)).not.toBeNull();
+        vi.restoreAllMocks();
+        await DB.deleteGalleryImage(gallery.id);
+        expect(await DB.getGalleryImageById(gallery.id)).toBeNull();
+        expect(await listContentFavorites()).toEqual([favorite]);
     });
 });
 

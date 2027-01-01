@@ -5,12 +5,29 @@ import { type AsrResult, asrPacket, asrStartPacket, AsrTranscript, parseAsrPacke
 import { MICROPHONE_DENIED, type ListeningCallbacks, type ListeningDiagnostics } from './listening';
 
 export function doubaoRelayUrl(location = window.location) {
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  // 安装包的页面也在 localhost 上（iOS 是 capacitor://localhost，安卓是 https://localhost），那里没有本地转发
+  const local = !IS_PACKAGED_APP && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const url = new URL(`${local ? location.origin : getProxyWorkerUrl()}/doubao/asr`);
-  if (url.username || url.password || !['https:', ...(local ? ['http:'] : [])].includes(url.protocol)) throw new Error('豆包识别需要安全的语音转发连接');
+  // 带参数的地址代理本来就拒收；在这里挡下，地址里的密钥也不会随 WebSocket 的报错进日志
+  if (url.username || url.password || url.search || url.hash || !['https:', ...(local ? ['http:'] : [])].includes(url.protocol)) throw new Error('豆包识别的转发地址无效，请检查「自定义网络代理」');
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return url.href;
 }
+
+/** 启动走到哪一步失败，就说哪一步的原因；只有申请麦克风那一步才提麦克风。 */
+type StartStage = 'microphone' | 'audio' | 'connection';
+function startFailure(stage: StartStage, error: unknown): string {
+  const { name = '', message = '' } = (error ?? {}) as Partial<Error>;
+  if (stage === 'microphone') {
+    return name === 'NotAllowedError' ? MICROPHONE_DENIED
+      : name === 'NotFoundError' ? '未检测到麦克风，请连接后重试'
+      : name === 'NotReadableError' ? '麦克风无法读取，可能正被其他应用占用' : '麦克风未能启动，请重试';
+  }
+  if (stage === 'audio') return '录音处理模块未能加载，请重新打开糯米机后再试';
+  return ownMessage(name, message) ?? '豆包识别连接失败，请检查网络后重试';
+}
+/** 本文件和协议解析抛出的 Error 都写好了给用户看的说明；浏览器抛的是英文，不直接显示。 */
+const ownMessage = (name: string, message: string) => name === 'Error' && message ? message : undefined;
 
 export function canUseDoubaoListening() {
   return typeof navigator !== 'undefined' && typeof window !== 'undefined'
@@ -62,9 +79,11 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
   const resume = context.resume().catch(() => fail('音频设备未能启动，请重新开启连续听'));
   callbacks.state?.('正在申请麦克风');
   void (async () => {
+    let stage: StartStage = 'microphone';
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
       if (stopped) { stream.getTracks().forEach(track => track.stop()); return; }
+      stage = 'audio';
       callbacks.state?.('麦克风已允许，正在启动收音'); report();
       timer = setTimeout(() => fail('麦克风已允许，但音频仍未启动；请回到此页面，点击重新开启连续听'), 10_000);
       await resume;
@@ -72,6 +91,7 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
       await context.audioWorklet.addModule(new URL('./doubaoPcm.worklet.js', import.meta.url));
       if (stopped) return;
       clearTimeout(timer);
+      stage = 'connection';
       callbacks.state?.('正在连接豆包识别');
       socket = new WebSocket(doubaoRelayUrl()); socket.binaryType = 'arraybuffer';
       timer = setTimeout(() => fail('豆包识别连接超时，请检查网络和语音服务配置。', 'stt'), 20_000);
@@ -87,7 +107,7 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
               if (code === 'http-401' || code === 'http-403') {
                 fail(`豆包识别连接失败（${code}），请核对语音 Key 和服务开通状态。`, 'stt'); return;
               }
-              fail(code === 'session-limit' ? '本次连续听已满 30 分钟，请重新开启' : `豆包识别连接失败（${code}），请检查语音 Key、开通状态及应用代理版本`); return;
+              fail(code === 'session-limit' ? '本次连续听已满 30 分钟，请重新开启' : `豆包识别连接失败（${code}），请检查语音 Key 和服务开通状态`); return;
             }
             if (message.type !== 'ready' || ready) return;
             ready = true; clearTimeout(timer);
@@ -148,14 +168,27 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
             stop();
             onFinished?.(result.result?.text, result);
           }
-        }).catch(error => fail(error instanceof Error ? error.message : '豆包识别响应未能解析'));
+        }).catch(error => {
+          if (stopped) return;
+          const { name = '', message = '' } = (error ?? {}) as Partial<Error>;
+          // 解析 JSON 的报错会带上响应片段，里面可能有识别文字，只记类型
+          console.warn('[companion] 豆包识别响应处理失败', name === 'SyntaxError' ? name : error);
+          fail(ownMessage(name, message) ?? '豆包识别响应未能处理，请重新开启');
+        });
       };
-      socket.onerror = () => fail('豆包识别连接失败；本地请重启预览，线上需更新应用主代理');
-      socket.onclose = () => fail('豆包识别连接已结束，请重新开启连续听');
+      socket.onerror = () => {
+        if (!stopped) console.warn('[companion] 豆包识别连接出错', { ready });
+        fail('豆包识别连接失败，请检查网络或「自定义网络代理」');
+      };
+      socket.onclose = event => {
+        if (!stopped) console.warn('[companion] 豆包识别连接被关闭', { ready, code: event?.code });
+        fail('豆包识别连接已结束，请重新开启连续听');
+      };
       for (const track of stream.getAudioTracks()) track.onended = () => fail('麦克风已断开');
     } catch (error) {
-      fail(error instanceof Error && error.name === 'NotAllowedError' ? MICROPHONE_DENIED
-        : (IS_PACKAGED_APP ? '豆包收音未能启动，请检查麦克风后重试' : '豆包收音未能启动，请检查麦克风和浏览器支持'));
+      if (stopped) return;
+      console.warn('[companion] 豆包识别启动失败', stage, error);
+      fail(startFailure(stage, error));
     }
   })();
   return Object.assign(stop, { finish() {

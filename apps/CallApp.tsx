@@ -2266,7 +2266,8 @@ ${sentencePlan}`;
     if (bubble.role !== 'assistant' || !charId) return;
     setVoiceFavoriteTarget({ bubble, charId, charName });
     setVoiceFavoriteBusy(false);
-    setVoiceFavoriteSaved(!!await getVoiceFavorite('call', callFavoriteSourceKey(charId, bubble)).catch(() => null));
+    setVoiceFavoriteSaved(!!await getVoiceFavorite('call', callFavoriteSourceKey(charId, bubble))
+      .catch(error => { console.warn('[Call] 语音收藏状态未读取', error); return null; }));
   };
   const toggleCallVoiceFavorite = async () => {
     const target = voiceFavoriteTarget;
@@ -2314,6 +2315,7 @@ ${sentencePlan}`;
       addToast('已收藏通话语音', 'success');
       trackEvent('收藏通话语音');
     } catch (error: any) {
+      console.warn('[Call] favorite voice failed', error);
       addToast(error?.message || '收藏失败，请检查存储空间', 'error');
     } finally {
       setVoiceFavoriteBusy(false);

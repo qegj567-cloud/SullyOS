@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MCP_UNASSIGNED_CHATS } from './userSpaces';
 import {
     buildMcpDirectHeaders,
     buildMcpFireBlock,
@@ -91,6 +92,7 @@ describe('filterMcpServersForChar', () => {
             srv({ id: 'g', charIds: undefined }),
             srv({ id: 'bound', charIds: ['char-1'] }),
             srv({ id: 'other', charIds: ['char-2'] }),
+            srv({ id: 'nobody', charIds: [...MCP_UNASSIGNED_CHATS] }),
         ];
         expect(filterMcpServersForChar(servers, 'char-1').map((s) => s.id)).toEqual(['g', 'bound']);
     });

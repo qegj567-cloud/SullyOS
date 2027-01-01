@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocalDocuments, LOCAL_DOCUMENT_DB } from './localDocuments';
-import { createSpaceStorage, isSharedSpaceKey, storageKeys } from './userSpaces';
+import { createSpaceStorage, isSharedSpaceKey, MCP_UNASSIGNED_CHATS, storageKeys } from './userSpaces';
 
 const album = 'sully_music_local_album_v1', queue = 'sully_music_state_v1';
 const oldDraft = 'like520_cc_draft_k_u_two:avatar', draft = 'like520_cc_draft_k_avatar';
@@ -216,5 +216,18 @@ describe('local documents', () => {
         expect((await open('u_two')).view.getItem('aetheros.mcp.servers')).toBe(server('second'));
         expect(localStorage.getItem('aetheros.mcp.servers')).toBeNull();
         expect((await indexedDB.databases()).map(r => r.name)).toContain(LOCAL_DOCUMENT_DB);
+    });
+
+    it('另一位用户重新打开后新增工具，默认用户的选择仍在，新工具对默认用户是暂不分配', async () => {
+        const key = 'aetheros.mcp.servers';
+        const first = await open();
+        first.view.setItem(key, JSON.stringify([{ id: 'tool', charIds: ['first'] }]));
+        await first.store.flush();
+        const b = await open('u_two');
+        b.view.setItem(key, JSON.stringify([...JSON.parse(b.view.getItem(key)!), { id: 'new', charIds: [] }]));
+        await b.store.flush();
+        const chats = async (id?: string) => JSON.parse((await open(id)).view.getItem(key)!).map((s: any) => s.charIds);
+        expect(await chats()).toEqual([['first'], [...MCP_UNASSIGNED_CHATS]]);
+        expect(await chats('u_two')).toEqual([[...MCP_UNASSIGNED_CHATS], []]);
     });
 });

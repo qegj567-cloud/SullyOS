@@ -195,3 +195,35 @@ it('stops capture on authentication errors and network stalls, without retrying 
   expect(other.error).toHaveBeenCalledWith(expect.stringContaining('超时'), 'stt'); expect(Socket.instances).toHaveLength(2);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it.each([
+  ['NotAllowedError', '权限'], ['NotFoundError', '未检测到麦克风'], ['NotReadableError', '占用'], ['OverconstrainedError', '麦克风未能启动'],
+])('申请麦克风失败（%s）时说麦克风的原因', async (name, text) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const error = new DOMException('raw browser text', name);
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockRejectedValue(error) } });
+  const cb = callbacks(); startDoubaoListening(config, cb); await flush();
+  expect(cb.error).toHaveBeenCalledWith(expect.stringContaining(text));
+  expect(cb.error.mock.calls[0][0]).not.toContain('raw browser text');
+  expect(warn).toHaveBeenCalledWith(expect.any(String), 'microphone', error);
+});
+
+it('麦克风已允许、后面的步骤失败时不提麦克风，日志带原始错误、不带 Key', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const cb = callbacks(), broken = new DOMException('Unable to load a worklet', 'AbortError');
+  vi.stubGlobal('AudioContext', class extends Context { audioWorklet = { addModule: vi.fn(async () => { throw broken; }) }; });
+  startDoubaoListening(config, cb); await flush();
+  expect(cb.error).toHaveBeenLastCalledWith(expect.stringContaining('录音处理模块'));
+  expect(warn).toHaveBeenLastCalledWith(expect.any(String), 'audio', broken);
+
+  vi.stubGlobal('AudioContext', Context);
+  startDoubaoListening(config, cb); await flush();
+  Socket.instances.at(-1)!.onerror!();
+  expect(cb.error).toHaveBeenLastCalledWith(expect.stringContaining('检查网络'));
+  for (const [message] of cb.error.mock.calls) expect(message).not.toMatch(/麦克风|重启预览|主代理/);
+  expect(JSON.stringify(warn.mock.calls)).not.toContain(config.apiKey);
+});
+
+it('转发地址带参数时说明地址无效，不去连接', () => {
+  expect(() => doubaoRelayUrl({ hostname: 'localhost', origin: 'http://localhost:5175/?k=SECRET' } as Location)).toThrow('转发地址无效');
+});

@@ -169,6 +169,7 @@ import {
     saveMessageContentFavorite,
     saveConversationContentFavorite,
 } from '../utils/contentFavorites';
+import { favoriteFailureText } from '../utils/favoritesIndex';
 import { SCHEDULE_CHANGE_EVENT, type ScheduleChangeEventDetail } from '../utils/scheduleChange';
 import {
     CONTEXT_RANGE_POLICY_VERSION,
@@ -951,11 +952,25 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     };
 
+    /** 读取失败时返回 null 并保留原有标记，不当成没有收藏。 */
+    const refreshChatFavoriteKeys = useCallback(async (): Promise<Set<string> | null> => {
+        try {
+            const keys = new Set((await listVoiceFavorites()).filter(item => item.source === 'chat').map(item => item.sourceKey));
+            setChatFavoriteKeys(keys);
+            return keys;
+        } catch (error) {
+            console.warn('[Chat] 语音收藏状态未刷新', error);
+            return null;
+        }
+    }, []);
+
     const handleToggleVoiceFavorite = async (msg: Message) => {
         if (!msg?.id) return;
+        let action: '收藏' | '取消收藏' = '收藏';
         try {
             const sourceKey = chatFavoriteSourceKey(msg);
             if (await getVoiceFavorite('chat', sourceKey)) {
+                action = '取消收藏';
                 await removeVoiceFavorite('chat', sourceKey);
                 setChatFavoriteKeys(prev => { const next = new Set(prev); next.delete(sourceKey); return next; });
                 addToast('已取消收藏语音', 'info');
@@ -992,7 +1007,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             trackEvent('收藏语音条');
         } catch (e) {
             console.warn('[Chat] favorite voice failed', e);
-            addToast('收藏失败，请检查存储空间', 'error');
+            addToast(favoriteFailureText(e, action), 'error');
         }
     };
 
@@ -1101,12 +1116,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         let cancelled = false;
         (async () => {
             const updates: Record<number, VoiceData> = {};
-            const favoriteKeys = new Set(
-                (await listVoiceFavorites().catch(() => []))
-                    .filter(item => item.source === 'chat')
-                    .map(item => item.sourceKey),
-            );
-            if (!cancelled) setChatFavoriteKeys(favoriteKeys);
+            const favoriteKeys = await refreshChatFavoriteKeys();
             for (const m of toFetch) {
                 // 消息列表又变了：剩下的交给新一轮，这一轮查到还没上屏的也由新一轮重查。
                 if (cancelled) break;
@@ -1128,7 +1138,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     if (stored.lang && originalText && isPoisonedVoiceSubtitle(messages, m.id, originalText)) {
                         originalText = '';
                     }
-                    const favorited = favoriteKeys.has(chatFavoriteSourceKey(m));
+                    const favorited = !favoriteKeys || favoriteKeys.has(chatFavoriteSourceKey(m));
                     // One-time migration for the short-lived per-message favorite shape.
                     // The dedicated archive survives message deletion and is shared by all three apps.
                     if (!favorited && stored.favorite === true && stored.blob instanceof Blob) {
@@ -1168,17 +1178,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // The archive can remove an item while this chat stays mounted. Keep the
     // long-press menu's 收藏/取消收藏 label in sync without touching audio data.
     useEffect(() => {
-        const syncFavoriteFlags = async () => {
-            const keys = new Set(
-                (await listVoiceFavorites().catch(() => []))
-                    .filter(item => item.source === 'chat')
-                    .map(item => item.sourceKey),
-            );
-            setChatFavoriteKeys(keys);
-        };
-        window.addEventListener(VOICE_FAVORITES_CHANGED_EVENT, syncFavoriteFlags);
-        return () => window.removeEventListener(VOICE_FAVORITES_CHANGED_EVENT, syncFavoriteFlags);
-    }, []);
+        window.addEventListener(VOICE_FAVORITES_CHANGED_EVENT, refreshChatFavoriteKeys);
+        return () => window.removeEventListener(VOICE_FAVORITES_CHANGED_EVENT, refreshChatFavoriteKeys);
+    }, [refreshChatFavoriteKeys]);
 
     // Revoke blob URLs when switching characters / unmounting to avoid leaks.
     useEffect(() => {
@@ -2857,8 +2859,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const refreshContentFavoriteIds = useCallback(async () => {
-        const items = await listContentFavorites().catch(() => []);
-        setContentFavoriteIds(new Set(items.map(item => item.id)));
+        try {
+            setContentFavoriteIds(new Set((await listContentFavorites()).map(item => item.id)));
+        } catch (error) { console.warn('[Chat] 收藏状态未刷新', error); }
     }, []);
 
     useEffect(() => {
@@ -2887,7 +2890,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             trackEvent(msg.type === 'image' ? '收藏聊天图片' : '收藏聊天消息');
         } catch (error) {
             console.warn('[Chat] favorite content failed', error);
-            addToast('收藏失败，请稍后重试', 'error');
+            addToast(favoriteFailureText(error, contentFavoriteIds.has(favoriteId) ? '取消收藏' : '收藏'), 'error');
         }
     };
 
@@ -3288,6 +3291,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setSelectedMsgIds(new Set());
             setSelectedThinkingMsgIds(new Set());
         } catch (error) {
+            console.warn('[Chat] favorite conversation failed', error);
             addToast(error instanceof Error ? error.message : '收藏失败，请重试', 'error');
         } finally {
             savingConversationFavorite.current = false;
