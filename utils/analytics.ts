@@ -17,9 +17,11 @@
  *      不创建 script 标签、window.umami 不存在、所有上报都是空调用。
  *      自部署实例默认就是这个状态，一个统计请求都不会发。
  *
- *   3. 统计自己不往 localStorage / cookie 写任何记账数据。会话级节流只存内存变量，
- *      标签页一关就没了。localStorage 里只有两个键：os_analytics 存开关本身的状态
- *      （用户偏好），sullyos_notice_analytics_v1 存告知弹窗点没点过。都不是追踪状态。
+ *   3. 除开关、告知状态和计数日期外，统计不在本机留记录。会话级节流只存内存变量，
+ *      标签页一关就没了。localStorage 里只有三个键：os_analytics 存开关本身的状态
+ *      （用户偏好），sullyos_notice_analytics_v1 存告知弹窗点没点过，
+ *      os_analytics_counted_on 存最近一次活跃计数的日期。第三个只能是日期：同一天打开的人
+ *      存的值都一样，区分不出谁。不许换成编号、次数或首次使用日期。
  *
  *   4. 每条出站都要先过 data-before-send 那道闸门（挂在 window 上的一个函数），
  *      开关关着就返回空、当场不发。性能指标是 tracker 自己在页面隐藏时发的，
@@ -42,6 +44,8 @@
  *
  * 官方原生安装包（iOS / 安卓）不加载远程脚本，由本模块直接向同一个收集接口发同样的事件，
  * 见 sendDirect。口径与网页版相同，只少页面性能那一条。
+ *
+ * 活跃计数（countActive）受上面全部门禁约束，但不走 trackEvent：它不能和同一设备的其他事件关联。
  */
 
 import { Capacitor } from '@capacitor/core';
@@ -60,6 +64,9 @@ const WEBSITE_ID = (import.meta.env.VITE_UMAMI_WEBSITE_ID || '').trim();
 
 /** 开关状态存这里，跟 os_theme / os_api_config 一样是本地的用户偏好。 */
 const SETTINGS_KEY = 'os_analytics';
+
+/** 最近一次活跃计数的日期（北京时间，YYYY-MM-DD）。描述的是这台设备，各用户空间共用，不进备份。 */
+export const ACTIVE_COUNT_KEY = 'os_analytics_counted_on';
 
 /**
  * 告知弹窗的状态：'pending' 是这台设备要看弹窗但还没点，'done' 是点过了。
@@ -308,6 +315,62 @@ function sendDirect(name?: string, data?: Record<string, string | number | boole
   }
 }
 
+// ===== 与其他事件无关联的计数 =====
+
+/**
+ * 发一条对不上同一设备其他事件的计数。id 是所有设备都一样的常量：带了它，服务端就用它算访客标识，
+ * 不再用 IP 和 UA 算（umami v3.2.0 src/app/api/send/route.ts）。
+ * 这里不带会话令牌、屏幕、语言、标题和版本号，也别加：那些会把它和其他事件连起来。
+ * 不排队、不重试，失败时抛出，由调用方记日志。
+ */
+async function sendUnlinkedCount(event: { hostname: string; name: string; id: string; data?: Record<string, string> }): Promise<void> {
+  const response = await fetch(SEND_URL, {
+    keepalive: true,
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'event', payload: { website: WEBSITE_ID, url: '/', ...event } }),
+  });
+  if (!response.ok) throw new Error(`统计服务器返回 ${response.status}`);
+}
+
+/** 网页版活跃计数用的固定主机名。不用页面自己的域名：自定义域名往往只对应一个人。 */
+const WEB_COUNT_HOSTNAME = 'sullyos-web';
+let activeCountSending = false;
+/** 这次打开期间数过的日期。本机存储写不进去时靠它避免每次切回前台都再数一遍。 */
+let countedOn: string | null = null;
+
+/**
+ * 今天还没数过就报一次「活跃计数」，数条数就是日活和月活。访客标识随 IP 变，同一台设备会被拆成好几个，
+ * 数不准设备数，所以另数一份。口径和取舍见 docs/analytics.md「活跃计数」。
+ * 服务器确认收到才记日期，断网漏掉的下次打开或切回前台时补。
+ */
+async function countActive(hostname: string): Promise<void> {
+  if (activeCountSending || !isAnalyticsEnabled()) return;
+  activeCountSending = true;
+  try {
+    const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+    const last = countedOn ?? localStorage.getItem(ACTIVE_COUNT_KEY);
+    if (last === today) return;
+    const sameMonth = last?.slice(0, 7) === today.slice(0, 7);
+    await sendUnlinkedCount({ hostname, name: '活跃计数', id: 'active-count', data: { 首次: sameMonth ? '当日' : '当月' } });
+    countedOn = today;
+    localStorage.setItem(ACTIVE_COUNT_KEY, today);
+  } catch (error) {
+    console.warn('[analytics] 活跃计数没有完成', error);
+  } finally {
+    activeCountSending = false;
+  }
+}
+
+/** 启动时数一次；页面开着过夜的，切回前台时再看一次。 */
+function startActiveCount(hostname: string): void {
+  void countActive(hostname);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void countActive(hostname);
+  });
+}
+
 // ===== 求助卡片的次数：唯一不受开关控制的一项 =====
 
 /**
@@ -315,26 +378,14 @@ function sendDirect(name?: string, data?: Record<string, string | number | boole
  * 告知弹窗控制；地区和正式包由调用方（utils/selfHarmNoticeCount.ts）判断。
  *
  * 不走 trackEvent / sendDirect：那两条受开关控制，而且带着能和同一设备其他事件关联的东西。
- * 这里不带会话令牌、屏幕、语言、标题和版本号。id 是所有设备都一样的常量：带了它，服务端就用它算访客标识，
- * 不再用 IP 和 UA 算（umami v3.2.0 src/app/api/send/route.ts），所以对不上这台设备的其他事件。
- * 不排队、不重试、不在本机存东西，失败时抛出。
+ * 不在本机存东西，失败时抛出。
  */
 export async function sendSelfHarmCardCount(): Promise<void> {
   const hostname = nativeHostname();
-  if (!SCRIPT_URL || !WEBSITE_ID || hostname !== NATIVE_HOSTNAMES.ios) return;
+  if (!SCRIPT_URL || !WEBSITE_ID || !hostname || hostname !== NATIVE_HOSTNAMES.ios) return;
   const source = await getDeploymentSource();
   if (source !== 'official') throw new Error(`安装包来源识别为 ${source}`);
-  const response = await fetch(SEND_URL, {
-    keepalive: true,
-    method: 'POST',
-    credentials: 'omit',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      type: 'event',
-      payload: { website: WEBSITE_ID, hostname, url: '/', name: '显示求助卡片', id: 'crisis-card-count' },
-    }),
-  });
-  if (!response.ok) throw new Error(`统计服务器返回 ${response.status}`);
+  await sendUnlinkedCount({ hostname, name: '显示求助卡片', id: 'crisis-card-count' });
 }
 
 // ===== 加载 =====
@@ -396,6 +447,7 @@ export function initAnalytics(): void {
     return;
   }
   loadAttempted = true;
+  startActiveCount(native ?? WEB_COUNT_HOSTNAME);
 
   if (native) {
     directHostname = native;

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 29, 2026
+Last updated: January 1, 2027
 
 This document is an English translation of the Chinese-language Privacy Policy (隐私政策). In the event of any discrepancy between the two versions, the Chinese version prevails to the extent permitted by applicable law.
 
@@ -96,6 +96,8 @@ The data collected by usage analytics is limited to:
 - App version and build date, screen size, system language, browser and operating system type, and the version range of the browser engine (not the full version number).
 - The country or region inferred from the truncated IP address (accurate only to the level of country or region, such as mainland China, Hong Kong (China) or Japan).
 - Page load performance timings for the web version.
+
+To count daily and monthly active devices, the app stores the date of the most recent count on your device and reports one count the first time it is opened each day and each month. That date is not uploaded; the count contains no identifier that could distinguish a device and is not linked to other analytics records. Turning off usage analytics also stops this count.
 
 Usage analytics **does not collect** the text of conversations, character definitions, worldbooks, any text you enter freely, API keys, specific configuration values or raw error messages; all event properties are strictly limited to fixed enumerated values predefined in the code.
 

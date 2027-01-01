@@ -179,7 +179,7 @@ const legacyMediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix
 // 悬浮球外观包含用户选择的图片，只在本机当前用户空间使用，导出和恢复都跳过。
 const AMSG_PORTABLE_KEYS = new Set(['amsg2_manual_paused_cron', 'amsg2_detached_workers_v1']);
 const DEVICE_STATE_KEYS = new Set(['chat_stopped_reply_uuids_v1', 'vr_schedules', 'vr_last_fire', 'vr_fail_streak', 'world_tick_slots', 'world_tick_fired',
-    'os_analytics', 'ace-step:last-fire-at', 'sully_api_request_capture_armed_v1', 'signal_whisper', 'os_xhs_spider_v3_circuit',
+    'os_analytics', 'os_analytics_counted_on', 'ace-step:last-fire-at', 'sully_api_request_capture_armed_v1', 'signal_whisper', 'os_xhs_spider_v3_circuit',
     'sully-beauty-author-session-v1', 'sully-beauty-repo-device', FEEDBACK_INVITATION_KEY, 'sullyos_instant_push_legacy_cleanup_v1',
     // 年度报告开场页、指引出没出过，和配乐静不静音（utils/yearReview/opening.ts、components/yearReview/YearReviewMusic.tsx）
     'year_review_intro_2026_v1', 'year_review_guide_2026_v1', 'year_review_bgm_muted_v1']);
