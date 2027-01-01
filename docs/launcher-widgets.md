@@ -72,7 +72,7 @@
 | `calendar` | 时光契约月历 | schedule | 竖屏 4x6，横屏 4x4 | 全部、跟随或固定角色 | 纪念日、角色约定与个人待办 | 打开对应分册或档案待办 |
 | `anniversary` | 纪念日 | schedule | 2x2、2x1 | 固定纪念日或自动最近、独立图片、无图样式 | 小卡图优先，其次为纪念日图，无图可用纸笺或经典半透明 | 打开时光契约 |
 | `taskList` | 待办清单 | schedule | 2x2、4x2 | — | 未完成的个人待办，按截止时间排 | 档案 → 生活记录 → 待办 |
-| `hotNews` | 热点榜 | hot_news | 2x2、4x2、4x4 | — | 最近一次热点快照的前 3 / 5 / 8 条、更新时间 | 打开热点 |
+| `hotNews` | 热点榜 | hot_news | 2x2、4x2、4x4 | — | 最近一次热点快照的前 3 / 4 / 8 条、更新时间 | 打开热点 |
 | `askSully` | 问 Sully | faq | 1x1、2x1 | — | 固定文案 | 直达使用帮助的咨询台 |
 | `photo` | 照片 | gallery | 2x2、1x1、2x1、4x2、4x4 | 图片 | 这个组件自己的一张图 | 没图时弹出选图，有图时打开这个组件的设置面板 |
 | `charGallery` | TA 的相册 | gallery | 2x2、4x2、4x4 | 角色 | 角色相册里的照片，每到整点按顺序换下一张；宽尺寸下叠一行 TA 的评语 | 切到这个角色打开相册 |
@@ -87,7 +87,9 @@
 | `custom:<模板 id>` | 模板里的 `name` | custom | 模板声明的尺寸 | 用到角色类占位符时可指定角色 | 占位符换成的数据 | 打开模板 `open` 声明的 App |
 | `capp:<App 标识>:<组件 id>` | 包里登记的 `name` | `capp:<App 标识>` | 登记的尺寸 | — | App 用 `sully.widget.set` 给的文字 | 打开这个 App |
 
-都市人生、家园、小红书自由活动、小红书图库、世界书、特别时光、外观没有组件：前两个的存档单条记录只增不减、读一次代价大，家园也没有自己的桌面图标；小红书两个 App 不在 iOS 安装包里，图库的图都是外链；世界书是配置、没有随时间变的状态；特别时光的活动是写死日期的。
+都市人生、家园、小红书自由活动、小红书图库、世界书、特别时光、外观没有组件：前两个的存档单条记录只增不减、读一次代价大，家园也没有自己的桌面图标；小红书两个 App 不在 iOS 安装包里，图库的图都是外链；世界书是配置、没有随时间变的状态；特别时光的活动是写死日期的。同行、随行桌宠、生活记录、应用管理、空间管家和应用市场也没有自己的分区，个人待办以「待办清单」归在时光契约下。
+
+在应用管理里停用的内置应用，它的组件不进组件库，桌面上已有的不画，实例和坐标留着，重新启用后回来，见 [`builtin-app-toggle.md`](./builtin-app-toggle.md)。自定义 App 停用时是原位画占位，见「自定义 App 的组件」。
 
 不在组件库里出现的：三张装饰图。它们跟着各自槽位里有没有图，不另开实例，在整理模式里也不能移除。
 
@@ -112,7 +114,7 @@
 组件在布局里的 id 有两种写法：
 
 - `widget:<种类>`：这种组件的默认实例。只有八个，就是 `LAUNCHER_WIDGET` 里那几个（时钟、角色卡、日程、音乐、三张装饰图、月历），它们按开关和槽位自动出现在桌面上。旧数据里还可能有方图的 `widget:image`，由迁移换成照片实例。
-- `widget:<种类>#<后缀>`：从组件库加出来的实例，后缀是 5 位小写字母和数字（`newWidgetInstanceId`，撞上已有 id 就多加一位）。后来加的六种内置组件和所有模板组件都只以这种形式存在。
+- `widget:<种类>#<后缀>`：从组件库加出来的实例，后缀是 5 位小写字母和数字（`newWidgetInstanceId`，撞上已有 id 就多加一位）。其余内置组件和所有模板组件都只以这种形式存在。
 
 模板组件的种类是 `custom:<模板 id>`，所以它的条目 id 形如 `widget:custom:my-card#k3x9a`。解析时去掉 `widget:`，第一个 `#` 之前就是种类；模板 id 不允许带 `#` 和 `:`，免得解析错位。
 
@@ -130,7 +132,7 @@
 
 尺寸存在布局条目上而不是实例上，是因为同一个组件在竖屏和横屏可以选不同的尺寸。等于默认尺寸时不写，以后调整某种组件的默认尺寸不需要迁移存量数据。
 
-设置项：`charId`（指定角色）、`groupId`（指定群聊，没指定或群被删了退回第一个群）、`image`（照片组件的图，是图片池里的令牌）、`sparkRefresh` 和 `sparkInterval`（Spark 热帖的刷新方式 `manual` / `auto` 和自动刷新间隔的小时数，只显示缓存时两个键都不写）。值都是字符串，`setWidgetConfigPatch` 每次整份替换 `config`。
+设置项：`charId`（指定角色）、`groupId`（指定群聊，没指定或群被删了退回第一个群）、`image`（照片组件的图，或纪念日小卡的独立配图，是图片池里的令牌）、`scope`（月历范围）、`anniversaryId`（固定的纪念日）、`style` 和 `showAvatars`（纪念日小卡的样式和是否显示双人头像）、`sparkRefresh` 和 `sparkInterval`（Spark 热帖的刷新方式 `manual` / `auto` 和自动刷新间隔的小时数，只显示缓存时两个键都不写）。值都是字符串，`setWidgetConfigPatch` 每次整份替换 `config`。
 
 ### 移除与加回
 
@@ -142,7 +144,7 @@
 - **`#` 实例**：从实例表删掉，并从竖屏和横屏两份存储布局里一起删掉。不删布局的话，它会被当成「这个环境看不见的条目」一直留在存储里（见 `launcher-layout.md` 的保存规则）。
 - **删除一个自制模板**（`removeCustomWidgetPatch`）：连同这个模板的所有实例和它们在两个方向上的坐标一起删。
 
-移除组件是单击生效的。组件随时能从组件库加回，默认组件还会回到原位。照片组件里放了图时例外，要先确认，因为图会跟着实例一起移除。
+移除组件是单击生效的。组件随时能从组件库加回，默认组件还会回到原位。实例里放了图时例外（照片组件、设了独立配图的纪念日小卡），要先确认，因为图会跟着实例一起移除。
 
 ### 方图并入照片组件
 
@@ -177,27 +179,27 @@
 3. **注册表**：在 `components/launcher/widgetRegistry.tsx` 的 `LAUNCHER_WIDGET_COMPONENTS` 里加一行 `kind: 组件`。
 4. **新设置项**（需要时）：在 `WidgetField` 类型里加一个取值，在 `WidgetInstanceSheet.tsx` 的 `FIELD_EDITORS` 里登记它的编辑器，值存在 `config` 的一个键里。值是图片令牌的话，照「照片组件的图」一节把写主题、预设、备份、清理、投稿几处都过一遍。
 5. **使用统计**：在 `utils/launcherLayout.ts` 的 `WIDGET_ADD_KIND_LABELS` 里登记它的种类名，用了新尺寸就补进 `WIDGET_ADD_SIZE_LABELS`。这是「添加桌面组件」事件的白名单，没登记的种类报「其他」，`utils/launcherLayout.test.ts` 会挂。
-6. **测试**：`utils/launcherWidgetKinds.test.ts` 按完整清单断言种类表，要跟着改；给它写静态预览（每个尺寸都同步渲染出内容）和毒药串（属性里没有私人数据）两类用例，放在对应分区的 `utils/launcherWidgets<分区>.test.ts`（vitest 只收 `utils/` 下的测试）；`utils/launcherWidgetCss.test.ts` 会自动检查组件源码里用到的 `sully-widget-*` 类名都在可用选择器清单里。
+6. **测试**：`utils/launcherWidgetKinds.test.ts` 按完整清单断言种类表，要跟着改；给它写静态预览（每个尺寸都同步渲染出内容）和毒药串（属性里没有私人数据）两类用例，放在对应分区的 `utils/launcherWidgets<分区>.test.ts`（`components/launcher/` 下的测试 vitest 不收）；`utils/launcherWidgetCss.test.ts` 会自动检查组件源码里用到的 `sully-widget-*` 类名都在可用选择器清单里。
 7. **文档与手册**：更新本文的组件清单，和 [`sully-11-handbook.md`](./sully-11-handbook.md) 的「桌面」一区。
 
 `scripts/chat-preview.tailwind.cjs` 已经用通配覆盖 `components/launcher/`，新文件里的 Tailwind 类名在美化预览里照样生效，不用改。
 
 写组件时要守的约定：
 
-- **卡片底子跟桌面走，里面照 iOS 排**。底子一律用 `WidgetCard`，跟着纸感、动森、毛玻璃、减弱模糊四种外观变，不自己画底色；卡片里左上角放 `WidgetAppHeader`（App 小图标加标题，用这个 App 的主题色 `useWidgetAccent`），下面是主要内容。iOS 的小组件每个 App 自带一套底色，这里没照搬：纸感和动森桌面上放一排各色卡片会很杂，用户写的组件样式也是按这套外观定位的。强调色只用 App 主题色，例外是电量低于 20% 时环变成角标那种红。
+- **卡片底子跟桌面走，里面照 iOS 排**。底子一律用 `WidgetCard`，跟着纸感、动森、毛玻璃、减弱模糊四种外观变，不自己画底色，例外是纪念日小卡：默认画成一张纸笺，有图时整张铺图，选「经典半透明」才用标准底子；卡片里左上角放 `WidgetAppHeader`（App 小图标加标题，用这个 App 的主题色 `useWidgetAccent`），下面是主要内容。iOS 的小组件每个 App 自带一套底色，这里没照搬：纸感和动森桌面上放一排各色卡片会很杂，用户写的组件样式也是按这套外观定位的。强调色只用 App 主题色，例外是电量不超过 20% 且没在充电时环变成角标那种红，以及天气图标和温度条按天气取色。
 - **按尺寸给排版**。同一种组件的每个尺寸都要有像样的样子，按 `size` 切换布局，内容撑满父元素。
 - **整理模式不响应点击**。`editing` 为真时什么都不做；用 `WidgetCard` 的话它已经处理好了。长按拖动、点一下进设置都交给桌面。平时在桌面上点一下也该进设置的组件（比如放了图的照片组件），调用 props 里的 `onSettings`。
-- **静态预览要同步渲染**。美化分享的预览走 `renderToStaticMarkup`，不跑 effect。`staticPreview` 为真时直接用 `utils/launcherWidgetData.ts` 里的示例数据排出内容，不能是空白或加载态。
-- **图片用 `TokenImg`**，不写裸 `<img>`：头像和图片可能是图片池令牌。`utils/launcherWidgetsBlobRef.test.ts` 数着整个桌面的裸 `<img>`，只允许自由贴纸那一处。
+- **静态预览要同步渲染**。美化分享的预览走 `renderToStaticMarkup`，不跑 effect。`staticPreview` 为真时直接用 `utils/launcherWidgetData.ts` 和 `utils/launcherWidgetData/<分区>.ts` 里的示例数据排出内容，不能是空白或加载态。
+- **图片用 `TokenImg`**，不写裸 `<img>`：头像和图片可能是图片池令牌。`utils/launcherWidgetsBlobRef.test.ts` 数着 `Launcher.tsx` 和 `components/launcher/` 下的裸 `<img>`，只允许自由贴纸和照片组件两处，后者的令牌先经 `useLauncherImage` 换成地址。
 - **类名**。信息组件用 `WidgetCard` 和它的部件（`sully-widget-header`、`sully-widget-title`……），用户的组件样式靠这些类名定位，改名等于打断别人的美化。要新增部件类名时同步 `utils/launcherWidgetCss.ts` 的清单。
-- **用户数据只放在文本里，不放进属性**。消息、金额、未读数、日程活动和地点、心情、纪念日标题和天数都只能出现在文本节点里，不能写进 `aria-label`、`title`、`alt`、`data-*` 或内联样式。卡片显示了数据时 `WidgetCard` 不传 `label`，读屏从卡片里的文字取名字；需要补一句时用不含数据的固定文案。角色名、组件名、模板名不算私人数据，可以放在属性里；头像的 `alt` 用空串。理由见「模板组件 · 安全模型」里「属性里不放用户内容」一条，`utils/launcherWidgetPrivacy.test.ts` 用带毒药串的数据渲染每个组件来钉住。
+- **用户数据只放在文本里，不放进属性**。消息、金额、未读数、日程活动和地点、心情、纪念日标题和天数都只能出现在文本节点里，不能写进 `aria-label`、`title`、`alt`、`data-*` 或内联样式。卡片显示了数据时 `WidgetCard` 不传 `label`，读屏从卡片里的文字取名字；需要补一句时用不含数据的固定文案。角色名、组件名、模板名不算私人数据，可以放在属性里；头像的 `alt` 用空串。理由见「模板组件 · 安全模型」里「属性里不放用户内容」一条，`utils/launcherWidgetPrivacy.test.ts` 和各分区的 `utils/launcherWidgets<分区>.test.ts` 用带毒药串的数据渲染组件来钉住，角色卡、今日日程、正在播放和月历还没有这类用例。
 - **比例和状态也算数据**。进度环、进度条用 `WidgetMeter`：真实桌面上画在 canvas 里，静态预览（示例数据）才退回 SVG 和百分比宽度。勾没勾这类状态写成文本里的字符，不按数据切换 class 或样式。唯一的例外是天气 4x4 的温度条位置写在内联样式里，它只编码几天气温的相对高低，不含城市名。
 - **桌面不联网**。组件只读本机数据；远程封面、外链图片一律不显示，换成主题色渐变。例外只有天气和 Spark 热帖，条件见「取数规则」。
 - **只读用得到的数据**。桌面是热路径：effect 只依赖角色 id 这类原始值，不依赖整个角色数组；某个尺寸用不到的数据就别读（1x1 的聊天快捷入口不读末条消息）。
 
 ## 取数规则
 
-取数 Hook 都在 `components/launcher/widgetData.ts`，纯计算在 `utils/launcherWidgetData.ts`。
+取数 Hook 在 `components/launcher/widgetData.ts` 和 `components/launcher/widgetData/<分区>.ts`，纯计算在 `utils/launcherWidgetData.ts` 和 `utils/launcherWidgetData/<分区>.ts`。
 
 - **实例对应哪个角色**（`resolveWidgetCharacter`）：设置里指定的角色还在就用它；否则跟随当前聊天角色；再否则第一个角色。指定的角色被删了，自动回落到后两步。今日日程多一层：全屏日程面板里临时切到的角色优先，指定了角色的卡关掉面板后回到指定的那位。
 - **末条消息**：按 `charId` 索引倒序读取私聊消息，和聊天列表预览共用 `isChatPreviewMessage` 来源过滤，找到首条匹配消息就停止，跳过总数统计。`lastMsgTimestamp` 变化时重读。
@@ -280,8 +282,8 @@
 | `bank.balance` | 本月结余（收入减支出） |
 | `anniversary.title` | 纪念日的名称 |
 | `anniversary.days` | 距离纪念日还有几天，或已经过了几天 |
-| `anniversary.date` | 纪念日的日期 |
-| `anniversary.state` | 纪念日状态：`future` 还没到 / `today` 就是今天 / `past` 已经过了 / 空表示没有纪念日 |
+| `anniversary.date` | 纪念日的日期；每年重复时为下一次日期，累计天数时为开始日 |
+| `anniversary.state` | 纪念日状态：`future` 还没到 / `today` 就是今天 / `past` 已经过了 / `elapsed` 正在累计 / 空表示没有纪念日 |
 
 取不到的值是空串。值一律做 HTML 转义后再替换进去，替换只走一趟，值里的 `{{…}}` 原样显示，不会被二次展开。加占位符时要同时改 `WIDGET_TEMPLATE_FIELDS`、`WIDGET_TEMPLATE_KEYS`、`buildWidgetTemplateValues` 和 `useWidgetTemplateData`，`utils/launcherWidgetTemplate.test.ts` 和 `utils/launcherWidgetData.test.ts` 会对照这几处。
 
@@ -357,7 +359,7 @@
 组件库最下面的「组件样式」里可以给内置组件写一段 CSS，存在 `launcherWidgetCss`，也可以在协同工作里选「桌面组件样式」制作器让角色写。
 
 - **作用域**：每条选择器都要以 `.sully-widget` 或 `.sully-widget-<部件>` 开头（`LAUNCHER_WIDGET_CSS_SCOPE_REGEX`），`@media` 里面和逗号后面的选择器同样检查。不能出现 `<script>`、`<style>`、`<html>`、`<iframe>` 字样，最长 1 MB。保存前还会做一次浏览器渲染检查。
-- **可用选择器**：`LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS`，种类和尺寸从内置种类表生成。编辑器里的「可用选择器」和制作提示词都用这份。组件格子 `.sully-widget` 带 `data-widget-kind` 和 `data-widget-size`；信息组件的卡片 `.sully-widget-card` 另带 `data-widget-look`（`paper` 纸感、`acnh` 动森、`glass` 毛玻璃、`reduced` 减弱模糊），跟着桌面外观变。时钟、日程、音乐、月历、照片这些组件没有部件类名，只能用 `.sully-widget[data-widget-kind="…"]` 加后代选择器定位。
+- **可用选择器**：`LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS`，种类和尺寸从内置种类表生成。编辑器里的「可用选择器」和制作提示词都用这份。组件格子 `.sully-widget` 带 `data-widget-kind` 和 `data-widget-size`；信息组件的卡片 `.sully-widget-card` 另带 `data-widget-look`（`paper` 纸感、`acnh` 动森、`glass` 毛玻璃、`reduced` 减弱模糊），跟着桌面外观变。时钟、角色卡、今日日程、正在播放、月历和三张装饰图没有这些卡片和部件类名，只能用 `.sully-widget[data-widget-kind="…"]` 加后代选择器定位。
 - **覆盖内联样式要加 `!important`**：内置组件的底色、边框大多写在内联样式里。
 - **选择元素**：编辑器上的「选择元素」可以在桌面上点选组件和部件，见 [`beauty-element-picker.md`](./beauty-element-picker.md)。系统样式的作用域也包含 `.sully-widget*`，两处写了同一项时按 `!important` 和选择器权重决定，见 [`system-style.md`](./system-style.md)。
 - **改不到模板组件**：模板的内容在隔离 iframe 里，只有外框 `.sully-widget-template` 能定位。模板的样式写在模板自己的 css 字段里。
@@ -367,7 +369,7 @@
 
 ## 照片组件的图
 
-每个照片组件放一张用户自己选的图，存在这个实例的 `launcherWidgetInstances[<条目 id>].config.image` 里，值是图片池令牌（`blobref:`）。选图时压到最宽 800px、质量 0.9（`savePhotoWidgetImage`）。
+每个照片组件放一张用户自己选的图，存在这个实例的 `launcherWidgetInstances[<条目 id>].config.image` 里，值是图片池令牌（`blobref:`）。选图时压到最宽 800px、质量 0.9（`savePhotoWidgetImage`）。纪念日小卡的独立配图存在同一个键里，下面的规则同样适用。
 
 图不放进 `launcherWidgets` 那张槽位表：应用外观预设时那张表只认 `tl` `tr` `wide` `dsq` 四个固定槽位（`dsq` 是方图的旧槽位，见上面「方图并入照片组件」），多出来的键会被丢掉；写 IndexedDB 的 `assets` 表时也只落这四个槽位。实例的图只存在主题的 `os_theme` 里，没有 `assets` 表兜底，所以下面每一处都要单独处理：
 
@@ -398,7 +400,7 @@
 
 | 勾选项 | 管的内容 | 什么时候列出 |
 |---|---|---|
-| 桌面布局与组件 | `launcherLayouts`、`launcherAppOrder`、`launcherDockOrder`、`launcherPinwheelOrder`、`launcherWidgetInstances`、`launcherRemovedWidgets`、`launcherMusicVisible`、`launcherImageVisible` | 每份外观预设都列 |
+| 桌面布局与组件 | `launcherLayouts`、`launcherAppOrder`、`launcherDockOrder`、`launcherPinwheelOrder`、`launcherWidgetInstances`、`launcherRemovedWidgets`、`launcherMusicVisible`、`launcherImageVisible`，以及特殊主题的常用应用 `homeShortcuts` 和组件页 `homeWidgetPage` | 每份外观预设都列 |
 | 自制组件模板 | `launcherCustomWidgets` | 预设里有模板时 |
 | 组件样式 | `launcherWidgetCss` | 预设里有组件样式时 |
 | 照片组件里的照片 | 各实例的 `config.image` | 预设里有放了图的照片组件时 |
@@ -411,7 +413,7 @@
 
 **往本机换**（`mergeAppliedTheme`，由 `applyAppearancePreset` 调用）：勾选的部分用预设的，取消勾选的部分保留本机现有的。应用前的确认框里默认全部勾上，包括照片。
 
-- 预设里没有的部分不出现在勾选项里，照旧跟着预设整份替换。比如预设没带组件样式，应用后本机的组件样式就清空了。「桌面布局与组件」是例外，每份预设都列出来：预设里没存布局时，应用它等于回到默认布局，同样会换掉本机排好的桌面和加出来的组件，用户需要能选择不换。
+- 预设里没有的部分不出现在勾选项里，照旧跟着预设整份替换。比如预设没带组件样式，应用后本机的组件样式就清空了。「桌面布局与组件」是例外，每份预设都列出来：预设里没存布局时，应用它等于回到默认布局，同样会换掉本机排好的桌面和加出来的组件，用户需要能选择不换。系统样式、特殊主题的常用应用和组件页也例外：预设里没带时沿用本机的。
 - 自制模板是本机的模板库，应用预设只往里加，同 id 的换成预设里的，本机独有的留着；预设里没带模板、或者取消了这一项，本机的模板库都原样不动。模板是用户自己导入或让角色写的东西，不属于「当前外观」，不能因为换了一套外观就没了。气泡预设也是这样合并进本机的。
 - 取消「自制组件模板」时，预设里用这些模板的组件不放到桌面上。
 - 布局和实例合成一项，是因为布局条目按 id 引用实例：只换布局会留下没有组件的位置，只换实例会让本机的组件丢掉位置。

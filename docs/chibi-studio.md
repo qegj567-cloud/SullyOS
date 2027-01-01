@@ -133,7 +133,7 @@ Edge 158 无头模式，390 × 844 触屏视口，素体 01 穿晴港水手服�
 
 `HomeFigureStudio` / `HomeFigureEditor` 复用基础捏人器和已有 `HairEditor`（脸、发、衣橱、体型、撤销/重做），已有基础形象可作为底稿，必须显式保存一份家园形象。取消不改正式形象；3D 参数不读写实验页全局草稿。角色和用户使用独立基础草稿键。基础合成图仅作展示柜缩略预览，3D 编辑器展示实时模型。
 
-正式拜访通过 `Home3DSetupEntry` 执行：定义家园 → 双方家园形象 → 日程位置检查。`Home3DView` 优先读家园槽及其 hair；邀请居民也读取其独立外观参数。当前动作面板仍统一全场素体，切换素体仅临时预览，不覆写手办柜。完整备份递归保存这些数据；角色卡仍剥离整个 chibiStudio。
+正式拜访通过 `Home3DSetupEntry` 执行：定义家园 → 双方家园形象 → 选配色并生成起始房屋（已有房间时跳过）→ 日程位置检查。从居家桌面进入只要求角色形象；日程缺房间时可以稍后再生成，关闭日程功能的角色不检查。`Home3DView` 优先读家园槽及其 hair；邀请居民也读取其独立外观参数。当前动作面板仍统一全场素体，切换素体仅临时预览，不覆写手办柜。完整备份递归保存这些数据；角色卡仍剥离整个 chibiStudio。
 
 统一管理一只角色在三处的 Q 版形象：**小小窝**房间立绘、**彼方**chibi、**特别时光** 520 大头贴。每处可以单独捏（互不影响），也可以挑一处形象「同步到全部」。入口在 神经链接 → 角色详情 → **「手办」tab**（独立分区：迷你三格展示柜预览 `ChibiShelfPanel` + 「进入手办柜」按钮），全屏工坊 UI 走手办展示柜风（三层展台 + 射灯 + 底座）。
 
@@ -147,7 +147,7 @@ Edge 158 无头模式，390 × 844 触屏视口，素体 01 穿晴港水手服�
 | `vr` | 彼方 VRWorldApp | `char.vrState.chibi.img`（scale/offsetY/flip 保留不动） | dataURL |
 | `like520` | 特别时光 520 活动 | 已通关：`char.specialMomentRecords['like520_2026'].customData.charChibi`；未通关：`char.chibiStudio.like520.img` 兜底 | dataURL |
 
-> ⚠️ `char.sprites` 是混装袋：`chibi`（blobref 令牌）与见面情绪立绘同居一个对象。任何「从 sprites 里随便挑一张当立绘」的兜底都必须跳过 `chibi` 键和 blobref 值（不能直接当 `<img src>`），统一走 `utils/dateSprites.ts` 的 `pickDateFallbackSprite`——否则会复现「没传见面立绘的角色，捏完 Q 版后见面模式裂图」。
+> ⚠️ `char.sprites` 是混装袋：`chibi`（blobref 令牌）与见面情绪立绘同居一个对象。任何「从 sprites 里随便挑一张当立绘」的兜底都必须跳过 `chibi` 键，统一走 `utils/dateSprites.ts` 的 `pickDateFallbackSprite`，否则没传见面立绘的角色捏完 Q 版后，见面模式会拿小人当立绘。返回值可能是 blobref 令牌，不能直接当 `<img src>`，消费方用 `TokenImg` 渲染或经 `useBlobRefUrl` 解析。`components/date/DateSession.tsx` 和桌面组件的 `utils/launcherWidgetData/social.ts` 各有一份自己的兜底实现，改规则时一并核对。
 
 捏人器完整导出 state（选件 + 换色 + 翻转 + 眼型…）按槽位存 `char.chibiStudio.{room,vr,like520}.state`（`types.ts` 的 `ChibiStudioData`），再编辑时整套还原。`chibiStudio` 属运行时本地状态，已加入 `CARD_STRIPPED_FIELDS`（角色卡导出/导入双向剥离）。
 
@@ -170,13 +170,11 @@ Edge 158 无头模式，390 × 844 触屏视口，素体 01 穿晴港水手服�
 
 ## 随「设置 → 导出」往返
 
-`chibiStudio` 是 `CharacterProfile` 上的普通字段，随 `characters` store 走**整合导出（full）/ 纯文字（text_only）**。导出/导入的图片抽取（`extractImagesInPlace`）与还原（`restoreAssetsInPlace`）都是**全字段递归、无白名单**，所以：
+`chibiStudio` 是 `CharacterProfile` 上的普通字段，随 `characters` 表进出备份。图片按值识别、**全字段递归、无白名单**，规则见[备份与恢复](./backup-pipeline.md#媒体包按值带图)：
 
-- `chibiStudio.like520.img`（兜底大头贴 dataURL）、`vrState.chibi.img`、`specialMomentRecords…charChibi.dataUrl` 三处 dataURL 会被抽进 zip `assets/*`、导入时原样还原；
-- `sprites.chibi`（blobref 令牌）原样进 JSON，二进制随 zip 的 `blobs/<id>` 旁路走、导入按原 id 写回（收集免名单，见 `utils/backupBlobs.ts`）；
-- `chibiStudio.*.state`（选件 JSON，无图）随文字走，`text_only` 模式下图片被剥、但 state 仍在（可再编辑），与全局图片剥离行为一致。
-
-**媒体与美化素材（media_only）**模式的角色只导出一份手挑的视觉子集（avatar/sprites/roomItems/backgrounds…），不含 `chibiStudio`/`vrState`/`specialMomentRecords`——与这些运行时字段既有的处理一致，官方也提示「别只导媒体包」。回归测试见 `utils/backupExport.test.ts`「角色的 chibiStudio / vrState.chibi / 520 记录里的图都会被递归抽取」。
+- **整合导出（full）**：`chibiStudio.like520.img`（兜底大头贴）、`vrState.chibi.img`、`specialMomentRecords…charChibi.dataUrl` 三处 dataURL 和 `sprites.chibi`（blobref 令牌）的二进制都带上，恢复后与导出时一致；
+- **纯文字（text_only）**：图片置空，`chibiStudio.*.state`（选件 JSON，无图）仍在，可再编辑。恢复时本机同一角色已有的图保留；带保存时间的造型与包里不是同一版时，整块保留本机的；
+- **媒体与美化素材（media_only）**：带上述全部图片，恢复时只填本机已有角色的空位，不新建角色，也不覆盖换过的图。与同一时间的文字包先后导入，造型图片与整合导出一致。回归测试见 `utils/backupMediaComplete.test.ts`。
 
 角色**卡**分享（单角色导出）则会剥掉 `chibiStudio`（已在 `CARD_STRIPPED_FIELDS`），与 `vrState`/`specialMomentRecords` 同属运行时本地状态，不随卡外传。
 
@@ -184,17 +182,17 @@ Edge 158 无头模式，390 × 844 触屏视口，素体 01 穿晴港水手服�
 
 捏人器出件弹窗的「保存 PNG」优先拉起系统文件分享，带相框和透明背景都保留原 PNG。嵌入态由 `CreatorIframe` 在 ready / load 时向同源子窗口挂载 `sullySharePng`，保存按钮同步调用宿主 `shareOrDownloadBlob`，使用原生 Share / Web Share；不要经过截图、fetch 或消息排队后才发起分享，以免丢失用户手势。独立打开 HTML 时直接尝试 Web Share，不支持才下载。取消分享不补下载、不提示保存成功；失败保留图片供重试或长按保存。「确认」仍只提交形象到宿主，与保存图片独立。
 
-捏人器 iframe 用 `localStorage` 存未确认草稿（key 按 `draftKey` 隔离；工坊用 `studio_${charId}_${slot}`）。非空草稿优先于 savedState——用户上次捏一半退出，再进来先恢复 WIP；确认导出后草稿内容与已存 state 一致，行为无感。重置产生的空草稿不覆盖 savedState；清草稿时同时取消待写计时器，避免旧回调重新写入空草稿。传入 savedState 时显示「已保存形象」，可显式丢弃当前草稿，完整恢复选件、颜色与翻转；这一步不会确认导出或修改宿主正式形象。520 的用户形象编辑入口也要传递已有 `userChibi.state`。
+捏人器 iframe 的未确认草稿经宿主挂上的 `window.sullyCreatorDraft`（`utils/creatorDraftStorage.ts`）读写，存进当前用户空间的本机文档库，写入后立即落盘；key 按 `draftKey` 隔离，工坊用 `studio_${charId}_${slot}`。读取失败时停止写草稿，保留原文。小票的临时捏人不读写草稿。非空草稿优先于 savedState——用户上次捏一半退出，再进来先恢复 WIP；确认导出后草稿内容与已存 state 一致，行为无感。重置产生的空草稿不覆盖 savedState；清草稿时同时取消待写计时器，避免旧回调重新写入空草稿。传入 savedState 时显示「已保存形象」，可显式丢弃当前草稿，完整恢复选件、颜色与翻转；这一步不会确认导出或修改宿主正式形象。520 的用户形象编辑入口也要传递已有 `userChibi.state`。
 
 家园捏人首屏直接展示 Chibi / 3D 体型，旁边说明家园内全员跟随房主体型。预览画布支持鼠标或单指水平拖动旋转，下方选项区域保留独立滚动；手机隐藏原生滚动条，桌面使用细滚动条。Sully 的家园入口沿用 `isSullyChar` 判断，向基础捏人器传递专属标识与初始预设，并在前发、耳发和两层后发分类分别提供 Sully 部件。
 
-家园捏人前先选择底稿：角色可选小小窝、彼方、特别时光中有完整 state 的形象，用户可选自己的 Chibi；也可继续当前家园形象或从头捏。来源只在显式保存时写入家园槽，不修改原手办。每次选择使用独立草稿键，避免旧草稿覆盖刚选的底稿。Sully 眼睛入口使用原画 `eyes_99`；`face.useBaseEyes` 保留专属完整眼睛，嘴型仍可独立调整，选择通用眼睛部件后切回可拆分捏脸。
+家园捏人前先选择底稿：角色可选小小窝、彼方、特别时光中有完整 state 的形象，用户可选自己的 Chibi；也可继续当前家园形象或从头捏。来源只在显式保存时写入家园槽，不修改原手办。每次选择使用独立草稿键，避免旧草稿覆盖刚选的底稿。
 
 自绘素材也直接出现在家园 3D 编辑器：`CustomPartChoices` 将 `loadCreatorPartsForRender()` 读取的用户素材按类目放入头发、眼睛、嘴巴、面饰；面饰中的 `facemark` / `decor` 保留多选开关。选择后经原基础捏人器桥重新合成，保留换色、翻转等状态；重建期间禁用保存。`useBaseEyes` / `useBaseMouth` 分别保留完整原画五官，通用眼型或嘴型选择可以切回拆分素材。现有导入格式没有独立眉毛类目，整套眼睛里的眉毛随眼睛保留。
 
 Sully 眼型仅在 Sully 自己的「脸部 → 眼睛 → 眼型款式」显示，用户形象及其他角色不提供专属五官。`face.eyeArtwork='sully'` 直接加载原画，随 3D 参数保存/撤销；选择 01—07 或自绘眼睛时清除该选项。
 
-捏人界面图片优先：套装并入衣橱一级分类，使用所含服装的真实缩略图组合展示；内置发型、Sully 发型、自绘素材平级展示。眼型和嘴型的自绘款与内置款处于同一网格，不另设优先级按钮。图格统一选中勾，保留短名称和无障碍标签。发色/发片参数、配色、版型、叠穿默认折叠；移除 SECTION 标号及选项前重复说明。预览只保留图标工具，换装默认使用 12 号呼吸动作，不再显示动作菜单；眼部整体调整移回选项区。换基础部件保留当前分类，并与 3D 参数一起进入撤销/重做快照。
+捏人界面图片优先：套装并入衣橱一级分类，使用所含服装的真实缩略图组合展示；内置发型、Sully 发型、自绘素材平级展示。眼型和嘴型的自绘款与内置款处于同一网格，不另设优先级按钮。图格统一选中勾，保留短名称和无障碍标签。发色直接展开；发型微调、衣服配色、版型、叠穿默认折叠；移除 SECTION 标号及选项前重复说明。预览只保留图标工具，换装默认使用 12 号呼吸动作，不再显示动作菜单；眼部整体调整移回选项区。换基础部件保留当前分类，并与 3D 参数一起进入撤销/重做快照。
 
 换装准备支持 AbortSignal：快速切换或卸载时取消旧任务，模型加载后及各服装/计算阶段让出浏览器主线程并检查取消；取消任务释放准备资源且不动正在显示的衣服。预览检测到单次动态叠穿处理超过 16ms 时暂停动作，保留旋转与换装，避免逐帧重算阻塞整个界面。可重新播放；切换衣服重新评估。回归见 `wardrobeSwap.test.ts`，重负载预览 `home-figure.html?sully=1&stress=1`。
 
@@ -218,7 +216,7 @@ Sully 专属部件保存在 `public/like520/sully/`：`fronthair`、`earhair`、
 
 自定义颜色使用内置 HSV 色环，不再依赖手机系统的原生颜色弹窗：圆周选色相、向中心减饱和度，下方明暗条调深浅，HEX 保留。3D 由 `ColorWheel` 渲染，旧捏人器内联同样交互（确保隔离 iframe 的素材桥也可使用）。色环拖动只更新本地选色预览，松手才提交角色颜色；捕获指针，取消/卸载结束调整。手机展开自动滚入视野，明暗条保留 44px 触控区。回归：`colorWheel.test.ts`、`colorWheelUI.test.ts`。
 
-2026-10-07 — 备份审计补齐 3D 家园显示偏好、拍照滤镜收藏及 DB 备用导出路径的完整用户档案。整机整合导出保留双方 home3D 槽、自绘部件及 Blob 原始图；纯文字仍只保留参数，换设备携带自绘素材必须使用整合导出。小屋内整屋备份仅带房屋、日常和宠物；恢复同步替换运行态日常/宠物，撤销重做可恢复前后存档，普通装修撤销不倒退生活。
+2026-10-07 — 备份审计补齐 3D 家园显示偏好、拍照滤镜收藏及 DB 备用导出路径的完整用户档案。整机整合导出保留双方 home3D 槽、自绘部件及 Blob 原始图；纯文字仍只保留参数。换设备携带自绘素材使用整合导出，或同一时间导出的文字包加「媒体与美化素材」包；只导纯文字不含自绘素材。小屋内整屋备份仅带房屋、日常和宠物；恢复同步替换运行态日常/宠物，撤销重做可恢复前后存档，普通装修撤销不倒退生活。
 
 原 Chibi / PSD 自绘前发、耳发、后发、眼睛、嘴、面纹和配饰沿用原 categoryKey、部件 ID、染色及翻转，通过同一个 CreatorRollBridge 进入 3D。体型页提供自绘肤色底稿（使用原图平均肤色，不改变素体拓扑），Chibi 衣橱直接列出自绘服装/外套。2D 服装贴图用于 Chibi，不能当成可蒙皮的 3D 衣服模型。
 

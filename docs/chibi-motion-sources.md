@@ -4,7 +4,9 @@
 
 已接入用户选定的 Meshy 01/04/06/07/08/09/10/13，具体来源见 [Meshy 致谢](../art/chibi/motion-sources/MESHY-SELECTED-CREDITS.md)。日常走路只保留第 10 段 `Walking`；旧 Overte、Mesh2Motion 走路候选和切换按钮已删除。下文初次试看及 09-29 选择均为历史记录。
 
-镜子“臭美”新增原创 8.8 秒整理衣服动作：看衣服、两手轻整衣摆、单手拂胸前、抬头看镜子、放手。技术参考 [Three CCDIKSolver](https://threejs.org/docs/pages/CCDIKSolver.html) 与 [Unity Two Bone IK](https://docs.unity3d.com/Packages/com.unity.animation.rigging@1.2/manual/constraints/TwoBoneIKConstraint.html)，复用项目已有 Three IK；不是外部下载动作，不改变衣物网格或宣称布料模拟。接触点从当前上衣/外套前部采样，手腕在布料外留出距离。衣橱穿衣依旧播放用户选定的 06。
+本文记录衣橱动作与这批 Meshy 动作的来源。家园互动、聊天手势和拍照使用另一批按需加载的动作（清单为 `apps/room3d/chibi/selectedMotionCatalog.json`），来源见 [互动动作致谢](../art/chibi/motion-sources/SOCIAL-CREDITS.md)；拍照专用的双人姿势登记在同目录 `photoPairCatalog.json`。静态拍照姿势只保留素材、没有入口，来源见 [拍照姿势致谢](../art/chibi/motion-sources/PHOTO-POSE-CREDITS.md)。用法见 [3D 小屋](./room3d.md)。
+
+镜子“臭美”新增原创 8.8 秒整理衣服动作：看衣服、两手轻整衣摆、单手拂胸前、抬头看镜子、放手。技术参考 [Three CCDIKSolver](https://threejs.org/docs/pages/CCDIKSolver.html) 与 [Unity Two Bone IK](https://docs.unity3d.com/Packages/com.unity.animation.rigging@1.2/manual/constraints/TwoBoneIKConstraint.html)，复用项目已有 Three IK；不是外部下载动作，不改变衣物网格或宣称布料模拟。接触点从当前上衣/外套前部采样，手腕在布料外留出距离。用户选定 06 作为衣橱穿衣后的单次动作；正式衣橱的预览固定播放 12 号，06 目前只在未指定试衣动作的实验页预览里播放。
 
 ## 用户带回的 Meshy 动作（2026-09-30，本地试看）
 
@@ -38,9 +40,9 @@ Quaternius 包页仍标 CC0，但[总授权页](https://quaternius.com/license.h
 
 ## 当前确认保留（2026-09-23）
 
-用户确认 **1 轻轻待机、12 MMD 安静呼吸、14 交谈手势收腿版、16 侧头放松、17 转头看看**。换装预览固定播放 12 MMD 安静呼吸（`experiments/chibi/wardrobePose.ts` 的 `DEFAULT_FITTING_MOTION`），没有选择菜单；其余动作留在素材档案及回归检查中。
+用户确认 **1 轻轻待机、12 MMD 安静呼吸、14 交谈手势收腿版、16 侧头放松、17 转头看看**。换装预览固定播放 12 MMD 安静呼吸（`experiments/chibi/wardrobePose.ts` 的 `DEFAULT_FITTING_MOTION`），没有选择菜单，也不读取存档里的动作选择；其余动作留在素材档案及回归检查中。
 
-**后续署名以 [已选动作具体来源与致谢文案](../art/chibi/motion-sources/SELECTED-CREDITS.md) 为准**：逐项记录作者、原文件、作者页、固定下载版本、校验值、许可副本和本地改动。不能只写“MMD”或“VRoid”。下面为历史试选记录；当前确认状态以本节为准。下一步转向互动动作，触发方式待确定。
+**后续署名以 [已选动作具体来源与致谢文案](../art/chibi/motion-sources/SELECTED-CREDITS.md) 为准**：逐项记录作者、原文件、作者页、固定下载版本、校验值、许可副本和本地改动。不能只写“MMD”或“VRoid”。下面为历史试选记录，其中的菜单与编号描述当时的试选界面；当前确认状态以本节为准。
 
 ## 2026-09-23 · 窄站姿与 MMD 试选
 
@@ -64,7 +66,7 @@ Quaternius 包页仍标 CC0，但[总授权页](https://quaternius.com/license.h
 
 ### Overte / Hanami
 
-- 原始素材 [Overte](https://github.com/overte-org/overte) 为 Apache-2.0；VRMA 转换固定为 [Hanami 6787685](https://github.com/Undi95/Hanami/blob/6787685c8d40e4e79bffbb0d389b478f32ef88d6/vrma/NOTICE.md)，只采用表中三段 Overte 来源，不混用该库其他授权。
+- 原始素材 [Overte](https://github.com/overte-org/overte) 为 Apache-2.0；VRMA 转换固定为 [Hanami 6787685](https://github.com/Undi95/Hanami/blob/6787685c8d40e4e79bffbb0d389b478f32ef88d6/vrma/NOTICE.md)，衣橱只采用表中三段 Overte 来源，不混用该库其他授权。
 - 逐文件 SHA256 保存于 `art/chibi/motion-sources/overte-manifest.json`。随附 `Hanami-NOTICE.md` 保留来源与转换说明，`Overte-LICENSE-Apache-2.0.txt` 保留完整许可证。Copyright (c) 2013–2019 High Fidelity, Inc.; 2019–2021 Vircadia contributors; 2022–2026 Overte e.V.
 - 复用已有 VRMA 转换器：`pnpm node art/chibi/import-vrma-wardrobe.mjs <三份 VRMA 所在目录> experiments/chibi/wardrobeOverteMotions.json art/chibi/motion-sources/overte-manifest.json`。
 - 本项目的改动：重定向为当前骨架的旋转数据、轻握手与已有前臂 twist、普通站姿骨盆和双腿、必要时加原有 0.45 秒回首帧。源文件本身的站距不是菜单中收窄后的效果；没有脚位移或走路，不能把这套下肢固定用于舞蹈和移动动作。
@@ -90,9 +92,9 @@ Quaternius 包页仍标 CC0，但[总授权页](https://quaternius.com/license.h
 
 ## 前一轮接入记录
 
-用户于 2026-09-22 否决自制的「叉腰 / 可爱」两套试衣动作。正式入口已撤下，`boy` / `cute` 旧存档回退到认可的普通站姿，未删除衣服、人物或用户搭配。旧动作只移至 `test/fixtures/legacyWardrobePose.ts` 作为叠穿压力姿势，不进入正式页面依赖。原衣橱入场插值代码也已撤下。
+用户于 2026-09-22 否决自制的「叉腰 / 可爱」两套试衣动作。正式入口已撤下，`boy` / `cute` 不再作为可选动作，未删除衣服、人物或用户搭配。旧动作只移至 `test/fixtures/legacyWardrobePose.ts` 作为叠穿压力姿势，不进入正式页面依赖。原衣橱入场插值代码也已撤下。
 
-目前保留「普通站姿」，另按用户要求接入 **8 段开源候选动作现场挑选**：自然待机、抱臂站立、放松抖肩、交谈手势、打电话（空手）、点头回应、伸手互动、轻快舞步。菜单编号 1–8，支持上一段、下一段、重播；切换从动作开头播放，暂停与换装沿用原控制。候选不代表最终选定；用户选择后再精修保留项，尤其是手臂接触、宽袖穿插及脚底。普通站姿仍是用户认可的肩袖角度。
+当时保留「普通站姿」，另按用户要求接入 **8 段开源候选动作现场挑选**：自然待机、抱臂站立、放松抖肩、交谈手势、打电话（空手）、点头回应、伸手互动、轻快舞步。菜单编号 1–8，支持上一段、下一段、重播；切换从动作开头播放，暂停与换装沿用原控制。候选不代表最终选定；用户选择后再精修保留项，尤其是手臂接触、宽袖穿插及脚底。普通站姿仍是用户认可的肩袖角度。
 
 ## 已采用：Mesh2Motion / Idle_A
 
@@ -120,6 +122,6 @@ VRoid/VRM 生态提供角色与动作格式，动作文件仍各有自己的授�
 
 ## 2026-09-30 · Meshy 八段选定与接入
 
-用户选定 01 睡觉、04 坐姿替补、06 穿衣后单次、07 咖啡流程、08/09 挥手替补、10 行走、13 瑜伽垫。完整来源和适配说明见 [Meshy 选定清单](../art/chibi/motion-sources/MESHY-SELECTED-CREDITS.md)。10 替换此前二号默认走路；原版 Chibi 不改，旧走路保留在对照页。
+用户选定 01 睡觉、04 坐姿替补、06 穿衣后单次、07 咖啡流程、08/09 挥手替补、10 行走、13 瑜伽垫。完整来源和适配说明见 [Meshy 选定清单](../art/chibi/motion-sources/MESHY-SELECTED-CREDITS.md)。其中 06 的现状见「当前状态」。10 替换此前二号默认走路；原版 Chibi 不改，旧走路候选已从对照页移除。
 
 `import-meshy-motions.mjs` 以逆绑定矩阵还原源骨轴，记录源文件哈希，保留骨盆位移并转接到现有骨架。睡觉末帧保持；床沿过程后按原时长躺下，脚接触复用 Three CCDIKSolver。13 按真实变形身体下界校准地面，临时铺垫，四轮结束或换动作即收起；空间不足时不强行穿家具，预览另有空房练习区。此轮没有新增通用衣物物理或独立的上下瑜伽垫动作。

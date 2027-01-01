@@ -6,28 +6,28 @@
 
 移动、收纳托盘或长凳后重新检查组合与桌面空间。此项仅补齐经检查的样板房组合，任意桌椅/餐具自动搭配仍不在本轮范围内。`room3dDining.test.ts` 覆盖已有存档、三处入口、四向旋转与缺失搭配。
 
-2026-09-20：点击家具选择动作，使用房间现有行走系统和同一渲染循环。能力注册在 `apps/room3d/kitchenActivities.js`，不通过中文名称猜测。
+2026-09-20：点击家具选择动作，使用房间现有行走系统和同一渲染循环。能力注册在 `apps/room3d/kitchenActivities.js`，不通过中文名称猜测。日程、角色自主活动和角色回复也能发起。各动作操作阶段的时长集中在 `furnitureActivityLifetime.ts`。
 
-- `kitchenware_coffee`：走到咖啡机前，萃取、拿杯、小幅举杯，约 8 秒后结束。
-- `kitchenware_plates`、`kitchen_ref_prep`、`kitchenware_settings`、`kitchen_ref_breakfast`：取一只代表盘，端至同房间的可达水槽，冲洗/擦拭约 7 秒，再端回原处。组合里其余盘架、杯盘保持原样，不隐藏整个组合或修改存档数量。
-- `show_kitchen_range`、`kitchen_range`：走到灶台前，用临时锅和锅铲搅拌，约 10 秒后结束。样板房临时锅对准空闲右侧炉口，避开原有汤锅。
+- `kitchenware_coffee`：走到咖啡机前，萃取、拿杯、小幅举杯后结束；二号接着喝一口咖啡。
+- `kitchenware_plates`、`kitchen_ref_prep`、`kitchenware_settings`、`kitchen_ref_breakfast`：取一只代表盘，端至同房间的可达水槽，冲洗/擦拭后再端回原处。组合里其余盘架、杯盘保持原样，不隐藏整个组合或修改存档数量。
+- `show_kitchen_range`、`kitchen_range`：走到灶台前，用临时锅和锅铲搅拌，到时结束。样板房临时锅对准空闲右侧炉口，避开原有汤锅。
 - 水槽匹配 `show_kitchen_counter`、`kitchen_sink`，排除已收纳物件，严格限当前房间。没有水槽会在盘子动作入口提示；多个水槽选可达路线，不能穿柜子或跨房间借用。
 
 ## 路线与生命周期
 
-先检查入口到取物点、取物点到水槽和返回路线。沿承托家具正面取物，中岛允许从背面取盘以避开长凳；旋转承托家具后转换站位坐标。所有行走仍保留实际头宽的避障要求。
+先检查入口到取物点、取物点到水槽和返回路线。沿承托家具正面取物，中岛允许从背面取盘以避开长凳；旋转承托家具后转换站位坐标。行走按 `walkClearance` 的核心轮廓避障，站位离家具的距离按实际头宽留出。
 
-`editor.js` 的临时 kitchenTask 分阶段运行 approach → pickup → toSink → work → return → putback。咖啡和煮饭只有 approach → work。每段重新检查路径，布局指纹变化时取消；切房间、改家具、收纳、撤销、换动作、主动休息均清理道具与路线。镜头放大、转向、墙面可见性切换不取消动作。状态和完成提示不写入房屋/角色存档，也不触发对话、联网或真实消耗。
+`editor.js` 的临时 kitchenTask 分阶段运行 approach → pickup → toSink → work → return → putback。煮饭只有 approach → work；咖啡也是如此，二号素体在 work 之后多一段 sip。每段重新检查路径，布局指纹变化时取消；切房间、改家具、收纳、撤销、换动作、主动休息均清理道具与路线。镜头放大、转向、墙面可见性切换不取消动作。状态和完成提示不写入房屋/角色存档，也不触发对话、联网或真实消耗。动作进入操作阶段时记一条家园经历，随家园存档保存，并进入后续聊天的上下文。
 
 旧圆团体型使用刚性手部轨迹，操作时借助临时两级踏台满足台面高度，端盘行走时回到地面。新骨骼体型复用 FK 手臂/手指姿势，道具跟随实际手骨，不改变骨长或拉伸身体。踏台、杯、盘、海绵、锅铲、水流和泡沫全部复用低面几何，编辑器销毁时释放；不用图片贴图、额外渲染器、定时器或永久灯光。减少动态效果下限制姿势变化，阶段时钟继续正常完成。
 
 ## 验收
 
 - `utils/room3dKitchenActions.test.ts`：样板房四种触发点可达、跨房间水槽排除、阻挡拒绝、依赖改变、道具资源复用和清理。
-- `art/jellyfish-home/kitchen-actions-qa.mjs`：真实点击三种家具，逐段推进，检查往返、存档不变、主动休息和收纳水槽取消、控制台错误及近景截图。`KITCHEN_BLANK=1` 另验新骨骼体型。
+- `art/jellyfish-home/kitchen-actions-qa.mjs`：真实点击三种家具，逐段推进，检查往返、存档不变、主动休息和收纳水槽取消、控制台错误及近景截图。`KITCHEN_BLANK=1` 另验新骨骼体型。近景一步会点击「无墙」，隔离预览页没有这个按钮，重新运行前需改为预先写入墙面显示偏好。
 - 隔离预览 `test/fixtures/room3d-showrooms.html?room=kitchen&fresh=1`；附加 `&blank=1` 查看新骨骼体型。正式应用同样使用 editor，不需重新建立已有房间。
 
-2026-09-30：咖啡在二号素体上为 approach → work（8 秒萃取/拿杯）→ sip（Meshy 07 `Stand_and_Drink`，8.875 秒）→ 结束。喝咖啡时杯子改随实际左手；旧体型继续原流程。来源见 `art/chibi/motion-sources/MESHY-SELECTED-CREDITS.md`。
+2026-09-30：咖啡在二号素体上为 approach → work（萃取/拿杯）→ sip（Meshy 07 `Stand_and_Drink`，8.875 秒）→ 结束。喝咖啡时杯子改随实际左手；旧体型继续原流程。来源见 `art/chibi/motion-sources/MESHY-SELECTED-CREDITS.md`。
 
 2026-09-30：二号素体咖啡杯使用左手食指／中指的实际指节握持点，杯把对准握持点，杯口朝向拇指方向；完整手掌旋转转换到 resident 坐标。萃取后平滑拿杯，拿稳后取消独立上浮。旧体型位置轨迹保留，洗碗／煮饭不受影响。`utils/chibiCoffeeGrip.test.ts` 检查不同体型缩放、朝向和整段喝咖啡动画的杯把接触，以及再次萃取时恢复杯子朝向。
 
@@ -36,4 +36,4 @@
 - 二号吃饭不再追踪头骨中心，握持点位于脸前下方并随头大小调整；左手掌定向握勺，勺子按掌心位置和旋转同步。加长勺柄，让勺头伸出手指。
 - 被暂时停放的另一位角色继续拥有自己的碗勺；吃完清理，恢复主角色/销毁编辑器释放资源；吃饭入口排除另一人已坐的位置。
 - `art/jellyfish-home/widen-dining-bench.mjs` 幂等修复发布 GLB 与目录，旧 showroom 生成器末尾复用。无新贴图、骨骼或三角面。
-- 验证：28 项餐桌/家具动作/厨房回归通过，动作对照页构建通过；真实菜单走近入座、结束留座/清道具通过；双人不同身高近景见 output/kitchen-eating/two-bite.png、two-rest.png。
+- 验证：28 项餐桌/家具动作/厨房回归通过，动作对照页构建通过；真实菜单走近入座、结束留座/清道具通过；双人不同身高近景已检查。

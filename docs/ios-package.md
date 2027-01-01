@@ -10,14 +10,14 @@
 ## 代码与构建
 
 - 和网页版、安卓包同一分支、同一套源码。平台差异靠构建时变量和运行时平台判断处理，不另开分支。
-- 打包命令是 `pnpm build:ios`：下载 Live2D 核心库、以 `VITE_NATIVE_TARGET=ios` 构建网页部分、同步进 `ios/` 工程，之后在 Xcode 里签名归档。这个变量同时关掉安卓专用的原生推送通道和 APK 自更新。上架 App Store 的包另用 `pnpm build:ios:store`，见下文「两份构建」。
+- 打包命令是 `pnpm build:ios`：下载 Live2D 核心库、以 `VITE_NATIVE_TARGET=ios` 构建网页部分、同步进 `ios/` 工程，之后在 Xcode 里签名归档。同一条命令里还设了 `VITE_AMSG_NATIVE_PUSH=false`、把 `VITE_APK_UPDATE_MANIFEST_URL` 置空，关掉安卓专用的原生推送通道和 APK 自更新。上架 App Store 的包另用 `pnpm build:ios:store`，见下文「两份构建」。
 - 代码里用 [`utils/iosPackage.ts`](../utils/iosPackage.ts) 的 `packageHas(功能名)` 判断这份构建带不带某个功能。判断放在「功能是否生效」处：从网页版导入的备份可能带着已开启的配置，在 iOS 包里同样不生效，数据原样保留。
 - iOS 包从 dev / master 构建，不从安卓「同包内置 canary」的分支打包（那套构建不在 dev / master 上）：审核后可切换到另一套前端属于审核指南 2.3.1 / 2.5.2 禁止的隐藏功能。
 - `ios/` 原生工程提交进仓库。Xcode 工程不含签名证书，原生改动需要有记录。
-- 只支持 iPhone（Xcode 的 `TARGETED_DEVICE_FAMILY` 为 `1`，主 App 和通知服务扩展一致）。界面按手机竖屏设计，没有在 iPad 上验证过；声明支持 iPad 时审核可能拿 iPad 测。iPad 上仍能以 iPhone 兼容模式安装运行。适配 iPad 的计划见 [`plans/apple-platforms-roadmap.md`](../plans/apple-platforms-roadmap.md)。
+- 只支持 iPhone（Xcode 的 `TARGETED_DEVICE_FAMILY` 为 `1`，主 App 和各扩展一致）。界面按手机屏幕设计（竖屏为主，横屏可用），没有在 iPad 上验证过；声明支持 iPad 时审核可能拿 iPad 测。iPad 上仍能以 iPhone 兼容模式安装运行。适配 iPad 的计划见 [`plans/apple-platforms-roadmap.md`](../plans/apple-platforms-roadmap.md)。
 - 图标用 `assets/icon.png` 的粉色水母，缩成 1024 并去掉透明通道；启动图是米白底、水母居中。两者替换了 Capacitor 生成工程时自带的蓝色十字，`utils/iosPackageShell.test.ts` 防止换回默认图。
 - 主屏显示名用「糯米机」，不带「OS」字样（审核指南 5.2.5 不允许让人误以为是系统组件）。
-- 应用包名 `com.friedsully.os`，只写在 Xcode 工程里。`capacitor.config.json` 的 `appId` 是安卓包名，安卓的官方包识别依赖它，两边互不影响。
+- 应用包名 `com.friedsully.os`，构建时取 Xcode 工程里的值。`capacitor.config.json` 的 `appId` 是安卓包名，安卓的官方包识别依赖它，两边互不影响。换包名时要同步 `utils/deploymentSource.ts`、通用链接的关联文件、`worker/apns-relay/wrangler.toml` 的 `APNS_TOPIC`，以及各 `.entitlements` 和 `ios/App/Shared/` 里由它拼出的共享文件夹与钥匙串访问组。
 - 设置页底部的版本卡在 iOS 包里写平台「iOS TF」（给 App Store 的构建写「iOS」）和苹果构建号（Xcode 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION`，每次上传 TestFlight 要把构建号加一），不显示离线缓存那行，也不查询、不上报 Service Worker 版本：WKWebView 没有 Service Worker。目前只走 TestFlight 分发，Xcode 直装的开发包同样显示「iOS TF」。
 
 ### 两份构建
@@ -52,7 +52,7 @@
 | 彼方房间底图、梦境盒子、520 合影底图、纹理小图、表情符号图 | 都在包内，不从图床取，见 [`static-resource-cache.md`](./static-resource-cache.md) 的「其他随应用发布的图片」 |
 | 使用统计 | 原生包直接向统计服务发送事件，不加载远程统计脚本 |
 | 高德地点查询 | 直接请求 JSON 接口，不使用返回脚本的 callback 方式 |
-| 网页更新、canary 切换、APK 自更新 | 原生包里不启用 |
+| 网页更新、canary 切换、APK 自更新 | iOS 包里不启用 |
 
 Live2D 的处理依据是 Live2D Proprietary Software License Agreement 第 5 条：Redistributable Code 可以随作品分发给最终用户，但须原样分发，且不得置于要求公开源码的许可之下。所以它能进安装包，不能进仓库；用户协议里要有一句不得提取、再分发该组件（5.2.2）。
 
@@ -174,6 +174,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 |---|---|---|
 | 桌面图标顺序 | 小红书两个 App 和没过审的自定义 App 留在存储顺序里原来的格子上 | `launcherOrderForSave`（`utils/packageHiddenEntries.ts`） |
 | 桌面坐标布局 | 小红书两个 App 和没过审的自定义 App 带着原来的页号和格子写回存储，回到网页版优先占回原位 | `mergeLayoutForSave`（`utils/launcherLayout.ts`） |
+| 桌面底栏 | 看不见的 App 留在存储里原来的位置 | `dockForSave`（`apps/Launcher.tsx`） |
 | 悬浮球快捷导航 | 只写改动的那一格，其余格子按存储原值写回 | `setNavigationBallSlot`（`utils/navigationBall.ts`） |
 | 音乐播放队列 | 网易云歌留在原位置，本地歌那几格换成现在的；没在放本地歌时仍指向原来那首 | `saveState`（`context/MusicContext.tsx`） |
 | 哔哔接话任务 | 挂在微博帖子上的任务不因「帖子看不到」被标记结束 | `prepareFriendFeedEmotionTask`（`utils/friendFeedEmotion.ts`） |
@@ -196,12 +197,12 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 
 ## 使用统计
 
-原生包（iOS 与安卓）参与使用统计，见 [`analytics.md`](./analytics.md)。只有被识别为官方包的才上报：统计地址随 `.env.capacitor` 提交在仓库里，自行构建的包不应把数据发到官方统计。首次上报前向用户展示一次告知弹窗。唯一不受开关和弹窗控制的是美国区正式版里求助卡片出现的次数，见 [`analytics.md`](./analytics.md#求助卡片)。页面打开耗时不在原生包里上报，安装包从本机读页面，和网页版不可比。苹果后台的隐私标签与隐私清单一致，统计申报三类，都不关联身份、不用于跟踪、用途为分析：产品交互、其他使用数据、粗略位置（统计服务器按截短后的 IP 记到国家或地区）。隐私政策写明。
+原生包（iOS 与安卓）参与使用统计，见 [`analytics.md`](./analytics.md)。只有被识别为官方包的才上报：统计地址随 `.env.capacitor` 提交在仓库里，自行构建的包不应把数据发到官方统计。首次上报前向用户展示一次告知弹窗。唯一不受开关和弹窗控制的是美国区正式版里求助卡片出现的次数，见 [`analytics.md`](./analytics.md#求助卡片)。页面打开耗时不在原生包里上报，安装包从本机读页面，和网页版不可比。苹果后台的隐私标签与隐私清单一致，统计申报四类，都不关联身份、不用于跟踪、用途为分析：产品交互、其他使用数据、粗略位置（统计服务器按截短后的 IP 记到国家或地区）、其他诊断数据。隐私政策写明。
 
 ## 提审需要的材料
 
 - 应用内可打开的隐私政策与用户协议，以及后台填写的网址。隐私政策的事实依据是 [`data-flows.md`](./data-flows.md)。
-- `Info.plist` 权限用途说明六条：相机、麦克风、语音识别、使用期间定位、存入相册、读取健康数据。从相册选图走系统选择器，不申请读相册；定位只申请使用期间。
+- `Info.plist` 权限用途说明：相机、麦克风、语音识别、使用期间定位、存入相册、健康数据（应用只读取，写入那条是上传时的要求，见 [`ios-screen-time-health.md`](./ios-screen-time-health.md#读取范围)）。从相册选图走系统选择器，不申请读相册；定位只申请使用期间。
 - 开发区域与本地化只声明简体中文。应用进程里的系统界面跟这个声明走，显示中文：网页里长按出现的拷贝菜单、文件输入框弹出的「照片图库 / 选取文件」菜单。由系统另起进程画的界面跟手机的系统语言走：权限弹窗的标题和按钮、分享面板、文件选择器；用途说明是我们写的，始终是中文。网页里的 `navigator.language` 和不写地区的日期、数字格式也跟系统语言走，不跟这个声明。（模拟器把系统语言设为日语时实测）
 - 隐私清单 `ios/App/App/PrivacyInfo.xcprivacy`：收集的数据见「使用统计」和「官方包识别」里的官方中转，共五类：用户 ID（中转，关联身份，App 功能），产品交互、其他使用数据、粗略位置、其他诊断数据（使用统计，不关联身份，分析）；故障类事件（崩溃兜底页、加载超时、数据库故障等）走使用统计，所以报「其他诊断数据」。App Store Connect 的「App 隐私」按同一份填，两处一起改；需要申报理由的系统接口只有文件时间戳（`C617.1`，来自 `@capacitor/filesystem`，该插件没有自带清单）。新增 Capacitor 插件时重新核对这几类接口。读者给作者的留言（Repo）符合苹果的可选披露条件（不常用、非主要功能、表单显示用户自己填的署名、每次提交都要勾选同意），不申报；这几个条件有变化就改为申报「其他用户内容」。健康数据不申报：项目方不接收，经用户同意后只发给用户自己配置的模型服务商和自己的 Worker，和聊天内容同一口径。
 - 出口合规：`Info.plist` 里 `ITSAppUsesNonExemptEncryption` 为 `false`，上传构建后不用再答加密问卷。安装包里的 pdf.js 和 zip.js 各带一份用 JavaScript 实现的标准加密算法（打开加密 PDF、WinZip AES），属于「系统之外的业界标准算法」这一档；按苹果的要求，这一档只有在法国区 App Store 上架时才需要提交法国的加密声明。应用目前只走 TestFlight 内测，所以不需要材料。将来若在 App Store 上架，且上架地区包含法国，先补这份声明，再决定这个键是否还能保持 `false`。
@@ -214,7 +215,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 iOS 的 WKWebView 没有 Service Worker 和 Web Push，iOS 包的主动消息通知走苹果的原生推送（APNs）：用户自己的 Worker 把通知加密后发给官方的转发点，转发点用开发者账号的推送密钥交给 APNs，手机上的通知服务扩展解密后显示。转发点和苹果只经手密文。链路、取舍、转发点的部署与待验证项见 [`ios-native-push.md`](./ios-native-push.md)。
 
 - 原生推送是默认，iOS 15 及以上通知显示角色头像（头像存在本机，不经过推送）。Bark 等第三方推送 App 仍可选，由用户自己的 Worker 发给对应服务器，正文不加密。
-- 仓库里的 `utils/nativeAmsgPush.ts` 按 FCM 编写，属于安卓的私有构建；FCM 需要设备连接谷歌服务，iOS 构建关掉了这条（`VITE_AMSG_NATIVE_PUSH=false`）。
+- 仓库里的 `utils/nativeAmsgPush.ts` 按 FCM 编写，FCM 需要设备连接谷歌服务，现有的安卓包和 iOS 包都不走这条，见 [`capacitor-fcm-tiao.md`](./capacitor-fcm-tiao.md)。
 
 ## 状态栏与键盘
 

@@ -5,22 +5,22 @@
 > （它们分别在 `utils/xhsMcpClient.ts` / `mcdMcpClient.ts` / `luckinMcpClient.ts`）。
 
 > 面向用户（和用户的 AI 助手）的自包含接入教程在 [`docs/mcp-user-guide.md`](./mcp-user-guide.md)，
-> 设置里 MCP 板块的「?」帮助弹窗一键跳转/复制的就是它——改接入行为时记得同步更新。
+> 设置里 MCP 页签的「MCP 是什么？」弹窗一键跳转/复制的就是它——改接入行为时记得同步更新。
 
 ## 用户视角
 
-设置 →「MCP」→「管理」：
+设置 →「扩展连接」→「MCP」页签 →「管理服务器」：
 
-1. 「添加服务器」→ 填名称和服务器 URL（如 `https://mcp.example.com/mcp`）
+1. 「添加服务器」→ 填「服务器名称」和「Streamable HTTP 端点」（如 `https://mcp.example.com/mcp`）
 2. 服务器要鉴权就填 Bearer Token，或按服务商说明添加自定义请求头（如 `XBY-APIKEY`）
-3. 点「测试连接」→ 客户端走 MCP 握手 + `tools/list`，工具清单持久化到本机
+3. 点「测试并读取工具」→ 客户端走 MCP 握手 + `tools/list`，工具清单持久化到本机
 4. 打开开关 → 私聊、群聊或当前角色的协同工作里就能调这些工具
-5. 「适用聊天」默认通用（所有私聊和群聊）；可把服务器绑定给指定角色或群聊
+5. 「适用聊天」默认「全部聊天」（通用，所有私聊和群聊）；可把服务器绑定给指定角色或群聊
    （典型场景：游戏 MCP 只交给主持群，其他聊天看不到这批工具）
 
-用户空间共用服务器连接与工具配置，各自保存「适用聊天」。新空间不会自动获得工具，需选择角色/群聊，或明确点「全部聊天」（只管当前用户）。取消最后一个绑定、选择「暂不分配」均表示无人可用，不回退通用。内部使用保留的未分配标识（`utils/userSpaces.ts` 的 `MCP_UNASSIGNED_CHATS`）兼容原有空数组=通用协议，勾选与取消统一经 `withMcpChat`；没写 `charIds` 的服务器在写它的那个空间里按通用保存。
+用户空间共用服务器连接与工具配置，各自保存「适用聊天」。新增的服务器只给新增它的用户用，其他用户（包括默认用户）先是「暂不分配」；恢复备份带来的新服务器，对包里没有的用户也一样。新空间不会自动获得工具，需选择角色/群聊，或明确点「全部聊天」（当前用户的所有私聊和群聊）。取消最后一个绑定、选择「暂不分配」均表示无人可用，不回退通用。内部使用保留的未分配标识（`utils/userSpaces.ts` 的 `MCP_UNASSIGNED_CHATS`）兼容原有空数组=通用协议，勾选与取消统一经 `withMcpChat`；没写 `charIds` 的服务器在写它的那个空间里按通用保存。
 
-「聊天模型支持工具调用」默认开启。若你明确知道当前模型或中转不支持 OpenAI
+「原生 tools 工具调用」默认开启。若你明确知道当前模型或中转不支持 OpenAI
 function calling（例如携带 `tools` 就报 401），关闭它后首轮会直接走文字兼容模式，
 不再先发送一次 `tools` 探测请求；即使保持开启，遇到常见 4xx 仍会自动降级一次。
 
@@ -64,23 +64,27 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
   会把调用写成正文文字（`ask_question("SullyOS")` / `ask_question: SullyOS`），
   `extractTextFakedMcpCalls` 只认已启用服务器的真实工具名（暴露名/原名都认，
   括号/JSON/kwargs/冒号行四种形态），系统代为执行后把结果喂回去让角色重说，
-  `lastExecutedSig` 防复读重执行。**所以不要求模型支持 function calling**，支持的
+  `lastExecutedSig` 防复读重执行。正文模式（主动消息 2.0 排程可用，且「原生 tools 工具调用」关着
+  或中转拒 `tools` 降级之后）下 3.6b 不跑，改由 3.6c 段把 MCP 和排程的正文调用放在同一个
+  循环里处理，防复读变量是 `lastMcpSig`。**所以不要求模型支持 function calling**，支持的
   走第一层（更稳），不支持的落第二层。
 - **流式 tool_calls 必须重组**。`sseCompletion.ts` 的 `parseSseToCompletion` 会把
   `delta.tool_calls` 分片按 index 分组、arguments 逐片拼接——改这里时别弄丢，
   否则开 stream 的用户工具调用会被静默吞掉（症状就是"角色说要查但没动静"）。
 - **工具清单读持久化结果，不在聊天路径发网络请求**。`tools/list` 只在设置里
-  点「测试连接」时跑；服务器更新了工具需要用户重新点一次。
+  点「测试并读取工具」或「重新测试连接」时跑；服务器更新了工具需要用户重新点一次。
 - **暴露名 ≠ 真实工具名**。OpenAI 工具名只许 `[A-Za-z0-9_-]{1,64}`，MCP 工具
   名可能带点号；跨服务器还会重名。`buildMcpOpenAITools()` 返回
   `resolve: Map<暴露名, {server, toolName}>`，执行时必须经它换回真实名。
 - **本地聊天路径的 MCP 模式本轮禁 thinking**
   （`toolModeActive`，有的 Gemini 接口对 "thinking + tools" 同发回 400）——与
-  瑞幸/麦当劳既有约束一致，设置卡片里已向用户说明。用户指定了推理强度的 Gemini 照发，
+  瑞幸/麦当劳既有约束一致。用户指定了推理强度的 Gemini 照发，
   见 [`reasoning-effort.md`](./reasoning-effort.md#带工具的请求)。
 - **即时对话路径下 MCP 由 amsg worker 云端执行**：主动消息 2.0 的即时对话（见
   `plans/amsg2-instant-chat-contract.md`）刻意不把 MCP 排除在外——worker fire 时自己解析 `tool_config`、直连用户配置的 MCP 服务器，
   工具说明块与凭据都由 worker 侧统一供给（客户端这次 POST 顺手把 `tool_config` 传上去）。
+  对当前角色可见的服务器里有 worker 连不到的地址（localhost、私网、`*.local` 等，判断见
+  `hasWorkerUnreachableMcpServer`）时，这一轮改在本机生成，工具由前台执行，界面上提示原因。
 - **session 失效自动重连一次**：`tools/call` 遇 HTTP 400/404 会重握手重试
   （服务器重启后 `Mcp-Session-Id` 作废是常态）。
 - **协议版本必须真实协商**：initialize 以 `2025-11-25` 发起，接受服务端回落到
@@ -89,7 +93,7 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
   双端点，不能再用单端点客户端冒充支持；`2026-07-28` 是新的无握手生命周期，
   也不能只换版本号冒充支持。
 - **配置改动要 `resetMcpSession`**：URL/token/代理任一变了旧 session 就不能用，
-  设置卡片的 `update()` 已处理。
+  管理面板的 `update()` 已处理。
 - **聊天绑定在 `getEnabledMcpServers(charId)` 一处收口**。历史字段名仍叫 `charIds`，
   但其中可以存角色 ID 或群聊 ID；空/缺省 = 通用，非空只对绑定聊天可见；暂不分配存的是保留标识，按非空处理，Worker 不用另外判断。
   私聊传 `char.id`，群聊传 `group.id`；**ID 缺省时绑定服务器一律不可见**
@@ -105,7 +109,7 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
 
 ## 协同工作
 
-沉浸式与中度协同均按当前角色 ID 读取最新启用服务器，复用已有绑定、代理、鉴权、工具名映射和危险操作确认。窗口显示真实调用阶段；工具草稿不流入交付正文，只有工具处理完成后的最终回答参与文件解析与保存。无可用工具时保留普通流式与思考设置，有工具时不附加 thinking 参数。
+沉浸式与中度协同均按当前角色 ID 读取最新启用服务器，复用已有绑定、代理、鉴权、工具名映射和危险操作确认。窗口显示真实调用阶段；工具草稿不流入交付正文，只有工具处理完成后的最终回答参与文件解析与保存。无可用工具时保留普通流式与思考设置，有工具时不附加 thinking 参数，推理强度按模型决定发不发，见 [`reasoning-effort.md`](./reasoning-effort.md#带工具的请求)。
 
 原生 tool_calls（包含 SSE 分片）与文字兼容调用共用有界循环；找文字调用之前先去掉作品块（没收尾的也去掉），作品源码里和工具同名的函数调用不会执行；API 拒绝 tools 时降级，JSON 参数损坏、未知工具不执行，工具失败回填真实错误。相邻轮次相同调用不重复执行，连续两轮无推进或累计 12 次调用后收束；仍返回工具调用则明确报错，不冒充完成。停止信号传到模型请求和 MCP 握手/调用，取消后不再请求下一轮。原有上下文范围和两种协同模式不变。
 
@@ -128,9 +132,9 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
 主动消息 2.0 的 worker 到点调 MCP，走与前台不同的一条链：
 
 - **配置**：`mcpClient.collectMcpFireServers()` 把 enabled + 已发现工具 + 公网
-  地址的服务器（含 token/customHeaders，剥代理字段）与「聊天模型支持工具调用」
+  地址的服务器（含 token/customHeaders，剥代理字段）与「原生 tools 工具调用」
   开关一起，作为 `tool_config.mcpServers` / `mcpUseNativeTools` 随 client_state
-  加密通道上云（`activeMsgClient.buildToolConfigEntry` 是三条上传路径的唯一咽喉）。
+  加密通道上云（`activeMsgClient.buildToolConfigEntry` 是所有上传 `tool_config` 的路径的唯一入口）。
   被服务端标成 destructive 的工具默认从后台清单剔除：前台调用这类工具前会弹窗确认，
   Worker 上执行没有这一步。用户在 MCP 设置里打开「允许云端执行破坏性工具」
   （`aetheros.mcp.allowCloudDestructive`，默认关，随 MCP 备份走）后，这类工具带着

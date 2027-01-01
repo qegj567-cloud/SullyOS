@@ -7,11 +7,11 @@
 ## 规则
 
 - 类名是给用户美化用的对外约定，发布后不得改名、删除或换到别的元素上，只能新增。登记过的名称在 `utils/beautyNamesSnapshot.ts` 里有一份快照，测试核对它们仍在清单和源码里，新登记的一起写进去。
-- 类名本身不带样式，应用自己的 CSS 和 JS 不依赖下面标「新」的名称。
+- 类名本身不带样式，应用自己的 CSS 和 JS 不依赖下面标「新」的名称。例外是系统样式的守护样式、桌面与锁屏自检（见 [`system-style.md`](./system-style.md#防止无法使用)），以及群聊列表判断系统样式有没有写到顶栏（`apps/GroupChat.tsx` 的 `ownListHeader`）；改这些名称所在的 DOM 时一起核对。
 - 界面原本就有的语义类名直接登记，不再起第二个名字。需要新名称时用 `sully-<界面>-<部件>`，部件词沿用聊天卡片的含义：`-title` 主文字、`-subtitle` 标题下的一行、`-desc` 正文、`-note` 补充说明与「共几条」、`-label` 名称、`-value` 数字、`-badge` 状态标记、`-item` 列表里的一条、`-cover` 封面、`-action` 按钮。
-- 登记新名称时，在分组清单和说明里各补一条。说明面向用户，写短名词，与其他系统名称、聊天名称和角色名片名称都不重复。
+- 登记新名称时，在分组清单和说明里各补一条。说明面向用户，写短名词，与其他系统名称，以及聊天、角色名片、日程卡、交换日记的名称都不重复。
 - 没有样式意义的纯布局容器不起名。
-- 根节点上的 `data-sully-orientation`、`data-sully-short`（横屏标记，见 [`ui-conventions.md`](./ui-conventions.md) 第五节）和 `.sully-side-inset`、`.sully-side-bleed` 是应用内部用的，不属于美化名称，不登记，作品里不要依赖它们。
+- 根节点上的 `data-sully-orientation`、`data-sully-short`、`data-sully-side-notch`（横屏标记，见 [`ui-conventions.md`](./ui-conventions.md) 第五节），以及 `data-sully-side-inset`、`data-sully-own-chrome` 和 `.sully-side-inset`、`.sully-side-bleed` 是应用内部用的，不属于美化名称，不登记，作品里不要依赖它们。
 
 ## 接口
 
@@ -30,14 +30,14 @@
 ```css
 /* 桌面和底栏里的聊天图标 */
 .launcher-desktop [data-launcher-item="chat"] .sully-app-icon-tile { background: #ffd9e6 !important; }
-/* 只改底栏里的。底板不裁切里面的图片，换过图标时图片要一起设 */
+/* 只改底栏里的。除动森皮肤外，底板不裁切里面的图片，换过图标时图片要一起设 */
 .sully-dock-item[data-launcher-item="chat"] .sully-app-icon-tile,
 .sully-dock-item[data-launcher-item="chat"] .sully-app-icon-image { border-radius: 50% !important; }
 /* 只改桌面上的 */
 .launcher-cell[data-launcher-item="chat"] .sully-app-icon-label { color: #d6457a !important; }
 ```
 
-换过图标时图片铺满底板，底板的底色只在图片透明处可见。
+换过图标时图片铺满底板，底板的底色只在图片透明处可见。开启「保留透明图标原轮廓」后图片按比例完整显示，底板默认没有底色、边框和圆角，自己设的底色会露在图片四周。
 
 - 应用标识是 `types.ts` 里 `AppID` 的值，自定义 App 是 `capp:<包标识>`，组件是 `widget:<种类>`，写法见 [`launcher-layout.md`](./launcher-layout.md)。
 - 从组件库添加的组件，标识带 `#` 后缀，如 `widget:chatPreview#k3x9a`。按种类定位用 `.sully-widget[data-widget-kind="chatPreview"]`，或前缀匹配 `.launcher-widget-slot[data-launcher-item^="widget:chatPreview#"]`。
@@ -67,7 +67,7 @@
 |---|---|
 | `.sully-app-icon` 新 | 图标与名称整体，是按钮 |
 | `.sully-app-icon-tile` 新 | 图标底板 |
-| `.sully-app-icon-image` 新 | 图标图片，用户换过图标或自定义 App 带图标时才有 |
+| `.sully-app-icon-image` 新 | 图标图片，用户换过图标或自定义 App 带图标时才有；动森皮肤不显示用户换的图标，只有自定义 App 带的图标才有 |
 | `.sully-app-icon-glyph` 新 | 没有图片时的内置图案或首字 |
 | `.sully-app-icon-label` 新 | 应用名称。自定义 App 组件下方的名称也用它 |
 | `.sully-app-icon-badge` 新 | 未读角标，目前只在底栏的聊天图标上 |
@@ -175,8 +175,8 @@
 - 组件库面板、组件设置面板、报错自检弹窗、`ErrorDialog`：未命名。
 - 普通弹窗 `Modal`：只有聊天里打开的带名称，归白框，见 [`chat-decoration.md`](./chat-decoration.md#弹窗与提示条)。
 - 顶部浮动提示 `.sully-toast*` 与进度胶囊 `.sully-pill*`：归白框，不在系统样式的范围内，只在聊天时可以改。
-- 通话中与见面中横条、好友圈提醒：未命名。
-- 应用内锁遮罩、开机动画：未命名。
+- 通话中与见面中横条、同行中返回胶囊、特别时光顶部横条、好友圈提醒：未命名。
+- 应用内锁遮罩、应用停用提示页、开机动画：未命名。
 
 ## 选择元素
 

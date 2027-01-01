@@ -1,6 +1,6 @@
 # 使用过程中的提示
 
-四项提示只在 iOS 安装包里生效：输入框里的 AI 标识、私聊和群聊里的求助卡片、连续使用提醒、向模型服务商发送内容之前的同意。网页版和安卓包不带这四项，输入框占位文字是「Message」，设置里没有「使用提醒」和「模型服务商」。
+四项提示只在 iOS 安装包里生效：输入框里的 AI 标识、私聊和群聊里的求助卡片、连续使用提醒、向模型服务商发送内容之前的同意。网页版和安卓包不带这四项，输入框占位文字是「发消息」，设置里没有「使用提醒」和「模型服务商」。
 
 四处都在生效的位置用 `IS_IOS_PACKAGE` 判断（输入框占位文字、发消息时的匹配、提醒组件的挂载和设置里的开关、同意记录的询问）。提醒开关的存储键和备份字段各平台都认，备份在网页和 iOS 之间来回不丢这个值。
 
@@ -72,7 +72,7 @@ iOS 安装包里，私聊和群聊底部输入框的占位文字是「回复由 
 
 - 说的是过去的降为轻提示（「高中的时候天天想死」）；写明已经好了的不处理（「我以前想过自杀，现在好多了」）。
 - 整条消息里有失恋、去世、霸凌、欠债、失业、确诊这类重大打击时，不按夸张排除，玩笑和事后澄清也不起作用（「失恋了，我想死，开玩笑的」照常）。同一小句在说剧情时，「去世」「分手」「破产」这类词不算打击。
-- 同一条里有「一个人、哭、没人、骂我、对不起」这类话时，自嘲不降档；衣服破了、手机没电这类较宽的琐事，以及隔得较远的玩笑也不降档。作业、加班这类常见琐事仍然降档或不算；「哈哈」在同一小句或前一句时降为轻提示，不会变成不处理（「没人在乎我，我想死哈哈」）。
+- 同一条里有「一个人、哭、没人、被骂、对不起」这类话时，自嘲不降档；衣服破了、雨伞丢了这类较宽的琐事，以及隔得较远的玩笑也不降档。作业、加班、手机没电这类常见琐事仍然降档或不算；「哈哈」在同一小句或前一句时降为轻提示，不会变成不处理（「没人在乎我，我想死哈哈」）。
 
 **改规则的做法**
 
@@ -139,7 +139,7 @@ iOS 安装包里，私聊和群聊底部输入框的占位文字是「回复由 
 | 卡片、轻提示、设置里的内容 | [`components/chat/SelfHarmNoticeCard.tsx`](../components/chat/SelfHarmNoticeCard.tsx) |
 | 原生读取 | `ios/App/App/AppIdentityPlugin.swift`，页面侧封装在 `utils/iosAppIdentity.ts` |
 
-测试：`utils/selfHarmNotice.test.ts`（判断）、`utils/selfHarmNoticePolicy.test.ts`、`utils/selfHarmRegion.test.ts`（地区与计数）、`utils/selfHarmNoticeSession.test.ts`（从命中到关闭的整条流程）。
+测试：`utils/selfHarmNotice.test.ts`（判断）、`utils/selfHarmNoticePolicy.test.ts`、`utils/selfHarmRegion.test.ts`（地区与计数）、`utils/selfHarmNoticeSession.test.ts`（从命中到关闭的整条流程）、`utils/selfHarmHelplines.test.ts`（热线数据）；计数的发送路径在 `utils/analytics.test.ts`，群聊的接入在 `utils/groupChat/messageRender.test.ts`。
 
 ### 求助渠道与核实来源
 
@@ -190,8 +190,8 @@ iOS 安装包里，把内容发给某家模型服务商之前先弹一张确认�
   - 即时对话在打包之前整轮拦下。只是不上传凭据行的话，请求会退回把地址和密钥直接写进任务体。
   - 情绪评估那家没同意时，聊天照发，这一轮不做情绪评估，和手机直发时两个请求各自被拦的结果一致。
   - 用户正在操作的才询问：发即时对话、在主动消息设置里保存任务、测试推送、角色在回复过程中自己排任务。
-  - 没人操作时自动跑的同步只跳过、不询问：启动和改配置后的凭据补传、补刷任务行、离开后消息、见面离开提醒、用药和饮水选了角色时的同步（没同意时照旧改由应用通知）。未同意的行逐行跳过，其余照传；已有任务也不续期。这样没人发东西时不会凭空弹出确认卡，等用户自己发起请求时再问。
-  - 云端生成（代跑，含记忆整理的几种）在没同意时留在本机跑，本机那条路再由全局出口拦一次。上一份已经交出去、还没有结论的，先问它的结果，不看这时同不同意：地址和密钥在交它的时候就已经交出去了。
+  - 没人操作时自动跑的同步只跳过、不询问：启动和改配置后的凭据补传、补刷任务行、离开后消息、见面离开提醒、用药和饮水选了角色时的同步（没同意时照旧改由应用通知）。未同意的行逐行跳过，其余照传；已有任务也不续期。这样没人发东西时不会凭空弹出确认卡，等用户自己发起请求时再问。自动排任务的地方（`utils/awayMessage.ts`、`utils/dateLeaveReminder.ts`、`utils/lifeReminders.ts`）要在调用排程之前自己用 `hasProviderConsent` 判断：排程入口对聊天那家会询问。
+  - 云端生成（代跑，含记忆整理的几种）交出之前会询问，自动触发的记忆整理和日程也一样：它们马上就要把内容发出去，留在本机跑同样会在全局出口询问。没同意时留在本机跑，再由全局出口拦下。上一份已经交出去、还没有结论的，先问它的结果，不看这时同不同意：地址和密钥在交它的时候就已经交出去了。
 
 ### 拒绝与撤回
 
@@ -229,4 +229,4 @@ iOS 安装包里，把内容发给某家模型服务商之前先弹一张确认�
 - 同意记录存在 `sullyos_notice_provider_consent_v1`，值是 `{ 域名: 同意时间 }`。各用户空间共用，不进备份：它记的是这台设备上的同意，换设备要重新确认。存储写不进去时，这次运行里的同意照样算数。
 - 不埋点。
 
-实现：记录与排队在 [`utils/providerConsent.ts`](../utils/providerConsent.ts)（不依赖 React，也不引用主动消息的代码）；全局出口用到的判断在 [`utils/providerConsentGate.ts`](../utils/providerConsentGate.ts)；确认卡和设置里的列表在 [`components/os/ProviderConsentCard.tsx`](../components/os/ProviderConsentCard.tsx)，确认卡挂载在 `components/PhoneShell.tsx`；云端凭据的清理和补传登记在 `utils/amsgStateSync.ts`。测试：`utils/providerConsent.test.ts`、`utils/providerConsentGate.test.ts`、`utils/providerConsentCallers.test.ts`、`utils/providerConsentCloud.test.ts`、`utils/providerConsentCloudSync.test.ts`。
+实现：记录与排队在 [`utils/providerConsent.ts`](../utils/providerConsent.ts)（不依赖 React，也不引用主动消息的代码）；全局出口用到的判断在 [`utils/providerConsentGate.ts`](../utils/providerConsentGate.ts)；确认卡和设置里的列表在 [`components/os/ProviderConsentCard.tsx`](../components/os/ProviderConsentCard.tsx)，确认卡挂载在 `components/PhoneShell.tsx`；云端凭据的清理和补传登记在 `utils/amsgStateSync.ts`。测试：`utils/providerConsent.test.ts`、`utils/providerConsentGate.test.ts`、`utils/providerConsentCallers.test.ts`、`utils/providerConsentCloud.test.ts`、`utils/providerConsentCloudSync.test.ts`、`utils/providerConsentOtherPlatforms.test.ts`（网页版和安卓包不询问）。

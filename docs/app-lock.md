@@ -2,7 +2,7 @@
 
 角色可以在私聊里锁住糯米机里的某个 App，或者锁住和某个联系人的聊天窗口，时长由角色决定，到点自动解开，角色也可以提前解锁。它不依赖系统接口，网页版、安卓包和 iOS 安装包都有。iOS 安装包里锁系统 App 的方案见 [`ios-screen-time-health.md`](./ios-screen-time-health.md)，两者共用同一套标签和按角色的开关。
 
-实现：[`utils/appLockParse.ts`](../utils/appLockParse.ts)（标签解析，浏览器与 Worker 共用）、[`utils/appLock.ts`](../utils/appLock.ts)（状态、可锁名单与执行规则）、[`utils/appLockActions.ts`](../utils/appLockActions.ts)（执行与系统消息）、[`utils/appLockPrompt.ts`](../utils/appLockPrompt.ts)（教学与状态文字）、[`utils/appLockChatVisibility.ts`](../utils/appLockChatVisibility.ts)（未读判断）、[`components/os/AppLockScreen.tsx`](../components/os/AppLockScreen.tsx)（遮罩页）、[`components/settings/AppLockSettingsSection.tsx`](../components/settings/AppLockSettingsSection.tsx)（设置板块）。回归测试：同名的 `*.test.ts`，以及 `utils/chatPrompts.appLock.test.ts`、`utils/applyAssistantPostProcessing.appLock.test.ts`。
+实现：[`utils/appLockParse.ts`](../utils/appLockParse.ts)（标签解析，浏览器与 Worker 共用）、[`utils/appLock.ts`](../utils/appLock.ts)（状态、可锁名单与执行规则）、[`utils/appLockActions.ts`](../utils/appLockActions.ts)（执行与系统消息）、[`utils/appLockPrompt.ts`](../utils/appLockPrompt.ts)（教学与状态文字）、[`utils/appLockPromptContext.ts`](../utils/appLockPromptContext.ts)（给这两段取材，私聊与定时主动消息共用）、[`utils/appLockChatVisibility.ts`](../utils/appLockChatVisibility.ts)（未读判断）、[`components/os/AppLockScreen.tsx`](../components/os/AppLockScreen.tsx)（遮罩页）、[`components/settings/AppLockSettingsSection.tsx`](../components/settings/AppLockSettingsSection.tsx)（设置板块）。回归测试：同名的 `*.test.ts`，以及 `utils/appLockBackup.test.ts`、`utils/chatPrompts.appLock.test.ts`、`utils/applyAssistantPostProcessing.appLock.test.ts`、`utils/amsgStateSync.appLock.test.ts`。
 
 ## 开关与可锁名单
 
@@ -12,10 +12,10 @@
   - `appLockEnabled`「允许 TA 上锁」：没开的角色不会被教这套写法，写了也不执行，上锁、解锁都一样。
   - `appLockProactive`「允许 TA 主动上锁」：关着时，提示词要求角色只在用户明确开口时才锁。代码无法核实用户是否开过口，这一条只靠提示词约束。
 - **可锁名单**（设置 › 应用锁，按用户空间保存）：用户挑选哪些东西可以被锁。
-  - App：从已安装的 App 里逐个勾选。名单按字符串 id 保存，不绑定内置 App 的枚举，以后出现自定义 App 时直接进这张表。
+  - App：从内置 App 里勾选，也可以全选、全不选。在应用管理里停用的 App 不列出、不教给角色、也锁不上，已有的勾选留着，重新启用后照旧（见 [`builtin-app-toggle.md`](./builtin-app-toggle.md)）。名单按字符串 id 保存。
   - 联系人聊天窗口：一个总开关，开了之后任何联系人的私聊窗口都可以被锁。另有「同时锁定电话」「同时锁定见面」两个附加项。
   - 名单默认是空的，什么都没勾时角色锁不了任何东西，也不会被教这套写法。
-- **始终可用、不进名单的**：桌面、设置、应用管理、使用帮助（Sully-11 在里面）、聊天这个 App 本身（聊天只能按联系人锁），以及没有桌面图标、只从别处跳进去的内部页面（名单见 `ALWAYS_OPEN_APP_IDS`）。设置必须始终打得开，因为一键解除在里面。应用管理同理：停用、卸载自定义 App（以后还有收回授权）都在里面，锁住它等于拿走用户的刹车。用户装的自定义 App 也不进名单。执行时也会再挡一次，名单里混进了这些 id 也锁不上。
+- **始终可用、不进名单的**：桌面、设置、应用管理、使用帮助（Sully-11 在里面）、空间管家、聊天这个 App 本身（聊天只能按联系人锁），以及没有桌面图标、只从别处跳进去的内部页面（名单见 `ALWAYS_OPEN_APP_IDS`）。设置必须始终打得开，因为一键解除在里面。应用管理同理：停用、卸载自定义 App（以后还有收回授权）都在里面，锁住它等于拿走用户的刹车。空间管家留着，是因为存储不足时还要能清理，被锁的内容由它自己隐藏。用户装的自定义 App 也不进名单。执行时也会再挡一次，名单里混进了这些 id 也锁不上。
 
 两个附加项只看自己的值，不看「联系人聊天窗口」总开关当前开没开。总开关关掉后，已经锁下的联系人还锁着，附加项对这些锁继续生效；设置页上附加项在总开关关闭时变灰，只是因为此时不会有新的联系人锁产生。
 
@@ -32,11 +32,11 @@
 
 - 第一段是类型：`app` 或 `chat`。iOS 的系统 App 以后用第三种类型接进来。
 - 第二段是目标：App 写名字（不分大小写）；联系人写名字，或写「自己」表示锁和这个角色的窗口。名字到 id 的解析在手机上做，联系人名字要和角色名完全一致。
-- 第三段是分钟数，1 到 1440（24 小时），超出按边界算。
+- 第三段是分钟数，1 到 1440（24 小时），超过的按 1440 算；0、负数或认不出的数字按参数残缺处理。
 - 第四段是留言，显示在遮罩页上，可以不写。
 - `UNLOCK` 不带目标时解除这个角色设下的全部锁。
 
-解析端也接受常见的掉格式写法：单层括号、中文括号、漏写 `ACTION:`、中文关键字（上锁、解锁等）、全角竖线和数字、分钟数带单位。漏了括号的只认行首带 `ACTION:` 的那种，「解除了误会」这类日常叙述不会被当成解锁。认出关键字但参数残缺的标签也从正文里剥掉，不执行。
+解析端也接受常见的掉格式写法：单层括号、中文括号、漏写 `ACTION:`、中文关键字（上锁、解锁等）、全角竖线和数字、分钟数带单位。漏了括号的只认行首带 `ACTION:` 的那种，「解除了误会」这类日常叙述不会被当成解锁。双层括号或带 `ACTION:` 的标签，参数残缺时从正文里剥掉，不执行；只有单层括号又没有 `ACTION:` 的，参数齐全才当标签，否则当普通文字留着（「【解锁】新成就」这类写法在叙述里常见）。
 
 锁是手机本机的状态。云端生成的回复（即时对话、定时主动消息）由 Worker 认出标签、转成指令随消息下发，手机处理到这条消息时执行，和本地走同一份执行代码。标签解析是一份零依赖的共用文件，浏览器和 Worker 都引它。
 
@@ -67,14 +67,15 @@
 - **用法**：标签写法、可锁的 App 名字、联系人怎么写、时长上限，以及是否允许主动上锁。可锁名单为空时不教。跟着名单走、几轮不变，放在提示词的稳定段。
 - **当前状态**：这个角色设下的、还没到期的锁，写「还剩约多少分钟」。相对时长不涉及时区。这一块每轮现读，附一句分寸提示，避免角色每句话都提锁的事。没有锁时也写明「你现在没有锁着任何东西」：上一轮写了标签却没锁成（目标不在名单里、名字对不上）时，角色能从这里看出来，而不是照着自己说过的话以为锁还在。名单清空后不再教写法，但之前锁下的还没到期时，状态照样带。
 
-这两块只在私聊场景注入：私聊、家园手机里打开的私聊、即时对话，以及定时主动消息（由 Worker 渲染，见下）。群聊、通话、见面、彼方、3D 家园对话、好友圈、协同工作等场景不带，因为这些场景的回复没有人解析锁标签，教了角色就会写一个什么都不会发生的标签。
+这两块只在私聊场景注入：私聊、家园手机里打开的私聊、即时对话，以及定时主动消息（由 Worker 渲染，见下）。群聊、通话、见面、彼方、3D 家园对话、好友圈、协同工作等场景不带，因为这些场景的回复没有人解析锁标签，教了角色就会写一个什么都不会发生的标签。「对话校准」的重新生成预览沿用私聊的提示词，会带上这两块，但预览只展示回复，不执行标签。
 
 定时主动消息在打包时只存锁的目标和到期时刻，Worker 到点按当时的时间渲染剩余时长，已过期的不写。
 
 ## 锁住之后
 
-- 打开被锁的 App 或聊天窗口时显示遮罩页：谁锁的、留言、倒计时，以及「去找 TA」的入口（上锁的角色自己的窗口也被锁时不显示）。遮罩页底部提示可以在「设置 › 应用锁」里解除。
+- 打开被锁的 App 或聊天窗口时显示遮罩页：谁锁的、留言、倒计时，以及「去找 TA」的入口（上锁的角色自己的窗口也被锁，或角色已删除时不显示）。遮罩页底部提示可以在「设置 › 应用锁」里解除。
 - 拦截点收在总渲染入口（[`components/PhoneShell.tsx`](../components/PhoneShell.tsx) 按当前 App 渲染的那一处），以及小屋家园手机里内嵌的聊天和哔哔（[`apps/room3d/HomePhone.tsx`](../apps/room3d/HomePhone.tsx)）。被锁时聊天组件不挂载，以免触发读消息和自动回复。拦在渲染处而不是「打开 App」的函数上，是因为通知点击、推送打开、见面返回、恢复通话都不经过那个函数。
+- 在别的页面展示被锁内容的地方各自接同一份判断：空间管家不列出、不清理被锁 App 和被锁聊天窗口的图片（[`utils/spaceManagerInventory.ts`](../utils/spaceManagerInventory.ts)）；特别时光被锁时，私聊里的收藏卡片打不开重温（[`components/chat/FifthChatReplay.tsx`](../components/chat/FifthChatReplay.tsx)）。
 - 聊天的装扮试用可以换一个角色预览聊天界面，被锁角色的窗口不给预览（[`apps/Chat.tsx`](../apps/Chat.tsx)），试用装扮也不会清掉未读。
 - 被锁的联系人照常收消息、照常计未读、照常弹通知，只是窗口打不开。[`utils/chatUnread.ts`](../utils/chatUnread.ts) 在收件之前开始监听，应用内锁、虚拟手机锁屏和浏览器后台均保留未读。对应聊天在前台可见且成功读取最近消息后才清除计数。家园手机内嵌聊天同样适用。
 - 群聊不受联系人锁影响。
@@ -82,8 +83,9 @@
 
 ### 电话与见面
 
-电话和见面在 App 里有自己的选人页，所以「锁联系人时同时锁定电话 / 见面」拦在 App 内部发起的那一步：电话是拨出和从通话记录回拨（[`apps/CallApp.tsx`](../apps/CallApp.tsx)），见面是在选人页点这个角色（[`apps/DateApp.tsx`](../apps/DateApp.tsx)）。被拦时显示同一张遮罩页，点「返回」退回上一步，不会开出新的一场。遮罩页盖在选人页或通话记录上，锁到期后同样回到那一页，要重新点一次才拨出或开场，走完整的开场流程，不会停在一个没准备好的页面上。
+电话和见面在 App 里有自己的选人页，所以「锁联系人时同时锁定电话 / 见面」拦在 App 内部发起的那一步：电话是拨出和从通话记录回拨（[`apps/CallApp.tsx`](../apps/CallApp.tsx)），见面是在选人页点这个角色，从聊天跳进来也走这一步（[`apps/DateApp.tsx`](../apps/DateApp.tsx)）。被拦时显示同一张遮罩页，点「返回」退回上一步，不会开出新的一场。遮罩页盖在选人页或通话记录上，锁到期后同样回到那一页，要重新点一次才拨出或开场，走完整的开场流程，不会停在一个没准备好的页面上。
 
+- 整个电话 App 被锁，或联系人被锁且开了「同时锁定电话」时，角色的来电不响铃（[`components/call/IncomingCallHost.tsx`](../components/call/IncomingCallHost.tsx)）。
 - 挂起的通话恢复、挂起的见面恢复不拦。两者各有自己的状态机，在恢复途中拦下会卡在中间状态。
 - 见面里的「剧情」多人剧场不拦，它不是和单个联系人的见面。
 

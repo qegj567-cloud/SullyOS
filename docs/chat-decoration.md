@@ -10,7 +10,7 @@
 
 旧气泡收藏可能仍用 `blobref:` 存放本机图片，装扮库通过 `readBubbleDecoration` 先解析素材再校验可分享格式。读取失败要显示实际错误，不能永远显示「正在读取来源」；列表与详情的删除入口不依赖预览或来源读取成功，仍经过本机删除确认。来源未读出时不开放编辑或分享；不按同名自动合并或删除旧收藏。
 
-白框、气泡、心象的 CSS 编辑器带「选择元素」，在真实界面上点选后把选择器带回编辑器，见 [`beauty-element-picker.md`](./beauty-element-picker.md)。
+白框、气泡、心象、角色名片、日程表和交换日记的 CSS 编辑器带「选择元素」，在真实界面上点选后把选择器带回编辑器，见 [`beauty-element-picker.md`](./beauty-element-picker.md)。
 
 白框制作器保持旧 `ChromeCssEditor` 的兼容边界：通用类名、页面变量及旧选择器不作为保存失败的理由，不自动改写作者 CSS；仍检查语法和装扮文件格式。稳定 `.sully-*` 钩子是新作品提示词的推荐约定，气泡、心象等单项制作器继续限制各自范围。错误只显示前三条及总数，避免整屏重复红字。CSS 校验解析时区分注释、字符串、函数参数逗号和动画步骤。
 
@@ -42,7 +42,7 @@
 
 聊天库顶部由导航栏统一消费安全区，外层不重复留白；详情与草稿编辑器使用 visual viewport 高度及上下安全区，输入文字至少 16px，避免 iOS 聚焦缩放。
 
-聊天「＋」→「聊天装扮」统一布局、气泡、背景、声音和进阶 CSS（原白框）。群聊加号同样只有一个「聊天装扮」，打开同一外壳的面板，有布局、声音、白框三个分类和「看效果」：白框和声音写到本群、叠加在全局之上；布局页用同一个 `ChatLayoutSettings`，改的是全局默认，因为群没有自己的布局字段。气泡、背景、心象按角色存，群里不提供，见 [`group-chat.md`](./group-chat.md#群聊装扮布局与看效果)。面板支持角色专属 / 全局默认、背景透明度和完整聊天预览。
+私聊「＋」→「聊天装扮」打开上面的装扮库，作品应用到角色。群聊加号同样只有一个「聊天装扮」，打开群聊自己的面板，有布局、声音、白框三个分类和「看效果」：白框和声音写到本群、叠加在全局之上；布局页用同一个 `ChatLayoutSettings`，改的是全局默认，因为群没有自己的布局字段。气泡、背景、心象按角色存，群里不提供，见 [`group-chat.md`](./group-chat.md#群聊装扮布局与看效果)。全局白框没有单独的编辑入口，随桌面主题预设带入，在「设置」里还原全部聊天白框时一并清除。
 
 私聊停在最新消息后，从消息区底部向上再拉一次可打开角色名片。单指净上移须达到消息区高度的 18%（96–128 CSS px），明显斜划、回拉、选择消息、从历史滚到底的同一次触摸均不触发。
 
@@ -58,15 +58,15 @@
 
 普通消息正文容器使用 `.sully-chat-prose`。用户在外观里选了全局字体时，原文、译文及粗体和斜体沿用该字体。装扮可继续调整字号、行距、颜色，以及卡片、标签和标题的字体。
 
-「进阶」旁的「预设」分类统一接受：版本化的整套 JSON、带 Sully 数据的分享 PNG、CSS/TXT 原文件、原气泡 JSON、提示音分享码和普通图片。分享 PNG 优先解析元数据，角色卡等其他类型明确提示到相应功能导入；损坏文件不降级为普通图片。
+装扮库的「导入装扮」页分「用码领取」「直接 CSS」「文件 / 图片」三栏（`BeautyImportHub`）。文件和图片统一接受：版本化的整套 JSON、带 Sully 数据的分享 PNG、CSS/TXT 原文件、原气泡 JSON、存成文本的提示音分享码、桌面主题 JSON/ZIP 和普通图片。CSS 内容转到「直接 CSS」栏，没有署名时先选类型和来源。分享 PNG 优先解析元数据，角色卡等其他类型明确提示到相应功能导入；损坏文件不降级为普通图片。
 
-导入只暂存待确认内容，不修改角色。显示六项内容及应用范围，可以勾选部分内容；未勾选的部分保持原样。普通图片先选聊天背景 / 我的气泡贴图 / 角色气泡贴图，然后确认。应用过程中禁止切换范围和离开面板，防止异步应用目标变化。
+导入的作品先检查样式，再存入收藏，然后询问是否立即应用，不应用也留在收藏里。聊天装扮整份应用，可选角色、头像框应用对象和「应用到所有角色」；桌面主题可以勾选要换上的内容。普通图片作为聊天背景。应用过程中禁止切换目标和离开页面，防止异步应用目标变化。
 
-当前整套装扮可保存到「我的预设」，或以 JSON / PNG 分享图导出。本地图片及 CSS 中的 Blob URL/令牌会内嵌；缺失素材导出报错，不能把无效令牌分享出去。HTTP(S) 外链保持原样，需要联网。输入/输出均限制 40 MB。预设列表位于资产键 `chat_decoration_presets_v1`，随已有资产备份机制保留。
+当前整套装扮用「我的搭配 → 保存当前搭配」存进搭配收藏；收藏里的作品在「分享装扮」以 JSON 文件、PNG 分享图或分享码导出。本地图片及 CSS 中的 Blob URL/令牌会内嵌；缺失素材导出报错，不能把无效令牌分享出去。HTTP(S) 外链保持原样，需要联网。导入文件上限 40 MB，PNG 分享图内的数据上限 64 MB，分享码上限 20 MB。预设列表位于资产键 `chat_decoration_presets_v1`，随已有资产备份机制保留。
 
 ## 数据边界
 
-- 格式为 `sullyos-chat-decoration` version 1，聊天 `parts` 包含 layout、bubbles、background、sound、css、psyche。见面界面／剧情界面使用独立的 date / story 部分，不与聊天部件混装；二者位于提示音后的独立分类，不进入「我的搭配」。未知版本拒绝导入。
+- 格式为 `sullyos-chat-decoration` version 1，聊天 `parts` 包含 profile、layout、bubbles、background、sound、css、psyche。协同工作、见面界面、剧情界面、日程表、交换日记分别使用 collaboration、date、story、schedule、journal，每份只装一种，不与聊天部件混装，也不进入「我的搭配」。前三种位于提示音后的独立分类，后两种归外观装扮。未知版本拒绝导入。
 - 使用聊天视觉字段白名单，只导出当前有效的视觉设置，不包含角色人设、API、聊天内容或整机设置。气泡以新 ID 安装，不覆盖已有同 ID 主题。
 - 全局布局继续写 OSTheme；角色整套布局存 `chatAppearance`（运行时只读取白名单），原有 `chatFineTune` 为可视化微调层。关闭角色布局开关会停用布局覆盖并保留数据。
 - `theme.chatDefaultBubbleStyle` 与 `theme.chatBackground` 为全局默认；角色的 `bubbleStyle`、`chatBackground` 优先。群没有背景字段，群聊直接铺 `theme.chatBackground`，有图时不叠底纹，和私聊一样。角色背景 undefined 表示继承，空字符串表示明确无图片，避免“预设无背景”被接收方旧背景覆盖。
@@ -79,18 +79,19 @@
 ## 回归入口
 
 - `utils/chatDecoration.test.ts`：白名单、有效快照、文件识别、分享 PNG、缺失素材、选择性应用、声音/CSS 保留、全局/角色隔离。
-- `scripts/test-chat-decoration-consolidation.mjs`：旧入口移除、加号功能分页与滑动、搬迁控件与作用范围。
-- `scripts/test-chat-decoration.mjs`：原装扮控件、声音绑定、背景、完整预览与真实 Chat 入口。
-- `scripts/test-chat-decoration-presets.mjs`：导入确认、部分应用、取消、普通图片用途、导出再导入、预设重开、错误版本、真实角色落库与刷新。
-- `test/fixtures/chat-decoration.html`：可交互展示；角色修改是页面临时状态，本地预设使用此测试来源的 IndexedDB。
+- `utils/beautyChatEntry.test.ts`：装扮库从聊天进入、领取与导入后的确认、切换角色与应用到全部角色。
+- `utils/decorationComposer.test.ts`：「我的搭配」与制作器的预览、组合、保存和禁止二改。
+- `utils/decorationApplication.test.ts`、`utils/decorationPriority.test.ts`、`utils/decorationReset.test.ts`：多角色共用气泡、各部件的接管与保留、分类恢复默认。
 
-外观 App 已移除「聊天界面」分类；原布局控件（含内置布局、在线状态、头像频率、表情包尺寸、输入栏）移入装扮「布局」，聊天设置的背景上传也移入「背景」。加号保留一个「聊天装扮」入口。
+`scripts/test-chat-decoration*.mjs` 和 `test/fixtures/chat-decoration.html` 操作的是 `ChatDecorationPanel`，应用里已不显示此面板，不作为回归依据。
 
-CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal 的 `#sully-safe-reset`，标注还原角色或全局；收起面板时也能还原。全局编辑在聊天装扮中切换「全局默认」；角色切换处的气泡快捷入口继续可用。
+外观 App 没有「聊天界面」分类。布局控件（含内置布局、在线状态、头像频率、表情包尺寸、输入栏）在「我的搭配」和白框制作器的布局浮窗里，聊天背景在聊天背景制作器里选图。加号保留一个「聊天装扮」入口。
+
+CSS 编辑器的旧预设及分享格式不迁移。群聊白框页保留 body portal 的 `#sully-safe-reset`（「还原本群白框」），收起面板时也能还原；私聊在装扮库对应分类里点「恢复默认」。角色切换处的气泡快捷入口继续可用。
 
 ## 转账和头像框 CSS
 
-协同「白框制作」的稳定选择器清单与 CSS 编辑器的复制提示词必须同步维护。`features/collaboration/makers.ts` 已收录下述转账和头像框选择器，制作提示词和作品校验使用同一清单，避免模型误判这些类名未开放。
+协同「白框制作」与 CSS 编辑器的复制提示词共用 `utils/chatWhitebox.ts` 的选择器清单，包含下述转账和头像框选择器；新增选择器只改那里，制作提示词和作品校验随之更新，避免模型误判这些类名未开放。
 
 进阶 CSS 的复制提示词包含 `.sully-chat-transfer-*`：主卡 `card`、回执 `receipt`、金额 `amount`、备注 `note`、状态 `status`、收款方 `recipient`、标题 `header`、图标 `icon`、品牌 `brand`、水印 `watermark`，以及详情弹窗 `overlay` / `dialog`、操作区 `detail-actions`、操作按钮 `accept` / `return`。主卡和回执带 `data-status`，用于区分 pending / accepted / returned（回执没有 pending）。
 
@@ -111,7 +112,7 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 
 云端即时对话那一轮跑过工具时，最后一条气泡下方显示工具记录胶囊 `.sully-chat-tool-trace`（「调用了工具：搜索网页 ×2 · 读取记忆」）。胶囊放在气泡列的正常文档流里，气泡下方的时间是绝对定位、贴着气泡列底边，所以会自动排在胶囊下面，两者不会叠在一起；改样式时不要把胶囊改成绝对定位或负外边距，否则又会压到时间上。胶囊自带浅底深字，任何壁纸上都看得清。布局字段 `chatHideToolTrace` 控制显示与否（默认显示），随角色装扮与整套预设保存；关掉只是不画，消息里的记录照常保留，再打开就回来。白框预览「普通聊天」第二条气泡带一份示例胶囊。
 
-回复因达到输出上限被截断时（`metadata.outputLimitTruncated`，见 `docs/api-call-log.md`「达到输出上限、回复被截断」），这一轮最后一条正文气泡下方显示一行说明 `.sully-chat-output-limit-note`（私聊点开后多一行去处提示 `.sully-chat-output-limit-hint`），私聊和群聊共用。和工具记录胶囊同一套写法：放在气泡列的正常文档流里，时间自动排在它下面；自带浅底深字，深浅色白框下都看得清；多选时不画。它是界面说明，不是正文，不进复制、上下文和导出。
+回复因达到输出上限被截断时（`metadata.outputLimitTruncated`，见 `docs/api-call-log.md`「达到输出上限、回复被截断」），这一轮最后一条正文气泡下方显示一行说明 `.sully-chat-output-limit-note`（点开后多一行去处提示 `.sully-chat-output-limit-hint`），私聊和群聊共用。和工具记录胶囊同一套写法：放在气泡列的正常文档流里，时间自动排在它下面；自带浅底深字，深浅色白框下都看得清；多选时不画。它是界面说明，不是正文，不进复制、上下文和导出。
 
 自定义 App 写进私聊的消息，入口登记了 `openButton` 时，消息下方有一颗「打开」加 App 名字的小按钮 `.sully-chat-app-open`（规则见 [`custom-apps.md`](./custom-apps.md) 的「写入」）。和工具记录胶囊同一套写法：放在气泡列的正常文档流里、卡片外面，`.sully-chat-card` 和卡面的选择器碰不到它；自带浅底和主题色字，深浅色白框下都看得清；多选时不画。它是界面按钮，不是正文，不进复制、上下文和导出。
 
@@ -119,12 +120,12 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 
 ## 白框统一契约（2026-09）
 
-「全部聊天」是收藏的汇总筛选，不是一种独立美化格式。复制提示词和协同提示词始终提供完整接口说明（包括 App 卡片、文件、日程和子类型），并保留布局与设计指导；接口参考不是必须全部输出的清单。实际输出默认保留原有聊天外壳、输入与头像结构，内容只要求普通聊天、语音条、转账、心象。各 App 卡片仅在用户明确点名时设计，未点名保留原样；局部作品只设计对应部分。
+「全部」是收藏的汇总筛选，不是一种独立美化格式。复制提示词和协同提示词始终提供完整接口说明（包括 App 卡片、文件、日程和子类型），并保留布局与设计指导；接口参考不是必须全部输出的清单。实际输出默认保留原有聊天外壳、输入与头像结构，内容只要求普通聊天、语音条、转账、心象。各 App 卡片仅在用户明确点名时设计，未点名保留原样；局部作品只设计对应部分。
 
 - `utils/chatWhitebox.ts`：固定选择器分组、卡片种类、CSS 作用域和完整设计要求的唯一来源。白框编辑器复制给 AI 的提示词与协同工作白框制作共用；协同验证器同样接受 `.sully-psyche*`。每个登记的类名都有一句中文说明，`describeChatClass('sully-chat-card-title')` 返回「卡片标题」，没登记的返回 `undefined`；说明面向用户，写短名词。新增稳定类名时，分组清单和说明各补一条，说明互不相同，两条之间一眼能分清。类名和区分用的 data 属性取值是给用户美化用的对外约定，发布后不得改名或删除，登记过的名称和取值由 `utils/beautyNamesSnapshot.ts` 的快照核对。`utils/chatWhitebox.test.ts` 检查清单里的名字都在源码里（只写在注释里的不算）、都有说明，`components/` 和 `apps/` 里用到的稳定类名都已登记，每种样例卡片都带着必有的部件。
 - `components/chat/ChatCardSurface.tsx`：私聊/群聊共用的卡片边界。外层 `.sully-chat-card`，包含 `.sully-chat-card-surface` 和 `.sully-chat-card-content`。`data-card-kind` 对应 MessageType，`data-card-variant` 标识结算/日记等子类型，`data-role` 区分 user/assistant/system。旧卡片业务组件、操作回调和元数据继续保留，未写新 CSS 时保留原样。
 - 圣诞活动卡沿用 `score_card`，用 `[data-card-variant="christmas_event_card"]` 单独选中。《第五分钟》的路线卡和旧守夜卡共用这个选择器。`ChristmasEventCard.css` 让外壳保持透明，卡片图文由 `.xmas-chat-card` 绘制，装扮预览中可用「圣诞卡片」样例检查。
-- `utils/psycheAppearance.ts`：心象样式目录、解析和外观字段白名单。旧 `thinkingChainStyle/CustomColors/CustomCss` 继续读取；全局默认是 `OSTheme.chatPsyche`。角色设置优先于全局。心象设置保留显示开关、手动翻译 API 和可按用户空间共用或角色覆盖的心象提示词；内置风格位于个性装扮「心象」，自定义颜色/CSS 在聊天装扮「心象」。翻译凭据、原文及译文不进入装扮分享。
+- `utils/psycheAppearance.ts`：心象样式目录、解析和外观字段白名单。旧 `thinkingChainStyle/CustomColors/CustomCss` 继续读取；全局默认是 `OSTheme.chatPsyche`。角色设置优先于全局。心象设置保留显示开关、手动翻译 API 和可按用户空间共用或角色覆盖的心象提示词；内置风格和自定义颜色/CSS 都在聊天装扮的「心象」分类。翻译凭据、原文及译文不进入装扮分享。
 - 导出格式仍是 `sullyos-chat-decoration` v1，新增可选 `parts.psyche={styleId,customColors?,customCss?}`。旧文件没有这个字段则不改变现有心象；整套导出包含它；显示开关、追加提示词、角色资料和聊天记录绝不导出。领取并应用心象外观不会开启模型推理。
 - 样式顺序：布局基础 → 心象外观 CSS → 全局白框 → 角色白框 → 气泡 CSS → 关键操作保护。已有气泡 CSS 的覆盖顺序不变，白框现在可以明确覆盖旧心象 CSS。
 
@@ -132,7 +133,7 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 
 `utils/chatPreviewFixtures.ts` 维护纯虚构的消息样例，类型表覆盖全部 MessageType，供开发回归使用。用户菜单由 `utils/decorationPreviewScenes.ts` 按预设 parts 和 CSS 明确指向的选择器筛选：心象只有折叠/展开，气泡显示普通聊天与语音，整套白框显示四类基础内容。App 卡片只有明确的 data-card-kind（及可选 data-card-variant）或专用选择器才出现，如 `.sully-chat-call-card` 对应通话回忆，`.sully-chat-system-notice` 对应系统提示。菜单不提供全类型记录，CSS 注释和声明值不作为内容声明。
 
-`ChatDecorationSample.tsx` 通过 React 静态渲染复用真实 MessageItem，不挂载副作用或事件处理，不读取聊天 DB，不发送消息、不生成语音、不执行支付和跳转。`BeautyPresetPreview` 将样例与作者 CSS 放入 Shadow DOM；个性装扮、白框编辑器和协同作品预览共用。缩略图只渲染首个相关场景，切换作品时不可沿用不受支持的场景。心象外观目录从 MessageItem 提取，避免再复制预设颜色。
+`ChatDecorationSample.tsx` 通过 React 静态渲染复用真实 MessageItem，不挂载副作用或事件处理，不读取聊天 DB，不发送消息、不生成语音、不执行支付和跳转。`BeautyPresetPreview` 将样例与作者 CSS 放入 Shadow DOM；装扮库、白框编辑器和协同作品预览共用。缩略图只渲染首个相关场景，切换作品时不可沿用不受支持的场景。心象外观目录从 MessageItem 提取，避免再复制预设颜色。
 
 基础工具类单独编译为 `components/chat/chatPreview.generated.css`，不依赖浏览器 CDN Tailwind 是否扫描过某条真实消息，也不复制当前角色的自定义 CSS。命令 `pnpm build:chat-preview`；`pnpm dev` 和 `pnpm build` 自动先生成。新增布局类后需重新生成，不手改生成文件。同一条命令还生成真实聊天用的 `chatRuntime.generated.css`，见下一节。
 
@@ -300,7 +301,7 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 
 - 聊天装扮页、装扮制作器和日程卡片美化面板：样式写坏时要靠它们还原。
 - 自助求助卡片、AI 服务同意、自定义应用请求调用模型的确认卡、失败提示和举报入口：内容必须完整可读，不接受改动。
-- 协同工作、点单小程序、小剧场、群小游戏、表情库、收藏、对话校准、相机、看大图、裁剪图片、明信片等整页工具：各有独立版式。节日活动、520 信纸和切换角色时的过场保留各自的画面。
+- 协同工作、点单小程序、小剧场、群小游戏、表情库、收藏、对话校准、相机、看大图、裁剪图片、明信片等整页工具：各有独立版式。瑞一杯的定位弹窗和使用说明弹窗例外，带弹窗部件名（`luckin-location`、`luckin-help`）。节日活动、520 信纸和切换角色时的过场保留各自的画面。
 - 弹窗里嵌的 API 配置表单，及其选择预设、编辑预设、选择模型、填写密钥的弹窗和保存提示：与设置共用，样式写坏会影响填写配置。
 - 哔哔新互动提醒、通话中与见面中横条：由系统外壳绘制，未命名。
 
@@ -354,7 +355,7 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 
 开关存在 localStorage 的 `sullyos_reduced_blur_v1`（值 `'1'` 是开，没有这个键是关），不放进 `OSTheme`：它是针对这台设备性能做的选择，不跟着外观预设和装扮分享走。它是各用户空间共用的键（登记在 `utils/userSpaces.ts`），因为 `index.html` 的内联脚本要在 React 启动之前按原键名读它并打上标记，冷启动不会先画一帧毛玻璃再变。运行时由 `installReducedBlurPolicy` 同步标记，切换开关立即生效；系统偏好变化时会把开关一起算进去。
 
-写新界面时：用了 `backdrop-blur` 且去掉模糊后底色偏透的，用 `useReducedBlur()` 换一档更不透明的底色。桌面非纸感模式下的玻璃卡片（角色消息栏与默认透明日程小组件）通过 `resolveReducedGlassCardStyle` 与桌面图标框、Dock 保持同一浅白半透容器底色（`rgba(255, 255, 255, 0.42)`），使各主题预设下桌面容器色调统一；由于减弱模糊会一并关掉桌面滚动区里的 `drop-shadow` 滤镜，卡片按 sRGB 相对亮度识别浅色前景字（`>= 0.5`）并补充轻量 `text-shadow` 保证亮色壁纸上的白字清晰度，中深色与彩色文字则保持无阴影干净显示。白框作者写的 `backdrop-filter` 在减弱模糊下同样会被全局规则去掉（带 `!important` 且选择器权重更高的规则除外），底色本身要够不透明，可读性不能只靠模糊。
+写新界面时：用了 `backdrop-blur` 且去掉模糊后底色偏透的，用 `useReducedBlur()` 换一档更不透明的底色。桌面非纸感模式下的玻璃卡片（组件库的公共卡片 `WidgetCard`、角色消息栏与默认透明日程小组件）通过 `resolveReducedGlassCardStyle` 与桌面图标框、Dock 保持同一浅白半透容器底色（`rgba(255, 255, 255, 0.42)`），使各主题预设下桌面容器色调统一；由于减弱模糊会一并关掉桌面滚动区里的 `drop-shadow` 滤镜，卡片按 sRGB 相对亮度识别浅色前景字（`>= 0.5`）并补充轻量 `text-shadow` 保证亮色壁纸上的白字清晰度，中深色与彩色文字则保持无阴影干净显示。白框作者写的 `backdrop-filter` 在减弱模糊下同样会被全局规则去掉（带 `!important` 且选择器权重更高的规则除外），底色本身要够不透明，可读性不能只靠模糊。
 
 启用率在使用统计的 `当前外观` 快照里（`减弱模糊`：开 / 自动 / 关，见 [`analytics.md`](./analytics.md#当前在用哪套外观)）。回归测试在 `utils/blurPolicy.test.ts`，其中一条会直接执行 `index.html` 里那段内联脚本。
 

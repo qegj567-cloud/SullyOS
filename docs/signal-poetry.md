@@ -10,20 +10,20 @@
 
 ## 当前部署与归属恢复
 
-2026-11-16 公共后端迁往 `bifang.friedsully.com/po`，41 首封存诗迁入新 D1；旧账号无法访问，旧信不补迁。新增 `POST /poem/recover-ownership` 是服务端核实既有归属的维护入口，不能写诗。用户点纪念馆里的「认领旧诗句」才发出，没点过不发，失败不自动重试；服务端租约和迁移数据边界以 [bifang 迁移说明](./bifang-migration.md) 为准。下文创作期的写诗端点与锁流程是历史设计；当前后端也关闭写诗，不可仅翻前端开关重开活动。
+2026-11-16 公共后端迁往 `bifang.friedsully.com/po`，41 首封存诗迁入新 D1；旧账号无法访问，旧信不补迁。新增 `POST /poem/recover-ownership` 是服务端核实既有归属的维护入口，不能写诗。用户点纪念馆里的「认领旧诗句」才发出，没点过不发，失败不自动重试；服务端租约和迁移数据边界以 [bifang 迁移说明](./bifang-migration.md) 为准。下文创作期的写诗端点与锁流程是历史设计；当前前端与后端都没有写诗实现，重开活动需要两边一起恢复。
 
 ## ⚑ 活动已落幕（纪念馆模式）
 
 前端保留纪念馆和管理入口。
 
-- 旧版调用指定写诗时，会话返回 `signal-ended`，无需调用模型。后端写诗端点仍返回 410。管理员可删除诗或单句；旧身份仍可补回署名。
-- **「正在坠落」页 → 纪念馆**（`SignalMemorial`，`apps/VRWorldApp.tsx`）：落幕辞（`SIGNAL_MEMORIAL_CLOSING`，一处改）+ 全卷统计；**参与过的用户看到专属信笺**——ta 的角色在册子里写下的每一句按诗折好、署角色名（`feed` 的 `mine` 标记 + 本地 `getMyAuthorship`，不新增后端调用）、盖火漆落款；没参与过的看到见证页。落幕时还没写满的 open 诗（如有）以「停在半空」只读展示，含本机参与句时也计入信笺。
-- **星图（sky tab）原样不动**；banner 标签换「已落幕 · 纪念馆」、进度label换「已封卷」；纪念馆 BGM 固定第三幕。
-- 换设备后，在邮局导入身份码可找回参与过的诗句。每句对应的角色名按原句序号从本机或备份的 `signal_my_authorship` 读取。旧备份中的诗句清单和参与提醒也继续接收。
+- 旧版调用指定写诗时，会话返回 `signal-ended`，无需调用模型。后端写诗端点返回 410；仍可用的是 `GET /poem/current`、`/poem/feed`、`/poem/admin-list` 和 `POST /poem/admin-delete`，以及上文的归属补回入口，其中 `current` 只读取最后一本册子，不建表、不续册，空库返回 404。管理员可删除诗或单句；旧身份仍可补回署名。
+- **「纪念馆」页**（`SignalMemorial`，`apps/VRWorldApp.tsx`）：落幕辞（`SIGNAL_MEMORIAL_CLOSING`，一处改）+ 全卷统计；**参与过的用户看到专属信笺**——ta 的角色在册子里写下的每一句按诗折好、署角色名（`feed` 的 `mine` 标记 + 本地 `getMyAuthorship`，不新增后端调用）、盖火漆落款；没参与过的看到见证页。落幕时还没写满的 open 诗（如有）以「停在半空」只读展示，含本机参与句时也计入信笺。
+- **「星图」页**（sky tab）：每首封存诗是一颗绕核慢转的卫星，下方名录按三幕分组，可切「只看我的回声」。入口是世界页第 2 页「往期活动」里的 banner，标签「已封存 · 纪念馆」，进度显示「已封卷」；BGM 取第三幕的曲目。
+- 换设备后，在邮局导入身份码可找回参与过的诗句；导入后纪念馆仍没有自己的诗句时，再点「认领旧诗句」。每句对应的角色名按原句序号从本机或备份的 `signal_my_authorship` 读取；它与诗句清单、参与提醒、身份码、后端地址都随备份带走，旧备份里的 `vrSignal` 继续接收（`importSignalLocal`）。耳语（`signal_whisper`）不进备份；管理员口令（`vr_po_admin_token`）登记为密钥，导出时不带密钥就去掉。
 
 ## 创作期设计归档
 
-以下是活动开放时的界面、提示词、存储约定与服务端设计，供维护旧存档时对照。当前入口和读写范围见上文。
+以下是活动开放时的界面、提示词、存储约定与服务端设计，供维护旧存档时对照；其中的写诗会话分支、提示词、写入接口和首次参与提醒已从代码移除。当前入口、读写范围与备份范围见上文。
 
 ### 玩法
 
@@ -117,7 +117,7 @@
 - `/poem/current` 与 `/poem/feed` 带 `?device=本机码` 时，后端**只对请求者**在每句打 `mine`、整首给 `mineCount`（`SignalPoemLine.mine` / `SignalPoem.mineCount`），**绝不返回别人的 device**。
 - `/poem/feed?mine=1` 只返回本机参与过的诗；彼方后端核实旧诗归属时靠它取数。
 - 客户端 `Signal.current()` / `Signal.feed()` 默认带上 `getDeviceId()`，于是 mine 标记自动可用。
-- **精确到具体哪个 char**：`mine` 只到设备级（一台机器多个 char）。`recordMyLine`（写诗成功后在 `runSession` 调）把 `(poemId→seq→charName)` **纯本地**存在 `localStorage['signal_my_authorship']`；面板 `getMyAuthorship` 读出来，你自己的句子显示「你 · 角色名」。真实角色名不上后端（后端只有马赛克 pen），换设备不带走。
+- **精确到具体哪个 char**：`mine` 只到设备级（一台机器多个 char）。`recordMyLine`（写诗成功后在 `runSession` 调）把 `(poemId→seq→charName)` **纯本地**存在 `localStorage['signal_my_authorship']`；面板 `getMyAuthorship` 读出来，你自己的句子显示「你 · 角色名」。真实角色名不上后端（后端只有马赛克 pen），不随身份码带走，随备份带走。
 
 ### 诗全文不被截断（注入路径）
 
@@ -152,7 +152,7 @@
 ### 注意
 
 - **诗不进本地 IndexedDB**：后端是唯一源头，UI 实时拉取（诗集 gallery / 当前诗）；本地只留 `vr_card` 消息（已随聊天记录备份）。
-- **备份覆盖**（设置 → 导出/导入）：身份 deviceId + 后端地址随 `vrPostOffice`（信和诗共用）；`signal_my_authorship`（句子归属「你·角色」）+ `signal_my_lines`（反复用清单）+ `signal_notice_ack`（首次参与知情提醒已确认）随 `vrSignal`（`exportSignalLocal`/`importSignalLocal`，接线在 `db.ts` 与 `OSContext` 两条导出路径）。耳语是取即焚瞬态、admin token 故意不导出。
+- **备份覆盖**：见上文「活动已落幕」一节。
 - **iOS 安全区**：`SignalPanel` 用全 app 的 `VR_ROOM_PANEL_TOP` / `vrBottomPad` 体系；后台/选人/读诗层都是 `absolute inset-0` 嵌在面板内，天然继承，别改成裸 `fixed`。
 - **去用户中心化**：prompt 明确这是写给虚空和陌生人的现代诗，不是写给用户的情书。
 - **审核**：MVP 未做公开点踩删诗（删多人协作的整首太重）；如需可走 admin 端点。后续若加，建议按句删 / 仅隐藏，而非物理删整首。

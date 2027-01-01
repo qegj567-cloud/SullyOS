@@ -9,7 +9,7 @@
 | 发送方 | 到点时 | 用量 |
 |---|---|---|
 | 应用通知（默认） | 以「生活记录」的名义弹一条系统通知，不进聊天 | 不调用模型 |
-| 某个角色 | 角色按当时的情况生成一条私聊消息，和定时主动消息同一条链路 | 每次调用一次模型 |
+| 某个角色 | 角色按当时的情况生成一条私聊消息，和定时主动消息同一条链路 | 每次至少调用一次模型，用到工具、情绪评估或失败重试时更多 |
 
 能选的角色是开着主动消息 2.0 的角色。角色没说成时改发应用通知：角色已删除或关了 2.0、没有可用的 API、模型报错且不再重试、模型没写出内容，都算没说成。用药提醒悄悄没有，比换一种口吻严重得多。
 
@@ -75,7 +75,7 @@
 | 药盒排期 | `utils/medSchedule.ts`（药盒清单、聊天摘要、Worker 共用） |
 | 对齐云端 | `utils/lifeReminders.ts`、`utils/lifeReminderMarks.ts` |
 | 到点发通知、兜底 | `worker/amsg/src/lifeReminderFire.ts` |
-| 不受限、不计数 | `worker/amsg/src/index.ts` 里带 `lifeReminder` 的几处 |
+| 不受限、不计数 | `worker/amsg/src/index.ts` 里带 `lifeReminder` 和 `reminder` 的几处、`utils/amsgFirePack.ts`（自述日志的连发计数）、`utils/amsgTaskKinds.ts`（`classifyTaskRow`）、`utils/activeMsgClient.ts`（`scheduleCharacterTask` 的名额判断） |
 | 界面 | `components/lifeRecord/LifeReminderField.tsx` |
 
 Worker 有改动时先部署 Worker。前端靠 `/config-check` 的 `lifeReminder` 判断 Worker 支不支持，旧 Worker 上打不开提醒。

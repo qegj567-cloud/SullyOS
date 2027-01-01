@@ -25,7 +25,7 @@ node scripts/sync-native-system-alarm.mjs 'D:\CHICK\CHICK2'
 
 ## 用户行为与接口边界
 
-- 仅安卓原生 APK 在档案的未完成个人待办旁、时光契约未完成约定与纪念日的条目菜单中显示「闹钟」。浏览器/PWA 和 iOS 不冒充原生支持。旧 APK 显示“更新 APK”的说明。
+- 仅安卓原生 APK 在生活记录「待办」分册的未完成个人待办旁、时光契约未完成约定与纪念日的条目菜单中显示「闹钟」。浏览器/PWA 和 iOS 不冒充原生支持。旧 APK 显示“更新 APK”的说明。
 - 用户点闹钟，选手机本地响铃时刻，阅读日期限制，再点「创建闹钟并打开时钟」。插件发送 `AlarmClock.ACTION_SET_ALARM`，只带小时、分钟、标题和 `EXTRA_SKIP_UI=false`，让用户核对系统时钟。
 - Android 的通用接口不接受年月日。本次只创建下一次该时刻的闹钟，**不会把某月某日转成每周重复，也不会承诺纪念日当天响铃**。日期在确认界面单独展示；特定日期/重复规则需用户在支持的系统时钟中调整。
 - 系统时钟可能直接创建闹钟；返回只代表请求已交接，不能证明用户最终保存。UI 不显示“已成功设置提醒”。没有时钟、权限被拒、插件缺失分别给出可理解的提示，失败可重试。
@@ -40,7 +40,7 @@ node scripts/sync-native-system-alarm.mjs 'D:\CHICK\CHICK2'
 pnpm vitest run utils/nativeAlarm.test.ts scripts/sync-native-system-alarm.test.ts utils/timeContract.test.ts
 ```
 
-`scripts/test-time-contract.mjs` 验证窄屏日历、内部滚动、完成记录删除、主题与原生桥的模拟交接；模拟测试不等于真机闹钟验收。本轮编写环境没有 Android 壳、SDK 或 JDK，未在本机生成 APK。
+`scripts/test-time-contract.mjs` 用于验证窄屏日历、内部滚动、完成记录删除、主题与原生桥的模拟交接；点开个人待办之后的步骤仍按旧的待办页面编写，与现在的「生活记录」不符，使用前先更新脚本和 `test/fixtures/time-contract.tsx`。模拟测试不等于真机闹钟验收。本轮编写环境没有 Android 壳、SDK 或 JDK，未在本机生成 APK。
 
 打包电脑需编译 Android，并在目标手机覆盖安装验证：
 

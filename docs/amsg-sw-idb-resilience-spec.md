@@ -2,7 +2,9 @@
 
 目标与红线见 [主动消息 2.0 总纲](./amsg2-overview.md)。
 
-> ✅ **已实现并发版**：Gap 1（onclose + 事务级 InvalidStateError 重开兜底，dedupe / queue / multipart 库全覆盖）和 Gap 2（DELIVER ack 新增可选 `businessError` 字段，并把失败持久化到 dedupe 记录上，重复包也带 businessError）从 `@rei-standard/amsg-sw@2.3.0` 起提供。SullyOS 当前用 `@rei-standard/amsg-sw@2.4.0`、`amsg-shared@0.5.0-next.0`，`worker/sw-keep-alive.ts` 的 `SW_VERSION` 为 1.23.0。下文保留为设计记录。
+> ✅ **已实现并发版**：Gap 1（onclose + 事务级 InvalidStateError 重开兜底，dedupe / queue / multipart 库全覆盖）和 Gap 2（DELIVER ack 新增可选 `businessError` 字段，并把失败持久化到 dedupe 记录上）从 `@rei-standard/amsg-sw@2.3.0` 起提供。现用版本见 `package.json`，Service Worker 各版本的改动见 `worker/sw-keep-alive.ts` 文件头。下文保留为设计记录。
+>
+> 现用的包收到重复推送时，如果去重记录上带着业务失败，会先重跑一次 `onBusinessPayload`，仍失败才在 ack 里带 `businessError`，所以这个回调必须能重复执行（SullyOS 按 `messageId` 写收件箱，满足）。SullyOS 目前没有 `REI_AMSG_DELIVER` 的发送方，消息只经 Web Push 进入这条管线，Gap 2 只影响包的其他消费方。
 
 > 交接给 amsg-sw 包维护方。本文描述两个**包内**的 IndexedDB 韧性缺口，给出修复方案与验收标准。
 > SullyOS 侧的根因（主库连接风暴）已在 SullyOS 仓库自行修复（见文末「分工」），这里只列需要包升级才能解决的部分。
@@ -14,7 +16,7 @@
 
 ## 背景：现象与触发链
 
-SullyOS 是 local-first 应用，整个 origin 跑着多个 IndexedDB 库（应用主库 `AetherOS_Data`、`ActiveMsg` inbox、以及本包的 `rei-sw` dedupe/queue 库）。在高并发下，Chromium 底层 backing store 一旦报错（`Internal error opening backing store for indexedDB.open`），**可能强制关闭**该 origin 已打开的连接（这是结合「多个库同时报错」的现场得出的推断，不是单条日志能坐实的铁证；也不排除磁盘/配额/profile 损坏等其它诱因）。被强关的连接通常不会触发 `versionchange` 事件，而是触发 `close` 事件，之后对它发起事务会抛：
+SullyOS 是 local-first 应用，整个 origin 跑着多个 IndexedDB 库（应用主库 `AetherOS_Data`、`ActiveMsg` inbox、以及本包的两个库：`rei-sw` 存 queue / multipart，`rei_amsg_sw_dedupe_v1` 存去重记录）。在高并发下，Chromium 底层 backing store 一旦报错（`Internal error opening backing store for indexedDB.open`），**可能强制关闭**该 origin 已打开的连接（这是结合「多个库同时报错」的现场得出的推断，不是单条日志能坐实的铁证；也不排除磁盘/配额/profile 损坏等其它诱因）。被强关的连接通常不会触发 `versionchange` 事件，而是触发 `close` 事件，之后对它发起事务会抛：
 
 ```
 InvalidStateError: Failed to execute 'transaction' on 'IDBDatabase': The database connection is closing
@@ -188,6 +190,6 @@ if (businessWork) await businessWork;   // :186 已经 catch 过, 永不 reject
 | 侧 | 改什么 | 状态 |
 |----|--------|------|
 | **amsg-sw 包** | 本 spec 的 Gap 1（必修）、Gap 2（建议） | ✅ 已实现，随 2.3.0 发版 |
-| **SullyOS** | 主库 `utils/db.ts`、`utils/activeMsgStore.ts`、SW `worker/sw-keep-alive.ts` 的 IDB 连接全部改单例复用 + `onversionchange`/`onclose` 失效自愈 + `onblocked` 统一清缓存重试；另把 `apps/pixelHome/pixelHomeDb.ts`（之前自带一个裸开同一个 `AetherOS_Data` 的 `openDB`）并到共享单例。这是连接风暴的**根因**，消除后 backing store 不再被撑爆，Gap 1 的强关诱因基本消失，Gap 1 退化为「极少数其它原因强关」的兜底 | ✅ 已修 |
+| **SullyOS** | 主库 `utils/db.ts`、`utils/activeMsgStore.ts`、SW `worker/sw-keep-alive.ts` 的常驻 IDB 连接改单例复用 + `onversionchange`/`onclose` 失效自愈 + `onblocked` 清缓存并让当次调用失败、下次调用重开（推送诊断库 `AmsgReproduction` 用一次性连接，用完即关）；另把 `apps/pixelHome/pixelHomeDb.ts`（之前自带一个裸开同一个 `AetherOS_Data` 的 `openDB`）并到共享单例。这是连接风暴的**根因**，消除后 backing store 不再被撑爆，Gap 1 的强关诱因基本消失，Gap 1 退化为「极少数其它原因强关」的兜底 | ✅ 已修 |
 
-**发版后 SullyOS 侧动作**：bump `package.json` 里 `@rei-standard/amsg-sw` 版本 → `pnpm install` → `pnpm run build:workers`（bundle 自动带上修好的包）→ bump `worker/sw-keep-alive.ts` 的 `SW_VERSION`（触发字节比较让浏览器重装 SW）。
+**发版后 SullyOS 侧动作**：bump `package.json` 里 `@rei-standard/amsg-sw` 版本 → `pnpm install` → bump `worker/sw-keep-alive.ts` 的 `SW_VERSION`（设置页和日志靠它认出跑的是哪一版）→ `pnpm run build:workers`，把生成的 `public/sw-keep-alive.js` 一起提交（iOS 构建直接带走这一份）。网页端何时换上新的 Service Worker 见 [`static-resource-cache.md`](./static-resource-cache.md)。

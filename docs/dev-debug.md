@@ -23,14 +23,15 @@ isDevDebugAvailable()  // utils/devDebug.ts
 | 在其他分支构建 | ✅ 显示 |
 | 设了 `VITE_HIDE_BUILD_BADGE=1` | ❌ 强制隐藏（覆盖默认） |
 | 设了 `VITE_SHOW_BUILD_BADGE=1` | ✅ 强制显示（在 master 本地调试用） |
-| 设置页底部连点「构建版本」5 下 | ✅ 显示（**手动解锁**，会话级、刷新即关，正式版临时排障用） |
+| canary 通道构建（`RELEASE_CHANNEL=canary`） | ❌ 隐藏，优先级高于上面几条（右下角小黄点标明是 canary），要用时手动解锁 |
+| 设置页底部连点版本号 5 下 | ✅ 显示（**手动解锁**，会话级、刷新即关，正式版临时排障用） |
 | iOS 安装包：设置「关于 → 调试工具」点「打开」 | ✅ 显示（同样是会话级解锁；iOS 包不认连点手势，原因见 [`ios-package.md`](./ios-package.md#调试工具)） |
 
 > 分支名的来源：CI 优先读 `GITHUB_REF_NAME` / `VERCEL_GIT_COMMIT_REF` / `CF_PAGES_BRANCH` / `BRANCH`，本地退化成 `git rev-parse --abbrev-ref HEAD`，非 git 环境是 `'unknown'`（`'unknown'` 不在发布分支集合里，所以会显示）。
 
 **关键含义**：在 master 上本地想调试，跑 `VITE_SHOW_BUILD_BADGE=1 pnpm dev` 即可，不用改代码。
 
-**正式版排障（手动解锁）**：设置页底部连点 `VersionInfo`（构建版本那栏）5 下 → `unlockDevDebug()` **会话级**解锁（**不落 localStorage**），`isDevDebugAvailable()` 放行、`<DevDebugPanel />` 经 `subscribeDevDebugAvailability` 即时弹出。
+**正式版排障（手动解锁）**：设置页底部连点版本号（`VersionInfo` 最上面那行 `APP_VERSION`，下面的平台、代码等信息行不可点；两次间隔超过 2 秒重新计数）5 下 → `unlockDevDebug()` **会话级**解锁（**不落 localStorage**），`isDevDebugAvailable()` 放行、`<DevDebugPanel />` 经 `subscribeDevDebugAvailability` 即时弹出。
 
 **怎么关掉**：
 - **刷新页面**：`manualUnlock` 清零 → prod 回到隐藏；非 prod 因 `__BUILD_BADGE_VISIBLE__` 默认可见，刷新后照常显示（即「非 prod 一直开」）。
@@ -49,23 +50,28 @@ isDevDebugAvailable()  // utils/devDebug.ts
 | `utils/devDebug.ts` | 核心：类型、存储读写、事件、分类捕获、便捷 getter。**所有逻辑都在这** |
 | `components/DevDebugPanel.tsx` | 悬浮按钮 + 面板 UI（拖拽、开关行、复制 / 下载日志、重置） |
 | `components/FakeLlmDebugSection.tsx`、`utils/fakeLlmSwitch.ts` | 「假模型」区：一键把全局 API 换成假模型、再换回来（见下文「假模型」） |
-| `components/settings/VersionInfo.tsx` | 设置页底部版本脚注（APP_VERSION + build hash + UTC+8 构建时间 + sw 版本）；连点 5 下手动解锁面板 |
+| `components/settings/VersionInfo.tsx` | 设置页底部版本脚注（APP_VERSION + build hash + UTC+8 构建时间 + sw 版本）；连点版本号 5 下手动解锁面板 |
 | `utils/swVersion.ts` | `querySwVersion()`：向 SW 查版本号（BuildBadge / VersionInfo 共用） |
 | `App.tsx` | 在 `OSProvider` 里挂 `<DevDebugPanel />`（无脑挂，组件内部自己判断要不要渲染）。挂在 Provider 里是为了假模型区能用 `updateApiConfig`；那一层带 transform，所以面板用 portal 渲染到 `body` |
-| `vite.config.ts` | 注入 `__BUILD_BRANCH__` / `__BUILD_COMMIT__` / `__BUILD_TIME__` / `__BUILD_BADGE_VISIBLE__` |
+| `vite.config.ts` | 注入 `__BUILD_BADGE_VISIBLE__` |
+| `scripts/build-metadata.ts` | 把 `__BUILD_BRANCH__` / `__BUILD_COMMIT__` / `__BUILD_TIME__` 写进每个 HTML 的内联脚本，运行时从 `globalThis` 读。不要改回编译期替换，否则每次构建都会让共享分包的哈希变掉 |
 | `vite-env.d.ts` | 上面四个常量的 TS 声明 |
 
 消费现有开关的地方（改开关行为时要一起看）：
 
 | 开关 | 消费点 |
 |------|--------|
-| `skipPromptBuild` | `utils/chatRequestPayload.ts:266` |
-| `skipEmotionEval` | `context/OSContext.tsx`（`isEmotionEvalSkipped()`）、`hooks/useChatAI.ts`（`emotionEvalEnabled`） |
+| `skipPromptBuild` | `utils/chatRequestPayload.ts`（`isPromptBuildSkipped()` 分支） |
+| `skipEmotionEval` | `hooks/useChatAI.ts`（`emotionEvalEnabled`）、`utils/awayMessage.ts`（离开后消息）、`utils/homeReplyEmotion.ts`（家园回复） |
+| `forceHomeSecretRoll` | `utils/homeSecrets.ts`（`isHomeSecretRollForced()`） |
 | `mergeSystemMessages` | `utils/chatRequestPayload.ts`（fullMessages 组装末尾）+ `utils/systemMessageMerge.ts` |
 | `yearReviewPreview` | `utils/yearReview/opening.ts`（开放判断、开场期判断）、`utils/yearReview/previewPercentiles.ts`（`activeYearReviewPercentiles`，报告和开场页共用） |
+| `sarExpressionReview` | `utils/vrWorld/sarFamiliarity/devPreview.ts`（只在 `pnpm dev` 有效，见文末「SAR 剧情与表情校对」） |
+| `amsg2Panel` | `components/Amsg2DebugPanel.tsx`（主动消息观察窗，只控制小窗显示） |
 | 捕获类 `api` | `utils/safeApi.ts`（调 `appendDevDebugApiLog`，普通聊天直发 + Character 的记忆精炼/归档/导入/批量总结/印象生成，凡走 `safeFetchJson` 的 chat completions 都算） |
 | 捕获类 `amsg` | `utils/activeMsgRuntime.ts`（模块顶 `makeDebugLogger('amsg', …)` + `activeMsgTrace` 镜像） |
 | 捕获类 `lifecycle` | `utils/devDebug.ts` 自带的 `installDevDebugLifecycleCapture()`（`App.tsx` 启动时挂一次，监听器常驻、抓不抓走门禁） |
+| 捕获类 `memory-palace` | `utils/memoryPalace/trace.ts`（`finishRecallTrace`，每次召回记一条） |
 | 总开关 `captureEnabled` | `utils/devDebug.ts` 的 `isCaptureEnabled()` 闸门——关掉时所有捕获类都不抓 |
 
 ---
@@ -96,9 +102,9 @@ DevDebugPanel (UI)
 writeDevDebugFlags(flags)
    │  写 localStorage（按分支隔离的 key）
    │  派发 DEV_DEBUG_EVENT 自定义事件
-   │  ⚠️ 取消勾选「不」清日志（勾选是纯选择）；清日志只在「重置」时做
+   │  ⚠️ 取消勾选类型「不」清日志（勾选是纯选择）；关总开关、点「清空」、点「重置」会清
    ▼
-业务代码调 isXxxSkipped() / isCaptureEnabled('api' | 'amsg')
+业务代码调 isXxxSkipped() / isCaptureEnabled(类别)
    │  闸门 = captureEnabled（总开关）&& 该类已勾
    │  每次都现读 localStorage，拿到最新值
    ▼
@@ -134,13 +140,16 @@ sullyos.devDebug.log.v1.<branch>        ← 分类捕获日志（各类混存，
 |------|------|------|--------|
 | `skipPromptBuild` | 行为 | 只发聊天历史，不注入 system prompt | 双语 / MCD / HTML / thinking 等增强全部关掉 |
 | `skipEmotionEval` | 行为 | 主回复照常，但不跑情绪副评估（本地和即时对话都算） | 关掉后情绪不更新 |
-| `forceHomeSecretRoll` | 行为 | 「秘密必定命中」：跳过本地秘密任务的 20% 抽签；即时对话缺少完整回合绑定时不生成秘密 | 默认关；仍需情绪评估开启、有 3D 小屋、已完成素材对话及本轮成功回复的明确来源，同一片段不重复；没有宠物仍不生成宠物事件。调试不可用时不生效，测试后关闭恢复 20% |
+| `forceHomeSecretRoll` | 行为 | 「秘密必定命中」：跳过本地秘密任务的 20% 抽签；走云端的即时对话不生成秘密，此开关对它无效 | 默认关；仍需情绪评估开启、有 3D 小屋、已完成素材对话及本轮成功回复的明确来源，同一片段不重复；没有宠物仍不生成宠物事件。调试不可用时不生效，测试后关闭恢复 20% |
 | `mergeSystemMessages` | 行为 | 把聊天请求的多条 `role:system`（稳定前缀 / 易变尾段 / 双语·MCP 提醒条）合并成开头一条再发送（`utils/systemMessageMerge.ts`）。用途：A/B 对照中转适配层对多 system 请求的计量——同一段聊天开关各发一条，对比中转记的 prompt_tokens；合并后骤降 = 中转把「历史后的 system」重复拼接了 | 易变尾段失去 recency 位置、稳定前缀缓存失效；只作临时排障，测完关掉 |
 | `yearReviewPreview`<br>（提前看年度报告） | 行为 | 年度报告按已开放处理：特别时光的卡片、使用情况页的入口和启动时的开场页都会出现（开场页照样只出一次）。正式分位点表还没生成时，全体对比用 `utils/yearReview/previewPercentiles.ts` 的示例表，App 名都带「示例」 | 默认关；调试不可用时不生效。正式表存在时不用示例表。下面的「重置年度报告开场页」按钮清掉这个用户空间的开场页已看标记，下次启动再出一次 |
-| `captureEnabled`<br>（记录日志·总开关） | 行为 | 日志录制总闸：关掉时所有捕获类都不抓 | 默认关；关掉只是停录，**不清**已抓日志 |
+| `sarExpressionReview`<br>（SAR 剧情与表情校对） | 行为 | 只在 `pnpm dev` 出现，见文末[同名小节](#sar-剧情与表情校对) | 默认关 |
+| `amsg2Panel`<br>（主动消息观察窗） | 显示 | 右上角常驻小窗：下一条主动消息的倒计时、通知通道状况、「测试推送」和「导出记录」 | 只观察不改行为，不计入浮球数字 |
+| `captureEnabled`<br>（记录日志·总开关） | 行为 | 日志录制总闸：关掉时所有捕获类都不抓 | 默认关；关掉会**立即清空**已抓日志，要留的先复制或下载 |
 | 捕获类 `api` | 捕获 | 抓所有走 `safeFetchJson`（`safeApi`）的 chat completions 请求 + 响应：普通聊天直发，外加 Character 里的记忆精炼/强制归档/导入清洗/批量总结/印象生成。每条带 `durationMs`（最后一次 attempt 从发起到成功/报错的耗时）和 `requestChars`（请求体字符数，messages 折叠后靠它看体积） | 取消勾选只停此后抓取，**不清**已有日志 |
 | 捕获类 `amsg` | 捕获 | 抓主动消息 2.0 的收发链路：收件箱冲刷、推送落库、即时对话回合的 trace（`[ActiveMsg]` / `[amsg]` 两个 tag） | 同上，取消勾选不清日志 |
 | 捕获类 `lifecycle` | 捕获 | 抓页面前后台/焦点/网络状态变化：`visibilitychange`、`focus`/`blur`、`pagehide`/`pageshow`（含 bfcache `persisted` 标记）、`online`/`offline`、`freeze`/`resume`（Chromium 系）。跟 api 类对时间线用——API 报错前后紧挨着 `visibilitychange → hidden`，基本就是切后台/锁屏把 fetch 冻死的 | 同上，取消勾选不清日志 |
+| 捕获类 `memory-palace` | 捕获 | 抓记忆召回管线：入口、版本、开关快照、耗时与结果，不记录聊天原文和 API Key | 同上，取消勾选不清日志 |
 | `exposeLogDetail`<br>（记录完整内容） | 抓取 | 关（默认）：`messages` 聊天历史数组整组换成一句 `…共 N 项（已折叠）`；开：整段存 | 影响**抓取 / 存储**；要完整须复现前打开，已抓的折叠版不可还原 |
 
 ### 假模型
@@ -176,7 +185,7 @@ sullyos.devDebug.log.v1.<branch>        ← 分类捕获日志（各类混存，
 不用 Service Worker 回显：请求体被 SW 接走之后，就不再经过出问题的那条上传路径，测出来全是正常值。
 
 
-捕获日志：各类**混存在一个数组**里、每条带 `category`，全局最多留 **100 条 / 1 MB**（先到先淘汰）。因为长文本在写入时就折叠了（见第九节），实际存的是瘦身版、很省空间，1 MB 基本撑不爆、轻松存满 100 条；导出（复制 / 下载）默认导全部、自动带上当前分支 + commit，并对密钥字段脱敏。
+捕获日志：各类**混存在一个数组**里、每条带 `category`，全局最多留 **100 条 / 1 MB**（先到先淘汰）。因为 `messages` 数组在写入时就折叠了（见第九节），实际存的是瘦身版、很省空间，1 MB 基本撑不爆、轻松存满 100 条；导出（复制 / 下载）默认导全部、自动带上当前分支 + commit，并对密钥字段脱敏。
 
 ---
 
@@ -188,16 +197,12 @@ sullyos.devDebug.log.v1.<branch>        ← 分类捕获日志（各类混存，
 
 ```ts
 export interface DevDebugFlags {
-    skipPromptBuild: boolean;
-    skipEmotionEval: boolean;
-    captureLogs: DevDebugCaptureCategory[];
+    // …现有字段不动
     skipMemoryRecall: boolean;        // ← 新增
 }
 
 export const DEFAULT_DEV_DEBUG_FLAGS: DevDebugFlags = {
-    skipPromptBuild: false,
-    skipEmotionEval: false,
-    captureLogs: [],
+    // …现有字段不动
     skipMemoryRecall: false,          // ← 新增，行为开关一律默认 false
 };
 
@@ -205,9 +210,7 @@ export const DEFAULT_DEV_DEBUG_FLAGS: DevDebugFlags = {
 function normalizeFlags(value: unknown): DevDebugFlags {
     const source = ...;
     return {
-        skipPromptBuild: source.skipPromptBuild === true,
-        skipEmotionEval: source.skipEmotionEval === true,
-        captureLogs: normalizeCaptureLogs(source.captureLogs),
+        // …现有字段不动
         skipMemoryRecall: source.skipMemoryRecall === true,   // ← 新增
     };
 }
@@ -219,7 +222,7 @@ export function isMemoryRecallSkipped(): boolean {
 
 > ⚠️ 三处一定都要改：`DevDebugFlags`、`DEFAULT_DEV_DEBUG_FLAGS`、`normalizeFlags`。漏了 `normalizeFlags`，老用户存档里没这字段，读出来是 `undefined`，行为不可控。
 
-### 2. `components/DevDebugPanel.tsx` —— 在两个 skip 开关下面照抄一行
+### 2. `components/DevDebugPanel.tsx` —— 在行为开关那一组里照抄一行
 
 ```tsx
 <ToggleRow
@@ -230,7 +233,7 @@ export function isMemoryRecallSkipped(): boolean {
 />
 ```
 
-`activeCount`（浮球小红点）已经按 `skipPromptBuild + skipEmotionEval + captureLogs.length` 累加——加一个新 skip 字段要顺手把它也加进 `activeCount` 的算式里。
+`activeCount`（浮球小红点）把每个开着的行为开关各计 1（只在 `pnpm dev` 出现的 `sarExpressionReview` 不计），录制实际生效时再计 1（不按类型数累加），同时开了「记录完整内容」再计 1。加一个新 skip 字段要顺手把它也加进 `activeCount` 的算式里。
 
 ### 3. 在业务代码里消费
 
@@ -243,7 +246,7 @@ if (isMemoryRecallSkipped()) {
 }
 ```
 
-> 习惯：开关命中时打一条 `console.warn('[DevDebug] ...')`，方便在控制台确认开关真生效了（参考 `chatRequestPayload.ts:158`）。
+> 习惯：开关命中时打一条 `console.warn('[DevDebug] ...')`，方便在控制台确认开关真生效了（参考 `utils/chatRequestPayload.ts` 里 `isPromptBuildSkipped()` 那一支）。
 
 ---
 
@@ -254,11 +257,10 @@ if (isMemoryRecallSkipped()) {
 ### 1. `utils/devDebug.ts` —— 加 category + 元信息
 
 ```ts
-export type DevDebugCaptureCategory = 'api' | 'amsg' | 'mcp';   // ← 加一个字面量
+export type DevDebugCaptureCategory = 'api' | 'amsg' | 'lifecycle' | 'memory-palace' | 'mcp';   // ← 末尾加一个字面量
 
 export const DEV_DEBUG_CAPTURE_CATEGORIES: DevDebugCaptureCategoryMeta[] = [
-    { key: 'api', title: 'API（普通聊天请求）', detail: '...' },
-    { key: 'amsg', title: '主动消息', detail: '...' },
+    // …现有几类不动
     { key: 'mcp', title: '记录 MCP 调用', detail: '抓 MCP 工具的入参和返回。' },  // ← 加一行
 ];
 ```
@@ -291,7 +293,7 @@ appendDevDebugMcpLog({ tool, args, result });   // 没勾 mcp 时是空操作，
 
 - **门禁**：对应 category 没勾就直接 return，零成本。
 - **脱敏**：`data` 里 key 名命中 `api_key / authorization / bearer / token / secret / endpoint / p256dh / auth / password / cookie / device_key / spt` 等敏感字段时值替换成 `<redacted>`（正则见 `SECRET_KEY_PATTERN`）；HTTP 日志的 `url` 与任意字符串值、`label` 中嵌着的中转路径令牌、敏感查询参数、第三方推送链接与内联凭据也会一并替换为 `<redacted>`。
-- **折叠**：默认把 `data` 里超 10 字的长文本截成「前 10 字 + `...`」再落库（省空间 / 隐私）——所以你新加的捕获类导出默认也是瘦身版，要原文得复现前开「记录完整内容」，详见第九节。
+- **折叠**：默认把 `data` 里键名为 `messages` 的数组整组换成一句计数再落库（省空间 / 隐私），其他字段原样保留——要完整 `messages` 得复现前开「记录完整内容」，详见第九节。
 - **容量**：全局最多最近 100 条、超 1 MB 从头丢，不会撑爆 localStorage。
 - **永不抛**：内部整个包了 try/catch，日志失败不影响主流程。
 
@@ -332,7 +334,7 @@ LLM 日志里的聊天历史动辄几十条，整段塞进 localStorage 很快�
 - 云端阶段记录存于加密的 `amsg:diagnostic` client_state，保留 7 天；开始新一轮时清理本机旧记录，最多保留最近 10 轮。报告不含 API Key、完整推送订阅或普通聊天正文，但包含测试模型、环境和生成的测试消息。
 - 创建请求超时或接单后的本机保存失败时保留原编号，先查询或取消，避免重复付费调用。短时间内存在未确认的运行会阻止重复创建。
 
-走 Bark、WxPusher、MeoW 这类第三方推送或 FCM 原生通道时不经过网页的 Service Worker，时间线最多走到「推送已发出」，后面几步以手机上实际看到的为准。
+走 Bark、WxPusher、MeoW 这类第三方推送或 FCM 原生通道时不经过网页的 Service Worker，「手机已收到」「已请求系统显示通知」两步没有记录，以手机上实际看到的为准；页面补收到这条消息后，最后一步「应用已收到消息」会点亮。安卓的 UnifiedPush 由原生壳补记中间这两步。
 
 它用于复现传输和通知环境，不等同于完整角色行为回放：角色上下文、主动频率门禁、MCP、记忆和工具副作用不参与。若日志止于 Worker 开始前、Worker 崩溃或记录写入失败，仍可能需要对应时间段的 Worker logs；这份报告不会声称收齐平台层面的所有信息。
 
@@ -356,11 +358,11 @@ LLM 日志里的聊天历史动辄几十条，整段塞进 localStorage 很快�
 | `count` / `posted` / `targets` | `notify-clients`（SW 侧） | SW 喊页面时找到几个页面、各自可见性、发成功几个 |
 | `portAck` / `clientsAck` | `runtime-sw-channel-probe` | 启动时的通道体检。两条路分开测：port 通而 clients 不通 = SW 活着但找不到页面 |
 
-面板上还有一行现成的结论：**实时通道正常**（附上次收到 SW 消息的时刻），或者 **没收到过 SW 实时通知**。后者意味着消息全靠本地巡查在捞，会慢那么几秒——这种状态下功能表面上是正常的（消息照样会到），所以只能靠主动看，等不到用户来报。
+观察窗里还有一行现成的结论：**通知通道正常**，或者 **实时提醒未连接，消息会延迟几秒送达，不会丢失**；一条都还没收到过时写「尚未收到过消息，暂时无法判断通道状况」。上次收到 SW 消息的时刻在「技术记录」折叠区里。「实时提醒未连接」意味着消息全靠本地巡查在捞，会慢那么几秒——这种状态下功能表面上是正常的（消息照样会到），所以只能靠主动看，等不到用户来报。
 
-**iOS 上这行几乎必然显示后者**，这是平台行为不是故障：App 不在最前台时，Service Worker 拿到的「当前有哪些页面」名单直接是空的，存完消息喊了也没人听见。所以页面不指望被喊——它自己隔几秒数一眼本地收件箱（`sweepLocalInbox`，纯本地读、不走网络），库里有货就冲刷。`pageshow` / `focus` / 切回前台这几个「页面刚活过来」的时刻会额外立刻数一次。数出来是 0 就什么都不做，**空转不写 trace**，否则几秒一条就能把要看的记录顶出缓冲区。
+**iOS 上这行几乎必然显示「实时提醒未连接」**，这是平台行为不是故障：App 不在最前台时，Service Worker 拿到的「当前有哪些页面」名单直接是空的，存完消息喊了也没人听见。所以页面不指望被喊——它自己隔几秒数一眼本地收件箱（`sweepLocalInbox`，纯本地读、不走网络），库里有货就冲刷。`pageshow` / `focus` / 切回前台这几个「页面刚活过来」的时刻会额外立刻数一次。数出来是 0 就什么都不做，**空转不写 trace**，否则几秒一条就能把要看的记录顶出缓冲区。
 
-**第三方推送模式**（WxPusher / Bark / MeoW）下，云端只把消息推给第三方 App，浏览器的 SW 一条都收不到：SW 侧记录里只有通道体检，看不到任何收件记录，面板显示「没收到过 SW 实时通知」，这些都是这个模式的正常现象。页面在前台时会自己去云端账本拉，trace 里记为 `第三方补收`。频率分三档：等即时回复时每 3 秒一次；本机任务清单里有定时任务快到点（到点前 1 分钟到到点后 5 分钟）时每 6 秒一次；其余时候每 60 秒一次，兜住本机不知道时间的消息（失败重发、清单还没同步的任务等）。重复任务按每天或每周推算下一次，跨夏令时那两天可能差一小时，那两次落到慢档。切回页面或点通知打开时也会马上拉一次，只有 3 秒防抖。页面在后台时不拉，等回到前台再补上。
+**第三方推送模式**（WxPusher / Bark / MeoW）下，云端只把消息推给第三方 App，浏览器的 SW 一条都收不到：SW 侧记录里只有通道体检，看不到任何收件记录，观察窗显示「实时提醒未连接」，这些都是这个模式的正常现象。页面在前台时会自己去云端账本拉，trace 里记为 `第三方补收`。iOS 安装包的系统推送只带通知栏文字、包里也没有 Service Worker，同样按下面的频率补收，也记为 `第三方补收`。频率分三档：等即时回复时每 3 秒一次；本机任务清单里有定时任务快到点（到点前 1 分钟到到点后 5 分钟）时每 6 秒一次；其余时候每 60 秒一次，兜住本机不知道时间的消息（失败重发、清单还没同步的任务等）。重复任务按每天或每周推算下一次，跨夏令时那两天可能差一小时，那两次落到慢档。切回页面或点通知打开时也会马上拉一次，只有 3 秒防抖。页面在后台时不拉，等回到前台再补上。
 
 别把它跟 `轮询补收` 搞混：那个是即时对话欠着回复时每 60 秒去**云端账本**捞一圈（要分页拉、还要逐条查任务状态，全是网络），只在欠着回复时才存在。
 
@@ -369,7 +371,7 @@ LLM 日志里的聊天历史动辄几十条，整段塞进 localStorage 很快�
 | 记录 | 字段 | 说明 |
 |---|---|---|
 | `amsg2-local-tool` | `tool` / `round` / `status` / `reason` / `message` | 每调一次记一条。`status`：`done` 办成了，`rejected` 跑了但清单没变，`duplicate` 同名同参第二次没再跑，`error` 抛错。`reason` 是打回原因（`unanswered_limit` 连发额度满、`min_gap` 离排着的太近、`recurring_not_allowed` 不许排重复的，说不清的是 `no_change`）；`message` 只有 `error` 才有，是报错开头一截。不记参数和聊天内容 |
-| `amsg2-local-tool-loop` | `toolRounds` / `wrapUp` / `emptyRescued` / `leadIns` / `replyChars` | 一轮工具循环收尾时记一条。`wrapUp` 是有没有被逼收尾、因为什么（`amsg2-stalled` = 主动消息工具连着两轮没办成事）；`emptyRescued` = 模型最后一个字没说、补了一轮不带工具的请求；`leadIns` 是工具轮里留下了几段话；`replyChars` 是最后拼出来的回复有多长 |
+| `amsg2-local-tool-loop` | `toolRounds` / `wrapUp` / `emptyRescued` / `leadIns` / `replyChars` / `protocol` | 一轮工具循环收尾时记一条。模型把工具调用写成正文文字、走正文协议的那条路带 `protocol: 'text'`，没有 `replyChars`。`wrapUp` 是有没有被逼收尾、因为什么（`amsg2-stalled` = 主动消息工具连着两轮没办成事）；`emptyRescued` = 模型最后一个字没说、补了一轮不带工具的请求；`leadIns` 是工具轮里留下了几段话；`replyChars` 是最后拼出来的回复有多长 |
 
 ---
 
@@ -392,35 +394,30 @@ LLM 日志里的聊天历史动辄几十条，整段塞进 localStorage 很快�
 
 ### P2 — 价值递减的前端支线
 
-| 文件 | 行 | 标签 | 干嘛 |
-|------|----|------|------|
-| `utils/activeMsgRuntime.ts` | 655 | `[ActiveMsg] restore xhs session notes failed` | xhs note 恢复失败 |
-| `utils/activeMsgRuntime.ts` | 717 | `[push:toast]` | 通知文案 |
-| `utils/activeMsgRuntime.ts` | 1115 / 1117 / 1120 | `[push:memory-palace]` 几条 | 记忆宫殿 stage / 异常 |
-| `utils/activeMsgRuntime.ts` | 315 | `[flush:emotion_update] apply failed` | 情绪更新落库失败 |
+都在 `utils/activeMsgRuntime.ts`，按标签搜：
+
+| 标签 | 干嘛 |
+|------|------|
+| `[ActiveMsg] restore xhs session notes failed` / `persist xhsSession from push failed` | 小红书笔记恢复、会话保存失败 |
+| `[ActiveMsg] adopt self-scheduled tasks failed` / `apply remote task mutations failed` | 认领角色自排任务、同步取消改期失败 |
+| `[amsg2] 读不到 os_realtime_config` / `os_realtime_config 存的内容解析不了` | 实时感知配置读取失败，这一轮按没配过处理 |
+| `[push:toast]` | 通知文案 |
+| `[push:memory-palace]` 几条 | 记忆宫殿 stage / 异常 |
+| `[flush:emotion_update] apply failed` | 情绪更新落库失败 |
+| `[SAR·cloud] 即时对话 SAR 收尾失败` | SAR 收尾失败，消息已落库 |
 
 > 接的姿势就是：模块顶 `const log = makeDebugLogger('amsg', '<Tag>')`（已有就复用），然后 `console.warn('[Tag] event', ...x)` 换成 `log.warn('event', ...x)`。
 
-### SW 端（Service Worker context，工程量大）
+### SW 端（Service Worker context）
 
-SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appendDevDebugLog`。要接 devDebug 得走一条新通道：
+SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appendDevDebugLog`。SW 侧的 trace 由 `worker/sw-keep-alive.ts` 的 `traceSw(...)` 写进独立的 `ActiveMsgSwTrace` 库，页面在「导出记录」时合并进同一份（见上文「主动消息的 trace 是另一套」），不进 devDebug 日志。
 
-1. SW 端攒一份 trace ring buffer（已有 `[InstantTrace:SW]` 在 `worker/sw-keep-alive.ts`）
-2. page 端解锁面板时，向所有 SW client `postMessage({ type: 'GET_DEBUG_TRACE' })` 拉一份
-3. page 端收到 SW 回包 → 写进 devDebug 的 `amsg` 类目
+只打在 SW 控制台、远端拿不到的还有下面几条，要留痕时在旁边补一句 `traceSw(...)`：
 
-涉及范围（grep 出来的 SW 端日志，先列着）：
-
-| 文件 | 行 | 标签 |
-|------|----|------|
-| `worker/sw-keep-alive.ts` | 213 | `[InstantTrace:SW]` |
-| `worker/sw-keep-alive.ts` | 644 | `[amsg] error push` |
-| `worker/sw-keep-alive.ts` | 662 | `[amsg] unknown messageKind, falling back to content` |
-| `worker/sw-keep-alive.ts` | 698 / 711 | `[amsg] pushsubscriptionchange 重订失败` / `写订阅变化标记失败` |
-| `public/sw-keep-alive.js` | — | `[rei-standard-amsg-sw] ...` 系列（amsg-sw 包内的 dedupe / multipart / 通知报错） |
-| `public/sw-keep-alive.js` | — | `[InstantTrace:SW]`（构建产物里也叫这名） |
-
-> **建议路径**：等真的有 SW 端 bug 需要远端排障时再做（开发本地 SW 在 DevTools 单独面板就能看，价值不大）。做的时候在 `utils/swVersion.ts` 旁边新增 `utils/swTrace.ts` 包通信协议。
+| 位置 | 标签 |
+|------|------|
+| `worker/sw-keep-alive.ts` | `[amsg] pushsubscriptionchange 重订失败` / `写订阅变化标记失败` |
+| `public/sw-keep-alive.js` | `[rei-standard-amsg-sw] ...` 系列（amsg-sw 包内的 dedupe / multipart / 通知报错） |
 
 ---
 
@@ -450,8 +447,8 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 
 `utils/networkRequestSource.ts` 负责识别请求所属的具体业务子系统并对 URL 脱敏，`utils/networkFailureDiagnosis.ts` 负责把连接层与流式阶段的旁证补齐，`context/OSContext.tsx` 的全局拦截器统一组装为 `SystemLog`：
 
-- **业务模块来源（`source`、`context.category` 与自检提示）**：按协议头、接口路径和本机已配置的服务端点（仅比对域名/路径前缀，不读密钥）区分对话模型（OpenAI `/chat/completions`、`/responses`、Anthropic `/messages`、`/models`）、记忆宫殿（Embedding / Rerank / Supabase 向量库）、主动消息 2.0（直连 Worker 或经大陆中转 `amsg-relay`）、主代理 Worker 各子路由（网易云 `/netease/*`、微博 `/weibo`、WebDAV `/webdav`、GitHub `/github`、点单 MCP、Notion、飞书、小红书、Replicate、网页抓取等）、语音 TTS/STT（MiniMax / ElevenLabs / Fish Audio）、通用 MCP（直连或 `?target=` 代理）、自定义 App 的联网请求（只认 `__sullyMeta` 里的归属，来源写「自定义 App · 联网」，不写主机、路径和参数：连了哪个主机等于装了哪个 App）、彼方邮局与合写诗、装扮服务及本机静态资源。旁路服务附带 `影响范围` 提示，标明该报错是否与主对话或主动消息推送无关。
-- **非 2xx 记录范围与静默入池边界（`shouldLogHttpStatusError` / `isSilentHttpStatusError`）**：上述各业务路由返回非预期 HTTP 错误时均写入 `systemLogs`，并保留响应头中的 `content-type`、`request-id`、`cf-ray`、`retry-after` 等排障线索；网关返回 HTML 错误页时自动剥离内联样式和脚本，仅提取页面标题与 Cloudflare Ray ID。主对话、语音合成、音乐代理、云备份、MCP、装扮及本机静态资源 5xx 等前台可感知失败点亮顶部状态栏提醒胶囊；主动消息后台同步/轮询、Supabase 后台同步与实时感知探针等被动请求以 `silent: true` 静默记入池中，不主动打扰状态栏，可在报错自检弹窗或「设置」底部的「本次运行错误记录」折叠区统一回看和复制。旧版主动消息 Worker 能力探测（`/capabilities`、`/self-update/check`、`/tick-report` 的 404）、主动消息即时对话的补图握手（`/instant-chat` 的 `409 CHAT_BLOBS_MISSING`，前端补传后自动重发）与任务已发完（`/update-message` 的 `404 TASK_NOT_FOUND`）、WebDAV 空目录 404 及 MCP 预期的 404/405 协商状态不计入错误。
+- **业务模块来源（`source`、`context.category` 与自检提示）**：按协议头、接口路径和本机已配置的服务端点（仅比对域名/路径前缀，不读密钥）区分对话模型（OpenAI `/chat/completions`、`/responses`、Anthropic `/messages`、`/models`）、记忆宫殿（Embedding / Rerank / Supabase 向量库）、主动消息 2.0（直连 Worker 或经大陆中转 `amsg-relay`）、主代理 Worker 各子路由（网易云 `/netease/*`、微博 `/weibo`、WebDAV `/webdav`、GitHub `/github`、点单 MCP、Notion、飞书、小红书、Replicate、网页抓取等）、决策模型（`/decisions`）、语音 TTS/STT（MiniMax / ElevenLabs / Fish Audio）、通用 MCP（直连或 `?target=` 代理）、自定义 App 的联网请求（只认 `__sullyMeta` 里的归属，来源写「自定义 App · 联网」，不写主机、路径和参数：连了哪个主机等于装了哪个 App）、彼方邮局与合写诗、装扮服务及本机静态资源。旁路服务附带 `影响范围` 提示，标明该报错是否与主对话或主动消息推送无关。
+- **非 2xx 记录范围与静默入池边界（`shouldLogHttpStatusError` / `isSilentHttpStatusError`）**：上述各业务路由返回非预期 HTTP 错误时均写入 `systemLogs`，并保留响应头中的 `content-type`、`request-id`、`cf-ray`、`retry-after` 等排障线索；网关返回 HTML 错误页时自动剥离内联样式和脚本，仅提取页面标题与 Cloudflare Ray ID。主对话、语音合成、音乐代理（当时在音乐 App 里）、云备份、MCP、装扮及本机静态资源 5xx 等前台可感知失败点亮顶部状态栏提醒胶囊；主动消息后台同步/轮询、Supabase 后台同步、决策模型、不在音乐 App 时的音乐代理，以及没有显式归属的实时感知、微博、小红书、彼方和网页抓取请求以 `silent: true` 静默记入池中，不主动打扰状态栏，可在报错自检弹窗或「设置」底部的「本次运行错误记录」折叠区统一回看和复制。旧版主动消息 Worker 能力探测（`/capabilities`、`/self-update/check`、`/tick-report` 的 404）、主动消息即时对话的补图握手（`/instant-chat` 的 `409 CHAT_BLOBS_MISSING`，前端补传后自动重发）与任务已发完（`/update-message` 的 `404 TASK_NOT_FOUND`）、WebDAV 空目录与 GitHub 备份的 404、同源语音代理的 404、Supabase 旧表缺列的 400（`42703` / `PGRST204`，调用方自动降级）及 MCP 预期的 404/405 协商状态不计入错误。
 - **SSE 流内嵌错误还原**：部分代理在返回 `200 OK` 与 `text/event-stream` 响应头后，在 SSE 数据帧中下发 `event: error` 或 `data: {"error": ...}`。流式解析与透明流式升级层将该帧识别为上游接口失败，还原为非 2xx 错误响应并附带具体错误原因，不计入成功调用缓存，也不归为网络连接中断。
 - **归属隔离（`explicit` vs `ambient`）**：调用点通过 `__sullyMeta` 显式传入归属时记为 `调用归属（调用点显式标记）`；未传显式归属的裸 `fetch` 只记 `当时前台状态（未显式传归属，可能是后台自动任务）`，防止后台记忆或同步报错串标到当前打开的聊天角色。打包产物的入口或框架分包文件名（如 `main-<hash>`、`vendor-react-<hash>`）不作为模块名展示，框架内部连续调用栈帧在展示与复制时自动折叠。
 - **前后台切换线索（`backgroundedDuringRequest`）**：拦截器记录请求在飞期间页面是否触发过 `visibilityState === 'hidden'`。移动端浏览器（尤其 iOS Safari / PWA）在切后台或锁屏时会挂起、切断进行中的连接，切回前台后才抛出 `Load failed`；日志据此优先提示保持前台重试。
@@ -475,12 +472,12 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 
 终端顶部的「网络连接失败？请按以下顺序自查」折叠卡片统一走 `shouldShowNetworkSelfCheck(systemLogs)` 判断，不依赖硬编码的 `source` 字符串。
 
-### 「失败得多快」也是证据
+### 「失败得多快」只能当线索
 
-`readStallHint()` 拿耗时区分两种截然相反的形态，这是 JS 侧唯一能拿到的这条线索：
+`readStallHint()` 拿耗时缩小排查范围。耗时不能区分 DNS、握手、上游处理和响应的 CORS 检查，提示只列可能，不下定论：
 
-- **挂几秒到几十秒才失败、transferSize 0** ⇒ 握手没人应答（黑洞）。查代理分流规则、换节点。
-- **几十毫秒就失败** ⇒ 有人明确说不。查 DNS、扩展、防火墙。
+- **5 秒以上才失败** ⇒ 可能是代理或连接等待、上游处理、传输中断，也可能是较晚返回的响应被 CORS 拦截。
+- **0.3 秒以内就失败** ⇒ 可能是快速的 CORS 拒绝、DNS 或代理失败、扩展拦截，不能据此认定请求没发出去。
 
 中间地带（0.3–5s）不硬猜，宁可不输出——瞎猜比不说更容易把人带偏。
 
@@ -494,7 +491,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
   日志里明说「看上一条」，不能一声不吭让人以为漏了。
 - **哪些类要复检看 `shouldProbeReachability()`**：主动取消 / 混合内容 / 地址非法 / 离线已经有确定结论，再打一次纯属浪费。
 - 判定全是纯函数，回归守卫在 `utils/networkFailureDiagnosis.test.ts`——改文案时先看那份测试想守的是什么。
-- **输出上限太小的自检**：`textErrorAdvice` 认出「输出上限（max_tokens）太小」（公共层统一文案，见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」）或「用完输出额度」时，归成「输出上限太小」，建议调大这项功能用的最大输出（多数在 API 配置「高级」的「最大生成 Token」，剧情见面等有自己的「最大输出」），或调低、关闭思考；上限写死的短版文案（按固定片段 `OUTPUT_LIMIT_FIXED_MARKER`「此功能的上限是固定的」认出）只建议调低思考并反馈；排在通用「回复被截断」之前。「被截断」那条也指向调上限：额度不够时原样重新生成大概率还是一样。`errorSelfCheck.ts` 引 `utils/outputLimit.ts` 只用一个字符串常量；`outputLimit.ts` 里不放顶层拼接出来的常量，免得被一起打进 amsg Worker。
+- **输出上限太小的自检**：`textErrorAdvice` 认出「输出上限（max_tokens）太小」（公共层统一文案，见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」）或「用完输出额度」时，归成「输出上限太小」，建议调大这项功能用的最大输出（多数在 API 配置「高级」的「最大生成 Token」，剧情见面等有自己的「最大输出」），或调低、关闭思考；上限写死的短版文案（由 `isFixedOutputLimitText` 认出，除固定片段 `OUTPUT_LIMIT_FIXED_MARKER` 外也认旧日志里的说法）只建议调低思考并反馈；排在通用「回复被截断」之前。「被截断」那条也指向调上限：额度不够时原样重新生成大概率还是一样。`errorSelfCheck.ts` 从 `utils/outputLimit.ts` 只引一个字符串常量和这个识别函数；`outputLimit.ts` 里不放顶层拼接出来的常量，免得被一起打进 amsg Worker。
 - **安装包文案靠调用方传参**：`networkFailureDiagnosis.ts` 和 `errorSelfCheck.ts` 有一部分会被打进 amsg Worker，所以这两个文件不读平台、不引用 `utils/iosPackage.ts`。客户端调用方（`OSContext.tsx`、`StatusBar.tsx`）把 `IS_PACKAGED_APP` 作为 `isPackagedApp` 传进来（iOS 与安卓安装包都为 true），为 true 时「浏览器」换成「系统」，扩展相关的原因和排查项去掉；不传时与网页版逐字一致。`networkRequestSource.ts` 的来源识别和自检提示沿用同一个参数，影响范围里的「浏览器」换成「应用」。
 
 ### 哪些失败进「查看报错」
@@ -533,14 +530,16 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 
 回复、通话、见面流程里附在消息上的元数据（SAR 外显与事件、「被截断」标记、通话重 roll 的表演记录、剧情镜像对照表）写不进去时只记 warn，回复照常保存和显示，做法同云端的 `utils/sarModuleCloudSettle.ts`。回归在 `utils/attachedMetadataWrites.test.ts`。
 
+#### 写库失败只提示一次
+
 角色和用户资料（`updateCharacter`、`updateUserProfile`、分组改名和删除）写库失败时，返回的 promise 带着原错误 reject：
 
 - 调用方接住了，由它给出更具体的提示（比如「美化保存失败，请重试」、彼方称号的行内报错），不再弹通用提示；
-- 没人接住，冒成未处理拒绝时，全局处理器认出这是资料写库失败，只弹一句「角色资料保存失败」这类通用提示，不写错误池；同一句 3 秒内只弹一次，配额满时后台接连失败也不会刷屏。实现在 `utils/saveFailureNotice.ts`，回归在 `utils/saveFailureNotice.test.ts`。收藏名单无法读取、删除消息或相册图片前无法保留已收藏的图片，也用同一套登记：名单整份写回，读取失败当成空列表会覆盖原有收藏，所以收藏、取消收藏和删除都中止（`utils/favoritesIndex.ts`）。
+- 没人接住，冒成未处理拒绝时，全局处理器认出这是资料写库失败，只弹一句「角色资料保存失败」这类通用提示，不写错误池；同一句 3 秒内只弹一次，配额满时后台接连失败也不会刷屏。实现在 `utils/saveFailureNotice.ts`，回归在 `utils/saveFailureNotice.test.ts`。收藏名单无法读取、删除消息或相册图片前无法读取已收藏的图片，也用同一套登记：名单整份写回，读取失败当成空列表会覆盖原有收藏，所以收藏、取消收藏和删除都中止（`utils/favoritesIndex.ts`）。原图本来就是空的（仅恢复过文字备份）不算失败，照常删除，收藏保留。
 
 所以不要给这几个函数的返回值挂 `.catch(() => {})` 吞掉失败：那样用户什么也看不到。只关心成功时写 `.then(成功提示)` 即可。
 
-用户没有亲手发起的附带写入（离开后消息、见面离开提醒和角色工具的任务清单记账，提示音被拦后自动修设置，清掉过期的上下文起点，回复后推进 SAR 模块，彼方熔断后关掉自主登入，自定义 App 改完记忆后同步进内存，自习室结课日记）用 `warnOnSaveFailure(updateCharacter(...), '标签')` 包一层：失败只记 warn，不弹通用提示。内存里已是新值，下次保存这份资料会整份带上。在 `async` 流程里、外层已有 try 记 warn 的（通话结束后的记忆整理），直接 `await` 让外层接住。回归在 `utils/dateLeaveReminder.test.ts`。
+用户没有亲手发起的附带写入（离开后消息、见面离开提醒和角色工具的任务清单记账，提示音被拦后自动修设置，清掉过期的上下文起点，回复后推进 SAR 模块，彼方熔断后关掉自主登入，自定义 App 改完记忆后同步进内存，自习室结课日记，日记归档后同步进内存）用 `warnOnSaveFailure(updateCharacter(...), '标签')` 包一层：失败只记 warn，不弹通用提示。内存里已是新值，下次保存这份资料会整份带上。在 `async` 流程里、外层已有 try 记 warn 的（通话结束后的记忆整理），直接 `await` 让外层接住。回归在 `utils/dateLeaveReminder.test.ts`。
 
 ### 用户侧自查清单
 

@@ -4,7 +4,7 @@
 
 ## 能做什么
 
-- **导入**：页头的「+」打开系统文件选择器（可多选）。accept 除了 `audio/*` 还写明常见扩展名（`AUDIO_FILE_ACCEPT`，`utils/localMusic.ts`）：iOS 的文件选择器只认 `audio/*` 时会把音频文件全部置灰，选不了。曲名取文件名去掉扩展名，不读标签、不取封面、不带歌词。带了非音频 MIME 的文件跳过；没有 MIME 的照常导入，交给播放器去认。
+- **导入**：页头的「+」打开系统文件选择器（可多选）。accept 除了 `audio/*` 还写明常见扩展名（`AUDIO_FILE_ACCEPT`，`utils/localMusic.ts`）：iOS 的文件选择器只认 `audio/*` 时会把音频文件全部置灰，选不了。曲名取文件名去掉扩展名，不读标签、不取封面、不带歌词。带了非音频 MIME 的文件跳过；没有 MIME 的照常导入，交给播放器去认。读不出内容或为空的文件跳过，提示里写明文件名和原因，其余照常导入。
 - **播放**：点一首，整个本地列表成为播放队列。播放 / 暂停、上一首下一首、进度条、锁屏控件和网易云歌共用全局播放器（`context/MusicContext.tsx`）。
 - **删除**：每行的 ✕，应用内确认后删掉文件；正在放的那首会停下并移出队列。
 
@@ -34,7 +34,7 @@
 
 ## 和角色的联动
 
-- 角色能知道用户在听哪首（只用曲名），可以「一起听」。导入的文件没有歌手，提示词里只写《曲名》，不带「— 歌手」。
+- 角色能知道用户在听哪首（只用曲名），可以「一起听」。能不能知道由角色音乐角落底部的开关控制（`musicProfile.canReadUserMusic`，默认开），正在一起听时不受它限制；iOS 包没有音乐角落，也就没有改这个开关的入口。导入的文件没有歌手，提示词里只写《曲名》，不带「— 歌手」。
 - 「收进角色歌单」不提供：角色歌单按网易云歌曲 id 存，之后还会按 id 拉歌词。放本地曲目时提示词里只有「一起听」（`MusicContext.canAddSongToCharPlaylist`），模型照旧写了收歌单指令也不执行：用户看到一条提示「（角色名）想将歌曲加入歌单，但本地导入的歌曲无法加入角色歌单」，聊天里不出「收入歌单」的卡片；指令里同时要一起听的，卡片只剩一起听。
 - 播放页没有「喜欢」：导入的文件不进「一起写的歌」。
 
@@ -49,5 +49,5 @@ iOS 包里音乐 App 打开就是本地音乐，网易云的搜索、登录、�
 ## 验证
 
 ```bash
-node_modules/.bin/vitest run utils/localMusic.test.ts utils/localMusicAnalytics.test.ts utils/musicIosPackage.test.ts utils/musicListeningVisibility.test.ts utils/chatParser.musicPlaylist.test.ts utils/storageStats.test.ts
+node_modules/.bin/vitest run utils/localMusic.test.ts utils/localMusicAnalytics.test.ts utils/musicIosPackage.test.ts utils/musicListeningVisibility.test.ts utils/chatParser.musicPlaylist.test.ts utils/storageStats.test.ts utils/musicStorage.test.ts utils/iosPackageShell.test.ts
 ```

@@ -50,13 +50,13 @@ canary 每次发布都会给正打开着的页面弹「新版本已准备好」�
 
 canary 前端挂在 `friedsully.com/canary/`，和正式版同一个网址。浏览器的 IndexedDB、localStorage、通知权限按网址隔离，同网址意味着两个前端用的是同一份数据：加入和退出都不用搬数据，主屏幕图标也不用换。
 
-代价写在加入确认框里：canary 的 bug 会直接碰到真数据，加入前先导出备份。canary 升级过的数据库，回到正式版也能打开（`utils/db.ts` 遇到库版本比代码新时不带版本号重开），但 canary 新加的字段正式版不认识。
+代价是 canary 的 bug 会直接碰到真数据，加入确认框里建议经常备份。canary 升级过的数据库，回到正式版也能打开（`utils/db.ts` 和协同工作的 `features/collaboration/store.ts` 遇到库版本比代码新时不带版本号重开），但 canary 新加的字段正式版不认识。
 
-本轮时光契约和生活记录将主库从正式版 v74、上一版 canary v75 升到 v78，增加索引和跟练动作表。回到同网址的正式版仍可读写已有记录。将备份导入另一台从未升级过的设备时，含跟练动作表的包请在 canary 恢复；旧正式版会在写入前拦截它不认识的表。
+canary 的主库版本比正式版高时，回到同网址的正式版仍可读写已有记录。备份里有本机数据库没有的表时，恢复会在写入前拦截并提示先更新：在 canary 导出的这类备份，要导入从未升级过的设备时，请在 canary 恢复。
 
-只在 `friedsully.com` 上提供 canary。github.io、Vercel 上的数据存在各自的网址下，去不了 `friedsully.com/canary/`，那些站点上的加入按钮置灰并说明原因。原生 App 也不提供。
+只在 `friedsully.com` 上提供 canary。github.io、Vercel 上的数据存在各自的网址下，去不了 `friedsully.com/canary/`，在那些站点上点击加入时，标签下方写明原因，不加入。原生 App 也不提供，不显示通道标签。
 
-正式版 Service Worker 的作用域是整个站点，但它只接管自己清单里的文件和 `assets/build/` 下的哈希文件，`/canary/` 下的请求一律放行给网络。canary 构建以 `/canary/` 为部署路径，注册自己的 SW，作用域是 `/canary/`，更窄的作用域优先。两个 SW 互不接管。
+正式版 Service Worker 的作用域是整个站点，但同网址下它只接管自己清单里的文件和 `assets/build/` 下的哈希文件，`/canary/` 下的请求一律放行给网络。canary 构建以 `/canary/` 为部署路径，注册自己的 SW，作用域是 `/canary/`，更窄的作用域优先。两个 SW 互不接管。
 
 ### 通道由构建决定，选择存在本地
 
@@ -95,10 +95,10 @@ canary 的版本主题色是金黄配白，只替换系统默认配色，用户�
 
 - **系统强调色**（`--primary-*`，外观里的色相 / 饱和度 / 亮度）：三项都还是出厂值时，canary 显示成蜂蜜金 `hsl(40 85% 40%)`；任何一项被用户调过就用用户的。只在显示层替换，不写回设置，回到正式版自动恢复。判断在 `utils/canaryTheme.ts`。强调色上大量压白字，亮黄配白看不清，所以这里用深一点的金。
 - **网页更新卡片**：白底淡金边，亮金主按钮配深棕字。
-- **系统界面里写死的紫色系**：`index.html` 的 Tailwind 配置把 violet / indigo / purple 每一档改成先读 `--sully-system-tint-*`、读不到用原色。canary 里只在带 `sully-system-ui` 类的容器内设这组变量，换成一套金色。目前标了设置页根节点（设置里的二级弹窗渲染在里面，跟着变）、系统确认框、报错弹窗。聊天、见面等 App 自己的紫色是它们的设计，不在范围内；新加系统界面想跟着换，给根节点加 `sully-system-ui` 即可。确认框的删除（红）、警告（橙）不受影响。
+- **系统界面里写死的紫色系**：`index.html` 的 Tailwind 配置把 violet / indigo / purple 每一档改成先读 `--sully-system-tint-*`、读不到用原色。canary 里只在带 `sully-system-ui` 类的容器内设这组变量，换成一套金色。设置页根节点（设置里的二级弹窗渲染在里面，跟着变）、设置的浮层面板、系统确认框、报错弹窗都标了，完整清单以这个类名的引用处为准。聊天、见面等 App 自己的紫色是它们的设计，不在范围内；新加系统界面想跟着换，给根节点加 `sully-system-ui` 即可。确认框的删除（红）、警告（橙）不受影响。
 - 通道写在 `<html data-release-channel>` 上（`appEntry.tsx` 渲染前设置），以上 CSS 都按它生效。
 
-以下情况不能加入，按钮置灰并写明原因：
+以下情况不能加入。点击加入时检查，不满足就在标签下方写明原因；原生 App 里不显示通道标签：
 
 | 情况 | 原因 |
 |---|---|
@@ -109,13 +109,13 @@ canary 的版本主题色是金黄配白，只替换系统默认配色，用户�
 
 **加入时先换 Worker，再换前端**。Worker 换成 canary 包成功了，才写本地记录并跳过去；Worker 换失败就不加入。中间那一瞬间是新 Worker 配旧前端，这正是总纲「Worker 先部署」允许的方向。
 
-**退出时 Worker 降级失败也照样退出**。旧前端配新 Worker 同样是允许的方向，下次冷启动还会自动重试降级（见下文「冷启动对齐」）。
+**退出时 Worker 降级失败也照样退出**。小鸟飞完后先等 Worker 切换的结果，标签下方显示进度；等满 8 秒出现「先返回正式版」按钮，点击后不再等待，已经发出的切换不取消。旧前端配新 Worker 同样是允许的方向，下次冷启动还会自动重试降级（见下文「冷启动对齐」）。
 
 ### 打不开时自动退回
 
 iOS 主屏幕 PWA 没有地址栏，canary 如果白屏，用户连设置都进不去。所以：
 
-- 正式版每次往 canary 跳之前，把 `sullyos_canary_boot_attempts` 加一；canary 挂载完成后清零。
+- 正式版每次往 canary 跳之前，把 `sullyos_canary_boot_attempts` 加一；canary 挂载后稳定 5 秒、页面仍有内容才清零（`CANARY_HEALTHY_AFTER_MS`）。连续两次打开都不到 5 秒就关掉，也会计为启动失败。
 - 正式版准备跳时发现这个数已经到 2（连续两次跳过去都没启动成功），就不再跳，把通道改回正式版，并在启动后提示一次「canary 连续两次启动失败，已恢复为正式版」。之后的 Worker 降级由冷启动对齐完成。
 - 手动后门：打开 `https://friedsully.com/?channel=stable` 会强制回到正式版，清掉计数。只对同一个浏览器里的数据有效：iOS 主屏幕 App 和 Safari 的存储是分开的（2026-11 真机确认），在 Safari 里打开这个网址改不到主屏幕 App，主屏幕 App 只能靠自动退回或设置里的标签切回。
 
@@ -130,7 +130,7 @@ canary 更新得勤、每次改动小，不做正式版那种整页更新说明�
 - **内容手写**，在 `utils/canaryChangelog.ts` 的 `CANARY_CHANGELOG` 里。每次把 dev 发到 `canary` 之前，在最上面补当天的条目，同一天发几次就往当天追加。写给志愿者看：这次能试什么、修了什么，一条一句，不写提交信息原文。忘了写就不弹，不影响发布。
 - **按条目认已读**。每条以「日期 + 原文」为准，关掉卡片时把日志里现有的条目全部记进 localStorage 的 `sullyos_canary_changelog_seen`（设备状态，不进备份）。改了某条的措辞会被当成新条目再弹一次；删掉的旧条目从记录里一起消失，记录不会越攒越大。
 - **刚加入那次不弹**，把现有条目直接记成看过：那次启动有小金丝雀落地动画，而且加入不是一次更新，之前的条目对新人没意义。
-- **排在启动提醒最后**：正式版的更新公告、活动弹窗、「备份提醒」都处理完才轮到它，桌面上的邀请卡片给它让路。正式版公告里点了「立刻体验」跳走、剩下几条没看完时，这次启动不弹，下次再弹。
+- **排在启动提醒最后**：正式版的更新公告、活动弹窗、「备份提醒」都处理完才轮到它，桌面上的邀请卡片给它让路。这次启动的公告结束后，队列里还有没看过的公告时，日志不弹，下次再弹。
 - 读不出存储时不弹，免得每次开机都弹。
 - 预览：`test/fixtures/canary-channel.html?changelog`（示例条目，不写已读）。
 
@@ -171,7 +171,7 @@ cron 检查的间隔也按这条定：正式版 6 小时，canary 30 分钟。ca
 
 金丝雀静态页的豆包语音通过 `wss://proxy.friedsully.com/doubao/asr` 转发。发布任务在前端上线前部署这条单独的 Worker Route，使用与主代理相同的豆包处理函数，只接管该路径。CI 通过真实 WebSocket 发送空凭据，确认收到配置错误后才继续。测试不发送录音。其他 Sully-N 路由由原脚本提供。
 
-`sync-workers-repo.yml` 可以被别的 workflow 调用，参数是目标分支。master push 照旧同步到部署仓库 `main`；`deploy-canary.yml` 先调用它同步到部署仓库的 `canary` 分支，成功后才部署 canary 前端，保持「Worker 先于前端」。用 Sync fork 的人只同步 `main`，不受影响。
+`sync-workers-repo.yml` 可以被别的 workflow 调用，参数是目标分支。master push 照旧同步到部署仓库 `main`；`deploy-canary.yml` 先调用它同步到部署仓库的 `canary` 分支，成功后才部署 canary 前端，保持「Worker 先于前端」。同步要用主仓库的 `WORKERS_REPO_TOKEN`：没有配置时，同步任务跳过各步骤但仍算成功，前端照常部署，Worker 包不会更新。用 Sync fork 的人只同步 `main`，不受影响。
 
 GitHub raw 的 CDN 缓存 5 分钟，前端构建和上传本身要几分钟，通常来得及。如果前端先到、Worker 拿到的还是旧 canary 包，下一次检查会再对齐。
 
@@ -185,16 +185,15 @@ GitHub raw 的 CDN 缓存 5 分钟，前端构建和上传本身要几分钟，�
 
 canary 用独立的静态站 Worker，不和正式站一起部署：canary 部署出问题碰不到正式站。Cloudflare 路由文档写明，路由和自定义域名在同一个域名上时路由优先（[Routes](https://developers.cloudflare.com/workers/configuration/routing/routes/)），所以 `/canary*` 会落到 canary Worker，其余路径仍由 `sully-os-site` 处理。没设 `assets.base_path` 时静态资源按完整请求路径查找，构建产物放在 `dist-canary/canary/` 下（`base_path` 要 wrangler 4.148 以上，仓库钉的是 4.122）。`/canary` 会被默认的 trailing-slash 处理 307 到 `/canary/`；`/canaryfoo` 这类路径也会落到 canary Worker，回 404。
 
-### 首次上线清单
+### 部署前提
 
-1. 确认 `friedsully.com` 以自定义域名绑在 `sully-os-site` 上，并且 zone 在同一个 Cloudflare 账号里。
-2. 确认 Actions 里的 `CLOUDFLARE_API_TOKEN` 有 Workers Routes 的编辑权限，否则第一次部署建路由会失败。
-3. 在主仓库建 `canary` 分支。部署仓库的 `canary` 分支第一次同步时会从 `main` 自动建出来（内容和 `main` 相同也照样推上去，否则 Worker 按 canary 拉包会 404）。
-4. 这次改动合进 master 后，存量 Worker 会因为版本号抬到 `2026-11-24` 在冷启动时更新到认通道的这一版；在那之前加入按钮会提示先更新 Worker。
-5. 打开 `https://friedsully.com/canary/`：没加入时应该跳回根路径。
+- `friedsully.com` 以自定义域名绑在 `sully-os-site` 上，并且 zone 在同一个 Cloudflare 账号里。
+- Actions 里的 `CLOUDFLARE_API_TOKEN` 有 Workers Routes 的编辑权限，否则建路由会失败。
+- 部署仓库没有 `canary` 分支时，第一次同步会从 `main` 自动建出来（内容和 `main` 相同也照样推上去，否则 Worker 按 canary 拉包会 404）。
+- 部署后打开 `https://friedsully.com/canary/` 核对：没加入时应该跳回根路径。
 
 ## 联动
 
-- **使用统计**：canary 构建的统计标签是 `v3.x-canary`（`utils/analytics.ts` 的 `analyticsTag`），所有事件、快照和性能数据都能按通道切开，不额外占快照属性；事件「加入 canary」「退出 canary」「canary 自动退回」。进 canary 的新功能要配哪些效果埋点、canary 的数据怎么看，见 [`analytics.md`](./analytics.md)「canary 功能的效果埋点」。
+- **使用统计**：canary 构建的统计标签是 `v3.x-canary`（`utils/analytics.ts` 的 `analyticsTag`），事件、快照和性能数据都能按通道切开，不额外占快照属性；生活记录与时光契约的操作事件和时光契约设置快照在 canary 不上报，范围见 [`analytics.md`](./analytics.md#各功能入口与卡住信号)「时光契约」；事件「加入 canary」「退出 canary」「canary 自动退回」。进 canary 的新功能要配哪些效果埋点、canary 的数据怎么看，见 [`analytics.md`](./analytics.md)「canary 功能的效果埋点」。
 - **备份**：通道选择、启动计数、黄点显隐和更新日志已读都是这台设备的设置，不进备份、恢复时也不改写本机通道；Worker 的通道在云端诊断表里，也不进备份。备份包头记录导出时的 `releaseChannel`：正式版导入 canary 备份时，在写库前弹窗提示可能存在尚未合入正式版的新字段，确认后放行；若某次 canary 含有正式版无法安全读取的同表破坏性数据改动，可在 canary 分支将 `utils/backupImportPolicy.ts` 的 `CANARY_BREAKING_BACKUP` 设为 `true`（导出包带 `canaryOnly: true`），正式版会在写第一行数据库前直接拒绝导入。
 - **Sully-11 手册**：「设置」一区有加入、退出、打不开时怎么办的说明。

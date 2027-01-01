@@ -22,7 +22,7 @@
 
 - 凯恩的「怎么最近彼方都没什么新活动了？」会引出两人的期末复习彩蛋。可以回答上班、准备期末或准备高考。选项只在这次对话生效，不写入玩家资料，之后回到原来的赠礼剧情。
 - 凯恩的「靠窗座」收录圣诞特快车票。发车时间是「等你坐好」。车票随回忆展示，不单独占用物品栏。
-- 艾文的「小小检票员」赠送雪白的圣诞小恐龙「铃铛」。读完可选「收好」或「卖鱼」。后者打开收鱼摊，点击该按钮时小恐龙已经收好。它可以进入恐龙箱庭、改名、换色和摆放，只从这段剧情获得。
+- 艾文的「小小检票员」赠送雪白的圣诞小恐龙「铃铛」。读完可选「收好」「卖鱼」或「修改气候」。「卖鱼」打开收鱼摊，「修改气候」打开天气面板，点击时小恐龙已经收好。它可以进入恐龙箱庭、改名、换色和摆放，只从这段剧情获得。
 
 在自己的「仓库 → 图鉴 → 收藏 → 圣诞节」选已收录的回忆，可以重选分支。回看不发奖，不会打开收鱼摊。关闭常驻 NPC 会隐藏专属内容，重新开启可继续查看。
 
@@ -50,6 +50,7 @@
 
 ## 实现和兼容
 
+- 活动日期定义在 `utils/vrWorld/christmasCalendar.ts`，启动公告「圣诞预热季」（`components/os/ChristmasUpdatePopup.tsx`）与活动共用同一个判断，它的按钮直接打开 SAR 活动室。
 - `KanataSeasonProvider` 统一观察设备本地时间和水域存档变化。对话在 24 日中午也会切换，雪景和换装持续到 25 日结束。节日脚本在 `utils/vrWorld/kanataHolidayScenes.ts`，与初见、个人线、通知和回看共用 `SARDialogueWindow`。剧情在本地执行，不请求模型。
 - 水域存档的可选字段 `kanataChristmas` 保存版本号、各小人的装扮、收录过的款式和各时段读完的对话。最后一句结束时在 `mutateFishingMarket` 的写入事务内复核时段、NPC 开关和完成记录。25 日的礼物与对应回忆一并保存。写入失败可重试，回看不结算。
 - `kanataChristmas.completed` 沿用旧档的赠礼记录，已完成的故事按 25 日的回忆保留，不会重复发奖。可选的 `prelude`、`eve` 分别记录圣诞筹备和平安夜，缺失时对应时段未完成。没有 `kanataChristmas` 时六段都未完成。撤下万圣节不影响圣诞节。
@@ -59,8 +60,8 @@
 
 ## 验证
 
-运行 `pnpm vitest run utils/vrWorld/kanataChristmas.test.ts utils/vrWorld/christmasDinosaur.test.ts utils/vrWorld/fishArt.test.ts utils/vrWorld/fishingSeason.test.ts utils/activityBackup.test.ts`。启动本地 Vite 后可用 `pnpm exec node scripts/test-kanata-christmas.mjs` 验收，默认端口为 5177。可用 `KANATA_QA_BASE` 指定本地地址，`PLAYWRIGHT_MODULE` 指定 Playwright 入口。脚本在隔离浏览器内模拟 12 月 20–26 日和次年三月，验证三个对话时段、赠礼、卖鱼、场景恢复、过季回看、季节筛选和旧万圣帽。
+运行 `pnpm vitest run utils/vrWorld/kanataChristmas.test.ts utils/vrWorld/christmasDinosaur.test.ts utils/vrWorld/fishArt.test.ts utils/vrWorld/fishingSeason.test.ts utils/activityBackup.test.ts`。用 `pnpm dev --host 127.0.0.1 --port 5177` 启动本地 Vite 后，可用 `pnpm exec node scripts/test-kanata-christmas.mjs` 验收，脚本默认访问 5177 端口、使用 Edge。可用 `KANATA_QA_BASE` 指定本地地址，`PLAYWRIGHT_MODULE` 指定 Playwright 入口，`PLAYWRIGHT_CHANNEL` 更换浏览器。脚本在隔离浏览器内模拟 12 月 20–26 日和次年三月，验证三个对话时段、赠礼、卖鱼、场景恢复、过季回看、季节筛选和旧万圣帽。
 
-合照可运行 `pnpm exec node scripts/test-kanata-christmas-photo.mjs` 验证邀请、构图、重拍、下载、跨日图鉴原图与常驻 NPC 开关。
+合照的收录、排队和备份恢复由 `pnpm vitest run utils/vrWorld/kanataChristmasPhoto.test.ts utils/vrWorld/christmasPhotoLayout.test.ts utils/marketBackup.test.ts utils/userSpaceBackup.test.ts` 覆盖。再运行 `pnpm exec node scripts/test-kanata-christmas-photo.mjs` 验证邀请、构图、重拍、下载、跨日图鉴原图与常驻 NPC 开关。
 
 预览页为 `test/fixtures/fish-art.html` 和 `test/fixtures/aiven-chimera.html?toy=christmas`。请在隔离的测试档案中使用。

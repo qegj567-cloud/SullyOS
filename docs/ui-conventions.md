@@ -35,7 +35,7 @@
 4. **对比度。** 文字和底色至少 4.5:1：浅色底上的白字、深色底上的深字都不行，`red-500`、`orange-500` 配白字也不够，用 `red-600`、`orange-700`；装饰光斑、渐变不能压在文字后面把字吃掉。
 5. **字号按用途定下限。** 全站没有字号设置，双指缩放也关着，用户没有办法自己放大，所以默认字号就要看得清：
    - 说明、报错、按钮、表单标签、决定行为的状态：12px 起（`text-xs`）。优先用 `components/os/fieldStyles.ts` 里的 `FIELD_HELP_CLASS`、`ROW_SUB_CLASS`。
-   - 时间、计数、次要标签：11px（`FIELD_LABEL_CLASS`）；角标、底部页签、卡片页脚这类拥挤处 10px。
+   - 时间、计数、次要标签、输入框上方的小标签：11px（`FIELD_LABEL_CLASS`）；角标、底部页签、卡片页脚这类拥挤处 10px。
    - 颜色同样要满足第 4 条。浅底上最浅用 `slate-500`（`slate-400` 只有 2.56），彩色小字用 600、700 档或 `primary-text`；深底上的白字不低于 60% 不透明度。
    - 装饰（删掉也不会让用户少知道一件事的英文眉题、编号、邮戳、仿真界面）和缩略图、分享图不设下限。
    - 登记过的美化元素（[`chat-decoration.md`](./chat-decoration.md)、[`system-beauty-names.md`](./system-beauty-names.md)、桌面组件）不改默认字号：没写字号的作品会跟着变大，卡片可能换行、撑高，压到按原尺寸画的底图和边框。例外是剧情放映厅的标签和说明（`.meeting-story-label` 12px、`.meeting-story-meta` 11px）：它们是要读的说明，装扮作品又很少画固定尺寸的底图，默认值按本条定，统一写在 `utils/meetingAppearance.ts`。
@@ -53,7 +53,7 @@
 | 返回上一级 | `components/os/BackButton.tsx` | 每个 App 自己画箭头 |
 | 删除 / 危险确认 | `useConfirmDialog()`，见 [`destructive-confirmations.md`](./destructive-confirmations.md) | 用 `<Modal>` 手写两颗按钮、原生 `confirm()` |
 | 报错 / 提示 | toast 或应用内弹窗 | 原生 `alert()` / `prompt()` |
-| 折叠区 | `fieldStyles.ts` 的 `COLLAPSE_ROW_CLASS`：上方细分隔线，标题在左、箭头在右 | 原生 `<details>` 的默认三角、带边框的折叠框 |
+| 折叠区 | `fieldStyles.ts` 的 `COLLAPSE_ROW_CLASS`：标题在左、箭头在右；上方的细分隔线由外层加 `border-t border-slate-100` | 原生 `<details>` 的默认三角、带边框的折叠框 |
 | 几家里选一家（语音引擎、识别平台） | 一行一家、细线隔开，行首 `components/settings/ChoiceMark.tsx` 圆点；有配置项的行右侧「配置」展开，展开内容缩进到名字下方 | 每家一张带边框的卡片 |
 | 设置分区卡片与卡片里的行 | `fieldStyles.ts` 的 `CARD_CLASS`（卡片）、`CARD_HEADER_CLASS` + `CARD_TITLE_CLASS`（卡片头，标题在卡片里面）、`ROW_CLASS` + `ROW_TITLE_CLASS` / `ROW_SUB_CLASS`（行）、`INLINE_BUTTON_CLASS`（行内小按钮）、`CALLOUT_*_CLASS`（浅底提示块）；进入下一级的行尾用 `CaretRight` | 裸放在页面底色上的设置行、卡片里再套描边小框、用「→」「>」文字当箭头 |
 | 卡片里的小节标题 | `fieldStyles.ts` 的 `SECTION_HEADING_CLASS` | 小号加字距的输入框标签样式 |
@@ -86,7 +86,7 @@
 ### 搜索
 
 - **匹配**：忽略大小写和全半角、去首尾空格，空格隔开的多个词都要命中，每个词按连续子串。默认不用按字符顺序的模糊匹配，隔得很远的几个字凑巧都在也会命中，短词的结果会乱；查找聊天记录提供「模糊匹配」开关，默认关。例外：CSS 代码（空格有意义）、3D 家具（短名字缩写）、记忆校准（带打分的缺字匹配）。
-- **输入框**：一律用 `SearchField`。它负责放大镜、清空键、回车只收键盘；输入法组字期间不通知外面，列表不会按半截拼音跳动。主题应用用 `inputClassName` 传自己的样式。
+- **输入框**：一律用 `SearchField`，例外登记在 `utils/searchFieldUsage.test.ts`（网址栏、按回车才请求的外部搜索、CSS 代码）；3D 家具架不是 React 界面，用原生搜索框。它负责放大镜、清空键、回车只收键盘；输入法组字期间不通知外面，列表不会按半截拼音跳动。主题应用用 `inputClassName` 传自己的样式。
 - **点结果、滑列表时收键盘**：给 `SearchField` 加 `dismissOutside`，可滚的列表带 `overflow-y-auto` 类名（弹着键盘时只放行带它的滚动区）。不要在 `pointerdown` 里失焦：键盘一收页面就重排，手指底下换成别的选项，抬手会选错。其他输入框、以及会改变页面高度的面板用 `utils/outsideGesture.ts` 的 `onOutsideGesture`。
 - **占位文字**写「搜索 + 对象」，不写匹配原理；主题应用保留自己的口吻。
 - **什么时候出现**：列表超过 10 项才显示搜索框。

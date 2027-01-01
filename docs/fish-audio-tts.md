@@ -11,6 +11,7 @@
 | `s3-pro` | 新装默认 | $15 |
 | `s3-pro-free` | 同款模型，合理使用限额内免费 | $0 |
 | `s2.1-pro` / `s2-pro` | 上一代 | $15 |
+| `drama-3` | 可选型号 | 计费标准与 S3 不同，以鱼声官方为准 |
 | `s1` | 2026-12-31 退役，之后鱼声按 `s3-pro` 生成和计费 | $15 |
 
 - 全局默认存在 `apiConfig.fishAudioModel`，角色可用 `voiceProfile.fishModel` 单独覆盖。解析统一走 `resolveFishModel`。
@@ -30,7 +31,7 @@
 **S3 表演指引**（`apiConfig.fishS3Directions`，默认开，只有显式 `false` 才算关）：S3 的方括号指示不限词表，还支持 `<whisper>` `<soft>` `<emphasis>` `<stress>` `<forceful>` `<fast>` `<slow>` 七个成对标签，只作用于包住的几个字。开关开着、并且实际用的模型是 S3 系列时：
 
 - 提示词换成 `FISH_S3_VOICE_ACTING_GUIDE`，教模型像给配音演员说戏一样写英文短语指示，并使用成对标签。
-- 合成前跳过收敛，指示原样送出，长度上限放宽到 80 字符。
+- 合成前跳过收敛，指示原样送出、不限长度；三个以上挤在一起时最多留两个。显示清洗只认 80 字符以内的，更长的会露在文字里。
 - 拼提示词时只看全局模型（单例 `getFishS3Directions`，由 OSContext 同步）；合成时按角色的实际模型判断。所以角色单独用 S2 时，合成照旧收敛。
 - 用户自己改过鱼声提示词的，提示词仍用用户那份；开关只影响合成时收不收敛。
 
@@ -43,10 +44,11 @@
 - 收不收敛按角色实际用的模型判断，`cleanTextForTtsProvider` 要传角色，否则角色单独用 S3 时会先按全局模型收敛一遍。
 - 通话正文里的 `[sad]`、`[angry]` 等情绪标签只在 MiniMax 下删（`prepareCallEmotionTags`），鱼声和 ElevenLabs 靠它们演。
 - 见面的台词引号里写的标签保留到合成；行首的立绘标签和 `[v:xxx]` 不朗读。
+- 例外：私聊里没有 `<语音>` 标签的普通消息手动朗读、且角色设了语音语种时，先清掉标记再翻译，译文不带语气标签。
 
 ## 显示清洗
 
-- `stripFishMarkupForDisplay`（电话、同行字幕）：删掉所有 80 字符以内的方括号指示和成对标签。
-- `stripFishCuesForDisplay`（聊天气泡，`utils/voiceCues.ts`）：只删认得出的指示，普通气泡里的 `[doge]` 这类表情代码和 `(Microsoft Office)` 这类括注保留。显示按整词认标记，合成按「包含」认：显示认错会删掉正文，合成认不出会丢掉语气。口播文字那一处多传 `englishDirections`，凡是小写英文开头的方括号短语都当指示删掉，S3 的自由描述也就不会露给用户看。
+- `stripFishMarkupForDisplay`（电话、同行字幕、见面台词，以及私聊和群聊合成后存下的口播文字，经 `stripTtsMarkupForDisplay` 调用）：删掉所有 80 字符以内的方括号指示和成对标签。
+- `stripFishCuesForDisplay`（聊天气泡，`utils/voiceCues.ts`）：只删认得出的指示，普通气泡里的 `[doge]` 这类表情代码和 `(Microsoft Office)` 这类括注保留。显示按整词认标记，合成按「包含」认：显示认错会删掉正文，合成认不出会丢掉语气。气泡里语音条的口播文字多传 `englishDirections`，凡是小写英文开头的方括号短语都当指示删掉，S3 的自由描述也就不会露在语音条里。
 
 回归测试在 `utils/fishAudioTts.s3.test.ts`、`utils/fishTagDelivery.test.ts`。
