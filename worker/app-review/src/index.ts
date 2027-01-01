@@ -16,7 +16,7 @@ import {
     type Database, type Deps, type Env, type Statement,
 } from './common';
 import { canonicalPackage } from './canonical';
-import { UPLOAD_TTL_MS, handleSubmitRequest, pruneSubmitData, randomId, uploadKey } from './submit';
+import { SESSION_TTL_MS, UPLOAD_TTL_MS, handleSubmitRequest, pruneSubmitData, randomId, uploadKey } from './submit';
 
 // ─── 名单 ───
 
@@ -1387,14 +1387,23 @@ async function handleUploadCreate(request: Request, env: Env): Promise<Response>
     return uploadId ? json(200, { uploadId, expiresAt }) : tooManyUploads();
 }
 
-/** 送审凭证是谁的；失效、过期都是 null。end 为 true 时顺便作废（退出登录）。 */
+/**
+ * 送审凭证是谁的；失效、过期都是 null。end 为 true 时顺便作废（退出登录）。
+ * 有效的顺延到现在起 30 天，能延长的不足一天就不写库。只用带条件的 UPDATE：已过期的不复活，同时退出登录的那行删了就没得改。
+ */
 async function handleSession(request: Request, env: Env): Promise<Response> {
     const body = await readJson(request);
     const hash = await sha256Hex(typeof body.credential === 'string' ? body.credential : '');
-    const row = await env.DB.prepare(body.end === true
-        ? 'DELETE FROM sessions WHERE token_hash = ? RETURNING discord_id, expires_at'
-        : 'SELECT discord_id, expires_at FROM sessions WHERE token_hash = ?').bind(hash).first<{ discord_id: string; expires_at: number }>();
-    return json(200, { authorId: row && row.expires_at > Date.now() ? row.discord_id : null });
+    const now = Date.now();
+    const results = await env.DB.batch(body.end === true
+        ? [env.DB.prepare('DELETE FROM sessions WHERE token_hash = ? RETURNING discord_id, expires_at').bind(hash)]
+        : [
+            env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ? AND expires_at <= ?')
+                .bind(now + SESSION_TTL_MS, hash, now, now + SESSION_TTL_MS - DAY_MS),
+            env.DB.prepare('SELECT discord_id, expires_at FROM sessions WHERE token_hash = ?').bind(hash),
+        ]);
+    const row = results.at(-1)?.results?.[0] as { discord_id: string; expires_at: number } | undefined;
+    return json(200, { authorId: row && row.expires_at > now ? row.discord_id : null });
 }
 
 /**
