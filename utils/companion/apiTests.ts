@@ -130,7 +130,7 @@ export function testCompanionStt(config: CompanionSttConfig, signal: AbortSignal
       speech: () => {}, partial: text => { if (text) publish(`临时识别：${text}`); },
       final: (text, tones) => {
         if (!text.trim()) return;
-        const tone = tones?.map(item => speechEmotionNames[item.emotion]).join(' → ') || '本句未返回标签';
+        const tone = tones?.map(item => speechEmotionNames[item.emotion as keyof typeof speechEmotionNames]).join(' → ') || '本句未返回标签';
         finish(undefined, config.provider === 'doubao' ? `${text.trim()}\n豆包估计的语气：${tone}` : text.trim());
       },
       error: message => finish(new Error(message)),

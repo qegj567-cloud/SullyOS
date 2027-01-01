@@ -2,7 +2,7 @@ import {artworkLayers} from './customArtwork.js';
 import {noseStyles} from './drawnFinishes.js';
 import {defaultInk,defaultNose,svg,drawPiece,repaintHairPiece,hairPieceColor,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
 import {drawEyes,eyePart,eyelidColor,throughEyeStyle} from './eyes.js';
-import {drawFigure,figureParts,headPose,hairFit,hairBaseLayer} from './figure.js';
+import {drawFigure,figureParts,figurePlanes,figureStack,headPose,hairFit,hairBaseLayer} from './figure.js';
 import {stickerMouths} from './stickerInk.js';
 import {mouthShapes} from './mouthShapes.js';
 
@@ -242,9 +242,9 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
   function scene({scope = 'all',template=false} = {}) {
     const content = document.createDocumentFragment();
     const dressed=scope==='all' && !template && !activeArt('skin');
-    let preparedParts,backAccessories;
+    let preparedParts,stack;
     const fit=()=>figureUI?.fittedParts?.(project.figure) ?? figureParts(figureData,project.figure);
-    const order = ['clothesBack', 'back2', 'back1', 'tuft', 'skin', 'clothes', 'eyes', 'nose', 'earhair', 'fronthair', 'mouth', 'clothesFront'];
+    const order=figurePlanes.flatMap(([,plane,anchor])=>anchor?[plane,anchor]:[plane]);
     const focused=category==='eyes' && scope==='piece' && (eyeStep==='nose' || eyeStep==='mouth')?eyeStep:category;
     for (const cat of template?['skin']:order) {
       // Skip built-ins and uploaded features before creating animation targets.
@@ -264,7 +264,6 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
         }
         continue;
       }
-      if(cat==='skin' && backAccessories)content.append(backAccessories);
       const art=activeArt(cat);
       if(art){
         const layer=svg('g',{'data-artwork':cat,'data-category':cat});
@@ -289,21 +288,12 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       if(cat.startsWith('clothes')){
         if(project.figure){
           preparedParts ??= fit();
-          const group=drawFigure(figureData,project.figure,scope==='piece' && (category==='clothes' || bodyTrims)?figureUI.selected():null,'clothes',cat==='clothesBack'?'back':cat==='clothesFront'?'front':'clothes',preparedParts,dressed);
+          stack ??= figureStack(figureData,project.figure,preparedParts);
+          const groupParts=stack.get(figurePlanes.find(([,name])=>name===cat)[0]);
+          if(!groupParts.length)continue;
+          const only=scope==='piece' && (category==='clothes' || bodyTrims)?figureUI.selected():null;
+          const group=drawFigure(figureData,project.figure,only,'clothes',undefined,groupParts,dressed,true);
           if(bodyTrims)for(const node of [...group.children])if(!node.dataset.trimHost?.startsWith(project.figure.body+':'))node.remove();
-          const back=project.figure.clothes.back;
-          const previousBack=figureData.previousSlots?[back].flat().some(id=>project.figure.edits[id+':whole']?.previousStyle):figureData.previousHair || figureData.legacyLook;
-          if(cat==='clothesBack' && scope==='all' && back && group.children.length && !previousBack){
-            // Split the already sorted back plane once. Drooping ears stay below
-            // the hair, and moving an item across a wing keeps the user's order.
-            const ids=new Set(preparedParts.filter(p=>(p.hostSlot || p.slot)==='back').map(p=>p.id));
-            const nodes=[...group.children],start=nodes.findIndex(node=>ids.has(node.dataset.figurePart));
-            if(start>=0){
-              backAccessories=group.cloneNode(false);
-              backAccessories.dataset.figurePlane='clothesBackAccessory';
-              backAccessories.append(...nodes.slice(start));
-            }
-          }
           if(group.children.length){group.dataset.figurePlane=cat;content.append(group);}
         }
         continue;

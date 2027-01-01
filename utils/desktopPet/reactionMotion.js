@@ -225,7 +225,7 @@ export function createMotion(layerPainter, hideFace = false, wearingSleepCap = f
     head(() => {
       paint('hatBack');
       pos('back2', 0, 0.13 * dy, 0.35 * lag, 196, 207);
-      paint('back1');
+      paint(['clothesTail', 'back1', 'clothesCrown']);
       pos('tuft', 0, 0, lag * 1.45 - 0.76 * dy, 196, 56);
     });
     pos('torso', x * 0.31, y * 0.3, a * 0.33, 196, 300);
@@ -266,8 +266,11 @@ export function createMotion(layerPainter, hideFace = false, wearingSleepCap = f
     head(() => {
       paint('skin');
       if (!hideFace) expression();
+      paint(['clothesEyes', 'clothesNose']);
       pos('earhair', 0, dy * 0.1, 0.29 * lag, 196, 187);
+      paint('clothesSide');
       pos('fronthair', 0, dy * 0.14 - (nativeEyes ? 0 : s === 7 ? 13 : s === 6 ? 12 : 9), lag * 0.21, 196, 117);
+      paint('clothesFringe');
       paint(['faceWear', 'hat']);
     });
     if (s === 0) {

@@ -15,7 +15,7 @@ import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../ut
 import { setSessionEntry, type SessionKeyedState } from '../utils/sessionKeyedState';
 import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
-import { DB } from '../utils/db';
+import { DB, openDB } from '../utils/db';
 import { Message, GroupProfile, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule } from '../types';
 import MessageItem from '../components/chat/MessageItem';
 import { ChatImageGroup } from '../components/chat/ChatImage';
@@ -191,10 +191,9 @@ import {
     buildGroupTopicPrompt,
     GROUP_TOPIC_BUFFER_THRESHOLD,
     GROUP_TOPIC_HOT_ZONE,
-    groupTopicPendingCount,
+    readGroupTopicWindow,
     groupTopicSummaryText,
     makeGroupTopicBox,
-    planGroupTopicBatch,
 } from '../utils/groupChat/topicBoxes';
 
 
@@ -1244,10 +1243,10 @@ const GroupChat: React.FC = () => {
 
     const loadTopicBoxStats = async (group: GroupProfile) => {
         try {
-            const allMsgs = await DB.getGroupMessages(group.id);
-            setTopicPendingCount(groupTopicPendingCount(allMsgs, group.archivedThroughMessageId || 0));
+            const { pendingCount } = await readGroupTopicWindow(await openDB(), group.id, group.archivedThroughMessageId || 0, 'count');
+            if (viewingGroupId === group.id) setTopicPendingCount(pendingCount);
         } catch {
-            setTopicPendingCount(0);
+            if (viewingGroupId === group.id) setTopicPendingCount(0);
         }
     };
 
@@ -1397,9 +1396,11 @@ const GroupChat: React.FC = () => {
         // 一轮回复可能跑了几分钟，归档进度以库里最新的群资料为准
         const groupForArchive = (await DB.getGroups()).find(g => g.id === groupId);
         if (!groupForArchive) return false;
-        const allMsgs = await DB.getGroupMessages(groupId);
-        const batchPlan = planGroupTopicBatch(allMsgs, groupForArchive.archivedThroughMessageId || 0, force);
-        if (viewing()) setTopicPendingCount(groupTopicPendingCount(allMsgs, groupForArchive.archivedThroughMessageId || 0));
+        const { pendingCount, batch: batchPlan } = await readGroupTopicWindow(
+            await openDB(), groupId, groupForArchive.archivedThroughMessageId || 0, force ? 'manual' : 'auto',
+        );
+        if (getGenerationState(key).status === 'running') return false;
+        if (viewing()) setTopicPendingCount(pendingCount);
         if (!batchPlan) {
             if (force) toast(`最近 ${GROUP_TOPIC_HOT_ZONE} 条会保留原文；热区以前暂无可整理记录`, 'info');
             return false;
@@ -1443,7 +1444,7 @@ const GroupChat: React.FC = () => {
         // 自动整理失败不打扰，只留日志；手动的在群设置原处显示
         if (!force) dismissGeneration(key);
         if (!box) return false;
-        if (viewing()) setTopicPendingCount(groupTopicPendingCount(allMsgs, box.sourceEndMessageId));
+        if (viewing()) setTopicPendingCount(pendingCount - batchPlan.messages.length);
         toast(`「${box.title}」已成盒，并送达 ${groupForArchive.members.length} 位成员私聊`, 'success');
         return true;
     };
@@ -2587,6 +2588,7 @@ const GroupChat: React.FC = () => {
                 sendButtonStyle={osTheme.chatSendButtonStyle}
                 chromeStyle={osTheme.chatChromeStyle}
                 acnh={acnh}
+                onHtmlSettings={() => { setTempHtmlPrompt(activeGroup?.htmlModeCustomPrompt || ''); setModalType('html-prompt'); setShowPanel('none'); }}
                 actionsContent={
                     <div role="group" aria-label="群聊功能面板" className="p-4 short:py-3 grid grid-cols-4 gap-x-2 gap-y-5 short:gap-y-2">
                         <button data-chat-action="image" onClick={() => fileInputRef.current?.click()} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
@@ -2641,7 +2643,7 @@ const GroupChat: React.FC = () => {
                             <span className="sully-chat-action-label text-xs font-bold">聊天记录管理</span>
                         </button>
 
-                        {/* HTML 模式：tap 切换开关；右键/长按打开自定义提示词（交互对齐私聊） */}
+                        {/* HTML 模式：tap 切换开关；右键或整理模式打开自定义提示词（交互对齐私聊） */}
                         <button data-chat-action="html"
                             onClick={() => {
                                 if (!activeGroup) return;
@@ -3159,7 +3161,7 @@ const GroupChat: React.FC = () => {
                 </div>
             </Modal>
 
-            {/* HTML 模式自定义提示词 Modal（瓦片右键/长按进入） */}
+            {/* HTML 模式自定义提示词 Modal（瓦片右键或整理模式进入） */}
             <Modal
                 isOpen={modalType === 'html-prompt'} title="HTML 模式 · 自定义提示词" chatDialog="html-prompt" onClose={() => setModalType('none')}
                 footer={<button onClick={() => { if (activeGroup) { updateGroup(activeGroup.id, { htmlModeCustomPrompt: tempHtmlPrompt }); setActiveGroup({ ...activeGroup, htmlModeCustomPrompt: tempHtmlPrompt }); } setModalType('none'); addToast('已保存', 'success'); }} className="w-full py-3 bg-fuchsia-500 text-white font-bold rounded-2xl shadow-lg shadow-fuchsia-200 sully-chat-dialog-primary">保存</button>}

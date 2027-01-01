@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { APIConfig } from '../types';
 import { startStt, type SttCallbacks, type SttSession } from '../utils/speechToText';
 
-interface Run { ended?: 'cancelled' | 'finished'; session?: SttSession }
+interface Run { ended?: 'cancelled' | 'finished'; session?: SttSession; resolve?: (success: boolean) => void; received?: boolean }
 
 /**
  * 点一下开始、再点一下结束的语音输入（电话）。
@@ -23,12 +23,20 @@ export function useSttInput() {
     run.session?.stop();
   }, []);
 
+  // The send button can be pressed before the server returns the final words.
+  const finishAndWait = useCallback(() => {
+    const run = current.current;
+    if (!run) return Promise.resolve(false);
+    return new Promise<boolean>(resolve => { run.resolve = resolve; finish(); });
+  }, [finish]);
+
   /** 不要了（挂断、离开页面）：丢弃录音，不转写。 */
   const cancel = useCallback(() => {
     const run = current.current;
     if (!run) return;
     current.current = null;
     run.ended = 'cancelled';
+    run.resolve?.(false);
     run.session?.cancel?.();
     setIsListening(false);
     setIsTranscribing(false);
@@ -46,10 +54,10 @@ export function useSttInput() {
         ended: () => run.ended,
         onListening: () => { if (live()) setIsMicReady(true); },
         onPartial: (text) => { if (live()) cb.onPartial?.(text); },
-        onFinal: (text) => { if (live()) cb.onFinal?.(text); },
+        onFinal: (text, tones) => { if (live()) { run.received = true; cb.onFinal?.(text, tones); } },
         onTranscribing: (busy) => { if (live()) setIsTranscribing(busy); },
         onError: (message) => { if (live()) cb.onError?.(message); },
-        onEnd: () => { if (live()) { current.current = null; setIsListening(false); } },
+        onEnd: () => { if (live()) { current.current = null; setIsListening(false); run.resolve?.(!!run.received); } },
       }, apiConfig);
       run.session = session;
       if (run.ended === 'cancelled') session.cancel?.();
@@ -61,5 +69,5 @@ export function useSttInput() {
     }
   };
 
-  return { isListening, isMicReady, isTranscribing, start, finish, cancel };
+  return { isListening, isMicReady, isTranscribing, start, finish, finishAndWait, cancel };
 }

@@ -3,13 +3,14 @@ import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 import { trackEvent } from '../../../utils/analytics';
 import { shareOrDownloadBlob } from '../../../utils/shareExport';
 import TokenImg from '../../os/TokenImg';
+import ReceiptNote from './ReceiptNote';
 import '../../os/SupportSafeDialog.css';
 import { ReceiptPaper, paperLabels, type PaperTone } from './ReceiptPaper';
 import { ReceiptCastEditor, type FigureOwners, type CastMember, type CastStep } from './ReceiptCastEditor';
 export type { FigureOwners } from './ReceiptCastEditor';
 
-export function ReceiptDialog({ name, memo, onClose, ...owners }: FigureOwners & {
-    name: string; memo: string; onClose: () => void;
+export function ReceiptDialog({ name, memo, onClose, onTicket, ...owners }: FigureOwners & {
+    name: string; memo: string; onClose: () => void; onTicket?: () => void;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const print = useRef<HTMLDivElement>(null);
@@ -85,6 +86,7 @@ export function ReceiptDialog({ name, memo, onClose, ...owners }: FigureOwners &
             <button type="button" onClick={back}>{step === 'view' ? '关闭' : '返回'}</button></header>
         {step === 'view' ? <>
             <div className="feeding-dialog-scroll">
+                {onTicket && <button type="button" className="feeding-winter-link" disabled={busy} onClick={onTicket}>制作跨年夜行车票 →</button>}
                 <div className="receipt-tones" role="group" aria-label="热敏纸颜色">{(Object.keys(paperLabels) as PaperTone[]).map(t =>
                     <button key={t} type="button" aria-label={paperLabels[t]} aria-pressed={tone === t} disabled={busy} onClick={() => { setTone(t); invalidateImage(); }}>
                         <span data-swatch={t} aria-hidden="true" />{paperLabels[t].replace('热敏纸','')}</button>)}</div>
@@ -105,7 +107,8 @@ export function ReceiptDialog({ name, memo, onClose, ...owners }: FigureOwners &
         </> : step === 'text' ? <>
             <div className="feeding-dialog-scroll receipt-editor"><p>可自定义小票文字，内容仅印在你的小票上。</p>
                 <label>投喂人<input value={draftName} onChange={e => setDraftName(e.target.value)} /></label>
-                <label>打赏备注<textarea aria-label="打赏备注" rows={4} value={draftMemo} onChange={e => setDraftMemo(e.target.value)} placeholder="写给本次投喂的一句话" /></label>
+                <h3>打赏备注</h3>
+                <ReceiptNote label="打赏备注" value={draftMemo} onChange={setDraftMemo} placeholder="写给本次投喂的一句话" />
             </div><footer><button className="feeding-primary" disabled={!draftName.trim()} onClick={() => {
                 setSponsor(draftName.trim()); setNote(draftMemo); invalidateImage(); setStep('view');
             }}>印在小票上</button></footer>

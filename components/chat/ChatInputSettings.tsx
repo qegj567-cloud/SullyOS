@@ -38,7 +38,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                 },
                 {
                     key: 'voiceInMenuOnly', label: '语音键仅在「＋」中显示',
-                    help: '开启后，输入框不再显示麦克风。如需发送语音，请点击「＋」并翻至最后一页。关闭后也可直接点击输入框中的麦克风。',
+                    help: '开启后，输入框不再显示麦克风。如需发送语音，请点击「＋」里的「发语音」。关闭后也可直接点击输入框中的麦克风。',
                 },
                 {
                     key: 'linkCards', label: '分享链接自动转卡片（私聊）',

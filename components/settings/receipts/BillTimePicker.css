@@ -1,0 +1,44 @@
+.feeding-report { --bill-ink:#493452; --bill-tint:#f2e8f5; }
+.feeding-report[data-month="202612"] { --bill-ink:#1a325f; --bill-tint:#e7effc; }
+.bill-time { display:grid; min-width:0; gap:6px; font-weight:650; }
+.sully-support .bill-trigger {
+    display:flex; align-items:center; gap:9px; text-align:left; min-height:46px; padding:9px 11px;
+    border:1px solid #aea1b8; border-radius:6px; background:white; color:var(--bill-ink);
+    font-size:16px; font-variant-numeric:tabular-nums; font-weight:500;
+}
+.bill-trigger span { flex:1; }
+.bill-trigger svg { flex:none; }
+.bill-clock {
+    width:min(360px,calc(100% - 24px)); padding:20px 16px 14px; border:none; border-radius:18px;
+    text-align:center; color:var(--bill-ink); color-scheme:light; background:#fff;
+    box-shadow:0 14px 55px #131c3b38; font-weight:400; overflow:auto; overscroll-behavior:contain;
+}
+.bill-clock::backdrop { background:#15192b91; }
+.bill-clock-title { font-size:18px; font-weight:700; }
+.feeding-form .bill-clock p { margin:5px 0 18px; }
+.bill-columns { display:grid; grid-template-columns:1.65fr 1fr 1fr; font-size:13px; color:#6c6577; }
+.bill-wheels { position:relative; margin:4px 0 14px; font-size:19px; font-variant-numeric:tabular-nums; }
+.bill-wheels::before {
+    content:""; position:absolute; top:50%; transform:translateY(-50%); width:100%; height:var(--bill-row);
+    pointer-events:none; background:var(--bill-tint); border-radius:10px;
+}
+.bill-wheel {
+    position:relative; max-height:calc(5 * var(--bill-row)); overflow-y:auto; overscroll-behavior:contain;
+    scroll-snap-type:y mandatory; scrollbar-width:none; touch-action:pan-y pinch-zoom;
+    -webkit-user-select:none; user-select:none; border-radius:8px;
+    mask-image:linear-gradient(transparent,#000 34%,#000 66%,transparent);
+}
+.bill-wheel::-webkit-scrollbar { display:none; }
+.bill-wheel::before,.bill-wheel::after { content:""; display:block; height:calc(2 * var(--bill-row)); }
+.bill-wheel span { display:block; height:var(--bill-row); line-height:var(--bill-row); scroll-snap-align:center; cursor:pointer; }
+.bill-wheel .selected { font-weight:750; color:var(--bill-ink); }
+.bill-clock-actions { display:grid; grid-template-columns:1fr 1.65fr; gap:10px; }
+.bill-clock-actions button { min-height:44px; border:1px solid #d4d7e1; border-radius:8px; }
+.sully-support .bill-clock-actions button.feeding-primary { color:#fff; border:0; background:var(--bill-ink); }
+@media (max-height:440px) {
+    .bill-clock { padding-block:10px; }
+    .feeding-form .bill-clock p { margin:2px 0 5px; }
+    .bill-wheel { max-height:calc(3 * var(--bill-row)); }
+    .bill-wheel::before,.bill-wheel::after { height:var(--bill-row); }
+    .bill-wheels { margin:0 0 6px; }
+}

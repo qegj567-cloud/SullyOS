@@ -298,8 +298,11 @@ export function drawDailySticker(id, t, tools) {
   function faceAndHair() {
     paint('skin');
     if (!hideFace) expression();
+    paint(['clothesEyes', 'clothesNose']);
     paint('earhair');
+    paint('clothesSide');
     pos('fronthair', follow * 0.8, face === undefined ? -2 : -18, follow * 0.62, 196, 160);
+    paint('clothesFringe');
     paint('faceWear');
     pos('hat', follow * 0.33, 0.45 * cos(P * 2), -follow * 0.38, 196, 111);
   }
@@ -314,7 +317,7 @@ export function drawDailySticker(id, t, tools) {
     c.clip();
   }
   head(() => {
-    pos(['hatBack', 'back2', 'back1'], 0, 0, follow * 0.45, 196, 130);
+    pos(['hatBack', 'back2', 'clothesTail', 'back1', 'clothesCrown'], 0, 0, follow * 0.45, 196, 130);
     pos('tuft', 0, 0, -follow * 1.7, 196, 54);
   });
   neck();

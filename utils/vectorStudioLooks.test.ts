@@ -130,6 +130,37 @@ describe('Chibi Vector Studio: curated full looks, category combinations, 灵感
     expect(wearGarments(next, holidays[2].figure, 'outfit').figure.clothes).toEqual(holidays[2].figure.clothes);
   });
 
+  it('逐层跨过后发、身体和五官，保存重开后保持手动顺序与辅料的位置', async () => {
+    const {figureParts, readFigure} = await studioModule('figure.js');
+    const {studioLayers, moveStudioLayer} = await studioModule('trimEditor.js');
+    const bow = 'cloth-12:whole';
+    let state = readFigure({body:'01', clothes:{back:'cloth-79', sleeve:'cloth-15', bow:'cloth-12', headwear:'cloth-119'},
+      trims:[{id:'trim-1', host:bow, kind:'button', points:[[12,18]]}]});
+    const rows = () => studioLayers(figureShapes, state, figureParts(figureShapes,state));
+    const ids = () => rows().map((r:any) => r.id);
+    const other = ids().filter((id:string) => id !== bow);
+    const move = (direction: number|string) => {
+      const before = structuredClone(state);
+      const next = moveStudioLayer(state,figureParts(figureShapes,state),rows(),bow,direction);
+      expect(state).toEqual(before);
+      state = readFigure(JSON.parse(JSON.stringify(next)));
+      expect(ids().filter((id:string) => id !== bow)).toEqual(other);
+    };
+    move('bottom');
+    expect(ids()[0]).toBe(bow);
+    for(let i=1;i<=other.length;i++){
+      move(1);
+      expect(ids().indexOf(bow)).toBe(i);
+      if(other[i]==='skin') expect(state.edits[bow].plane).toBe('behindHead');
+    }
+    for(let i=other.length-1;i>=0;i--){
+      move(-1);
+      expect(ids().indexOf(bow)).toBe(i);
+    }
+    move('top');
+    expect(ids().at(-1)).toBe(bow);
+  });
+
   it('领结逐层移动时保留叠穿、同层裁片、辅料和其他区域的顺序', async () => {
     const {figureParts, figurePlane, figureLayer, readFigure} = await studioModule('figure.js');
     const {moveFigureLayer} = await studioModule('trimEditor.js');

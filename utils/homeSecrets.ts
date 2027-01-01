@@ -1,3 +1,4 @@
+import { noteTimelineWrite } from './memoryPalace/checkQueue';
 import {createLocalId} from './localId.js';
 import {isSharedHomeRecord,sharedHomeEventKey} from './homeSharedEvents';
 import type {CharacterProfile, Message} from '../types';
@@ -166,6 +167,7 @@ export async function landHomeSecrets(charId: string, result: {homeSecrets?: unk
         // Parallel evaluations of the same completed exchange must not establish contradictory secrets.
         if (!state.secrets.some(s => s.anchor === request.anchor)) {
             const store = tx.objectStore('messages'), text = row.text.trim();
+            tx.addEventListener('complete', () => noteTimelineWrite(charId));
             const note = store.add({charId, role: 'system', type: 'secret_note', content: text,
                 timestamp: Math.max(...parents.map(m => m.timestamp)), metadata: {
                     source: origin.source, secretId: id, sourceMessageIds: ids, sourceHomeRecordIds: origin.homeRecordIds,

@@ -666,6 +666,7 @@ describe('本机设置', () => {
         await restore(file);
         for (const [key, value] of Object.entries(kept)) expect(localStorage.getItem(key), key).toBe(value);
         expect([localStorage.getItem('mp_plateBootstrapped_stale'), localStorage.getItem('palace_vector_upgrade_v1:https://v.test')]).toEqual([null, null]);
+        expect(privateLocalExcluded('mp_pending_auto_checks_v1')).toBe(true);
         expect(privateLocalExcluded('os_user_location_privacy_v1')).toBe(true);
     });
 

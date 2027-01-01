@@ -9,6 +9,8 @@ import * as localDocuments from '../utils/localDocuments';
 import { handleLocalBack } from '../utils/localBackHandlers';
 import { updateVirtualTimeIfChanged } from '../utils/blurPolicy';
 import {isHomeAssetDisposal} from '../utils/homeAssetCancellation';
+import { installTimelineChecks } from '../utils/memoryPalace/timelineChecks';
+import { resumeTimelineCheck } from '../utils/memoryPalace/checkQueue';
 import { processHomeMemoryAfterSave } from '../utils/homeMemoryPostHook';
 import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
@@ -95,7 +97,7 @@ import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiC
 import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
 import { isUserLocationLookupUrl } from '../utils/userLocationPrivacy';
 import { CUSTOM_APP_NETWORK_META } from '../utils/customApps/networkSend';
-import { SUPPORT_RECEIPT_LOOKUP, SUPPORT_RECEIPT_NAMES } from '../utils/supportReceiptEndpoint';
+import { isReceiptRequest } from '../utils/supportReceiptEndpoint';
 import { shouldUpgradeChatRequestToStream, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
 import type { LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
@@ -1280,7 +1282,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // capture, network diagnostics and request comparison caches; direct only.
           if (isUserLocationLookupUrl(urlStr)) return originalFetch(...args);
           // The receipt body contains both lookup factors. Keep the request direct and out of diagnostics.
-          if (urlStr === SUPPORT_RECEIPT_LOOKUP || urlStr.startsWith(SUPPORT_RECEIPT_NAMES + '?')) return originalFetch(...args);
+          if (isReceiptRequest(urlStr)) return originalFetch(...args);
           // Custom App network requests must leave exactly as the user confirmed them and may carry the user's
           // secrets: no sampling/stream rewriting, no API call log, no diagnostics.
           if ((config as any)?.__sullyMeta?.appId === CUSTOM_APP_NETWORK_META.appId) return originalFetch(...args);
@@ -2806,6 +2808,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       // 云端代跑的提取在后台入库，没有调用方按进度弹完成提示，由这里补上同一句。
       const palaceStoredHandler = (e: Event) => {
+          resumeTimelineCheck((e as CustomEvent).detail.charId);
           addToast(`记忆整理完成！新增 ${((e as CustomEvent).detail as { stored: number }).stored} 条记忆`, 'success');
       };
 
@@ -2942,6 +2945,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   realtimeConfigRef.current = realtimeConfig;
   const memoryPalaceConfigRef = useRef(memoryPalaceConfig);
   memoryPalaceConfigRef.current = memoryPalaceConfig;
+
+  useEffect(() => {
+      if (!isDataLoaded) return;
+      return installTimelineChecks(() => ({
+          character: id => charactersRef.current.find(c => c.id === id),
+          config: memoryPalaceConfigRef.current,
+          api: apiConfigRef.current,
+          userName: userProfileRef.current?.name || '',
+      }));
+  }, [isDataLoaded]);
 
   useEffect(() => {
       if (!isDataLoaded) return;

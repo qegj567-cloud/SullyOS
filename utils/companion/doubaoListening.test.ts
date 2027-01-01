@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { startStt } from '../speechToText';
 import { canUseDoubaoListening, doubaoRelayUrl, startDoubaoListening } from './doubaoListening';
 vi.mock('../proxyWorker', () => ({ getProxyWorkerUrl: () => 'https://proxy.test' }));
 
@@ -111,6 +112,31 @@ it('requests emotion for companion and delivers only documented final sentence l
     { start: 0, end: 3, emotion: 'happy' }, { start: 3, end: 5, emotion: 'surprise' },
   ]);
   stop();
+});
+
+it.each([true,false])('waits for final labels, without duplicating confirmed sentences (recording %s)', async recording => {
+  const onFinal = vi.fn(), onRecording = vi.fn(), onTranscribing = vi.fn();
+  const session = await startStt('zh-CN', {onFinal, onTranscribing, onRecording:recording?onRecording:undefined},
+    {sttProvider:'doubao', companionStt:config});
+  await flush();
+  const socket = Socket.instances[0]; socket.onopen!(); socket.receive('{"type":"ready"}'); await flush();
+  const packet = socket.send.mock.calls[1][0] as ArrayBuffer;
+  expect(JSON.parse(new TextDecoder().decode(packet.slice(8))).request.enable_emotion_detection).toBe(true);
+  const port = Worklet.instances[0].port;
+  port.onmessage({ data: new ArrayBuffer(6400) });
+  const a = {text:'真的',start_time:0,end_time:600,definite:true};
+  const b = {text:'好吗',start_time:700,end_time:1200,definite:true,additions:{emotion:'surprise'}};
+  socket.receive(response([a])); await flush();
+  socket.receive(response([a,b])); await flush();
+  session.stop(); port.onmessage({ data: {tail:new ArrayBuffer(190)} });
+  expect(onFinal).not.toHaveBeenCalled();
+  const last = response([{...a,additions:{emotion:'sad'}},b]);
+  new Uint8Array(last)[1] |= 2;
+  socket.receive(last); await flush();
+  expect(onFinal).toHaveBeenCalledOnce();
+  expect(onFinal).toHaveBeenCalledWith('真的好吗', [{start:0,end:2,emotion:'sad'},{start:2,end:4,emotion:'surprise'}]);
+  expect(onRecording).toHaveBeenCalledTimes(recording ? 1 : 0);
+  expect(onTranscribing).toHaveBeenLastCalledWith(false);
 });
 
 it('cancels while permission is pending and disposes the late stream without ever opening a socket', async () => {

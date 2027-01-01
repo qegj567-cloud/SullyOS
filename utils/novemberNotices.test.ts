@@ -106,8 +106,14 @@ it('keeps older announcements in order after the report has been read', async ()
 });
 
 it.each([['查看感谢名单', 'report'], ['我要打赏', 'payment']])('opens %s first on launch, leaving older notices unread', async (label, target) => {
+    localStorage.setItem('sullyos_update_20261201_receipts_seen', '1');
     const close = await renderQueue();
-    expect(host.querySelector('h2')?.textContent).toBe('11月打赏报告已出，快来看看吧！');
+    expect(host.querySelector('h2')?.textContent).toBe('下一站，明年');
+    expect(host.textContent).toContain('12 月打赏感谢名单');
+    expect(Array.from(host.querySelectorAll('[aria-label="12 月更新与社区答疑"] > div'), item =>
+        [item.querySelector('dt')?.textContent, item.querySelector('dd')?.textContent])).toEqual([
+        ['代码提交', '1,029'], ['新功能', '30+'], ['优化与修复', '338'], ['完成答疑', '176'],
+    ]);
     act(() => button(label).click());
     expect(requestSettingsFocus).toHaveBeenLastCalledWith('support', target);
     expect(openApp).toHaveBeenCalledWith(AppID.Settings);
@@ -138,7 +144,7 @@ it.each(['close', 'back', 'cancel'])('supports %s when storage is unavailable', 
     act(() => {
         if (action === 'back') expect(handleLocalBack()).toBe(true);
         else if (action === 'cancel') host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true }));
-        else host.querySelector<HTMLButtonElement>('[aria-label="关闭11月打赏报告已出，快来看看吧！"]')!.click();
+        else host.querySelector<HTMLButtonElement>('[aria-label="关闭下一站，明年"]')!.click();
     });
     expect(onDone).toHaveBeenCalledOnce(); expect(onVisit).not.toHaveBeenCalled();
 });

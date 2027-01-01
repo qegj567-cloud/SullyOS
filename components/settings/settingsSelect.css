@@ -21,3 +21,6 @@
 .settings-select-menu::-webkit-scrollbar-track { background: transparent; }
 .settings-select-menu::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
 .settings-select-menu::-webkit-scrollbar-button { display: none; }
+.settings-select-search { position:sticky; top:-6px; z-index:1; padding:5px 0; background:white; }
+.settings-select-search input { min-height:40px; border:1px solid #dbe1eb; border-radius:10px; background:#f6f8fc; font-size:16px; color:#22304b; }
+.settings-select-search ~ div .settings-select-option { scroll-margin-top:50px; }

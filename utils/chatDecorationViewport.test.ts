@@ -5,6 +5,8 @@ import { hasDecorationMotion, watchChatDecorations } from './chatDecorationViewp
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('静态内置和自制装扮无需注册动画监听', () => {
+    expect(hasDecorationMotion('.a{ animation: none !important; }')).toBe(false);
+    expect(hasDecorationMotion('.a{animation:none}', '.b{animation:blink 1s}')).toBe(true);
     expect(hasDecorationMotion(null, '.a{background:url("blobref:b");filter:blur(2px)}')).toBe(false);
     expect(hasDecorationMotion('', '.a::after{animation: spin 2s infinite}')).toBe(true);
     expect(hasDecorationMotion('.a{ -webkit-animation-name: shine; }')).toBe(true);

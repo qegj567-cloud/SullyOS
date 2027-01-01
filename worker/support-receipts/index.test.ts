@@ -20,6 +20,70 @@ function fixture() {
 }
 
 describe('receipt claims', () => {
+    it('requires the amount and minute for the pinned November version and row', async () => {
+        const f = fixture();
+        const claim = (q: unknown) => worker.fetch(new Request(url.replace('/lookup', '/claim'), { method:'POST', body:JSON.stringify(q) }), f.env);
+        const q = { index:0, version:'test', stamp:minute, zone:'Asia/Shanghai', cents:625 };
+        expect((await claim({...q, cents:undefined})).status).toBe(400);
+        expect((await claim({...q, stamp:undefined})).status).toBe(400);
+        expect(await (await claim({...q, cents:624})).json()).toEqual({matched:false});
+        expect(await (await claim(q)).json()).toMatchObject({matched:true, index:0, memo:'🍓猫咪加餐'});
+        expect(await (await claim({...q, index:1})).json()).toEqual({matched:false});
+        expect(await (await claim({...q, stamp:'2026-10-31 09:05',zone:'America/Los_Angeles'})).json()).toMatchObject({matched:true});
+        expect((await claim({...q, version:'stale'})).status).toBe(409);
+        for (const change of [{stamp:minute+':60'}, {index:-1}, {index:'0'}, {stamp:'2026-11-31T09:05'}, {zone:'not-a-zone'}, {suffix:'123456'}]) {
+            expect((await claim({...q, ...change})).status).toBe(400);
+        }
+        f.limit.mockResolvedValue({success:false});
+        expect((await claim(q)).status).toBe(429);
+    });
+
+    it('uses unsigned rows only, refuses ties and honors corrected November names', async () => {
+        const f = fixture();
+        const post = (body:unknown) => worker.fetch(new Request(url.replace('/lookup','/claim'),{method:'POST',body:JSON.stringify(body)}),f.env);
+        const q = {unsigned:true, stamp:minute, zone:'Asia/Shanghai', cents:500};
+        expect((await post({...q,cents:undefined})).status).toBe(400);
+        expect(await (await post(q)).json()).toMatchObject({matched:true,index:2,memo:''});
+        expect(await (await post({...q,stamp:'2026-11-20T00:05'})).json()).toEqual({matched:false});
+        for (const bad of [{index:0},{version:'test'},{unsigned:false},{cents:'500'},{cents:0},{prefix:'xx'},{zone:'?'},{stamp:'x'}]) {
+            expect((await post({...q,...bad})).status).toBe(400);
+        }
+        Object.assign(f.env,{NOV_5:JSON.stringify([[5,500,minute,'','私密内容','小松果']])});
+        expect(await (await post(q)).json()).toEqual({matched:false,ambiguous:true});
+        Object.assign(f.env,{NOV_5:JSON.stringify([[5,750,minute,'','私密内容','小松果']])});
+        expect(await (await post({...q,cents:750})).json()).toMatchObject({matched:true,index:5,memo:'私密内容'});
+        Object.assign(f.env,{SIGNATURE_CORRECTION:JSON.stringify({sourceVersion:'test',index:5,signature:'私密内容',alias:'小松果'})});
+        expect(await (await post(q)).json()).toMatchObject({matched:true,index:2,memo:''});
+        expect(await (await post({...q,cents:750})).json()).toEqual({matched:false});
+    });
+
+    it('uses minutes for both December storage formats, protecting notes and preserving alternative lookups', async () => {
+        const f = fixture();
+        const base = 'https://worker.example/api/support/202612/';
+        const version = '202612-test';
+        const get = () => worker.fetch(new Request(base+'names?page=0'), f.env);
+        const post = (route:string, q:unknown) => worker.fetch(new Request(base+route, {method:'POST',body:JSON.stringify(q)}), f.env);
+        expect((await get()).status).toBe(503);
+        Object.assign(f.env, { DEC_0: JSON.stringify([version,2,[['31T23:59:05', 620, '同名','第一','前缀',0]]]) });
+        expect((await get()).status).toBe(503);
+        Object.assign(f.env, { DEC_1: JSON.stringify([version,2,[['31T23:59', 620, '同名','第二','原始',0],['31T23:59', 100, '小名','备注','前缀',1]]]) });
+        const directory = {version,total:3,page:0,names:['同名','同名','小名']};
+        expect(await (await get()).json()).toEqual(directory);
+        const q = {index:1,version,stamp:'2026-12-31 23:59',zone:'Asia/Shanghai',cents:620};
+        expect((await post('claim',{...q,cents:undefined})).status).toBe(400);
+        expect(await (await post('claim',q)).json()).toEqual({matched:true,index:1,memo:'第二',directory});
+        expect(await (await post('claim',{...q,index:0,stamp:'2026-12-31 23:58'})).json()).toEqual({matched:false});
+        expect(await (await post('claim',{...q,stamp:'2027-01-01 00:59:08',zone:'Asia/Tokyo'})).json()).toMatchObject({matched:true,index:1});
+        const anon = {unsigned:true, stamp:q.stamp,zone:q.zone};
+        expect((await post('claim',anon)).status).toBe(400);
+        expect(await (await post('claim',{...anon,cents:620})).json()).toEqual({matched:false});
+        expect(await (await post('claim',{...anon,cents:100})).json()).toEqual({matched:true,index:2,memo:'备注',directory});
+        expect((await post('lookup',q)).status).toBe(400);
+        expect(await (await post('lookup',{...payment,cents:620,minute:'2026-12-31T23:59'})).json()).toEqual({matched:false,ambiguous:true});
+        expect(await (await post('lookup',{signature:'同名',prefix:'原始'})).json()).toMatchObject({matched:true,index:1,memo:'第二'});
+        expect(await (await post('claim',{...q,cents:100,index:2,stamp:'2026-12-31T23:59:09'})).json()).toMatchObject({matched:true,index:2,memo:'备注'});
+    });
+
     it('applies a confirmed memo signature to both the directory and the claim for its original edition', async () => {
         const f = fixture();
         f.env.NOV_1 = JSON.stringify([[2, 500, minute, '', '🌱', '八号团子']]);
@@ -94,6 +158,9 @@ describe('receipt claims', () => {
         expect(receiptMemoPrefix(' 👩🏻‍🍳猫来了')).toBe('👩🏻‍🍳猫');
         expect(receiptMemoPrefix('好')).toBe('好');
         expect(receiptCents('６.６')).toBe(660);
+        expect(receiptCents('６。６６')).toBe(666);
+        expect(receiptCents('6,66')).toBe(666);
+        expect(receiptCents('6,666')).toBeUndefined();
         expect(receiptCents('0.01')).toBe(1);
         expect(receiptCents('6.666')).toBeUndefined();
     });

@@ -8,6 +8,7 @@ import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../../utils/shareExport';
 import { SupportIcon } from './SullySupportEntry';
 import standing from '../../assets/sully-support/sully-standing.webp';
+import nightTrain from '../../assets/sully-support/receipts/rail-clock-front.webp';
 import phone from '../../assets/sully-support/sully-phone.webp';
 import wechatCode from '../../assets/sully-support/wechat-sully-code.png';
 import wechatCard from '../../assets/sully-support/wechat-support-card.png';
@@ -30,19 +31,20 @@ const menu = [
 const petMessages = ['摸摸收到。今天也要好好照顾自己。', '嗯，再陪你待一会儿。', '你愿意来，我就已经很开心了。'];
 
 export default function SullySupportPage({ onClose, initialReport = false, initialPayment = false, ...owners }: FigureOwners & { onClose: () => void; initialReport?: boolean; initialPayment?: boolean }) {
-    const [report, setReport] = useState(initialReport);
+    const [report, setReport] = useState<'202611' | '202612' | null>(initialReport ? '202612' : null);
     const [notice, setNotice] = useState(() => {
         try { return !initialReport && !initialPayment && !localStorage.getItem(SULLY_SUPPORT_NOTICE_KEY); } catch { return false; }
     });
     const reportButton = useRef<HTMLButtonElement>(null);
+    const archiveButton = useRef<HTMLButtonElement>(null);
     const counted = useRef(false);
     useEffect(() => {
         if (initialPayment) document.getElementById('sully-payment-panel')?.scrollIntoView({ block: 'start' });
         if (initialReport && !counted.current) trackEvent('查看打赏感谢名单');
         counted.current = true;
     }, []);
-    function openReport() {
-        setNotice(false); setReport(true); trackEvent('查看打赏感谢名单');
+    function openReport(month: '202611' | '202612') {
+        setNotice(false); setReport(month); trackEvent('查看打赏感谢名单');
     }
     const [originalOpen, setOriginalOpen] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -125,14 +127,22 @@ export default function SullySupportPage({ onClose, initialReport = false, initi
         event.preventDefault(); event.stopPropagation();
         if (originalOpen) setOriginalOpen(false); else onClose();
     }}>
-        <div className="support-page-body" {...(originalOpen || report || notice ? { inert: '' } : {})} aria-hidden={originalOpen || report || notice || undefined}>
+        <div className="support-page-body" {...(originalOpen || report || notice ? { inert: '' } : {})} aria-hidden={originalOpen || !!report || notice || undefined}>
             <header className="support-header"><button ref={backRef} className="header-back" type="button" onClick={onClose} aria-label="返回设置"><SupportIcon name="back" /></button><h1>打赏 Sully</h1><span /></header>
             <div className="support-scroll"><div className="support-content">
                 <section className="support-hero" aria-labelledby="sully-support-title">
                     <div className="hero-copy"><div className="sully-wordmark">Sully<span className="star" aria-hidden="true" /></div><h2 id="sully-support-title">给像素猫<br /><span>买点小鱼干</span></h2><p className="hero-quote">你的喜欢，我有好好收到。</p></div>
                     <div key={pets} className={`hero-art${pets ? ' is-petted' : ''}`}><span className="blue-disc" aria-hidden="true" /><span className="star hero-star-one" aria-hidden="true" /><span className="hero-star-two" aria-hidden="true">✦</span><span className="hero-heart" aria-hidden="true">♡</span><div className="charm"><span className="charm-loop" aria-hidden="true" /><img className="charm-character" src={standing} alt="穿着淡紫色条纹外套的 Sully" width="512" height="765" /></div></div>
                 </section>
-                <button ref={reportButton} type="button" className="feeding-invite" onClick={openReport}><span><i>Feeding Archive</i><strong>11 月打赏感谢名单</strong></span><SupportIcon name="arrow" /></button>
+                <div className="feeding-station">
+                    <button ref={reportButton} type="button" className="feeding-invite" onClick={() => openReport('202612')}>
+                        <span><i>2026.12　夜行车票</i><strong>12 月打赏感谢名单</strong><small>下一站，明年 <SupportIcon name="arrow" /></small></span>
+                        <img src={nightTrain} alt="" />
+                    </button>
+                    <button ref={archiveButton} type="button" className="feeding-archive" onClick={() => openReport('202611')}>
+                        <span>往期打赏记录</span><span>11 月 · 纪念小票 <SupportIcon name="arrow" /></span>
+                    </button>
+                </div>
                 <section className="team-note funding-note" aria-label="打赏用途与项目组致谢">
                     <p>为了给大家带来更好的体验，开发组每月在模型调用与测试上的硬性支出已达<strong>四位数</strong>。</p>
                     <p>所有赞赏将直接用于继续项目的更新与维护。</p>
@@ -157,8 +167,8 @@ export default function SullySupportPage({ onClose, initialReport = false, initi
                 <div className="gentle-footer"><p>先照顾好自己，有余力再投喂。</p><button type="button" className="pet-button" onClick={() => { if (!pets) trackEvent('在打赏页摸摸 Sully'); setPets(value => value + 1); }}>摸摸 Sully，也很好 <SupportIcon name="heart" /></button><p className="pet-response" aria-live="polite">{pets ? petMessages[(pets - 1) % petMessages.length] : ''}</p></div>
             </div></div>
         </div>
-        {report && <SupportReport {...owners} onClose={() => { setReport(false); requestAnimationFrame(() => reportButton.current?.focus()); }} />}
-        {notice && <SullySupportNotice onVisit={openReport} onDone={() => setNotice(false)} onDonate={() => {
+        {report && <SupportReport key={report} month={report} onMonth={openReport} {...owners} onClose={() => { setReport(null); requestAnimationFrame(() => (report === '202611' ? archiveButton : reportButton).current?.focus()); }} />}
+        {notice && <SullySupportNotice onVisit={() => openReport('202612')} onDone={() => setNotice(false)} onDonate={() => {
             setNotice(false); requestAnimationFrame(() => document.getElementById('sully-payment-panel')?.scrollIntoView({ block: 'start' }));
         }} />}
         {originalOpen && <section className="original-page" aria-label={`${data.label}原始码`}>

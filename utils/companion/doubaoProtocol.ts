@@ -18,12 +18,28 @@ export function asrStartPacket(detectEmotion = false) {
 
 export const speechEmotionNames = { angry: '生气', happy: '开心', neutral: '平静', sad: '难过', surprise: '惊讶' } as const;
 type SpeechEmotion = keyof typeof speechEmotionNames;
-export interface SpeechTone { start: number; end: number; emotion: SpeechEmotion }
+const sounds = { laughter: '笑声', sigh: '叹气声', crying: '哭声', sob: '抽泣声', gasp: '倒吸气声', whisper: '耳语声' } as const;
+export type SoundEvent = keyof typeof sounds;
+export interface SpeechTone {
+  start: number; end: number;
+  emotion: SpeechEmotion | SoundEvent;
+  source?: 'fish' | 'elevenlabs';
+}
+export function shiftedTones(tones: readonly SpeechTone[] | undefined, offset: number) {
+  return (tones ?? []).map(t => ({ ...t, start: t.start + offset, end: t.end + offset }));
+}
 
 export function speechToneHint(tones?: readonly SpeechTone[]) {
   if (!tones?.length) return '';
-  const parts = tones.map(({ start, end, emotion }) => `第${start + 1}～${end}字听起来可能偏${speechEmotionNames[emotion]}`);
-  return `本轮语音的语气参考（豆包估计）：${parts.join('，')}。以对方说的话为准，不必点明标签。`;
+  const parts = tones.slice(0, 24).flatMap(({ start, end, emotion }) => {
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return [];
+    if (Object.hasOwn(sounds, emotion)) return ['第' + (start || 1) + '字附近可能有' + sounds[emotion as SoundEvent]];
+    if (!Object.hasOwn(speechEmotionNames, emotion) || start === end) return [];
+    return ['第' + (start + 1) + '～' + end + '字听起来可能偏' + speechEmotionNames[emotion as SpeechEmotion]];
+  });
+  if (!parts.length) return '';
+  const origin = tones.every(t => !t.source) ? '豆包估计' : '语音识别估计';
+  return '本轮语音的语气参考（' + origin + '）：' + parts.join('，') + '。声音可能来自背景，以对方说的话为准，不必点明标签。';
 }
 
 export interface AsrUtterance { text: string; start_time: number; end_time: number; definite?: boolean; additions?: { emotion?: unknown } }

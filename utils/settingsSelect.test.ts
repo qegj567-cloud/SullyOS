@@ -29,6 +29,28 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 const open = async () => { await act(async () => host.querySelector('button')!.click()); return menu()!; };
 const menu = () => host.querySelector<HTMLElement>('[role="listbox"]');
 
+it('开启形象搜索时只选中筛选结果，重新打开还原全表', async () => {
+    const onChange = vi.fn();
+    await act(async () => root.render(React.createElement(SettingsSelect, {
+        label:'形象', value:'home', options:[{value:'home',label:'家园形象'},{value:'room',label:'小小窝'}],
+        searchPlaceholder:'搜索形象',onChange,
+    })));
+    await open();
+    const input = host.querySelector<HTMLInputElement>('input[type=search]')!;
+    const search = (text:string) => act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,text);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await search('不存在');
+    expect(host.querySelector('[role=status]')?.textContent).toBe('未找到匹配项');
+    await search('小 窝');
+    expect(menu()?.querySelectorAll('[role=option]')).toHaveLength(1);
+    await act(async () => menu()!.querySelector<HTMLElement>('[role=option]')!.click());
+    expect(onChange).toHaveBeenCalledWith('room');
+    await open();
+    expect(menu()?.querySelectorAll('[role=option]')).toHaveLength(2);
+});
+
 it('下方放不下时向上展开，贴着按钮上沿，不受窗口高度影响', async () => {
     origin = { left: 0, top: 0 }; trigger = { left: 40, top: 700, width: 240, height: 44 };
     const { style } = await open();
