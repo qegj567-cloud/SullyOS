@@ -52,7 +52,7 @@ When using the app and the ancillary services we operate, you must comply with a
 
 ## 6. Rules for Community and Sharing Features
 
-In some platform versions the app provides features for sharing content and interacting across users, including the Beyond (彼方) Post Office, theme submissions and the Public Theme Library (公开装扮库), reader feedback to authors ("Repo") and community feedback (the official iOS app does not provide the Post Office, theme submission or community feedback features). When you use these features:
+In some platform versions the app provides features for sharing content and interacting across users, including the Beyond (彼方) Post Office, theme submissions and the Public Theme Library (公开装扮库), reader feedback to authors ("Repo") and community feedback (the official iOS app does not provide the Post Office or theme submission features, and its App Store version additionally does not provide the community feedback feature). When you use these features:
 
 - The letters you send, the themes you submit, the credit and contact note you enter, and reader feedback will be displayed to other users or to the relevant author. Do not include in them any personal information that could reveal the real identity of you or any third party.
 - **Community feedback:** Feedback and replies you post within the app are synchronized to the official Discord community, are displayed with your community nickname and avatar, can be viewed by community members, and must also comply with the rules of the official community and Discord's terms of service.

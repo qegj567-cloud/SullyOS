@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CaretRight, ChatCircle, Lock, PushPin } from '@phosphor-icons/react';
 import { communityErrorText, isCredentialError } from '../../utils/community/account';
 import { fetchFeedbackPosts, fetchOwnFeedback, type FeedbackPost } from '../../utils/community/forum';
+import { isBlocked, useBlockedUsers } from '../../utils/community/blocked';
 import { syncOwnFeedback, useFeedbackSeen } from '../../utils/community/seen';
 import { useOnlineRetry } from '../../hooks/useOnlineRetry';
 import OverflowRow from '../os/OverflowRow';
@@ -13,6 +14,12 @@ import { Spinner, timeText, type FeedbackContext } from './feedbackPage';
 const SEARCH_DELAY_MS = 300;
 
 const TAG_CLASS = 'shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600';
+
+/** 去掉已屏蔽用户的帖子。 */
+export function useVisiblePosts(posts: readonly FeedbackPost[]): readonly FeedbackPost[] {
+  const blocked = useBlockedUsers();
+  return posts.filter((post) => !isBlocked(blocked, post.userId));
+}
 
 export const FeedbackRows: React.FC<{ posts: readonly FeedbackPost[]; onOpen: (post: FeedbackPost) => void }> = ({ posts, onOpen }) => {
   const seen = useFeedbackSeen().posts;
@@ -80,13 +87,14 @@ function usePosts(ctx: FeedbackContext, key: string, load: (offset: number | und
 
 const ListBody: React.FC<{ list: ReturnType<typeof usePosts>; empty: React.ReactNode; onOpen: (post: FeedbackPost) => void }> = ({ list, empty, onOpen }) => {
   const { state, loading, error } = list;
+  const posts = useVisiblePosts(state?.posts ?? []);
   if (!state) return error
     ? <div className="px-6 py-12 text-center"><p role="alert" className="text-sm text-slate-600">{error}</p><button type="button" onClick={list.reload} className={`${INLINE_BUTTON_CLASS} mt-4`}>重试</button></div>
     : <Spinner />;
   return (
     <>
       <section aria-busy={loading} className={`${CARD_CLASS} ${loading ? 'opacity-60' : ''}`}>
-        {state.posts.length ? <FeedbackRows posts={state.posts} onOpen={onOpen} /> : <div className="py-8 text-center text-sm text-slate-500">{empty}</div>}
+        {posts.length ? <FeedbackRows posts={posts} onOpen={onOpen} /> : <div className="py-8 text-center text-sm text-slate-500">{empty}</div>}
       </section>
       {error && <p role="alert" className="text-center text-xs font-bold text-red-600">{error}</p>}
       {(state.next !== null || error) && <div className="text-center"><button type="button" onClick={error ? list.reload : list.more} disabled={loading} className={INLINE_BUTTON_CLASS}>{loading ? '正在加载…' : error ? '重试' : '加载更多'}</button></div>}

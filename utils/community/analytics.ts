@@ -16,7 +16,7 @@ export const trackFeedbackOpened = (entry: FeedbackEntry, identity: keyof typeof
 const REASON: Record<string, string> = {
   network: '网络', timeout: '超时', bad_response: '返回有误', unconfirmed: '结果未知',
   invalid_token: '身份失效', invalid_session: '身份失效', not_member: '不在社区', blocked: '被限制', no_access: '没有权限', read_only: '仅可查看',
-  locked: '帖子已锁定', not_found: '帖子不存在', invalid_request: '请求有误', too_large: '内容过大',
+  locked: '帖子已锁定', not_found: '帖子不存在', invalid_request: '请求有误', content_blocked: '含违禁词', too_large: '内容过大',
   rate_limited: '过于频繁', quota_exceeded: '次数用完', busy: '上一次未处理完', already: '已反馈过',
   discord_unavailable: '服务出错', not_open: '未开放', unofficial_client: '未开放',
 };
@@ -34,5 +34,10 @@ export function trackFeedbackSent(kind: FeedbackSendKind, error?: unknown): void
 
 /** 填写时点开过相似反馈，最后没有发布就离开了。 */
 export const trackFeedbackDeflected = (): void => trackEvent('查看相似反馈后未发布');
+
+/** 点了去 Discord 举报或发邮件举报。之后有没有真的举报，应用不知道。 */
+const REPORT = { discord: 'Discord', mail: '邮件' } as const;
+export const trackFeedbackReport = (way: keyof typeof REPORT): void => trackEvent('举报社区反馈', { 方式: REPORT[way] });
+export const trackFeedbackUserBlocked = (blocked: boolean): void => trackEvent('屏蔽社区用户', { 操作: blocked ? '屏蔽' : '取消' });
 
 export const trackFeedbackNoticeOpened = (several: boolean): void => trackEvent('点开反馈新回复横幅', { 帖子数: several ? '多个' : '一个' });

@@ -80,7 +80,7 @@ PROXY_DAILY_BYTES_CAP = 200 * 1024 ** 2       # 每个账号每天上下行合�
 # 所有人每天合计。机器的月流量是进出都算，1 字节要占 2 字节；3 GB 一天约占每月 180 GB，给主动消息留足余量。
 # 到了上限客户端会自动改回直连。
 PROXY_TOTAL_DAILY_BYTES_CAP = 3 * 1024 ** 3
-# 应用内送审：只收小的 JSON，包和截图由应用直传审核 Worker。iOS 包没有送审和问题反馈的入口，不放行它的来源
+# 应用内送审：只收小的 JSON，包和截图由应用直传审核 Worker。iOS 包没有送审的入口，只放行它退出登录（登录和问题反馈共用）
 APPS_BLOCKED_ORIGINS = {"capacitor://localhost"}
 APPS_MAX_BODY = 64 * 1024
 APPS_SUBMIT_BURST, APPS_SUBMIT_PER_SEC = 12, 1 / 300  # 提交送审、换图、改简介合计：连着 12 次，之后每 5 分钟 1 次
@@ -995,7 +995,7 @@ class Relay:
     # 认人之后走和 Discord 命令同一段处理。报错都是 {error, message}，error 是给应用判断的代号。
 
     async def handle_apps(self, req: web.Request, token: str, action: str) -> web.Response:
-        if req.headers.get("Origin") in APPS_BLOCKED_ORIGINS:
+        if req.headers.get("Origin") in APPS_BLOCKED_ORIGINS and action != "logout":
             return self.relay_error(403, "unofficial_client", "此版本不提供应用内送审，请前往官方 Discord 社区送审")
         if req.method == "OPTIONS":
             return web.Response(status=204, headers=CORS_HEADERS)
@@ -1020,8 +1020,6 @@ class Relay:
         return await self.answer(f"apps {action}", run, "review_unavailable", "无法连接审核服务或 Discord，请稍后再试")
 
     async def handle_community(self, req: web.Request, token: str, action: str) -> web.StreamResponse:
-        if req.headers.get("Origin") in APPS_BLOCKED_ORIGINS:
-            return self.relay_error(403, "unofficial_client", "此版本不提供问题反馈，请前往官方 Discord 社区")
         if req.method == "OPTIONS":
             return web.Response(status=204, headers=CORS_HEADERS)
         feedback = self.community

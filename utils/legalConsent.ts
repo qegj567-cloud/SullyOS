@@ -1,7 +1,7 @@
 /**
  * 首次启动确认页：判定这台设备要不要先确认，以及确认结果的存取。见 docs/legal-consent.md。
  */
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 
 /** 当前《用户协议》《隐私政策》的版本。随确认记录存下来，版本变了不会要求重新确认。 */
 export const LEGAL_VERSION = '2027-01-01';
@@ -18,7 +18,8 @@ export const LEGAL_REVISION: { version: string; changes: string[] } = {
         '备份文件包含的密钥与凭据',
         '餐饮点单时发送的位置信息',
         '食品条码查询使用的第三方数据库',
-        ...(IS_IOS_PACKAGE ? [] : ['社区反馈的发布内容与处理方式', '安卓版随行桌宠使用的系统权限']),
+        ...(packageHas('communityFeedback') ? ['社区反馈的发布内容与处理方式'] : []),
+        ...(IS_IOS_PACKAGE ? [] : ['安卓版随行桌宠使用的系统权限']),
     ],
 };
 

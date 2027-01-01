@@ -48,7 +48,7 @@ iOS 包在部分地区（目前只有澳大利亚）过了这一页之后，还�
 
 - 排在新手引导之后、版本公告之前，解锁后出现（`components/PhoneShell.tsx`，弹窗是 `components/legal/LegalRevisionNotice.tsx`）。
 - 静默记为已确认的老设备没看过确认页，不论记录里是哪一版都提示。新装设备确认的就是修订后的正文，不提示。
-- 有重大修订时，正文的更新日期、`LEGAL_VERSION` 和 `LEGAL_REVISION` 一起改；措辞调整不动 `LEGAL_REVISION`。iOS 安装包没有的功能，用 `IS_IOS_PACKAGE` 分开，不在那里列出。
+- 有重大修订时，正文的更新日期、`LEGAL_VERSION` 和 `LEGAL_REVISION` 一起改；措辞调整不动 `LEGAL_REVISION`。某种构建没有的功能不在那里列出：登记过的用 `packageHas`，其余用 `IS_IOS_PACKAGE` 分开。
 - 依法要重新征得同意的修订，这个提示不够，要另做确认。
 
 ## 为什么不埋点

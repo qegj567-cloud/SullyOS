@@ -13,6 +13,7 @@ import { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/
 export type FeedbackPage =
   | { kind: 'post'; postId: string }
   | { kind: 'mine' }
+  | { kind: 'blocked' }
   | { kind: 'new' }
   | { kind: 'same'; postId: string; onSent: (message: FeedbackMessage) => void }
   | { kind: 'edit'; postId: string; message: FeedbackMessage; onSaved: (message: FeedbackMessage) => void };

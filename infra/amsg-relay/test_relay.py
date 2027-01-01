@@ -2372,6 +2372,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             status, got, _ = await self.apps("overview", origin=origin)
             self.assertEqual((status, got["error"]), (403, "unofficial_client"))
         self.assertEqual(self.review_seen, [])
+        self.assertEqual((await self.apps("logout", {}, origin="capacitor://localhost"))[0], 200)  # 问题反馈的退出登录也走这里
+        self.review_seen.clear()
         self.assertEqual((await self.apps("overview", method="OPTIONS"))[0], 204)
         # 中转令牌和送审凭证归到同一个账号；凭证不会拿去当中转令牌查，反过来也一样
         token = self.issue("5")

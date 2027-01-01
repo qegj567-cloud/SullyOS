@@ -32,10 +32,13 @@ export const PACKAGE_FEATURES = [
   'unreviewedCustomApps', // 自定义 App 里没过审的包：导入文件、安装、运行（过审的照常装、照常开）
   'restrictedCustomApps', // 自定义 App 里带敏感标签的过审包：浏览、链接安装、安装、运行
   'customAppMaker', // 协同工作的「App 制作」和应用管理里的「下载开发文档」
-  'communityFeedback', // 使用帮助里的「问题反馈」：浏览和发布官方社区论坛的内容
+  'communityFeedback', // 使用帮助里的「问题反馈」：浏览和发布官方社区论坛的内容，只有 App Store 构建不带
   'customApps', // 整套自定义 App，只有 App Store 构建不带
 ] as const;
 export type PackageFeature = (typeof PACKAGE_FEATURES)[number];
+
+/** iOS 包里只有 TestFlight 构建带的。 */
+const TESTFLIGHT_FEATURES: readonly PackageFeature[] = ['customApps', 'communityFeedback'];
 
 /**
  * 这份构建带不带某个功能。
@@ -44,8 +47,8 @@ export type PackageFeature = (typeof PACKAGE_FEATURES)[number];
  * 从网页版导入的备份里可能带着已经开启的配置，在 iOS 包里也必须不生效。
  * 配置和数据本身原样保留，备份导回网页版后照常可用。
  *
- * 'customApps' 另看构建变量 VITE_IOS_STORE（`pnpm build:ios:store` 设为 1）：App Store 构建不带，TestFlight 构建照常带。
+ * TESTFLIGHT_FEATURES 里的另看构建变量 VITE_IOS_STORE（`pnpm build:ios:store` 设为 1）：App Store 构建不带，TestFlight 构建照常带。
  * 只能靠构建变量区分，审核人员测的包在运行时读不出是不是商店正式版。
  */
 export const packageHas = (feature: PackageFeature): boolean =>
-  !IS_IOS_PACKAGE || (feature === 'customApps' && import.meta.env.VITE_IOS_STORE !== '1');
+  !IS_IOS_PACKAGE || (TESTFLIGHT_FEATURES.includes(feature) && import.meta.env.VITE_IOS_STORE !== '1');

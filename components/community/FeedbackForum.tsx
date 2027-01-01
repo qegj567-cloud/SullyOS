@@ -12,6 +12,7 @@ import {
 } from '../../utils/community/account';
 import { trackFeedbackOpened } from '../../utils/community/analytics';
 import { fetchFeedbackOverview, type FeedbackOverview } from '../../utils/community/forum';
+import { useBlockedUsers } from '../../utils/community/blocked';
 import { claimFeedbackSeen, FEEDBACK_INTRO_KEY, hasRead, markRead, useFeedbackUnread } from '../../utils/community/seen';
 import { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import SegmentedControl from '../os/SegmentedControl';
@@ -21,6 +22,7 @@ import FeedbackFormPage from './FeedbackFormPage';
 import FeedbackSamePage from './FeedbackSamePage';
 import FeedbackIntro from './FeedbackIntro';
 import { AllFeedback, OwnFeedback } from './FeedbackList';
+import { BlockedUsersPage } from './FeedbackModeration';
 import { FeedbackEditPage, FeedbackPostPage } from './FeedbackPostPage';
 import { FeedbackHeader, ICON_BUTTON_CLASS, Spinner, type FeedbackContext, type FeedbackPage } from './feedbackPage';
 
@@ -38,6 +40,7 @@ const FeedbackForum: React.FC<{ active: boolean; intent: FeedbackIntent | null }
   const { addToast, closeApp } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   const unread = useFeedbackUnread();
+  const blockedCount = Object.keys(useBlockedUsers()).length;
   /** 同意使用前须知之前什么都不请求。 */
   const [agreed, setAgreed] = useState(() => hasRead(FEEDBACK_INTRO_KEY));
   const [gate, setGate] = useState<Gate>({ status: 'checking' });
@@ -166,6 +169,7 @@ const FeedbackForum: React.FC<{ active: boolean; intent: FeedbackIntent | null }
       case 'same': return <FeedbackSamePage ctx={ctx} postId={page.postId} onSent={page.onSent} />;
       case 'edit': return <FeedbackEditPage ctx={ctx} page={page} />;
       case 'mine': return <><FeedbackHeader title="我的反馈" onBack={() => back()} /><div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" style={COMMUNITY_BOTTOM_STYLE}><OwnFeedback ctx={ctx} revision={0} /></div></>;
+      case 'blocked': return <BlockedUsersPage ctx={ctx} />;
       case 'new': return <FeedbackFormPage ctx={ctx} onPublished={(post) => {
         setLayers((list) => list.map((layer) => (layer.key === key ? { key: nextKey.current++, page: { kind: 'post', postId: post.id } } : layer)));
         setScope('mine');
@@ -207,6 +211,7 @@ const FeedbackForum: React.FC<{ active: boolean; intent: FeedbackIntent | null }
             {scope === 'mine' && (
               <>
                 <OwnFeedback ctx={listContext} revision={revision} />
+                {blockedCount > 0 && <div className="flex items-center justify-between gap-3 px-1 text-xs text-slate-500"><span>已屏蔽 {blockedCount} 位用户</span><button type="button" onClick={() => open({ kind: 'blocked' })} className={INLINE_BUTTON_CLASS}>管理</button></div>}
                 <div className="flex items-center justify-between gap-3 px-1 text-xs text-slate-500">
                   <span className="min-w-0 truncate">{identity!.kind === 'discord' ? 'Discord 登录' : '中转令牌'}{listContext.overview.name && `：${listContext.overview.name}`}</span>
                   {identity!.kind === 'discord' && <button type="button" onClick={switchAccount} className={INLINE_BUTTON_CLASS}>退出登录</button>}

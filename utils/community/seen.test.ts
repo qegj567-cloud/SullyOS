@@ -23,6 +23,21 @@ it('未读记录、同意过须知、看过规则都是设备状态：各用户�
   }
 });
 
+it('屏蔽名单各用户空间共用；它是用户亲手定的，照常进备份。内容坏了按没有屏蔽处理', async () => {
+  vi.resetModules();
+  const { FEEDBACK_BLOCKED_KEY, blockUser, isBlocked, readBlockedUsers, unblockUser } = await import('./blocked');
+  expect([isSharedSpaceKey(FEEDBACK_BLOCKED_KEY), privateLocalExcluded(FEEDBACK_BLOCKED_KEY)]).toEqual([true, false]);
+  blockUser('6', '小明');
+  expect(JSON.parse(localStorage.getItem(FEEDBACK_BLOCKED_KEY)!)).toEqual({ 6: '小明' });
+  expect([isBlocked(readBlockedUsers(), '6'), isBlocked(readBlockedUsers(), ''), isBlocked(readBlockedUsers(), 'toString')]).toEqual([true, false, false]);
+  unblockUser('6');
+  expect(readBlockedUsers()).toEqual({});
+  vi.resetModules();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  localStorage.setItem(FEEDBACK_BLOCKED_KEY, '{坏');
+  expect((await import('./blocked')).readBlockedUsers()).toEqual({});
+});
+
 it('编号按数值比大小：转成 Number 分不出来的、位数不同的都对', async () => {
   const { compareIds } = await load();
   expect(Number('1455000000000000001')).toBe(Number('1455000000000000002')); // 为什么不能转 Number

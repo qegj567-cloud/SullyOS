@@ -14,6 +14,7 @@ vi.mock('../analytics', () => ({ trackEvent: track }));
 
 import FeedbackForum, { type FeedbackIntent } from '../../components/community/FeedbackForum';
 import { handleLocalBack } from '../localBackHandlers';
+import { blockUser, readBlockedUsers, unblockUser } from './blocked';
 import { claimFeedbackSeen, clearFeedbackSeen, FEEDBACK_INTRO_KEY, FEEDBACK_RULES_KEY, readFeedbackSeen, syncOwnFeedback, applyFeedbackCheck } from './seen';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -495,4 +496,73 @@ it('横幅带到「我的反馈」：正在填的先问，不丢', async () => {
   await show({});
   expect(sent('mine')).toHaveLength(1);
   expect(button('新建反馈')).toBeTruthy();
+});
+
+describe('举报和屏蔽', () => {
+  const THEM = '6';
+  beforeEach(() => {
+    Object.keys(readBlockedUsers()).forEach(unblockUser);
+    routes.posts = () => ({ posts: [post('10', { userId: THEM }), post('20', { userId: '7' }), post('30', { userId: '' })], next: null });
+    routes.post = () => ({
+      post: post('10', { userId: '7' }),
+      messages: [
+        message('100', { userId: '7', op: true }), message('101', { userId: THEM, content: '难听的话' }), message('102', { userId: '5', mine: true, content: '我说的' }),
+        message('103', { userId: '8', author: { name: '初审', avatar: null, bot: true }, reply: { id: '101', userId: THEM, name: '小红', excerpt: '难听的话' } }),
+      ],
+      next: null,
+    });
+  });
+  const more = (id: string) => document.querySelector<HTMLButtonElement>(`[data-message="${id}"] button[aria-label^="举报或屏蔽"]`);
+  const links = () => [...document.querySelectorAll<HTMLAnchorElement>('[role=dialog] a')].map((item) => item.getAttribute('href'));
+
+  it('别人的每一条都能举报：去 Discord 里的那条消息，或发邮件；自己的没有，机器人只能举报', async () => {
+    await show({ postId: '10' });
+    expect(more('102')).toBeNull();
+    await act(async () => more('103')!.click());
+    expect(button('屏蔽此用户')).toBeUndefined();
+    await back();
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    await act(async () => more('101')!.click());
+    const [discord, mail] = links();
+    expect(discord).toBe('https://discord.com/channels/1/2/101');
+    expect(decodeURIComponent(mail!)).toMatch(/^mailto:legal@yukine\.cc\?.*消息链接：https:\/\/discord\.com\/channels\/1\/2\/101/s);
+  });
+
+  it('屏蔽后此人的回复、被引用的话和帖子都不显示，能在「我的反馈」里恢复', async () => {
+    await show();
+    expect(text()).toContain('帖子 10');
+    await click('帖子 20');
+    await act(async () => more('101')!.click());
+    await click('屏蔽此用户');
+    expect(readBlockedUsers()).toEqual({ [THEM]: '小明' });
+    expect(text()).not.toContain('难听的话');
+    expect(text()).toContain('此内容来自已屏蔽的用户');
+    expect(text()).toContain('我说的');
+    await back();
+    expect(text()).not.toContain('帖子 10');
+    expect(text()).toContain('帖子 20');
+    expect(text()).toContain('帖子 30'); // 没查到楼主的照常列出
+    await click('我的反馈');
+    await click('管理');
+    await click('取消屏蔽 小明');
+    expect(readBlockedUsers()).toEqual({});
+    expect(track.mock.calls.filter(([name]) => name === '屏蔽社区用户').map(([, data]) => data.操作)).toEqual(['屏蔽', '取消']);
+  });
+
+  it('打开已屏蔽用户的帖子，标题和首楼都不显示', async () => {
+    blockUser('7', '小红');
+    await show({ postId: '10' });
+    expect([...document.querySelectorAll('h2')].map((item) => item.textContent)).toContain('已屏蔽用户的反馈');
+    expect(document.querySelector('[data-message="101"]')!.textContent).toContain('难听的话'); // 没屏蔽的人照常
+    expect(text()).not.toContain('楼层 100');
+  });
+
+  it('名单存不下时说明没有成功，不显示成已屏蔽', async () => {
+    await show({ postId: '10' });
+    await act(async () => more('101')!.click());
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+    await click('屏蔽此用户');
+    expect(text()).toContain('保存失败');
+    expect(text()).toContain('难听的话');
+  });
 });

@@ -1,11 +1,12 @@
 // 一个帖子：楼层、附件、回复框，以及修改自己内容的那一页。
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowClockwise, ArrowSquareOut, FileText, ImageSquare, PaperPlaneTilt, Robot } from '@phosphor-icons/react';
+import { ArrowClockwise, ArrowSquareOut, DotsThree, FileText, ImageSquare, PaperPlaneTilt, Robot } from '@phosphor-icons/react';
 import { communityErrorCode, communityErrorText, isCredentialError } from '../../utils/community/account';
 import {
   deleteFeedback, editFeedback, feedbackAvatarPath, feedbackMediaPath, fetchFeedbackPost, replyFeedback,
   type FeedbackMessage, type FeedbackPost,
 } from '../../utils/community/forum';
+import { isBlocked, useBlockedUsers } from '../../utils/community/blocked';
 import { SAME_PROBLEM } from '../../utils/community/draft';
 import { compareIds, forgetFeedback, markFeedbackSeen, readFeedbackSeen, useFeedbackSeen } from '../../utils/community/seen';
 import { countCharacters } from '../../utils/community/upload';
@@ -17,6 +18,7 @@ import { CALLOUT_DANGER_CLASS, CARD_CLASS, FIELD_CLASS, INLINE_BUTTON_CLASS } fr
 import { COMMUNITY_BOTTOM_STYLE } from './CommunityIdentity';
 import { CommunityAvatar, CommunityPhoto } from './CommunityImage';
 import DiscordText from './DiscordText';
+import { ReportDialog } from './FeedbackModeration';
 import { FeedbackHeader, ICON_BUTTON_CLASS, SendFailure, Spinner, timeText, useLeaveGuard, useSend, type FeedbackContext, type FeedbackPage } from './feedbackPage';
 import { useUploadImages } from './useUploadImages';
 
@@ -25,9 +27,10 @@ const TEXT_BUTTON_CLASS = 'relative text-xs font-bold text-slate-500 before:abso
 
 const MessageItem: React.FC<{
   ctx: FeedbackContext; post: FeedbackPost; message: FeedbackMessage;
-  onJump: (id: string) => void; onEdit: () => void; onDelete: () => void; deleting: boolean;
-}> = ({ ctx, post, message, onJump, onEdit, onDelete, deleting }) => {
+  onJump: (id: string) => void; onEdit: () => void; onDelete: () => void; onReport: () => void; deleting: boolean;
+}> = ({ ctx, post, message, onJump, onEdit, onDelete, onReport, deleting }) => {
   const { show, viewer } = useImageViewer();
+  const blocked = useBlockedUsers();
   const photos = message.attachments.filter((item) => item.image);
   const files = message.attachments.filter((item) => !item.image);
   // 已经取到的图，点开时能一起翻看
@@ -36,6 +39,8 @@ const MessageItem: React.FC<{
     const ready = photos.filter((item) => loaded.current.has(item.id));
     show(ready.map((item) => ({ sources: [loaded.current.get(item.id)!], name: item.name })), ready.findIndex((item) => item.id === id));
   };
+  // 留一行占位：楼层数对得上，从引用跳过来也有地方落
+  if (isBlocked(blocked, message.userId)) return <p data-message={message.id} className="scroll-mt-3 border-t border-slate-100 py-4 text-xs text-slate-500 first:border-t-0">此内容来自已屏蔽的用户</p>;
   return (
     <article data-message={message.id} className="scroll-mt-3 border-t border-slate-100 py-4 first:border-t-0">
       <div className="flex items-center gap-2.5">
@@ -48,11 +53,12 @@ const MessageItem: React.FC<{
           </div>
           <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">{timeText(message.createdAt)}{message.editedAt ? '，已编辑' : ''}</p>
         </div>
+        {!message.mine && <button type="button" onClick={onReport} aria-label={`举报或屏蔽 ${message.author.name}`} className={`${ICON_BUTTON_CLASS} -mr-2`}><DotsThree size={22} weight="bold" /></button>}
       </div>
       <div className="mt-2.5 space-y-2.5">
         {message.reply && (
           <button type="button" onClick={() => onJump(message.reply!.id)} className="flex w-full min-w-0 gap-1.5 border-l-[3px] border-slate-300 py-0.5 pl-2.5 text-left text-xs leading-5 text-slate-500">
-            <span className="max-w-[40%] shrink-0 truncate font-semibold text-slate-600">{message.reply.name}</span><span className="min-w-0 truncate">{message.reply.excerpt}</span>
+            {isBlocked(blocked, message.reply.userId) ? '此内容来自已屏蔽的用户' : <><span className="max-w-[40%] shrink-0 truncate font-semibold text-slate-600">{message.reply.name}</span><span className="min-w-0 truncate">{message.reply.excerpt}</span></>}
           </button>
         )}
         {message.content && <DiscordText text={message.content} mentions={message.mentions} />}
@@ -133,6 +139,8 @@ export const FeedbackPostPage: React.FC<{ ctx: FeedbackContext; postId: string }
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState('');
   const [actionError, setActionError] = useState('');
+  const [reporting, setReporting] = useState<FeedbackMessage | null>(null);
+  const hidden = isBlocked(useBlockedUsers(), post?.userId ?? '');
   const controller = useRef<AbortController | null>(null);
   /** 有没有读取还在路上；发送、修改、删除成功时按那一刻的情况决定，不用渲染时的旧值。 */
   const reading = useRef(false);
@@ -233,7 +241,7 @@ export const FeedbackPostPage: React.FC<{ ctx: FeedbackContext; postId: string }
       <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" style={post && !notice ? undefined : COMMUNITY_BOTTOM_STYLE}>
         {post && (
           <div className="px-1">
-            <h2 className="select-text break-words text-lg font-bold leading-snug text-slate-800">{post.title}</h2>
+            <h2 className="select-text break-words text-lg font-bold leading-snug text-slate-800">{hidden ? '已屏蔽用户的反馈' : post.title}</h2>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {post.tags.map((tag) => <span key={tag} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">{tag}</span>)}
               {post.locked && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">已锁定</span>}
@@ -247,7 +255,7 @@ export const FeedbackPostPage: React.FC<{ ctx: FeedbackContext; postId: string }
           <section className={CARD_CLASS}>
             {messages.map((message) => (
               <MessageItem key={message.id} ctx={ctx} post={post} message={message} onJump={jump} deleting={deleting === message.id}
-                onEdit={() => ctx.open({ kind: 'edit', postId, message, onSaved: replace })} onDelete={() => void remove(message)} />
+                onEdit={() => ctx.open({ kind: 'edit', postId, message, onSaved: replace })} onDelete={() => void remove(message)} onReport={() => setReporting(message)} />
             ))}
           </section>
         )}
@@ -265,6 +273,7 @@ export const FeedbackPostPage: React.FC<{ ctx: FeedbackContext; postId: string }
           )}
         </ReplyBox>
       )}
+      {post && reporting && <ReportDialog ctx={ctx} post={post} message={reporting} onClose={() => setReporting(null)} />}
     </>
   );
 };

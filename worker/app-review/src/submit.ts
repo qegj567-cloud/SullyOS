@@ -9,14 +9,17 @@ import {
 } from './common';
 
 /**
- * 先只对官方网址和官方安卓包开放：送审凭证交给任意网址有被冒用的风险。iOS 包没有送审入口，不在里面。
+ * 先只对官方网址和官方安卓包开放：送审凭证交给任意网址有被冒用的风险。iOS 包没有送审入口，不在里面，另见 IOS_ORIGIN。
  * 和 infra/amsg-relay/relay.py 的 ALLOWED_ORIGINS 除 iOS 那条外一致，utils/amsgRelay.test.ts 对照两边。
  */
 export const SUBMIT_ORIGINS = ['https://qegj567-cloud.github.io', 'https://sully-os-nu.vercel.app', 'https://friedsully.com', 'https://localhost'];
 
-const allowedOrigin = (request: Request, env: Env): string | null => {
+/** iOS 安装包。Discord 登录和问题反馈共用，所以登录的几个接口放行它，传文件的不放行。 */
+const IOS_ORIGIN = 'capacitor://localhost';
+
+const allowedOrigin = (request: Request, env: Env, login: boolean): string | null => {
     const origin = request.headers.get('origin');
-    return origin && [...SUBMIT_ORIGINS, ...(env.DEV_ORIGINS ?? '').split(',').filter(Boolean)].includes(origin) ? origin : null;
+    return origin && [...SUBMIT_ORIGINS, ...(login ? [IOS_ORIGIN] : []), ...(env.DEV_ORIGINS ?? '').split(',').filter(Boolean)].includes(origin) ? origin : null;
 };
 
 const base64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -295,7 +298,7 @@ export async function handleSubmitRequest(request: Request, url: URL, env: Env, 
         : [null, null];
     if (!method) return null;
 
-    const origin = allowedOrigin(request, env);
+    const origin = allowedOrigin(request, env, !file);
     const headers: Record<string, string> = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'Origin' };
     // 来源不在名单里也要让页面读得到原因；这几个接口不认 Cookie，放行读取不多给什么
     headers['access-control-allow-origin'] = origin ?? '*';

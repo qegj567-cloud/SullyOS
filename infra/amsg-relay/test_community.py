@@ -296,9 +296,9 @@ class CommunityTest(CommunityCase):
     # ---------- 能不能用 ----------
 
     async def test_origin_identity_and_membership(self):
-        for origin in ("capacitor://localhost", "https://evil.test"):
-            status, got, _ = await self.call("overview", origin=origin)
-            self.assertEqual((status, got["error"]), (403, "unofficial_client"))
+        status, got, _ = await self.call("overview", origin="https://evil.test")
+        self.assertEqual((status, got["error"]), (403, "unofficial_client"))
+        self.assertEqual((await self.call("overview", origin="capacitor://localhost"))[0], 200)  # iOS 安装包
         self.assertEqual((await self.call("overview", method="OPTIONS"))[0], 204)
         self.assertEqual((await self.call("overview", token="x" * 43))[1]["error"], "invalid_token")
         self.assertEqual((await self.call("overview", token="aps_" + "x" * 43))[1]["error"], "discord_unavailable")
@@ -382,7 +382,7 @@ class CommunityTest(CommunityCase):
         self.assertEqual(page["posts"][1], {
             "id": busy, "title": "有新回复", "tags": ["已解决"], "replies": 1, "createdAt": C.snowflake_ms(busy),
             "lastActivityAt": C.snowflake_ms(last), "lastMessageId": last, "locked": False, "pinned": False,
-            "url": f"https://discord.com/channels/{GUILD}/{busy}"})
+            "url": f"https://discord.com/channels/{GUILD}/{busy}", "userId": OTHER_USER})
         titles, offset = [], 0
         while offset is not None:
             page = await self.get("posts", offset=offset)
@@ -404,6 +404,20 @@ class CommunityTest(CommunityCase):
         self.fresh()
         self.discord.fault("GET", "threads/active", (500, None))
         self.assertEqual((await self.get("posts"))["posts"], page["posts"])
+
+    async def test_lists_name_the_author(self):
+        """从应用发的帖子在 Discord 上都归 webhook，楼主看首楼署名；查过的不再查，查不到也不连累整页。"""
+        d = self.discord
+        direct, app = d.thread("在社区发的"), d.app_thread("从应用发的", OTHER_USER)
+        d.fault("GET", f"{app}/messages/{app}$", (500, None))
+
+        async def authors(action, **query):
+            return {p["id"]: p["userId"] for p in (await self.get(action, **query))["posts"]}
+        self.assertEqual(await authors("posts"), {direct: OTHER_USER, app: ""})
+        self.assertEqual(await authors("posts"), {direct: OTHER_USER, app: OTHER_USER})
+        self.assertEqual(await authors("similar", title="从应用发的"), {app: OTHER_USER})
+        self.assertEqual(await authors("posts", q="从应用"), {app: OTHER_USER})
+        self.assertEqual(d.count("GET", f"{app}/messages/{app}$"), 2)
 
     async def test_list_fails_when_nothing_is_cached(self):
         self.discord.fault("GET", "threads/active", (500, None))
@@ -468,7 +482,7 @@ class CommunityTest(CommunityCase):
         m = {x["id"]: x for x in got["messages"]}
         self.assertEqual(list(m), [tid, fake, other_hook, mine, quote, direct, card])
         self.assertEqual(m[tid], {
-            "id": tid, "author": {"name": f"账号{ME}", "avatar": f"u/{HOOK}/{HASH}", "bot": False}, "op": True, "mine": True,
+            "id": tid, "userId": ME, "author": {"name": f"账号{ME}", "avatar": f"u/{HOOK}/{HASH}", "bot": False}, "op": True, "mine": True,
             "viaApp": True, "same": False, "content": "第一行\n第二行", "createdAt": C.snowflake_ms(tid), "editedAt": None, "reply": None,
             "attachments": [], "mentions": {ME: "小明"}, "editable": True, "deletable": False})
         # 谁发的只认本 webhook 的最后一行
@@ -480,11 +494,12 @@ class CommunityTest(CommunityCase):
         self.assertEqual(m[mine]["editedAt"], 1798761600000)
         self.assertEqual([m[direct][k] for k in keys], [True, True, False, False, False])
         self.assertTrue(m[quote]["author"]["bot"])
-        self.assertEqual(m[quote]["reply"], {"id": tid, "name": f"账号{ME}", "excerpt": "第一行 第二行"})
+        self.assertEqual(m[quote]["reply"], {"id": tid, "userId": ME, "name": f"账号{ME}", "excerpt": "第一行 第二行"})
         self.assertEqual([(a["type"], a["image"]) for a in m[quote]["attachments"]],
                          [("image/png", True), ("video/mp4", False), ("image/png", False)])
         self.assertNotIn("url", json.dumps(m[quote]))
         self.assertEqual(m[card]["content"], "卡片\n内容")
+        self.assertEqual([got["post"]["userId"], m[fake]["userId"], m[mine]["userId"]], [ME, OTHER_USER, ME])
         # 换个人看：楼主不变，归属变了
         theirs = {x["id"]: x for x in (await self.get("post", user=OTHER_USER, id=tid))["messages"]}
         self.assertEqual([theirs[mine][k] for k in keys], [True, False, True, False, False])
@@ -525,17 +540,17 @@ class CommunityTest(CommunityCase):
 
         # 没看过的固定 0；看过且没有新消息的不返回；本人的、系统消息不算，初审机器人的算
         self.assertEqual(await self.post("check", {"seen": {old: old}}), {
-            "posts": [{"id": new, "title": "新反馈", "count": 0, "lastMessageId": new}]})
+            "posts": [{"id": new, "title": "新反馈", "userId": ME, "replies": {}, "lastMessageId": new}]})
         d.say(old, "补充说明", TRIAGE_BOT, ago=40)
         d.say(old, "我在 Discord 里回", ME, ago=30)
         last = d.say(old, C.sign("我在应用里回", ME), webhook=HOOK, ago=20)
         self.fresh()
         self.assertEqual(await self.post("check", {"seen": {old: old, new: new}}), {
-            "posts": [{"id": old, "title": "旧反馈", "count": 1, "lastMessageId": last}]})
+            "posts": [{"id": old, "title": "旧反馈", "userId": ME, "replies": {TRIAGE_BOT: 1}, "lastMessageId": last}]})
         mine_only = d.say(old, C.sign("再补一句", ME), webhook=HOOK, ago=10)
         self.fresh()
         self.assertEqual(await self.post("check", {"seen": {old: last, new: new}}), {
-            "posts": [{"id": old, "title": "旧反馈", "count": 0, "lastMessageId": mine_only}]})
+            "posts": [{"id": old, "title": "旧反馈", "userId": ME, "replies": {}, "lastMessageId": mine_only}]})
         for bad in (None, [], {"x": "1"}, {"1": 1}):
             self.assertEqual(await self.post("check", {"seen": bad}), "invalid_request")
 
@@ -690,6 +705,22 @@ class CommunityTest(CommunityCase):
         self.assertEqual(await self.submit("create", title="标题", content="内容"), "invalid_request")
         self.assertEqual(self.relay.community.created_today(ME), 0)
 
+    async def test_banned_words(self):
+        for text in ("傻逼开发", "傻 逼", "傻，逼", "傻\u200b逼", "ＫＹＳ", "You FAGGOT!"):
+            with self.assertRaises(C.Refused, msg=text) as e:
+                C.refuse_banned(text)
+            self.assertEqual(e.exception.code, "content_blocked")
+        for text in ("分支那边", "生日你妈妈发来消息", "支援交流", "这个傻bug", "抹煞笔记", "自定义 App 含色情内容", "求助卡片：自杀", "skyscraper", "预约炮台"):
+            C.refuse_banned(text)
+        tid = self.discord.thread("帖子")
+        mine = self.discord.say(tid, C.sign("原文", ME), webhook=HOOK)
+        self.assertEqual(await self.submit("create", title="傻逼", content="内容"), "content_blocked")
+        self.assertEqual(await self.submit("create", title="标题", content="傻逼"), "content_blocked")
+        self.assertEqual(await self.submit("reply", post=tid, content="傻逼"), "content_blocked")
+        self.assertEqual(await self.post("edit", {"post": tid, "message": mine, "content": "傻逼"}), "content_blocked")
+        self.assertEqual(self.discord.count("POST", "webhooks") + self.discord.count("PATCH", "webhooks"), 0)
+        self.assertEqual(self.relay.community.created_today(ME), 0)
+
     async def test_form_validation(self):
         tid = self.discord.thread("帖子")
         reply = {"post": tid, "content": "内容"}
@@ -770,7 +801,7 @@ class CommunityTest(CommunityCase):
         last = d.say(other, "修好了", ago=-5)
         self.fresh()
         row = next(p for p in (await self.post("check", {"seen": {other: got["id"]}}))["posts"] if p["id"] == other)
-        self.assertEqual((row["count"], row["lastMessageId"]), (1, last))
+        self.assertEqual((sum(row["replies"].values()), row["lastMessageId"]), (1, last))
         # 修改后仍然关注；删掉就不再跟踪，可以重新提交
         self.relay.buckets.clear()
         edited = (await self.post("edit", {"post": other, "message": got["id"], "content": "改过"}))["message"]

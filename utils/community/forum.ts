@@ -2,6 +2,7 @@
 // 帖子、楼层、图片都由社区成员发布，经网络来，按不可信输入读；认不出的条目跳过，不连累整页。
 import { CommunityError, canUseCommunityAccount, callRelay, communityErrorCode, fetchRelayBlob, isCredentialError, isRecord, logCommunityFailure, postJson, unreadable, type CommunityRequest } from './account';
 import { packageHas } from '../iosPackage';
+import { isBlocked, readBlockedUsers } from './blocked';
 import type { FeedbackReplies } from './seen';
 
 /** 带图和日志的提交要上传，慢网络上会比普通请求久。 */
@@ -10,7 +11,7 @@ const SEND_TIMEOUT_MS = 170_000;
 const RESULT_POLL_MS = 3_000;
 const RESULT_WAIT_MS = 90_000;
 
-/** 问题反馈能不能用：iOS 安装包不带，自部署的站点不显示入口。 */
+/** 问题反馈能不能用：App Store 构建不带，自部署的站点不显示入口。 */
 export const canUseFeedback = async (): Promise<boolean> => packageHas('communityFeedback') && await canUseCommunityAccount();
 
 export interface FeedbackPost {
@@ -21,10 +22,14 @@ export interface FeedbackPost {
   url: string;
   /** 只在「我的反馈」里有：别人的帖子，自己点过「我也有相同问题」。 */
   followed: boolean;
+  /** 楼主的 Discord 编号，后端没查到时是空串。只用来屏蔽。 */
+  userId: string;
 }
 export interface FeedbackAttachment { id: string; name: string; size: number; width: number; height: number; image: boolean }
 export interface FeedbackMessage {
   id: string;
+  /** 真正的发布者，从应用发的也是本人而不是 webhook。只用来屏蔽。 */
+  userId: string;
   author: { name: string; avatar: string | null; bot: boolean };
   /** 楼主。 */
   op: boolean;
@@ -32,7 +37,7 @@ export interface FeedbackMessage {
   /** 用「我也有相同问题」发的。 */
   same: boolean;
   content: string; createdAt: number; editedAt: number | null;
-  reply: { id: string; name: string; excerpt: string } | null;
+  reply: { id: string; userId: string; name: string; excerpt: string } | null;
   attachments: FeedbackAttachment[];
   mentions: Record<string, string>;
   editable: boolean; deletable: boolean;
@@ -55,13 +60,14 @@ const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(va
 /** 会放进链接里，只收 https。 */
 const link = (value: unknown): string => (/^https:\/\//.test(text(value)) ? text(value) : '');
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{1,20}$/.test(value);
+const userIdOf = (value: unknown): string => (isId(value) ? value : '');
 
 function parsePost(raw: Record<string, unknown>): FeedbackPost[] {
   if (!isId(raw.id)) return [];
   return [{
     id: raw.id, title: text(raw.title) || '无标题', tags: strings(raw.tags), replies: count(raw.replies),
     createdAt: count(raw.createdAt), lastActivityAt: count(raw.lastActivityAt), lastMessageId: isId(raw.lastMessageId) ? raw.lastMessageId : raw.id,
-    locked: raw.locked === true, pinned: raw.pinned === true, excerpt: text(raw.excerpt), url: link(raw.url), followed: raw.followed === true,
+    locked: raw.locked === true, pinned: raw.pinned === true, excerpt: text(raw.excerpt), url: link(raw.url), followed: raw.followed === true, userId: userIdOf(raw.userId),
   }];
 }
 
@@ -70,9 +76,9 @@ function parseMessage(raw: Record<string, unknown>): FeedbackMessage[] {
   if (!isId(id)) return [];
   const by = isRecord(author) ? author : {};
   return [{
-    id, author: { name: text(by.name) || '未知用户', avatar: text(by.avatar) || null, bot: by.bot === true },
+    id, userId: userIdOf(raw.userId), author: { name: text(by.name) || '未知用户', avatar: text(by.avatar) || null, bot: by.bot === true },
     op: raw.op === true, mine: raw.mine === true, same: raw.same === true, content: text(raw.content), createdAt: count(raw.createdAt), editedAt: count(raw.editedAt) || null,
-    reply: isRecord(reply) ? { id: text(reply.id), name: text(reply.name), excerpt: text(reply.excerpt) } : null,
+    reply: isRecord(reply) ? { id: text(reply.id), userId: userIdOf(reply.userId), name: text(reply.name), excerpt: text(reply.excerpt) } : null,
     attachments: records(raw.attachments).filter((item) => isId(item.id)).map((item) => ({
       id: item.id as string, name: text(item.name) || '附件', size: count(item.size), width: count(item.width), height: count(item.height), image: item.image === true,
     })),
@@ -128,11 +134,16 @@ export const feedbackAvatarPath = (key: string): string => `_community/avatar?${
 export const feedbackMediaPath = (post: string, message: string, attachment: string): string => `_community/media?${new URLSearchParams({ post, message, attachment })}`;
 export const fetchFeedbackImage = fetchRelayBlob;
 
-/** 启动时查自己的帖子有没有新回复。用户不在等，失败只记一行。 */
+/** 启动时查自己的帖子有没有新回复。用户不在等，失败只记一行。后端按人给条数，屏蔽了的在这里减去：名单不发出去。 */
 export async function checkFeedbackReplies(credential: string, seen: Record<string, string>): Promise<FeedbackReplies[]> {
   const body = await api(credential, 'check', {}, { ...postJson({ seen }), quiet: true });
-  return records(body.posts).flatMap((raw) => (isId(raw.id) && isId(raw.lastMessageId)
-    ? [{ id: raw.id, title: text(raw.title), count: Math.floor(count(raw.count)), lastMessageId: raw.lastMessageId }] : []));
+  const blocked = readBlockedUsers();
+  return records(body.posts).flatMap((raw) => {
+    if (!isId(raw.id) || !isId(raw.lastMessageId)) return [];
+    const replies = isRecord(raw.replies) && !isBlocked(blocked, userIdOf(raw.userId)) ? Object.entries(raw.replies) : [];
+    const fresh = replies.reduce((sum, [userId, number]) => (isBlocked(blocked, userId) ? sum : sum + Math.floor(count(number))), 0);
+    return [{ id: raw.id, title: text(raw.title), count: fresh, lastMessageId: raw.lastMessageId }];
+  });
 }
 
 // ---- 发送 ----

@@ -202,7 +202,7 @@ The in-app tip report lists the names signed by past tippers and lets you look u
 - **Lookup records:** Lookups are not written to a database or logged. To prevent abuse, the service limits the number of lookups per minute by IP address; the counts are held briefly by Cloudflare at its edge nodes.
 - To have your tip record in this service corrected or deleted, please contact us at the email address at the end of this policy.
 
-### 4.11 Community Feedback (not available in the official iOS app)
+### 4.11 Community Feedback (not available in the App Store version)
 
 Under "使用帮助 → 问题反馈" (Help → Feedback) you can browse the feedback forum of the official Discord community and post feedback or replies. The relevant requests are received by our relay server, which communicates with Discord, regardless of the "大陆连接优化" (Mainland Connection Optimization) switches.
 
@@ -216,6 +216,8 @@ Under "使用帮助 → 问题反馈" (Help → Feedback) you can browse the fee
   - Your nickname and avatar in the official community, and your Discord user ID written at the end of each message, to identify the poster.
 - **Processing by the relay server:** The relay server does not store the content you post and records no access logs. Post content, submission results, and the day's posting count and image traffic are kept only briefly in memory, in order to reduce repeated requests, avoid duplicate posts and limit frequency.
 - **Checking for new replies:** After you have posted feedback or submitted "我也有相同问题" within SullyOS, or viewed your own feedback under "我的反馈" (My Feedback), SullyOS automatically checks at startup whether that feedback has new replies, at intervals of at least 30 minutes, and sends the identifiers of the relevant posts and messages when doing so. Devices on which this feature has not been used do not send such requests. Your read progress is kept on your device and is not exported with backups.
+- **Reporting and blocking:** You can report content posted by others within Discord, or report it to us by email. The list of users you block (their Discord user IDs and nicknames) is kept only on your device, is exported with backups, and is not sent to our servers.
+- **Check before posting:** Before forwarding, the relay server checks whether the title and body contain prohibited words; if they do, the content is not posted. The check is performed in memory and the content is not saved.
 - **Editing and deleting:** Within SullyOS you can edit the text you have posted through SullyOS and delete the replies you have posted through SullyOS; the content on Discord changes accordingly. To have an entire feedback post or its attachments deleted, please contact the administrators of the official community or send a request to the contact email at the end of this Policy.
 
 Do not include passwords, API keys, original chat content or any other information you do not wish to make public in your feedback. Discord's handling of the data is governed by its own privacy policy.

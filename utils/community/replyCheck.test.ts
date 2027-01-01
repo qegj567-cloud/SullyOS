@@ -7,7 +7,7 @@ vi.mock('../amsgRelay', async (orig) => ({ ...(await orig<object>()), getRelayDe
 vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ relayToken: env.token }) } }));
 
 const KEY = 'sullyos_notice_feedback_seen_v1';
-const requests = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ posts: [{ id: '10', title: '标题', count: 1, lastMessageId: '15' }] })));
+const requests = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ posts: [{ id: '10', title: '标题', userId: '7', replies: { 8: 1, 9: 2 }, lastMessageId: '15' }] })));
 const ownerFor = async (credential: string) => { const seen = await import('./seen'); seen.claimFeedbackSeen(credential); return seen.readFeedbackSeen().owner; };
 const run = async (stored: object | null, demo = false) => {
   if (stored) localStorage.setItem(KEY, JSON.stringify({ owner: await ownerFor('T'.repeat(43)), ...stored }));
@@ -21,8 +21,20 @@ const AGREED = 'sullyos_notice_feedback_intro_v1';
 beforeEach(() => { localStorage.clear(); localStorage.setItem(AGREED, '1'); requests.mockClear(); Object.assign(env, { feature: true, source: 'official', token: 'T'.repeat(43) }); vi.stubGlobal('fetch', requests); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+it('已屏蔽用户的回复不算新回复，他们的帖子也不提醒；名单不发出去', async () => {
+  const count = async (blocked: Record<string, string>) => {
+    vi.resetModules();
+    localStorage.setItem('sullyos_notice_feedback_blocked_v1', JSON.stringify(blocked));
+    return (await run({ checkedAt: 0, posts })).map((reply) => reply.count);
+  };
+  expect(await count({ 9: '小明' })).toEqual([1]);
+  expect(await count({ 8: '', 9: '' })).toEqual([]);
+  expect(await count({ 7: '小明' })).toEqual([]);
+  expect(JSON.stringify(requests.mock.calls)).not.toContain('小明');
+});
+
 it('有记录、有身份、隔够了时间：发一次，带上每个帖子看到的编号', async () => {
-  expect(await run({ checkedAt: Date.now() - 31 * 60_000, posts })).toEqual([{ id: '10', title: '标题', count: 1, lastMessageId: '15' }]);
+  expect(await run({ checkedAt: Date.now() - 31 * 60_000, posts })).toEqual([{ id: '10', title: '标题', count: 3, lastMessageId: '15' }]);
   expect(requests).toHaveBeenCalledOnce();
   const [url, init] = requests.mock.calls[0];
   expect(url).toMatch(/\/_community\/check$/);

@@ -14,6 +14,7 @@ import logging
 import re
 import time
 import unicodedata
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -68,6 +69,15 @@ SIGNATURE = re.compile(r"-# 来自糯米机 · <@([0-9]{1,20})>")
 RESERVED_NAMES = re.compile(r"(d)(iscord)|(c)(lyde)", re.I)
 # 看不见的字符：空白、控制和格式字符、附加符号，以及几个归在字母和符号里的空白填充符
 INVISIBLE_CATEGORIES, INVISIBLE_LETTERS = {"Zs", "Zl", "Zp", "Cc", "Cf", "Mn", "Me"}, "\u115f\u1160\u3164\uffa0\u2800"
+
+# 发出前拦下的词。Discord 的自动拦截（AutoMod）不管 webhook 发的消息，应用发的要自己过一遍；iOS 审核指南 1.2 也要求有这一步。
+# 只收针对人的辱骂、歧视和违法交易的说法。反馈里会正常提到「色情」「自杀」这类词，单独出现的不拦；
+# 中文按去掉空格和标点后的连续文字找，加词前想想会不会从两个正常的词中间拼出来（「分支那边」「生日你妈妈」「支援交流」「傻bug」）。
+BANNED_PHRASES = (
+    "操你妈", "草你妈", "肏你", "艹你妈", "你妈死了", "死全家", "全家死光", "杀你全家", "杀了你全家", "狗娘养的", "婊子",
+    "傻逼", "死人妖", "死基佬", "黑鬼", "支那猪", "支那人", "儿童色情", "幼女视频", "强奸视频", "迷奸药", "裸聊", "招嫖", "卖淫",
+    "代开发票", "网络赌博", "赌博网站", "博彩平台", "刷单兼职", "出售冰毒", "出售枪支")
+BANNED_WORDS = re.compile(r"\b(?:nigg(?:er|a)s?|fag(?:got)?s?|kikes?|trann(?:y|ies)|kys|kill yourself|child porn)\b")
 
 
 class Refused(Exception):
@@ -144,6 +154,15 @@ def unavailable(text: str = "无法连接 Discord，请稍后再试") -> Refused
 
 def unconfirmed() -> Refused:
     return Refused("unconfirmed", "未收到 Discord 的确认，操作可能已经完成，请刷新后查看", 502)
+
+
+def refuse_banned(text: str):
+    """有不允许发布的词就拒绝，并写明是哪个：误拦时用户知道该改哪里。"""
+    plain = unicodedata.normalize("NFKC", text).casefold()
+    joined = "".join(c for c in plain if c.isalnum() and c not in INVISIBLE_LETTERS)
+    word = next((p for p in BANNED_PHRASES if p in joined), None) or next(iter(BANNED_WORDS.findall(plain)), None)
+    if word:
+        raise Refused("content_blocked", f"内容包含不允许发布的词语「{word}」，请修改后再发布", 400)
 
 
 def snowflake_ms(snowflake: str) -> int:
@@ -242,7 +261,7 @@ def parse_message(raw: dict, webhook_id: str) -> dict:
     quoted = raw.get("referenced_message")
     if quoted:
         q = parse_message({**quoted, "referenced_message": None}, webhook_id)
-        quoted = {"id": q["id"], "name": q["author"]["name"], "excerpt": squash(q["content"])[:80]}
+        quoted = {"id": q["id"], "userId": q["user"], "name": q["author"]["name"], "excerpt": squash(q["content"])[:80]}
     edited = raw.get("edited_timestamp")
     return {"id": raw["id"], "user": signed[1] if signed else author["id"], "viaApp": bool(signed), "files": files,
             "type": raw.get("type", 0), "content": content, "createdAt": snowflake_ms(raw["id"]),
@@ -279,7 +298,7 @@ class Community:
         self.threads = Cache(10, 200)
         self.pages = Cache(10, 60)             # (帖子, 起点) → (消息列表, 下一页的起点)
         self.files = Cache(60, 500)            # (帖子, 消息) → {附件编号: 地址}，一条消息有几张图时只查一次
-        self.starters = Cache(3600, 1000)      # webhook 开的帖子 → 首楼署名的人，查不到是空串
+        self.starters = Cache(86400, 2000)     # webhook 开的帖子 → 首楼署名的人，查不到是空串。署名不会变，列表每页都要用
         self.searches = Cache(60, 100)
         self.recent = Cache(600, 300)          # 账号 → 刚从应用发的帖子，Discord 的搜索要过一两分钟才有
         self.requests = Cache(900, 1000)       # (账号, requestId) → 提交的进展和结果
@@ -325,12 +344,12 @@ class Community:
         found = sorted((p for p in self.posts.values() if tagged(p)), key=lambda p: (not p["pinned"], -p["lastActivityAt"]))
         if not q:
             more = len(found) > offset + PAGE_POSTS
-            return {"posts": [self.post_view(p, forum) for p in found[offset:offset + PAGE_POSTS]],
+            return {"posts": await self.post_views(found[offset:offset + PAGE_POSTS]),
                     "next": offset + PAGE_POSTS if more else None}
 
         words = q.casefold().split()
         found = [p for p in found if all(w in p["title"].casefold() for w in words)][:PAGE_POSTS]
-        shown = {p["id"]: self.post_view(p, forum) for p in found}
+        shown = {p["id"]: p for p in found}
         try:
             hits = await self.search(content=q)
         except Refused as e:
@@ -344,22 +363,20 @@ class Community:
             if message["viaApp"] and not in_text and any(w in sign("", message["user"]) for w in words):
                 continue
             if thread["id"] not in shown and message["type"] in MESSAGE_TYPES and tagged(thread):
-                shown[thread["id"]] = {**self.post_view(thread, forum), "excerpt": excerpt_around(message["content"], words)}
-        return {"posts": list(shown.values()), "next": None}
+                shown[thread["id"]] = {**thread, "excerpt": excerpt_around(message["content"], words)}
+        return {"posts": await self.post_views(shown.values()), "next": None}
 
     async def similar(self, req: web.Request, who: Viewer) -> dict:
         wanted = bigrams(req.query.get("title", "")[:TITLE_MAX])
         if not wanted:
             return {"posts": []}
-        forum = await self.forum()
         await self.refresh_posts()
         scored = [(similarity(wanted, bigrams(p["title"])), p) for p in self.posts.values()]
         best = sorted((s for s in scored if s[0] >= SIMILAR_MIN), key=lambda s: (-s[0], -s[1]["lastActivityAt"]))
-        return {"posts": [self.post_view(p, forum) for _, p in best[:SIMILAR_MAX]]}
+        return {"posts": await self.post_views(p for _, p in best[:SIMILAR_MAX])}
 
     async def mine(self, req: web.Request, who: Viewer) -> dict:
-        forum = await self.forum()
-        return {"posts": [self.post_view(p, forum) for p in await self.my_posts(who.user_id)]}
+        return {"posts": await self.post_views(await self.my_posts(who.user_id))}
 
     async def read_post(self, req: web.Request, who: Viewer) -> dict:
         thread_id, after = req.query.get("id", ""), req.query.get("after", "")
@@ -368,7 +385,7 @@ class Community:
         thread = await self.thread(thread_id)
         messages, following = await self.page(thread_id, after)
         op = await self.starter(thread)
-        return {"post": self.post_view(thread, await self.forum()), "next": following,
+        return {"post": self.post_view(thread, await self.forum(), op), "next": following,
                 "messages": [self.message_view(m, who, thread, op) for m in messages if m["type"] in MESSAGE_TYPES]}
 
     async def media(self, req: web.Request, who: Viewer) -> web.StreamResponse:
@@ -398,7 +415,7 @@ class Community:
             raise invalid()
         out = []
         for post in await self.my_posts(who.user_id):
-            last, count, after = post["lastMessageId"], 0, seen.get(post["id"])
+            last, replies, after = post["lastMessageId"], Counter(), seen.get(post["id"])
             if after:
                 if int(last) <= int(after):
                     continue
@@ -408,10 +425,12 @@ class Community:
                     if e.code != "not_found":
                         raise
                     continue  # 帖子刚被删掉，搜索结果还没跟上
-                count = sum(m["type"] in MESSAGE_TYPES and m["user"] != who.user_id for m in messages)
+                replies.update(m["user"] for m in messages if m["type"] in MESSAGE_TYPES and m["user"] != who.user_id)
                 # 列表比消息旧半分钟以内，以读到的为准，免得下次把同一条再数一遍
                 last = max([last, *(m["id"] for m in messages)], key=int)
-            out.append({"id": post["id"], "title": post["title"], "count": count, "lastMessageId": last})
+            # 按人分开给：屏蔽名单只在应用那边，由它减去
+            out.append({"id": post["id"], "title": post["title"], "userId": await self.starter(post, True), "replies": replies,
+                        "lastMessageId": last})
         return {"posts": out}
 
     async def submitted(self, req: web.Request, who: Viewer) -> dict:
@@ -429,6 +448,7 @@ class Community:
         def check(payload):
             if not isinstance(payload.get("title"), str) or not 1 <= len(squash(payload["title"])) <= TITLE_MAX:
                 raise invalid(f"标题须为 1 至 {TITLE_MAX} 字")
+            refuse_banned(payload["title"])
             # 上一次发出后没收到结果的，名额已经占着，允许再来确认
             if not self.requests.peek((who.user_id, payload["requestId"])) and self.created_today(who.user_id) >= POSTS_PER_DAY:
                 raise Refused("quota_exceeded", f"每天最多发布 {POSTS_PER_DAY} 个新反馈，请明天再试", 429)
@@ -440,7 +460,7 @@ class Community:
 
             def result(thread):
                 self.follow(who, thread, thread["id"])
-                return thread["id"], {"post": self.post_view(thread, forum)}
+                return thread["id"], {"post": self.post_view(thread, forum, who.user_id)}
 
             async def find(since):
                 for thread in (await self.fetch_active("create recheck")).values():
@@ -553,15 +573,21 @@ class Community:
     def tag_names(post: dict, forum: dict) -> list[str]:
         return [forum["tags"][t] for t in post["tagIds"] if t in forum["tags"]]
 
-    def post_view(self, post: dict, forum: dict) -> dict:
+    def post_view(self, post: dict, forum: dict, op: str) -> dict:
         return {**{k: v for k, v in post.items() if k not in ("tagIds", "owner")}, "tags": self.tag_names(post, forum),
-                "url": self.url(post["id"])}
+                "url": self.url(post["id"]), "userId": op}
+
+    async def post_views(self, posts: Iterable[dict]) -> list[dict]:
+        """一列帖子，带上各自的楼主：应用按它藏起已屏蔽用户的帖子。查不到楼主的照常列出。"""
+        posts, forum = list(posts), await self.forum()
+        ops = await asyncio.gather(*(self.starter(p, True) for p in posts))
+        return [self.post_view(p, forum, op) for p, op in zip(posts, ops)]
 
     @staticmethod
     def message_view(message: dict, who: Viewer, thread: dict, op: str) -> dict:
         mine = message["user"] == who.user_id
         editable = mine and message["viaApp"] and not thread["locked"]
-        return {**{k: v for k, v in message.items() if k not in ("user", "files", "type")}, "op": message["user"] == op,
+        return {**{k: v for k, v in message.items() if k not in ("user", "files", "type")}, "userId": message["user"], "op": message["user"] == op,
                 "mine": mine, "same": message["viaApp"] and message["id"] != thread["id"] and message["user"] in message["mentions"], "editable": editable, "deletable": editable and message["id"] != thread["id"]}
 
     def identity(self, who: Viewer) -> tuple[str, str | None]:
@@ -744,9 +770,9 @@ class Community:
 
     async def starter(self, thread: dict, optional: bool = False) -> str:
         """楼主。从应用发的帖子都归在 webhook 名下，要看首楼的署名。
-        optional 用在已经写成功之后：查不到只少一个楼主标记，不能把成功报成失败。"""
+        optional 用在列表里和已经写成功之后：查不到只少一个楼主标记，不能连累整页，也不能把成功报成失败。"""
         if thread["owner"] != self.webhook_id:
-            return thread["owner"]
+            return thread["owner"] or ""
 
         async def load():
             try:
@@ -860,6 +886,7 @@ class Community:
         content = content.strip()
         if len(content) > CONTENT_MAX:
             raise Refused("too_large", f"内容不能超过 {CONTENT_MAX} 字", 413)
+        refuse_banned(content)
         return content
 
     async def writable(self, thread_id) -> dict:

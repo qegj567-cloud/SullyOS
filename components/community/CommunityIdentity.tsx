@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActiveMsgStore } from '../../utils/activeMsgStore';
 import { isRelayTokenWellFormed } from '../../utils/amsgRelay';
 import { checkDiscordLogin, clearPendingDiscordLogin, readPendingDiscordLogin, startDiscordLogin, type PendingDiscordLogin } from '../../utils/community/account';
+import { packageHas } from '../../utils/iosPackage';
 import { ApiSecretInput } from '../settings/ApiInput';
 import { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import { CALLOUT_DANGER_CLASS, CARD_CLASS, CARD_TITLE_CLASS, FIELD_CLASS, FIELD_HELP_CLASS } from '../os/fieldStyles';
@@ -81,7 +82,7 @@ const DiscordLogin: React.FC<{ onReady: () => void; onLogin?: (step: LoginStep) 
         <button type="button" onClick={() => void start()} disabled={starting} className={`${MODAL_PRIMARY_BUTTON_CLASS} mt-3`}>{starting ? '正在准备…' : '使用 Discord 登录'}</button>
       )}
       {error && <p role="alert" className="mt-3 text-xs font-bold text-red-600">{error}</p>}
-      <p className={FIELD_HELP_CLASS}>登录用于送审和管理自己的 App，以及浏览和发布社区反馈。连续 30 天未使用时需重新登录。登录页无法打开时，请使用中转令牌。</p>
+      <p className={FIELD_HELP_CLASS}>{packageHas('customAppMaker') ? '登录用于送审和管理自己的 App，以及浏览和发布社区反馈。' : '登录用于浏览和发布社区反馈。'}连续 30 天未使用时需重新登录。登录页无法打开时，请使用中转令牌。</p>
     </section>
   );
 };

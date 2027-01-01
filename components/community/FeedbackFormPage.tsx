@@ -13,7 +13,7 @@ import SegmentedControl from '../os/SegmentedControl';
 import Switch from '../os/Switch';
 import { CALLOUT_WARNING_CLASS, CARD_CLASS, FIELD_CLASS, FIELD_LABEL_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS, SECTION_HEADING_CLASS } from '../os/fieldStyles';
 import DiscordText from './DiscordText';
-import { FeedbackRows } from './FeedbackList';
+import { FeedbackRows, useVisiblePosts } from './FeedbackList';
 import { FeedbackFooter, FeedbackHeader, SendFailure, useLeaveGuard, useSend, type FeedbackContext } from './feedbackPage';
 import { useEnvironmentInfo } from './useEnvironmentInfo';
 import { useUploadImages } from './useUploadImages';
@@ -33,7 +33,8 @@ const FormPage: React.FC<{ ctx: FeedbackContext; onPublished: (post: FeedbackPos
   const [initial] = useState<FeedbackDraft>(() => ({ title: '', steps: '', expected: '', actual: '', reproduce: '', extra: '' }));
   const [draft, setDraft] = useState(initial);
   const [checked, setChecked] = useState(false);
-  const [similar, setSimilar] = useState<FeedbackPost[]>([]);
+  const [found, setSimilar] = useState<FeedbackPost[]>([]);
+  const similar = useVisiblePosts(found);
   const [logText, setLogText] = useState<{ text: string; kept: number; total: number } | null>(null);
   const [logError, setLogError] = useState(false);
   const systemLogs = useOSStatus((status) => status.systemLogs);

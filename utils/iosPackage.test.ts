@@ -21,17 +21,19 @@ describe('iosPackage', () => {
     expect(packageHas('customApps')).toBe(true);
   });
 
-  it('TestFlight 构建带自定义 App，只认过审的', async () => {
+  it('TestFlight 构建带问题反馈和自定义 App，后者只认过审的', async () => {
     const pkg = await buildWith({ VITE_NATIVE_TARGET: 'ios' });
     expect([pkg.IS_IOS_PACKAGE, pkg.IS_PACKAGED_APP]).toEqual([true, true]);
     expect(pkg.packageHas('customApps')).toBe(true);
+    expect(pkg.packageHas('communityFeedback')).toBe(true);
     expect(pkg.packageHas('unreviewedCustomApps')).toBe(false);
     expect(pkg.packageHas('tipping')).toBe(false);
   });
 
-  it('App Store 构建整套不带自定义 App；这个变量对网页版不起作用', async () => {
+  it('App Store 构建不带问题反馈和整套自定义 App；这个变量对网页版不起作用', async () => {
     const store = await buildWith({ VITE_NATIVE_TARGET: 'ios', VITE_IOS_STORE: '1' });
     expect(store.packageHas('customApps')).toBe(false);
+    expect(store.packageHas('communityFeedback')).toBe(false);
     expect(store.packageHas('tipping')).toBe(false);
     const web = await buildWith({ VITE_NATIVE_TARGET: '' });
     expect(web.packageHas('customApps')).toBe(true);

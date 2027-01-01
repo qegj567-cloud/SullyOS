@@ -330,7 +330,7 @@ describe('来源限制', () => {
     const upload = `/uploads/${'a'.repeat(32)}/package`;
     const routes: Array<[string, string]> = [['GET', '/submit/config'], ['POST', '/login/start'], ['POST', '/login/result'], ['PUT', upload]];
 
-    it.each(['https://evil.example', 'https://friedsully.com.evil.example', 'http://friedsully.com', 'capacitor://localhost', 'null', undefined])('来源 %s 一律 403', async origin => {
+    it.each(['https://evil.example', 'https://friedsully.com.evil.example', 'http://friedsully.com', 'null', undefined])('来源 %s 一律 403', async origin => {
         const f = submitFixture();
         const id = await f.ticket();
         for (const [method, path] of [...routes, ['PUT', `/uploads/${id}/package`]]) {
@@ -338,6 +338,18 @@ describe('来源限制', () => {
             expect(res.status).toBe(403);
             expect(value.error).toBe('unofficial_client');
         }
+        expect(f.objects.size).toBe(0);
+    });
+
+    it('iOS 安装包能登录（问题反馈要用），不能上传送审的文件', async () => {
+        const f = submitFixture();
+        const headers = { origin: 'capacitor://localhost' };
+        const { res } = await f.app('GET', '/submit/config', undefined, headers);
+        expect([res.status, res.headers.get('access-control-allow-origin')]).toEqual([200, 'capacitor://localhost']);
+        expect((await f.app('POST', '/login/start', undefined, headers)).res.status).toBe(200);
+        expect((await f.app('POST', '/login/result', { loginId: 'x' }, headers)).value.error).not.toBe('unofficial_client');
+        const put = await f.app('PUT', `/uploads/${await f.ticket()}/package`, await zipOf(), headers);
+        expect([put.res.status, put.value.error]).toEqual([403, 'unofficial_client']);
         expect(f.objects.size).toBe(0);
     });
 
