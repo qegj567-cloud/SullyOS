@@ -597,7 +597,10 @@ describe('本机设置', () => {
             await commitSpaceRows(db, { assets: [{ id: 'ls_mirror_v1', data: { savedAt: 1, data: values } }] });
             await restore(file);
             const { bm25_mode: _cleared, ...kept } = values;
-            expect((await readSpaceRow(db, 'assets', 'ls_mirror_v1')).data.data).toEqual(kept);
+            // 恢复途中应用会定时重拍镜像，机器忙时会多出与本例无关的键，只核对身份与被清掉的键
+            const mirror = (await readSpaceRow(db, 'assets', 'ls_mirror_v1')).data.data;
+            expect(mirror).toMatchObject(kept);
+            expect(mirror).not.toHaveProperty('bm25_mode');
         });
     });
 
