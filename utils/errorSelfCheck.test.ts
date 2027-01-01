@@ -176,3 +176,19 @@ it('输出上限太大被接口拒绝时说清要调小；参数名不支持、�
     expect(httpStatusAction(400, "This model's maximum context length is 8192 tokens, max_tokens is 4000")).toContain('上下文');
     expect(httpStatusAction(400, 'invalid request')).not.toContain('调小');
 });
+
+it('服务商嫌输出上限太大：协同的请求指向「单次最大输出」，原生接口不建议清空', () => {
+    const body = 'max_tokens: 64000 > 32000, which is the maximum allowed number of output tokens';
+    const routes = (baseUrl: string) => ({
+        apiConfig: { baseUrl, apiKey: 'k', model: 'm' }, apiPresets: [], characters: [],
+        memoryPalaceConfig: { lightLLM: { baseUrl: '', model: '' }, embedding: { baseUrl: '', model: '' }, rerank: { baseUrl: '', model: '' } },
+    }) as any;
+    const action = (baseUrl: string, meta: object) => requestErrorAdvice(routes(baseUrl), `${baseUrl}/chat/completions`, '', 400, body, 'm', { purpose: '协同角色发言', ...meta })!.action;
+    const openai = action('https://relay.example/v1', { outputLimitOwner: 'collaboration' });
+    expect(openai).toContain('「单次最大输出」改为 8000');
+    expect(openai).toContain('清空此项');
+    const native = action('https://relay.example/v1/messages', { outputLimitOwner: 'collaboration' });
+    expect(native).toContain('「单次最大输出」改为 8000');
+    expect(native).not.toContain('清空');
+    expect(action('https://relay.example/v1', {})).toContain('调小「最大生成 Token」');
+});

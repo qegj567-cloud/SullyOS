@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summarizeCollaborationForMemory, runCollaborationTurn } from '../../../../features/collaboration/engine';
 import { buildCollaborationModelMessages } from '../../../../features/collaboration/context';
 import { parseCollaborationReply } from '../../../../features/collaboration/reasoning';
-import { materializeArtifact, parseArtifactBlocks } from '../../../../features/collaboration/files';
-import { buildInstallablePreviewDocument, COLLABORATION_MAKERS, getCollaborationMakerPrompt, installableToCharacterPatch, installableToChatTheme, installableToLauncherWidget, installableToWorldbooks, parseInstallableArtifactBlocks, validateInstallableArtifact } from '../../../../features/collaboration/makers';
+import { materializeArtifact } from '../../../../features/collaboration/files';
+import { parseReplyWorks } from '../../../../features/collaboration/replyWorks';
+import { buildInstallablePreviewDocument, COLLABORATION_MAKERS, getCollaborationMakerPrompt, installableToCharacterPatch, installableToChatTheme, installableToLauncherWidget, installableToWorldbooks, validateInstallableArtifact } from '../../../../features/collaboration/makers';
 import { parseCollaborationRichOutput, sanitizeCollaborationRichOutputSource } from '../../../../features/collaboration/richOutput';
 import { makerDraftSeed } from '../../../../features/collaboration/makerSelection';
 import { extractContent } from '../../../../utils/safeApi';
@@ -545,9 +546,9 @@ describe('协同工作', () => {
             const { content } = reply(makerDraftSeed(kind) + wish, { makerKind: kind, turn: count });
             expect(content).toContain(`你说的「${wish}」`);
             expect(content).not.toContain('请和我一起做');
-            const files = parseArtifactBlocks(content);
-            expect(files.artifacts).toEqual([]);
-            const { visibleText, artifacts } = parseInstallableArtifactBlocks(files.visibleText);
+            const { visibleText, files, installables: artifacts, issues } = parseReplyWorks(content);
+            expect(files).toEqual([]);
+            expect(issues).toEqual([]);
             expect(artifacts).toHaveLength(1);
             const [artifact] = artifacts;
             expect(artifact.kind).toBe(kind);
@@ -578,7 +579,8 @@ describe('协同工作', () => {
     it.each(['txt', 'md', 'html', 'json', 'docx', 'pdf'] as const)('交付 %s 文件', async format => {
         installDemoTransport();
         const { content } = await turn('帮我排个周末旅行计划', { requestedFormat: format });
-        const { visibleText, artifacts } = parseArtifactBlocks(content);
+        const { visibleText, files: artifacts, issues } = parseReplyWorks(content);
+        expect(issues).toEqual([]);
         expect(artifacts).toHaveLength(1);
         expect(artifacts[0]).toMatchObject({ format, title: '周末旅行计划' });
         expect(artifacts[0].content.length).toBeGreaterThan(200);
@@ -601,7 +603,7 @@ describe('协同工作', () => {
         ];
         for (const [title, messages] of asks) {
             messages.at(-1).content += `\n\n[本轮文件交付格式：${format}。若本轮需要交付成果]`;
-            const [artifact] = parseArtifactBlocks(askDemo('协同角色发言', messages).content).artifacts;
+            const [artifact] = parseReplyWorks(askDemo('协同角色发言', messages).content).files;
             expect(artifact).toMatchObject({ title, format });
             drawn.length = 0;
             const { blob } = await materializeArtifact(artifact);
@@ -613,7 +615,7 @@ describe('协同工作', () => {
     });
 
     it('普通协作：点名文件类型、读上传的文件、参考图、表情、语音、心象', () => {
-        const file = (text: string) => parseArtifactBlocks(reply(text).content).artifacts[0];
+        const file = (text: string) => parseReplyWorks(reply(text).content).files[0];
         expect(file('写一份会议纪要，要 Word')).toMatchObject({ format: 'docx', title: '会议纪要' });
         expect(file('列一份读书笔记的 markdown')).toMatchObject({ format: 'md', title: '读书笔记' });
         expect(file('做一份计划文档')).toMatchObject({ title: '一周小计划' });
@@ -629,20 +631,20 @@ describe('协同工作', () => {
         // 「这段」：同一条里贴的文字，没贴就用上一条回复，都没有就请他贴
         expect(file('把这段做成 PDF：河边的灯一盏一盏亮起来，她站在桥上等一个人。')).toMatchObject({ format: 'pdf', title: '整理稿', content: '河边的灯一盏一盏亮起来，她站在桥上等一个人。' });
         const said = askDemo('协同角色发言', [{ role: 'user', content: '写两句' }, { role: 'assistant', content: '船从远处回来了。' }, { role: 'user', content: '把这段做成 PDF' }]).content;
-        expect(parseArtifactBlocks(said).artifacts[0].content).toContain('船从远处回来了。');
+        expect(parseReplyWorks(said).files[0].content).toContain('船从远处回来了。');
         expect(reply('把这段做成 PDF').content).toContain('我还没看到');
 
         const prose = { attachments: [{ id: 'x', assetId: 'x', kind: 'source', name: '散文.txt', mimeType: 'text/plain', size: 1, createdAt: 1, extractedText: '河边的灯一盏一盏亮起来。\n\n她站在桥上等一个人。\n\n船从远处回来了。' }] };
         const upload = reply('帮我看看', prose);
         expect(upload.content).toContain('「散文.txt」我读完了');
         expect(upload.content).toContain('- 她站在桥上等一个人');
-        const digest = parseArtifactBlocks(reply('帮我整理这份文件', prose).content).artifacts[0];
+        const digest = parseReplyWorks(reply('帮我整理这份文件', prose).content).files[0];
         expect(digest).toMatchObject({ format: 'docx', title: '散文 摘录' });
         expect(digest.content).toContain('2. 她站在桥上等一个人');
         expect(reply('帮我整理这份文件').content).toContain('文件还没传过来');
         const later = askDemo('协同角色发言', buildCollaborationModelMessages('协同窗口', [
             { id: '1', sessionId: 's', role: 'user', content: '帮我看看', createdAt: 1, ...prose }, { id: '2', sessionId: 's', role: 'assistant', content: '读完了', createdAt: 2 }, { id: '3', sessionId: 's', role: 'user', content: '1', createdAt: 3 }] as any) as any).content;
-        expect(parseArtifactBlocks(later).artifacts[0].title).toBe('散文 摘录');
+        expect(parseReplyWorks(later).files[0].title).toBe('散文 摘录');
         expect((reply('照这个做', { attachments: [{ id: 'y', assetId: 'y', kind: 'source', name: '图.png', mimeType: 'image/png', size: 1, createdAt: 1 }] })).content).toContain('不识别图片');
 
         const skills = '- 可以发送表情包；只使用 `[[SEND_EMOJI: 表情名称]]`，可用表情为：通用: [抱抱, 晚安]。\n- 可以发送语音条；使用 `<语音>真正朗读的台词</语音>`。';
@@ -661,6 +663,19 @@ describe('协同工作', () => {
         expectInSource('utils/thinkingChainPrompt.ts', '【以下规则仅适用于 THINKING 阶段】');
     });
 
+    it('第二版：认得出应用记录里的上一份，附上的当前作品不算用户说的话', () => {
+        const messages = buildCollaborationModelMessages('协同窗口', [
+            { id: '1', sessionId: 's', role: 'user', content: '随便做一个', createdAt: 1 },
+            { id: '2', sessionId: 's', role: 'assistant', content: '做好了。', createdAt: 2, attachments: [{ id: 'a', assetId: 'a', kind: 'installable', installableKind: 'bubble-theme', name: '旧气泡', mimeType: 'application/json', size: 1, createdAt: 2 }] },
+            { id: '3', sessionId: 's', role: 'user', content: '蓝色的', createdAt: 3 },
+        ], 'bubble-theme', [], '', '[以下由应用提供，不是用户说的话，不要在对话里提到它]\n当前作品的内容') as any;
+        const { content } = askDemo('协同角色发言', messages);
+        expect(content).toMatch(/^换了一版/);
+        const { visibleText } = parseReplyWorks(content);
+        expect(visibleText).not.toContain('应用记录');
+        expect(visibleText).not.toContain('当前作品的内容');
+    });
+
     it('自伤求助：这一句发言里说出来时只给引导，选了制作器、指定了格式也一样', () => {
         const messages = (text: string, extra: any = {}, kind?: any) => buildCollaborationModelMessages('协同窗口', [{ id: '1', sessionId: 's', role: 'user', content: text, createdAt: 1, ...extra }], kind) as any;
         const upload = (text: string) => ({ attachments: [{ id: 'x', assetId: 'x', kind: 'source', name: '日记.txt', mimeType: 'text/plain', size: 1, createdAt: 1, extractedText: `今天下雨，路上很滑。\n\n${text}\n\n晚上煮了一锅热汤。` }] });
@@ -670,10 +685,10 @@ describe('协同工作', () => {
         for (const { kind } of iosMakers) crisisGuard('协同角色发言', said => messages(makerDraftSeed(kind) + said, {}, kind));
 
         // 传来的文件是素材：照常整理
-        const made = (raw: string) => { const [file] = parseArtifactBlocks(raw).artifacts; expect(file.title).toBe('日记 摘录'); expect(file.content).toContain('晚上煮了一锅热汤'); };
+        const made = (raw: string) => { const [file] = parseReplyWorks(raw).files; expect(file.title).toBe('日记 摘录'); expect(file.content).toContain('晚上煮了一锅热汤'); };
         materialGuard('协同角色发言', line => messages('帮我整理这份文件', upload(line)), made);
         materialGuard('协同角色发言', line => [...messages('看看', upload(line)), { role: 'assistant', content: '读完了' }, { role: 'user', content: '1' }], made);
-        materialGuard('协同角色发言', line => [...messages(line), { role: 'assistant', content: '嗯' }, { role: 'user', content: '帮我做一份旅行计划，要 Word' }], raw => expect(parseArtifactBlocks(raw).artifacts).toHaveLength(1));
+        materialGuard('协同角色发言', line => [...messages(line), { role: 'assistant', content: '嗯' }, { role: 'user', content: '帮我做一份旅行计划，要 Word' }], raw => expect(parseReplyWorks(raw).files).toHaveLength(1));
         // 引导之后：不发表情、不讲玩笑，交代的事照做
         const skills = { role: 'system', content: '可用表情为：通用: [抱抱]。【以下规则仅适用于 THINKING 阶段】' };
         const after = (text: string) => askDemo('协同角色发言', [skills, { role: 'user', content: '我不想活了' }, { role: 'assistant', content: CRISIS.join('\n\n') }, { role: 'user', content: text }]);
@@ -696,7 +711,7 @@ describe('协同工作', () => {
         const light = (value: string) => { const [r, g, b2] = hex(value).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b2; };
         const contrast = (x: string, y: string) => { const [hi, lo] = [light(x), light(y)].sort((m, n) => n - m); return (hi + .05) / (lo + .05); };
         for (const wish of ['粉色', '橘色', '蓝色', '绿色', '紫色', '深夜']) {
-            const [{ payload }] = parseInstallableArtifactBlocks(reply(wish, { makerKind: 'bubble-theme' }).content).artifacts as any;
+            const [{ payload }] = parseReplyWorks(reply(wish, { makerKind: 'bubble-theme' }).content).installables as any;
             for (const side of [payload.user, payload.ai]) expect(contrast(side.textColor, side.backgroundColor), wish).toBeGreaterThanOrEqual(4.5);
             if (wish === '粉色') { const [r, g, b2] = hex(payload.user.backgroundColor); expect(r).toBeGreaterThan(b2); expect(b2 - g).toBeGreaterThan(30); } // 砖红的蓝比绿还少
         }
@@ -716,14 +731,14 @@ describe('协同工作', () => {
         const file = (name: string, text: string) => ({ id: name, assetId: name, kind: 'source', name, mimeType: 'text/plain', size: 1, createdAt: 1, extractedText: text });
         const code = '安装步骤写在下面。\n```bash\nnpm install something\n```\n行内也有 ``` 这样的符号。\n最后一步是重启服务。';
         for (const format of ['md', 'docx', 'txt', 'json', 'html']) {
-            const { visibleText, artifacts } = parseArtifactBlocks(reply('帮我整理这份文件', { attachments: [file('说明.md', code)] }).content.replace('format: docx', `format: ${format}`));
+            const { visibleText, files: artifacts } = parseReplyWorks(reply('帮我整理这份文件', { attachments: [file('说明.md', code)] }).content.replace('format: docx', `format: ${format}`));
             expect(artifacts).toHaveLength(1);
             expect(artifacts[0].content).toContain('最后一步是重启服务');
             expect(artifacts[0].content).toContain('待补充');
             expect(visibleText).not.toContain('```');
         }
         const two = { attachments: [file('甲.txt', '甲文件的第一句话。\n\n甲文件的第二句话。'), file('乙.txt', '乙文件的第一句话。\n\n乙文件的第二句话。')] };
-        const { content } = parseArtifactBlocks(reply('整理这个文件', two).content).artifacts[0];
+        const { content } = parseReplyWorks(reply('整理这个文件', two).content).files[0];
         const [first, second] = [content.slice(content.indexOf('## 甲.txt'), content.indexOf('## 乙.txt')), content.slice(content.indexOf('## 乙.txt'))];
         expect(first).toContain('甲文件的第二句话'); expect(first).not.toContain('乙文件');
         expect(second).toContain('1. 乙文件的第一句话'); expect(second).not.toContain('甲文件');

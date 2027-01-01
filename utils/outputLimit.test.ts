@@ -10,6 +10,8 @@ import {
     outputLimitMessage,
     isFixedOutputLimitText,
     outputLimitMessageFixed,
+    collaborationOutputLimit,
+    nativeLongOutputTokens,
     ownOutputLimit,
     taskMaxTokens,
     outputLimitPushMessage,
@@ -214,6 +216,48 @@ describe('写死的输出上限', () => {
         }
         expect(offenders).toEqual([]);
         expect([...unused], '登记了却已经用不着的，从名单里去掉').toEqual([]);
+    });
+});
+
+describe('nativeLongOutputTokens', () => {
+    it('4.5 及以后的 Claude 流式给 64000、非流式给 16000', () => {
+        for (const model of ['claude-opus-4-5-20251101', 'claude-haiku-4-5', 'claude-sonnet-4.6', 'anthropic/claude-opus-5', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2']) {
+            expect(nativeLongOutputTokens(model, true), model).toBe(64000);
+            expect(nativeLongOutputTokens(model, false), model).toBe(16000);
+        }
+    });
+    it('更早的、认不出的模型保持 8000，不超过它们的上限', () => {
+        for (const model of ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-opus-4-1', 'claude-sonnet-4-20250514', 'deepseek-chat', '']) {
+            expect(nativeLongOutputTokens(model, true), model).toBe(8000);
+        }
+    });
+});
+
+describe('上限归协同设置管时的提示', () => {
+    it('没写出正文、测试连接、提示条、自检都指向「单次最大输出」', () => {
+        const error = createOutputLimitError({ owner: 'collaboration' });
+        expect(error.limitOwner).toBe('collaboration');
+        const texts = [error.message, outputLimitTestMessage('collaboration'), shortenOutputLimitText(`生成失败：${error.message}`), textErrorAdvice(error.message)!.action];
+        for (const text of texts) { expect(text).toContain('「单次最大输出」'); expect(text).not.toContain('最大生成 Token'); }
+        expect(shortenOutputLimitText(`生成失败：${error.message}`)).not.toContain('请向我们反馈');
+    });
+    it('没写归属的照旧指向「最大生成 Token」', () => {
+        expect(createOutputLimitError()).not.toHaveProperty('limitOwner');
+        for (const text of [outputLimitMessage(), outputLimitTestMessage(), outputLimitShortMessage()]) { expect(text).toContain('最大生成 Token'); expect(text).not.toContain('单次最大输出'); }
+    });
+});
+
+describe('collaborationOutputLimit', () => {
+    const openai = { native: false, model: 'model', stream: true }, native = { native: true, model: 'claude-opus-5-6', stream: true };
+    it('填了就发填的，最少 8000；不是正整数当作没填', () => {
+        expect(collaborationOutputLimit(2000, openai)).toEqual({ max_tokens: 8000 });
+        expect(collaborationOutputLimit(32000, openai)).toEqual({ max_tokens: 32000 });
+        expect(collaborationOutputLimit(2000, native)).toEqual({ max_tokens: 8000 });
+        for (const bad of [0, -1, 1.5, NaN, undefined]) expect(collaborationOutputLimit(bad, openai)).toEqual({});
+    });
+    it('没填时原生接口按型号给，其他接口不带', () => {
+        expect(collaborationOutputLimit(undefined, native)).toEqual({ max_tokens: 64000 });
+        expect(collaborationOutputLimit(undefined, openai)).toEqual({});
     });
 });
 

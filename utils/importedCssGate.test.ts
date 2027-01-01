@@ -7,7 +7,8 @@ import { Simulate } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
 import { OSPreviewProvider } from '../context/OSContext';
-import { installableCss, parseInstallableArtifactBlocks, validateInstallableArtifact } from '../features/collaboration/makers';
+import { installableCss, validateInstallableArtifact } from '../features/collaboration/makers';
+import { parseReplyWorks } from '../features/collaboration/replyWorks';
 import { trackEvent } from './analytics';
 import { beautyRequest, downloadBeauty } from './beautyShareClient';
 import { cssImportPreset, readLegacyWhiteboxShare } from './beautyCssAttribution';
@@ -302,7 +303,7 @@ describe('分享前的检查', () => {
 });
 
 describe('协同工作的作品', () => {
-    const artifact = (kind: string, payload: object) => parseInstallableArtifactBlocks(`\`\`\`sully-artifact\nkind: ${kind}\ntitle: 示例\n---\n${JSON.stringify(payload)}\n\`\`\``).artifacts[0];
+    const artifact = (kind: string, payload: object) => parseReplyWorks(`\`\`\`sully-artifact\nkind: ${kind}\ntitle: 示例\n---\n${JSON.stringify(payload)}\n\`\`\``).installables[0];
     const bubble = (customCss: string) => artifact('bubble-theme', { name: '示例', user: {}, ai: {}, customCss });
 
     it('制作说明里的示例能装上，用绕过写法的装不上，@import 在安装时询问', async () => {

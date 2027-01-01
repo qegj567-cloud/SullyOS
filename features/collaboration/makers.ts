@@ -127,7 +127,7 @@ ${INSTALLED_APPS.filter(app => LAUNCHER_WIDGET_ALLOWED_APPS.includes(app.id)).ma
 
 // App 的作品块和其他种类不同：横线后先是 manifest 的 JSON，再隔一行这个分隔线写源码原文。
 // 整份源码塞进 JSON 字符串要大量转义，模型容易写坏。
-const CUSTOM_APP_SOURCE_DIVIDER = '--- app.js ---';
+export const CUSTOM_APP_SOURCE_DIVIDER = '--- app.js ---';
 const CUSTOM_APP_SOURCE_LINE = /^--- app\.js ---[ \t\r]*$/m;
 
 const CUSTOM_APP_DELIVERY = `### 当前制作任务（最高优先级）
@@ -258,45 +258,15 @@ export const getCollaborationMakerPrompt = (kind?: CollaborationMakerKind): stri
   kind ? COLLABORATION_MAKER_MAP[kind].prompt : ''
 );
 
-// shortcut: 源码里出现三个反引号会被当成块结束，提示词已让模型避开；真有 App 非用不可（比如要生成 Markdown 代码块）时，给 custom-app 换成带长度标记的围栏
-const INSTALLABLE_BLOCK = /```sully-artifact\s*\n([\s\S]*?)```/gi;
-
-/** custom-app 横线后的部分 → { manifest, code }；没有源码分隔线时返回 null，manifest 不是 JSON 时抛出。 */
-const parseCustomAppPayload = (text: string): Record<string, unknown> | null => {
+/** 作品块横线后的文字 → 作品内容。不是 JSON 时抛出原始错误；App 缺源码分隔线时返回 null。 */
+export const parseInstallablePayload = (kind: CollaborationMakerKind, text: string): unknown => {
+  if (kind !== 'custom-app') return JSON.parse(text);
   const divider = CUSTOM_APP_SOURCE_LINE.exec(text);
   if (!divider) return null;
   return {
     manifest: JSON.parse(text.slice(0, divider.index)),
     code: text.slice(divider.index + divider[0].length).trim(),
   };
-};
-
-export const parseInstallableArtifactBlocks = (response: string): {
-  visibleText: string;
-  artifacts: CollaborationInstallableArtifact[];
-} => {
-  const artifacts: CollaborationInstallableArtifact[] = [];
-  const visibleText = response.replace(INSTALLABLE_BLOCK, (raw, blockText: string) => {
-    const divider = blockText.indexOf('\n---');
-    if (divider < 0) return raw;
-    const header = blockText.slice(0, divider).trim();
-    const payloadText = blockText.slice(divider + 4).trim();
-    const values = Object.fromEntries(header.split('\n').map(line => {
-      const colon = line.indexOf(':');
-      return colon < 0 ? ['', ''] : [line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim()];
-    }).filter(([key]) => key));
-    const kind = values.kind as CollaborationMakerKind;
-    if (!COLLABORATION_MAKER_MAP[kind]) return raw;
-    try {
-      const payload = kind === 'custom-app' ? parseCustomAppPayload(payloadText) : JSON.parse(payloadText);
-      if (!payload || Array.isArray(payload) || typeof payload !== 'object') return raw;
-      artifacts.push({ kind, title: values.title || COLLABORATION_MAKER_MAP[kind].label, payload });
-      return '';
-    } catch {
-      return raw;
-    }
-  }).trim();
-  return { visibleText, artifacts };
 };
 
 export const materializeInstallableArtifact = (artifact: CollaborationInstallableArtifact): {
@@ -315,10 +285,6 @@ export const materializeInstallableArtifact = (artifact: CollaborationInstallabl
       mimeType: blob.type,
       size: blob.size,
       createdAt: Date.now(),
-      // App 改版要在上一版的基础上改：把它按作品块的写法放进附件正文，下一轮随附件进上下文
-      ...(artifact.kind === 'custom-app' ? {
-        extractedText: `${JSON.stringify(artifact.payload.manifest, null, 2)}\n${CUSTOM_APP_SOURCE_DIVIDER}\n${String(artifact.payload.code ?? '')}`,
-      } : {}),
     },
   };
 };
@@ -393,6 +359,8 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
       if (value.position !== undefined && (typeof value.position !== 'number' || value.position < 0 || value.position > 6)) errors.push(`世界书第 ${index + 1} 条的注入位置无效。`);
     });
   }
+  // 短代号没能换回原图（restoreWorkMedia）：装上去那张图是空的
+  if (/sully-media:\d/.test(JSON.stringify(artifact.payload))) errors.push('作品引用了不存在的图片。');
   if (!errors.length) for (const { category, css } of installableCss(artifact)) {
     const { problem } = inspectImportedCss(css, category);
     if (problem) errors.push(importedCssProblemText(problem));
@@ -500,8 +468,6 @@ export const buildInstallablePreviewDocument = (artifact: CollaborationInstallab
   const css = artifact.kind === 'launcher-widget' ? '' : cssOf(artifact);
   const title = escapeHtml(artifact.title);
   const common = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>html,body{margin:0;min-height:100%;font-family:system-ui,'Microsoft YaHei',sans-serif;color:#25314a}*{box-sizing:border-box}body{background:#eef1f7}.phone{width:min(100%,430px);min-height:100vh;margin:auto;background:#f7f8fc;overflow:hidden}.label{font-size:10px;letter-spacing:.16em;text-transform:uppercase;opacity:.5}</style><style>${safeStyleText(css)}</style></head><body>`;
-  if (artifact.kind === 'journal-css') return `${common}<main class="phone sully-journal-root" style="padding:46px 20px"><div class="label">EXCHANGE JOURNAL</div><article class="sully-journal-paper" style="margin-top:18px;padding:28px 24px;min-height:560px;background:#fffdf8;box-shadow:0 18px 50px #5b49601f"><div class="sully-journal-date">2026 · 08 · 29</div><h1 class="sully-journal-title">留给今天的一页</h1><p class="sully-journal-body">她把没有说完的话写在这里。窗外很安静，纸页上留下了一点柔软的光。</p><div class="sully-journal-timeline">22:31 · Noir</div></article></main></body></html>`;
-  if (artifact.kind === 'schedule-css') return `${common}<main class="phone" style="padding:70px 18px"><section class="sully-schedule-root sully-schedule-card" style="--schedule-bg:#21192b;--schedule-text:#f8f3ff;--schedule-accent:#c9a7ff;background:var(--schedule-bg);color:var(--schedule-text);border-radius:24px;padding:20px"><header class="sully-schedule-header"><div class="label">TODAY</div><h2>Noir 的日程</h2></header><div class="sully-schedule-list"><div class="sully-schedule-item sully-schedule-item-current" style="padding:14px;border-left:3px solid var(--schedule-accent)"><b class="sully-schedule-time">22:30</b><div class="sully-schedule-activity">整理协同作品</div><small class="sully-schedule-description">检查预览并把作品归档。</small></div><div class="sully-schedule-item" style="padding:14px"><b class="sully-schedule-time">23:20</b><div class="sully-schedule-activity">夜间阅读</div></div></div></section></main></body></html>`;
   if (artifact.kind === 'launcher-widget-css') {
     // 结构照 components/launcher/WidgetCard.tsx 与各信息组件实际渲染出的 DOM；外层 div 对应桌面格子 LauncherGridCell
     const cell = (kind: string, size: string, span: string, inner: string) => `<div class="sully-widget" data-widget-kind="${kind}" data-widget-size="${size}" style="width:100%;align-self:center;aspect-ratio:${size.replace('x', '/')};${span}">${inner}</div>`;

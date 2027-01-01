@@ -22,6 +22,7 @@ import { describeDialogueApi, dialogueMaxTokens, pickDialogueApi } from '../../u
 import { llmApiType, normalizeLlmBaseUrl } from '../../utils/llmEndpoint';
 import { extractModelIds } from '../../utils/modelList';
 import { extractContent, safeResponseJson } from '../../utils/safeApi';
+import type { ApiCallMeta } from '../../utils/apiCallLog';
 import { isOutputLimitError, outputLimitTestMessage } from '../../utils/outputLimit';
 import ApiPresetEditorModal from './ApiPresetEditorModal';
 import ApiPresetPicker from './ApiPresetPicker';
@@ -48,10 +49,12 @@ export interface ApiSlotEditorProps {
   helperText?: string;
   /** 自定义连接测试器（例如独立识图发送测试图片）；不传则按这套配置自己的输出上限发一句对话探针。 */
   customTestRunner?: (api: DialogueApiConfig) => Promise<string>;
-  /** 这项功能的输出上限是固定的，不显示「最大生成 Token」。 */
-  fixedOutputLimit?: boolean;
-  /** 调用日志归属元数据。 */
-  meta?: { appId?: string; appName?: string; charId?: string; charName?: string };
+  /** 输出上限不在这里填（识图是固定的，协同工作有自己的设置），不显示「最大生成 Token」。 */
+  hideOutputLimit?: boolean;
+  /** 上限由功能自己的设置决定时，「测试连接」按它实际会发的上限发；不传就按这套配置自己的。 */
+  testOutputLimit?: (target: DialogueApiConfig) => { max_tokens?: number };
+  /** 调用日志归属元数据。outputLimitOwner 决定上限不合适时提示去哪调。 */
+  meta?: Pick<ApiCallMeta, 'appId' | 'appName' | 'charId' | 'charName' | 'outputLimitOwner'>;
   /** 埋点来源区分。 */
   source?: '设置页' | '业务面板';
   /** 是否允许在预设列表旁展示「新建预设」入口（设置页主卡片常用）。 */
@@ -88,7 +91,8 @@ export default function ApiSlotEditor({
   globalScopeNotice,
   helperText,
   customTestRunner,
-  fixedOutputLimit,
+  hideOutputLimit,
+  testOutputLimit,
   meta,
   source = '业务面板',
   showCreatePresetHeaderButton = false,
@@ -386,7 +390,7 @@ export default function ApiSlotEditor({
           model: target.model,
           messages: [{ role: 'user', content: 'Hi' }],
           // 用这套配置自己的上限：写死很小的值时，带思考的模型会把额度全花在思考上、必然空回
-          max_tokens: dialogueMaxTokens(target),
+          ...(testOutputLimit ? testOutputLimit(target) : { max_tokens: dialogueMaxTokens(target) }),
           stream: target.stream ?? false,
         }),
         __sullyMeta: {
@@ -395,12 +399,13 @@ export default function ApiSlotEditor({
           charId: meta?.charId,
           charName: meta?.charName,
           purpose: '测试连接',
+          outputLimitOwner: meta?.outputLimitOwner,
           slotStream: target.stream,
         },
       } as RequestInit);
       httpStatus = res.status;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const content = extractContent(await safeResponseJson(res));
+      const content = extractContent(await safeResponseJson(res, undefined, { outputLimitOwner: meta?.outputLimitOwner }));
       if (version !== requestVersionRef.current) return;
       const ok = Boolean(content);
       setStatus(ok ? '连接成功' : '接口已响应，但回复为空'); setTestTone(ok ? 'success' : 'error');
@@ -413,7 +418,7 @@ export default function ApiSlotEditor({
       if (version !== requestVersionRef.current) return;
       const limitHit = isOutputLimitError(err);
       // 自定义测试器（如识图）的上限不归这页的设置管，照它自己的报错显示
-      setStatus(limitHit && !customTestRunner ? outputLimitTestMessage() : `连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
+      setStatus(limitHit && !customTestRunner ? outputLimitTestMessage(meta?.outputLimitOwner) : `连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
       trackApiConnectionTest({
         slot: slotName,
         ok: false,
@@ -561,7 +566,7 @@ export default function ApiSlotEditor({
             isLoadingModels={loadingModels}
             models={models}
             onSelectModel={model => updateCustomFields({ model }, true)}
-            fixedOutputLimit={fixedOutputLimit}
+            hideOutputLimit={hideOutputLimit}
           />
 
           <button

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
-import { assembleImagePdf, createDocxBlob, isCollaborationImageFile, parseArtifactBlocks } from '../features/collaboration/files';
+import { assembleImagePdf, createDocxBlob, isCollaborationImageFile } from '../features/collaboration/files';
+import { parseReplyWorks } from '../features/collaboration/replyWorks';
 
 describe('collaboration artifact files', () => {
   it('accepts common reference-image MIME types and extension-only mobile files', () => {
@@ -10,7 +11,7 @@ describe('collaboration artifact files', () => {
   });
 
   it('parses the resilient header-based artifact protocol', () => {
-    const parsed = parseArtifactBlocks(`我整理好了。\n\n\`\`\`artifact\ntitle: 项目提案
+    const parsed = parseReplyWorks(`我整理好了。\n\n\`\`\`artifact\ntitle: 项目提案
 format: docx
 ---
 # 项目提案
@@ -19,18 +20,19 @@ format: docx
 - 第二项
 \`\`\``);
     expect(parsed.visibleText).toBe('我整理好了。');
-    expect(parsed.artifacts).toEqual([{
+    expect(parsed.files).toEqual([{
       title: '项目提案',
       format: 'docx',
       content: '# 项目提案\n\n- 第一项\n- 第二项',
     }]);
   });
 
-  it('keeps malformed artifact blocks visible instead of silently losing content', () => {
+  it('keeps the source of a malformed artifact block, outside the chat text', () => {
     const source = '```artifact\ntitle: 缺格式\n---\n正文\n```';
-    const parsed = parseArtifactBlocks(source);
-    expect(parsed.artifacts).toHaveLength(0);
-    expect(parsed.visibleText).toBe(source);
+    const parsed = parseReplyWorks(source);
+    expect(parsed.files).toHaveLength(0);
+    expect(parsed.visibleText).toBe('');
+    expect(parsed.issues).toEqual([expect.objectContaining({ status: 'malformed', reason: '格式不认识', title: '缺格式', source })]);
   });
 
   it('creates a real docx zip with readable document XML', async () => {

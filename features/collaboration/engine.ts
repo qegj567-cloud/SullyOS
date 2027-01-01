@@ -1,11 +1,13 @@
 import { extractContent, safeFetchJson } from '../../utils/safeApi';
-import { ownOutputLimit } from '../../utils/outputLimit';
-import { thinkingBudgetFor } from '../../utils/dialogueLlmParams';
+import { collaborationOutputLimit, isTruncatedCompletionAtOutputLimit } from '../../utils/outputLimit';
+import { thinkingBudgetFor, withThinkingModelSuffix } from '../../utils/dialogueLlmParams';
+import { isAnthropicEndpoint } from '../../utils/llmEndpoint';
 import { getCharNameById } from '../../utils/charNameRegistry';
 import { withReasoningEffort } from '../../utils/reasoningEffort';
 import { buildCollaborationModelMessages } from './context';
 import type { ModelMessage } from './context';
 import { collaborationBlobToDataUrl } from './files';
+import { readCurrentWork, restoreWorkMedia } from './currentWork';
 import { CollaborationStore } from './store';
 import type { CollaborationApiProfile, CollaborationAttachment, CollaborationContextMessage, CollaborationMakerKind, CollaborationMessage } from './types';
 import { parseCollaborationReply, visibleCollaborationStreamText, type ParsedCollaborationReply } from './reasoning';
@@ -19,6 +21,8 @@ export const isCollaborationApiConfigured = (profile: CollaborationApiProfile): 
 
 export interface RunCollaborationTurnInput {
   profile: CollaborationApiProfile;
+  /** 协同设置里的「单次最大输出」，没填就是默认。 */
+  maxOutputTokens?: number;
   contextSnapshot: string;
   messages: CollaborationMessage[];
   signal?: AbortSignal;
@@ -93,12 +97,9 @@ export const attachCollaborationImageInputs = async (
   return next;
 };
 
-/** 跟随当前对话 API 时不带上限，由接口自己定；协同自己选的预设或单独填写的按填的发。 */
-const collaborationOutputLimit = (profile: CollaborationApiProfile) =>
-  ownOutputLimit({ maxTokens: profile.maxTokens, maxTokensSource: profile.source !== 'chat' ? 'own' : undefined });
-
 export const runCollaborationTurn = async ({
   profile,
+  maxOutputTokens,
   contextSnapshot,
   messages,
   signal,
@@ -111,19 +112,20 @@ export const runCollaborationTurn = async ({
   characterName,
   userName,
   onStatus,
-}: RunCollaborationTurnInput): Promise<ParsedCollaborationReply> => {
+}: RunCollaborationTurnInput): Promise<ParsedCollaborationReply & { /** 正文有内容，但达到输出上限、没有写完。 */ truncated?: true }> => {
   if (!isCollaborationApiConfigured(profile)) throw new Error('请先配置此协同模式使用的 API');
   const baseUrl = profile.baseUrl.trim().replace(/\/+$/, '');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (profile.apiKey.trim()) headers.Authorization = `Bearer ${profile.apiKey.trim()}`;
-  const outputLimit = collaborationOutputLimit(profile);
+  const outputLimit = collaborationOutputLimit(maxOutputTokens, { native: isAnthropicEndpoint(profile.baseUrl), model: profile.model, stream: profile.stream });
+  const currentWork = await readCurrentWork(messages, makerKind);
   let requestBody: Record<string, unknown> = {
     model: profile.model.trim(),
     messages: await attachCollaborationImageInputs(
-      buildCollaborationModelMessages(contextSnapshot, messages, makerKind, chatContextSnapshot, turnContext),
+      buildCollaborationModelMessages(contextSnapshot, messages, makerKind, chatContextSnapshot, turnContext, currentWork?.text),
       messages,
     ),
-    temperature: Math.max(0, Math.min(2, Number(profile.temperature) || 0.7)),
+    temperature: Number.isFinite(profile.temperature) ? Math.max(0, Math.min(2, profile.temperature)) : 0.7,
     stream: profile.stream,
     ...outputLimit,
   };
@@ -141,8 +143,7 @@ export const runCollaborationTurn = async ({
     const effortApplied = effortBody !== requestBody;
     requestBody = effortBody;
     if (thinkingEnabled) {
-      const model = String(requestBody.model || '');
-      if (/^claude-/i.test(model) && !/-thinking$/i.test(model)) requestBody.model = `${model}-thinking`;
+      requestBody.model = withThinkingModelSuffix(String(requestBody.model || ''), baseUrl);
       if (!effortApplied) {
         // 思考也算进输出上限：填了上限就按它折算，小到放不下思考额度时不发思考参数
         const budget = outputLimit.max_tokens ? thinkingBudgetFor(outputLimit.max_tokens) : 4000;
@@ -177,18 +178,25 @@ export const runCollaborationTurn = async ({
         charId: characterId,
         charName: resolvedCharName,
         purpose: isToolContinuation ? '协同工具续写' : '协同角色发言',
+        outputLimitOwner: 'collaboration',
       },
       profile.stream && onDelta && !mcpActive
         ? { onDelta: (_delta, fullText) => onDelta(visibleCollaborationStreamText(fullText)) }
         : undefined,
     );
   };
-  const data=mcpActive
+  const run=()=>mcpActive
     // 工具一起交给 withReasoningEffort，由它按模型决定这一轮带不带强度
-    ?await completeCollaborationWithMcp({body:withReasoningEffort({...requestBody,tools:toolbox.tools},profile),toolbox,request,signal,onStatus})
-    :await request(requestBody);
+    ?completeCollaborationWithMcp({body:withReasoningEffort({...requestBody,tools:toolbox.tools},profile),toolbox,request,signal,onStatus})
+    :request(requestBody);
+  const data = await run();
   signal?.throwIfAborted();
-  const parsed = parseCollaborationReply(data);
+  const reply = parseCollaborationReply(data);
+  const parsed = {
+    ...reply,
+    ...(currentWork ? { content: restoreWorkMedia(reply.content, currentWork.media) } : {}),
+    ...(isTruncatedCompletionAtOutputLimit(data) ? { truncated: true as const } : {}),
+  };
   if (!parsed.content) throw new Error('模型未返回内容。请重试。');
   if(mcpActive)onDelta?.(parsed.content);
   return parsed;
@@ -230,11 +238,12 @@ export const summarizeCollaborationForMemory = async (input: {
       method: 'POST',
       headers,
       signal,
+      // 归档总结不带上限、也不读「单次最大输出」，达到上限时不能让用户去调那些设置
+      __sullyFixedOutputLimit: true,
       body: JSON.stringify({
         model: profile.model.trim(),
         stream: false,
         temperature: 0.25,
-        ...collaborationOutputLimit(profile),
         messages: [
           {
             role: 'system',

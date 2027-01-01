@@ -80,6 +80,49 @@ export function ownOutputLimit(api: OutputLimitSource): { max_tokens?: number } 
     return api.maxTokensSource === 'own' && api.maxTokens ? { max_tokens: api.maxTokens } : {};
 }
 
+/**
+ * 写整份长文时，Anthropic 原生接口默认发多大的 max_tokens。它是原生接口的必填项，思考也算在里面；
+ * 只是上限，调大不多计费。4.5 及以后的 Claude 单次最多能写 64K～128K，取都放得下的 64000；
+ * 非流式时连接一直没有数据，写得太久会被中途断开，所以取 16000。认不出的模型用协议转换层原来的 8000，免得超过它的上限被拒。
+ */
+export function nativeLongOutputTokens(model: string, stream: boolean): number {
+    if (!/(?:opus|sonnet|haiku)[-.](?:4[-.][5-9]|[5-9])(?!\d)|(?:fable|mythos)[-.]5(?!\d)/i.test(model)) return 8000;
+    return stream ? 64000 : 16000;
+}
+
+/** 协同设置里的「单次最大输出」最少按这个数发：填得更小，一份作品都写不完。 */
+export const MIN_COLLABORATION_OUTPUT_TOKENS = 8000;
+
+/**
+ * 协同工作正文发多大的 max_tokens，展开进请求体。只看协同自己的「单次最大输出」（filled），
+ * 不读主 API、角色 API、预设和协同单独配置的接口里的「最大生成 Token」：那些数是照聊天回复填的，会把作品截断。
+ * 没填时，Anthropic 原生接口必须带，按型号给；其他接口不带，由接口自己定。
+ */
+export function collaborationOutputLimit(
+    filled: number | undefined, { native, model, stream }: { native: boolean; model: string; stream: boolean },
+): { max_tokens?: number } {
+    if (Number.isSafeInteger(filled) && filled! > 0) return { max_tokens: Math.max(MIN_COLLABORATION_OUTPUT_TOKENS, filled!) };
+    return native ? { max_tokens: nativeLongOutputTokens(model, stream) } : {};
+}
+
+/**
+ * 这次请求的上限归哪里调，由发请求的一方写在 ApiCallMeta 上。不写就是 API 配置「高级」里的「最大生成 Token」。
+ * 上限太小（没写完、没写出正文、测试连接）和太大（服务商拒绝）的提示都按它说去处，见 outputLimitAdvice。
+ */
+export type OutputLimitOwner = 'collaboration';
+
+/** native：走的是 Anthropic 原生接口。它必须带上限，清空那一项反而会发更大的默认值，所以不建议清空。 */
+export function outputLimitAdvice(problem: 'small' | 'rejected', owner?: OutputLimitOwner, native = false): string {
+    if (owner === 'collaboration') {
+        return problem === 'small'
+            ? '可在协同设置中为「单次最大输出」填写更大的数值，或调低、关闭思考。'
+            : `该模型不接受当前的输出上限。请在协同设置中将「单次最大输出」改为 ${MIN_COLLABORATION_OUTPUT_TOKENS}（最低值）；仍不接受时，请${native ? '' : '清空此项，或'}更换模型。`;
+    }
+    return problem === 'small'
+        ? '可调低思考或调大「最大生成 Token」。'
+        : '该模型不接受当前的输出上限。请在 API 配置的「高级」中调小「最大生成 Token」，或留空使用默认值。';
+}
+
 /** 识别文案用的固定片段：自检（errorSelfCheck）按它认出这类错误，改文案时别动这几个字。 */
 export const OUTPUT_LIMIT_MARKER = '输出上限（max_tokens）太小';
 
@@ -93,8 +136,10 @@ function limitPart(maxTokens?: number): string {
  * 不把数值写进文案（数值在错误的 maxTokens 字段上）：用户可能填 400、429、502 这种数，
  * 别处按报错文字里的状态码判断要不要重试 / 降级（如 shouldRetryMcpWithoutTools），会被误触发。
  */
-export function outputLimitMessage(): string {
-    return `模型未写出正文：${OUTPUT_LIMIT_MARKER}，带思考的模型会优先将额度用于思考。`
+export function outputLimitMessage(owner?: OutputLimitOwner): string {
+    const cause = `模型未写出正文：${OUTPUT_LIMIT_MARKER}，带思考的模型会优先将额度用于思考。`;
+    if (owner) return `${cause}${outputLimitAdvice('small', owner)}调整后仍然出现，请向我们反馈。`;
+    return cause
         + '可调低或关闭思考，或在 API 配置的「高级」中调大「最大生成 Token」；调整后仍然出现，请向我们反馈。';
 }
 
@@ -103,7 +148,7 @@ export function outputLimitMessage(): string {
  * 详细的说法在聊天里那条系统消息上（outputLimitMessage）。
  */
 export function outputLimitPushMessage(): string {
-    return `模型未生成回复：${OUTPUT_LIMIT_MARKER}，可调低思考或调大「最大生成 Token」。`;
+    return `模型未生成回复：${OUTPUT_LIMIT_MARKER}，${outputLimitAdvice('small')}`;
 }
 
 /** 短版文案里说明「上限写死、设置调不了」的那句。只用来写文案，识别走 isFixedOutputLimitText。 */
@@ -122,10 +167,16 @@ export function isFixedOutputLimitText(text: string): boolean {
  * fixed：这次的上限写死在功能里（错误上的 fixedLimit），不提用户调不到的设置。
  * 普通版与推送横幅同一句；推送那句由 Worker 打包，这里直接复用、不另写一份。
  */
-export function outputLimitShortMessage(fixed = false): string {
+export function outputLimitShortMessage(fixed = false, owner?: OutputLimitOwner): string {
+    if (owner) return `模型未生成回复：${OUTPUT_LIMIT_MARKER}，${outputLimitAdvice('small', owner)}`;
     return fixed
         ? `模型未生成回复：${OUTPUT_LIMIT_MARKER}，${OUTPUT_LIMIT_FIXED_MARKER}，可调低或关闭思考。`
         : outputLimitPushMessage();
+}
+
+/** 报错只剩文字时，认出上限是协同自己的设置：outputLimitMessage 里写着那一项的名字。 */
+export function outputLimitOwnerOfText(text: string): OutputLimitOwner | undefined {
+    return text.includes('「单次最大输出」') ? 'collaboration' : undefined;
 }
 
 /** 私聊里落的那条系统消息：只说原因和完整说明在哪，完整说明由同时弹出的报错自检给（不在聊天里再说一遍）。 */
@@ -144,14 +195,17 @@ export interface OutputLimitError extends Error {
     maxTokens?: number;
     /** 这次的上限写死在功能里（调用方声明的），消息是短版文案。 */
     fixedLimit?: true;
+    /** 上限归哪里调，来自这次请求的 ApiCallMeta。 */
+    limitOwner?: OutputLimitOwner;
 }
 
-export function createOutputLimitError(options: { maxTokens?: number; message?: string; fixed?: boolean } = {}): OutputLimitError {
-    const { maxTokens, fixed } = options;
-    return Object.assign(new Error(options.message ?? (fixed ? outputLimitMessageFixed(maxTokens) : outputLimitMessage())), {
+export function createOutputLimitError(options: { maxTokens?: number; message?: string; fixed?: boolean; owner?: OutputLimitOwner } = {}): OutputLimitError {
+    const { maxTokens, fixed, owner } = options;
+    return Object.assign(new Error(options.message ?? (fixed ? outputLimitMessageFixed(maxTokens) : outputLimitMessage(owner))), {
         __sullyOutputLimit: true as const,
         ...(Number.isFinite(maxTokens) ? { maxTokens } : {}),
         ...(fixed ? { fixedLimit: true as const } : {}),
+        ...(owner ? { limitOwner: owner } : {}),
     });
 }
 
@@ -168,7 +222,7 @@ export function shortenOutputLimitText(text: string): string {
     if (typeof text !== 'string' || !text.includes(OUTPUT_LIMIT_MARKER)) return text;
     // 两种版本都是「模型未写出正文：<片段>……请向我们反馈。」这一整段；「没有写出」是旧 Worker 和旧记录里的说法
     return text.replace(new RegExp(`模型(?:未|没有)写出正文：${OUTPUT_LIMIT_MARKER}[^\\n]*?请向我们反馈。`, 'g'),
-        (message) => outputLimitShortMessage(isFixedOutputLimitText(message)));
+        (message) => outputLimitShortMessage(isFixedOutputLimitText(message), outputLimitOwnerOfText(message)));
 }
 
 /** 请求体里的 max_tokens（或 max_completion_tokens）；拿不到返回 undefined。 */
@@ -187,7 +241,8 @@ export function readRequestMaxTokens(body: unknown): number | undefined {
  * 设置页「测试连接」专用：接口是通的，问题只在上限。
  * 写成函数：errorSelfCheck 会被打进 worker bundle，顶层拼出来的常量摇不掉。
  */
-export function outputLimitTestMessage(): string {
+export function outputLimitTestMessage(owner?: OutputLimitOwner): string {
+    if (owner) return `接口连通，但${OUTPUT_LIMIT_MARKER}，模型未写出正文。${outputLimitAdvice('small', owner)}调整后仍然出现，请向我们反馈。`;
     return `接口连通，但${OUTPUT_LIMIT_MARKER}，模型未写出正文。可调低或关闭思考，或在「高级」中调大「最大生成 Token」后重新测试；调整后仍然出现，请向我们反馈。`;
 }
 

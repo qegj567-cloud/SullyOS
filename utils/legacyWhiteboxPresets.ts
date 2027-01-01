@@ -63,3 +63,10 @@ export async function migrateLegacyWhiteboxPresets(store: Store): Promise<Preset
     await flushLocalDocuments();
     return merged;
 }
+
+/** 收进一份白框。读取失败时抛出、什么都不写；同名的其他版本照常保留，名字和内容都相同的不重复收。 */
+export async function addWhiteboxPreset(store: Store, preset: Preset): Promise<void> {
+    const current = await migrateLegacyWhiteboxPresets(store);
+    if (current.some(item => item.name === preset.name && item.code === preset.code)) return;
+    await store.saveAssetRaw(WHITEBOX_PRESETS, [preset, ...current]);
+}

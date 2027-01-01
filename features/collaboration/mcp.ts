@@ -3,9 +3,13 @@ import {buildMcpOpenAITools,buildMcpRejectedToolsFallbackBody,buildMcpTextFallba
 import {buildToolResultMessage,normalizeToolCallsForCompat} from '../../utils/toolCallCompat';
 import {toolCallFingerprint} from '../../utils/agenticToolFeedback';
 import {parseCollaborationReply} from './reasoning';
+import {parseReplyWorks} from './replyWorks';
 
 type Body=Record<string,any>;
 type Toolbox=ReturnType<typeof buildMcpOpenAITools>;
+
+/** 作品里的源码也会出现和工具同名的函数调用，先拿掉作品块再找文字形式的工具调用。 */
+const textCallsOf=(data:any,toolbox:Toolbox)=>extractTextFakedMcpCalls(parseReplyWorks(parseCollaborationReply(data).content).spokenText,toolbox.resolve);
 
 /** Reuse the chat MCP transport, binding and compatibility rules; keep tool drafts out of deliverables. */
 export async function completeCollaborationWithMcp({body,toolbox,request,signal,onStatus}:{
@@ -29,8 +33,9 @@ export async function completeCollaborationWithMcp({body,toolbox,request,signal,
    const message=data.choices?.[0]?.message;
    const nativeCalls=normalizeToolCallsForCompat(message?.tool_calls,`collab_${round}`);
    // Only the response body may request compatibility calls, never a private reasoning channel.
-   const text=parseCollaborationReply({choices:[{message:{content:message?.content}}]}).content;
-   const textCalls=nativeCalls.length?[]:extractTextFakedMcpCalls(text,toolbox.resolve).slice(0,1);
+   const spoken={choices:[{message:{content:message?.content}}]};
+   const text=parseCollaborationReply(spoken).content;
+   const textCalls=nativeCalls.length?[]:textCallsOf(spoken,toolbox).slice(0,1);
    if(!nativeCalls.length&&!textCalls.length)return data;
    const conversation=[...current.messages];
    // inline_thinking 是本地字段，不发给接口。
@@ -65,7 +70,7 @@ export async function completeCollaborationWithMcp({body,toolbox,request,signal,
    onStatus?.('正在整理 MCP 结果…');data=await send();
    if(done){
     const remaining=normalizeToolCallsForCompat(data.choices?.[0]?.message?.tool_calls);
-    if(remaining.length||extractTextFakedMcpCalls(parseCollaborationReply(data).content,toolbox.resolve).length)throw Error('工具调用已达到本轮上限，请缩小任务后继续；本轮未完成的结果不会标记为成功。');
+    if(remaining.length||textCallsOf(data,toolbox).length)throw Error('工具调用已达到本轮上限，请缩小任务后继续；本轮未完成的结果不会标记为成功。');
     return data;
    }
   }

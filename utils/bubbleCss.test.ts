@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import BubbleMaker from '../components/chat/BubbleMaker';
 import { renderChatDecorationSample } from '../components/chat/ChatDecorationSample';
-import { COLLABORATION_MAKER_MAP, installableToChatTheme, parseInstallableArtifactBlocks, validateInstallableArtifact } from '../features/collaboration/makers';
+import { COLLABORATION_MAKER_MAP, installableToChatTheme, validateInstallableArtifact } from '../features/collaboration/makers';
+import { parseReplyWorks } from '../features/collaboration/replyWorks';
 import { BUBBLE_SELECTOR_GROUPS } from './chatWhitebox';
 import { decorationPatches, parseDecorationText, readBubbleDecoration } from './chatDecoration';
 import { checkWorkshopCss, makeWorkshopPreset, workshopPrompt } from './decorationWorkshop';
@@ -33,7 +34,7 @@ const css = [
 ].join('\n');
 
 const prompt = COLLABORATION_MAKER_MAP['bubble-theme'].prompt;
-const [example] = parseInstallableArtifactBlocks(prompt).artifacts;
+const [example] = parseReplyWorks(prompt).installables;
 const withCss = (customCss: string) => ({...example, payload: {...example.payload, customCss}});
 const legacyCss = [
     '.sully-chat-root {--accent:teal}',

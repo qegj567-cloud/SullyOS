@@ -183,8 +183,10 @@ import {
 import { mergeRecentMessages } from '../utils/chatHistoryWindow';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { useChatHistoryWindow, type JumpSourcePage } from '../hooks/useChatHistoryWindow';
+import { applyWorkStyle, restoreWorkStyle } from '../features/collaboration/styleBefore';
+import { addWhiteboxPreset } from '../utils/legacyWhiteboxPresets';
 import type { CollaborationTransferMessage } from '../features/collaboration/types';
-import type { CollaborationInstallableArtifact } from '../features/collaboration/types';
+import type { CollaborationInstallableArtifact, CollaborationMakerKind } from '../features/collaboration/types';
 import {
     installableToCharacterPatch,
     installableToChatTheme,
@@ -3497,35 +3499,33 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         targetCharacterId?: string,
     ): Promise<string> => {
         const errors = validateInstallableArtifact(artifact);
-        if (errors.length > 0) throw new Error(errors[0]);
+        if (errors.length > 0) throw new Error(errors.join('\n'));
         await confirmImportedCss(installableCss(artifact));
+        const styles = { theme: osTheme, updateTheme, updateCharacter };
 
         if (artifact.kind === 'bubble-theme') {
             const nextTheme = installableToChatTheme(artifact);
             await addCustomTheme(nextTheme);
-            if (targetCharacterId) await updateCharacter(targetCharacterId, { bubbleStyle: nextTheme.id });
+            await applyWorkStyle(styles, artifact.kind, { bubbleStyle: nextTheme.id }, targetCharacterId);
             const target = characters.find(item => item.id === targetCharacterId);
             return target ? `气泡主题已保存，并应用给 ${target.name}` : '气泡主题已保存到聊天装扮的气泡分类';
         }
 
         if (artifact.kind === 'whitebox-css') {
             const css = String(artifact.payload.css || '');
-            const stored = await DB.getAssetRaw('chrome_css_presets').catch(() => null);
-            const presets = Array.isArray(stored) ? stored.filter(item => item && typeof item === 'object') : [];
-            const nextPreset = { name: artifact.title.slice(0, 50), code: css, swatch: '#e2e8f0' };
-            await DB.saveAssetRaw('chrome_css_presets', [nextPreset, ...presets.filter((item: any) => item.name !== nextPreset.name)].slice(0, 60));
-            if (targetCharacterId) await updateCharacter(targetCharacterId, { chromeCustomCss: css });
+            await addWhiteboxPreset(DB, { name: artifact.title.slice(0, 50), code: css, swatch: '#e2e8f0' });
+            await applyWorkStyle(styles, artifact.kind, { chromeCustomCss: css }, targetCharacterId);
             const target = characters.find(item => item.id === targetCharacterId);
             return target ? `白框已存入预设，并应用给 ${target.name}` : '白框已保存到预设';
         }
 
         if (artifact.kind === 'journal-css') {
-            await updateTheme({ journalAppearance: { preset: 'original', customCss: String(artifact.payload.css || '') } });
+            await applyWorkStyle(styles, artifact.kind, { journalAppearance: { preset: 'original', customCss: String(artifact.payload.css || '') } });
             return '交换日记美化已保存并启用';
         }
 
         if (artifact.kind === 'schedule-css') {
-            await updateTheme({
+            await applyWorkStyle(styles, artifact.kind, {
                 scheduleCardAppearance: {
                     ...(osTheme.scheduleCardAppearance || {}),
                     customCss: String(artifact.payload.css || ''),
@@ -3546,13 +3546,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
 
         if (artifact.kind === 'launcher-widget-css') {
-            await updateTheme({ launcherWidgetCss: String(artifact.payload.css || '') });
+            await applyWorkStyle(styles, artifact.kind, { launcherWidgetCss: String(artifact.payload.css || '') });
             return '桌面组件样式已保存并启用';
         }
 
         if (artifact.kind === 'psyche-css') {
             if (!targetCharacterId) throw new Error('请选择使用心象卡美化的角色');
-            await updateCharacter(targetCharacterId, { thinkingChainCustomCss: String(artifact.payload.css || '') });
+            await applyWorkStyle(styles, artifact.kind, { thinkingChainCustomCss: String(artifact.payload.css || '') }, targetCharacterId);
             const target = characters.find(item => item.id === targetCharacterId);
             return `心象卡美化已应用给 ${target?.name || '所选角色'}`;
         }
@@ -3594,6 +3594,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             ? `世界书「${String(artifact.payload.category || artifact.title)}」的 ${books.length} 条内容已保存并挂载给 ${target.name}`
             : `世界书已保存到世界书库，共 ${books.length} 条`;
     }, [addCharacter, addCustomTheme, addWorldbook, characters, openAppManagerToInstall, osTheme, saveAppearancePreset, updateCharacter, updateTheme, worldbooks]);
+
+    const handleCollaborationRestoreStyle = useCallback(async (kind: CollaborationMakerKind, targetCharacterId?: string) => {
+        if (!await restoreWorkStyle({ theme: osTheme, updateTheme, updateCharacter }, kind, targetCharacterId)) throw new Error('未找到使用前的样式');
+    }, [osTheme, updateCharacter, updateTheme]);
 
     // 预览整组交接前，不把同一批逐条落库的正式气泡再画一遍。
     // 仅处理本轮已匹配的 ID；旧回复、未预览的卡片和二次回复仍正常显示。
@@ -4814,6 +4818,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         onClose={() => { setCollaborationOpen(false); setCollaborationPreviewAssetId(null); }}
                         onSendToChat={handleCollaborationTransfer}
                         onInstallArtifact={handleCollaborationInstall}
+                        onRestoreStyle={handleCollaborationRestoreStyle}
                         onArchiveToMemory={handleCollaborationArchiveToMemory}
                         onToggleChatCollaboration={enabled => updateCharacter(char.id, { chatCollaborationEnabled: enabled })}
                         notify={handleCollaborationNotify}

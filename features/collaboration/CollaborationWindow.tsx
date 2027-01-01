@@ -28,7 +28,7 @@ import {
   Trash,
   X,
 } from '@phosphor-icons/react';
-import type { APIConfig, ApiPreset, CharacterProfile, ChatTheme, DialogueApiConfig, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, UserProfile } from '../../types';
+import type { APIConfig, ApiPreset, CharacterProfile, ChatTheme, CollaborationGlobalStyleBefore, DialogueApiConfig, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, UserProfile } from '../../types';
 import { OSPreviewProvider, useOS } from '../../context/OSContext';
 import ApiSlotEditor from '../../components/settings/ApiSlotEditor';
 import { describeDialogueApi } from '../../utils/characterApi';
@@ -42,11 +42,13 @@ import ImageViewer from '../../components/os/ImageViewer';
 import OverflowRow from '../../components/os/OverflowRow';
 import SearchField from '../../components/os/SearchField';
 import { matchesSearch } from '../../utils/textSearch';
+import { collaborationOutputLimit } from '../../utils/outputLimit';
+import { isAnthropicEndpoint } from '../../utils/llmEndpoint';
 import { bucketFewCount, trackEvent } from '../../utils/analytics';
 import { processImageToBlob } from '../../utils/file';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
 import { describeImageWithVisionApi } from '../../utils/visionApi';
-import { loadCollaborationChatHistory, selectCollaborationTransfer } from './chatBridge';
+import { canTransferMessage, loadCollaborationChatHistory, selectCollaborationTransfer } from './chatBridge';
 import {
   collaborationProfileFromSlot,
   collaborationProfileToSlot,
@@ -54,7 +56,13 @@ import {
 } from './api';
 import { collaborationThinkingPrompt, buildCollaborationContextSnapshot, buildCollaborationTurnMemoryContext, buildLiveCollaborationChatContext } from './context';
 import { runCollaborationTurn, isCollaborationApiConfigured, summarizeCollaborationForMemory } from './engine';
-import { collaborationBlobToDataUrl, extractSourceFile, isCollaborationImageFile, materializeArtifact, parseArtifactBlocks, readCollaborationSource } from './files';
+import { collaborationBlobToDataUrl, extractSourceFile, isCollaborationImageFile, readCollaborationSource } from './files';
+import CollaborationOutcomeCard from './CollaborationOutcomeCard';
+import OutputLimitField from './OutputLimitField';
+import { readCollaborationDraft, writeCollaborationDraft } from './draft';
+import { OUTCOME_LABELS, retryExport, settleReply, trackOutcomes } from './outcomes';
+import { streamingReplyText } from './replyWorks';
+import { loadGlobalStyleBefore, styleBeforeState, styleScopeOf } from './styleBefore';
 import { normalizeCollaborationVisibleText, parseCollaborationMarkdown } from './markdown';
 import type { CollaborationInlineSpan } from './markdown';
 import { parseCollaborationRichOutput, resolveCollaborationEmoji, sanitizeCollaborationRichOutputSource } from './richOutput';
@@ -72,8 +80,6 @@ import {
   installableToCustomAppPackage,
   COLLABORATION_MAKERS,
   COLLABORATION_MAKER_MAP,
-  materializeInstallableArtifact,
-  parseInstallableArtifactBlocks,
   validateInstallableArtifact,
 } from './makers';
 import BeautyPresetPreview from '../../components/share/BeautyPresetPreview';
@@ -82,7 +88,6 @@ import CustomAppSubmitEntry from '../../components/customApps/CustomAppSubmitEnt
 import { CustomWidgetPreview } from '../../components/launcher/CustomWidgetManager';
 import { validateCustomWidget } from '../../utils/launcherWidgetTemplate';
 import type {
-  CollaborationAssetRecord,
   CollaborationApiProfile,
   CollaborationArtifactFormat,
   CollaborationAvatarMode,
@@ -96,6 +101,7 @@ import type {
   CollaborationLibraryFile,
   CollaborationMakerKind,
   CollaborationMode,
+  CollaborationOutcome,
   CollaborationSession,
   CollaborationSettings,
   CollaborationTransferMessage,
@@ -126,12 +132,13 @@ interface CollaborationWindowProps {
   onClose: () => void;
   onSendToChat: (title: string, messages: CollaborationTransferMessage[]) => Promise<void>;
   onInstallArtifact: (artifact: CollaborationInstallableArtifact, targetCharacterId?: string) => Promise<string>;
+  /** 换回使用作品之前的样式；没有留底时抛出。 */
+  onRestoreStyle: (kind: CollaborationMakerKind, targetCharacterId?: string) => Promise<void>;
   onArchiveToMemory: (summary: string, occurredAt: number, sourceId: string) => Promise<string>;
   onToggleChatCollaboration: (enabled: boolean) => void;
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-type PendingAttachment = { attachment: CollaborationAttachment; blob: Blob };
 type SessionFilter = 'active' | 'archived';
 
 const OUTPUT_FORMAT_OPTIONS: Array<{ value: '' | CollaborationArtifactFormat; label: string }> = [
@@ -176,8 +183,6 @@ const analyticsEnum = (value: string | undefined, allowed: readonly string[], fa
 const analyticsMakerKind = (value: string | undefined): string => (
   value && Object.prototype.hasOwnProperty.call(COLLABORATION_MAKER_MAP, value) ? value : 'unknown'
 );
-
-
 
 const shortPreview = (value: string, max = 52): string => {
   const compact = value.replace(/\s+/g, ' ').trim();
@@ -232,7 +237,8 @@ const collaborationMessagePreview = (message?: CollaborationMessage): string | u
     const label = rich.text
       || (rich.voice ? '[语音]' : '')
       || (rich.emojiNames.length > 0 ? `[表情包：${rich.emojiNames[0]}]` : '');
-    return shortPreview(label || message.attachments?.[0]?.name || '已完成');
+    const unresolved = message.outcomes?.find(outcome => outcome.status !== 'done')?.status;
+    return shortPreview(label || message.attachments?.[0]?.name || (unresolved && OUTCOME_LABELS[unresolved]) || '已完成');
   }
   return shortPreview(message.content || message.attachments?.[0]?.name || (message.role === 'system' ? '系统提示' : '上传了文件'));
 };
@@ -734,6 +740,8 @@ const ApiSettingsPanel: React.FC<{
               <ApiSlotEditor
                 key={mode}
                 slotName="协同工作"
+                hideOutputLimit
+                testOutputLimit={target => collaborationOutputLimit(draft.maxOutputTokens, { native: isAnthropicEndpoint(target.baseUrl), model: target.model, stream: target.stream ?? false })}
                 value={collaborationProfileToSlot(profile)}
                 onCommit={(nextSlot) => handleCommitSlot(mode, nextSlot)}
                 followButtonLabel="跟随当前聊天 API"
@@ -744,6 +752,7 @@ const ApiSettingsPanel: React.FC<{
                   appName: '协同工作',
                   charId: character.id,
                   charName: character.name,
+                  outputLimitOwner: 'collaboration',
                 }}
               />
             </OptionalOSFallback>
@@ -923,6 +932,10 @@ const ApiSettingsPanel: React.FC<{
           </section>
 
           <section>
+            <OutputLimitField value={draft.maxOutputTokens} onCommit={maxOutputTokens => commitDraftChange(previous => ({ ...previous, maxOutputTokens }))} />
+          </section>
+
+          <section>
             <div className="mb-3">
               <h3 className="text-xs font-semibold text-slate-700">ChatApp 最近聊天</h3>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">每次生成前会重新读取当前角色的最新私聊，不会停留在进入协同工作时的内容。仅读取所选数量，避免无关闲聊长期占用上下文。</p>
@@ -975,14 +988,19 @@ const ApiSettingsPanel: React.FC<{
 const isPicture = (attachment: CollaborationAttachment): boolean => attachment.kind !== 'installable'
   && isCollaborationImageFile({ name: '', type: attachment.mimeType });
 
-const PendingPicture: React.FC<{ blob: Blob; onOpen: () => void }> = ({ blob, onOpen }) => {
-  const [url, setUrl] = useState('');
+const PendingPicture: React.FC<{ assetId: string; onOpen: (blob: Blob) => void }> = ({ assetId, onOpen }) => {
+  const [picture, setPicture] = useState<{ blob: Blob; url: string } | null>(null);
   useEffect(() => {
-    const value = URL.createObjectURL(blob);
-    setUrl(value);
-    return () => URL.revokeObjectURL(value);
-  }, [blob]);
-  return <button type="button" aria-label="查看大图" onClick={onOpen} className="h-9 w-9 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-slate-200"><img src={url || undefined} alt="" className="h-full w-full object-cover" /></button>;
+    let live = true;
+    let url = '';
+    CollaborationStore.getAsset(assetId).then(blob => {
+      if (!live || !blob) return;
+      url = URL.createObjectURL(blob);
+      setPicture({ blob, url });
+    }).catch(error => console.warn('[协同工作] 待发图片读取失败', error));
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [assetId]);
+  return <button type="button" aria-label="查看大图" disabled={!picture} onClick={() => picture && onOpen(picture.blob)} className="h-9 w-9 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-slate-200"><img src={picture?.url} alt="" className="h-full w-full object-cover" /></button>;
 };
 
 /** 旧记录里的大小可能是 0，显示时改读文件本身的大小，不改聊天记录。 */
@@ -1002,8 +1020,10 @@ const useAttachmentSize = ({ assetId, size }: Pick<CollaborationAttachment, 'ass
 
 const AttachmentButton: React.FC<{
   attachment: CollaborationAttachment;
+  /** 这件作品通过了生成时的检查。 */
+  checked: boolean;
   onOpen: () => void;
-}> = ({ attachment, onOpen }) => {
+}> = ({ attachment, checked, onOpen }) => {
   const size = useAttachmentSize(attachment);
   const isImage = /^image\//i.test(attachment.mimeType);
   const isPdf = attachment.format === 'pdf' || /pdf/i.test(attachment.mimeType);
@@ -1014,7 +1034,7 @@ const AttachmentButton: React.FC<{
     </span>
     <span className="min-w-0 flex-1">
       <span className="block truncate text-xs font-semibold">{attachment.name}</span>
-      <span className="mt-0.5 block text-[11px] text-slate-500">{attachment.kind === 'installable' ? `${attachment.installableKind ? COLLABORATION_MAKER_MAP[attachment.installableKind].label : '可安装作品'} · 点击预览` : `${isImage ? '参考图 · ' : ''}${readableSize(size)}${attachment.pageCount ? ` · ${attachment.pageCount} 页` : ''}`}</span>
+      <span className="mt-0.5 block text-[11px] text-slate-500">{attachment.kind === 'installable' ? `${attachment.installableKind ? COLLABORATION_MAKER_MAP[attachment.installableKind].label : '可安装作品'}${checked ? ' · 检查通过' : ''} · 点击预览` : `${isImage ? '参考图 · ' : ''}${readableSize(size)}${attachment.pageCount ? ` · ${attachment.pageCount} 页` : ''}`}</span>
     </span>
     {attachment.kind === 'installable' || isPicture(attachment) ? <Eye size={17} className="shrink-0 text-slate-400" /> : <DownloadSimple size={17} className="shrink-0 text-slate-400" />}
   </button>
@@ -1136,12 +1156,24 @@ const InstallablePreview: React.FC<{
   characters: CharacterProfile[];
   currentCharacterId: string;
   onInstall: (targetCharacterId?: string) => Promise<void>;
+  onRestoreStyle: (targetCharacterId?: string) => Promise<void>;
   onClose: () => void;
-}> = ({ artifact, characters, currentCharacterId, onInstall, onClose }) => {
+}> = ({ artifact, characters, currentCharacterId, onInstall, onRestoreStyle, onClose }) => {
   const definition = COLLABORATION_MAKER_MAP[artifact.kind];
-  const chatPreview = useMemo(()=> {
-    if(!['whitebox-css','bubble-theme','psyche-css'].includes(artifact.kind))return null;
-    try{return {format:'sullyos-chat-decoration',version:1,name:artifact.title,parts:artifact.kind==='bubble-theme'?{bubbles:installableToChatTheme(artifact)}:artifact.kind==='psyche-css'?{psyche:{styleId:'echo',customCss:String(artifact.payload.css||'')}}:{css:String(artifact.payload.css||'')}};}catch{return null;}
+  // 这几类用真实组件的样例预览，类名和层级与装上之后看到的一致
+  const chatPreview = useMemo(() => {
+    const customCss = String(artifact.payload.css || '');
+    const parts = (() => {
+      switch (artifact.kind) {
+        case 'bubble-theme': return { bubbles: installableToChatTheme(artifact) };
+        case 'psyche-css': return { psyche: { styleId: 'echo', customCss } };
+        case 'whitebox-css': return { css: customCss };
+        case 'journal-css': return { journal: { preset: 'original', customCss } };
+        case 'schedule-css': return { schedule: { preset: 'original', customCss } };
+        default: return null;
+      }
+    })();
+    return parts && { format: 'sullyos-chat-decoration', version: 1, name: artifact.title, parts };
   },[artifact]);
   const errors = useMemo(() => validateInstallableArtifact(artifact), [artifact]);
   // 桌面组件模板不能进下面那个 sandbox="" 的预览文档（文档的 CSP 禁止再嵌 iframe），改走和桌面同一套隔离的 TemplateWidgetFrame
@@ -1169,12 +1201,31 @@ const InstallablePreview: React.FC<{
   const [targetId, setTargetId] = useState(definition.target === 'optional-character' ? '' : currentCharacterId);
   const [targetPickerOpen, setTargetPickerOpen] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [installError, setInstallError] = useState('');
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const styleScope = styleScopeOf(artifact.kind);
+  const [globalStyleBefore, setGlobalStyleBefore] = useState<CollaborationGlobalStyleBefore>({});
+  useEffect(() => {
+    if (styleScope !== 'global') return;
+    let live = true;
+    loadGlobalStyleBefore()
+      .then(value => { if (live) setGlobalStyleBefore(value); })
+      .catch(error => console.warn('[协同工作] 使用前的样式读取失败', error));
+    return () => { live = false; };
+  }, [styleScope]);
   const selectedCharacter = characters.find(item => item.id === targetId);
   const closeTargetPicker = useCallback(() => setTargetPickerOpen(false), []);
   const install = async () => {
     setInstalling(true);
-    try { await onInstall(targetId || undefined); } finally { setInstalling(false); }
+    setInstallError('');
+    try { await onInstall(targetId || undefined); } catch (error) {
+      setInstallError(`使用失败：${(error as Error)?.message || '请重试'}`);
+    } finally { setInstalling(false); }
   };
+  const styleBefore = useMemo(
+    () => styleBeforeState(artifact.kind, { character: selectedCharacter, theme: os?.theme, globalBefore: globalStyleBefore }),
+    [artifact.kind, globalStyleBefore, os?.theme, selectedCharacter],
+  );
   return (
     <div className="sully-side-inset absolute inset-0 z-[80] flex flex-col bg-[#11131a] text-white animate-[collabFade_.18s_ease-out]">
       <header className="collab-safe-header sully-side-bleed flex h-16 shrink-0 items-center border-b border-white/10 px-3">
@@ -1187,7 +1238,9 @@ const InstallablePreview: React.FC<{
           : chatPreview ? <div className="mx-auto max-w-sm rounded-2xl bg-white p-3 text-slate-700"><BeautyPresetPreview data={chatPreview}/></div> : <iframe title={`${artifact.title}预览`} sandbox="" srcDoc={buildInstallablePreviewDocument(artifact)} className="h-full w-full rounded-[24px] border-0 bg-white shadow-2xl" />}
       </div>
       <div className="shrink-0 border-t border-white/10 bg-[#11131a] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 short:flex short:flex-wrap short:items-end short:gap-x-3 short:pt-2">
-        {errors.length > 0 ? <div className="mb-3 short:basis-full rounded-xl bg-rose-500/12 px-3 py-2 text-xs leading-relaxed text-rose-200">{errors[0]}</div> : null}
+        {(errors.length > 0 || installError) && <ul role="alert" className="mb-3 max-h-36 short:max-h-16 short:basis-full space-y-1 overflow-y-auto rounded-xl bg-rose-500/12 px-3 py-2 text-xs leading-relaxed text-rose-200">
+          {[...errors, ...(installError ? [installError] : [])].map((error, index) => <li key={index} className="whitespace-pre-line break-words [overflow-wrap:anywhere]">{error}</li>)}
+        </ul>}
         {(definition.target === 'character' || definition.target === 'optional-character') && (
           <div className="mb-3 short:mb-0 short:min-w-0 short:flex-1">
             <span className="mb-1.5 block text-xs text-white/70">{definition.target === 'optional-character' ? '挂载给角色（可选）' : '使用此作品的角色'}</span>
@@ -1198,6 +1251,7 @@ const InstallablePreview: React.FC<{
             </button>
           </div>
         )}
+        {styleBefore && <button type="button" onClick={() => setConfirmRestore(true)} disabled={installing} className="mb-3 short:mb-0 flex h-12 w-full short:w-auto items-center justify-center rounded-2xl border border-white/15 px-4 text-sm font-semibold text-white disabled:opacity-35 active:scale-[.99]">恢复使用前的样式</button>}
         <div className="flex gap-3 short:flex-1">
           <button type="button" onClick={() => { if (replaceNotice) setConfirmReplace(true); else void install(); }} disabled={errors.length > 0 || installing || (definition.target === 'character' && !targetId)} className="flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-semibold text-slate-950 disabled:opacity-35 active:scale-[.99]">{installing ? '正在保存…' : definition.target === 'new-character' ? '创建此角色' : '使用该作品'}</button>
           {/* iOS 包、自部署的站点不画（docs/custom-apps.md「在应用里送审」） */}
@@ -1219,6 +1273,15 @@ const InstallablePreview: React.FC<{
       {confirmReplace && (
         <BeautyConfirmDialog title="替换现有内容？" confirm="替换" onClose={() => setConfirmReplace(false)} onConfirm={() => onInstall(targetId || undefined)}>
           <p>{replaceNotice}</p>
+        </BeautyConfirmDialog>
+      )}
+      {confirmRestore && (
+        <BeautyConfirmDialog title="恢复使用前的样式？" confirm="恢复" onClose={() => setConfirmRestore(false)} onConfirm={async () => {
+          await onRestoreStyle(styleScope === 'character' ? targetId : undefined);
+          setGlobalStyleBefore(({ [artifact.kind]: _restored, ...rest }) => rest);
+        }}>
+          <p>{styleScope === 'character' ? `${selectedCharacter?.name}的气泡、白框和心象卡将一起恢复为使用协同作品之前的样式。` : `${definition.shortLabel}将恢复为使用协同作品之前的样式。`}</p>
+          {styleBefore?.edited && <p className="mt-2">{styleScope === 'character' ? '使用作品之后，这三项中另外修改过的内容也会一并替换。' : '使用作品之后另外修改过的内容也会一并替换。'}</p>}
         </BeautyConfirmDialog>
       )}
     </div>
@@ -1350,7 +1413,7 @@ const useCollaborationLongPress = (onLongPress: () => void) => {
   }, []);
   useEffect(() => clearTimer, [clearTimer]);
   const isInteractiveTarget = (target: EventTarget | null) => (
-    target instanceof Element && !!target.closest('button, a, input, textarea, select, label')
+    target instanceof Element && !!target.closest('button, a, input, textarea, select, label, [data-collab-selectable]')
   );
   return {
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
@@ -1397,10 +1460,13 @@ const MessageBubble: React.FC<{
   emojis: Emoji[];
   emojiCategories: EmojiCategory[];
   voiceState?: CollaborationVoiceUiState;
+  busy: boolean;
+  onRetryExport: (message: CollaborationMessage, outcome: CollaborationOutcome) => Promise<void>;
+  onCopySource: (source: string) => void;
   onPlayVoice: (message: CollaborationMessage) => void;
   onOpenAttachment: (attachment: CollaborationAttachment) => void;
   onLongPress: (message: CollaborationMessage) => void;
-}> = ({ message, character, user, theme, uiTheme, emojis, emojiCategories, voiceState, onPlayVoice, onOpenAttachment, onLongPress }) => {
+}> = ({ message, character, user, theme, uiTheme, emojis, emojiCategories, voiceState, busy, onRetryExport, onCopySource, onPlayVoice, onOpenAttachment, onLongPress }) => {
   const longPressHandlers = useCollaborationLongPress(() => onLongPress(message));
   if (message.role === 'system') {
     return <div {...longPressHandlers} className="collab-message-system mx-auto my-3 max-w-[82%] rounded-full bg-slate-900/6 px-4 py-2 text-center text-xs leading-relaxed text-slate-500">{message.content}</div>;
@@ -1437,7 +1503,10 @@ const MessageBubble: React.FC<{
             <CollaborationEmojiCard key={`${name}-${index}`} name={name} emoji={resolveCollaborationEmoji(name, emojis, emojiCategories)} />
           ))}
           {(message.attachments || []).map(attachment => (
-            <AttachmentButton key={attachment.id} attachment={attachment} onOpen={() => onOpenAttachment(attachment)} />
+            <AttachmentButton key={attachment.id} attachment={attachment} checked={!!message.outcomes?.some(outcome => outcome.attachmentId === attachment.id && outcome.status === 'done')} onOpen={() => onOpenAttachment(attachment)} />
+          ))}
+          {message.outcomes?.filter(outcome => outcome.status !== 'done' && (!outcome.attachmentId || message.attachments?.some(item => item.id === outcome.attachmentId))).map(outcome => (
+            <CollaborationOutcomeCard key={outcome.id} outcome={outcome} retryDisabled={busy} onRetryExport={() => onRetryExport(message, outcome)} onCopySource={onCopySource} />
           ))}
         </div>
         <span className="collab-message-time mt-1 px-1 text-[11px] text-slate-500">{new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -1708,6 +1777,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   onClose,
   onSendToChat,
   onInstallArtifact,
+  onRestoreStyle,
   onArchiveToMemory,
   onToggleChatCollaboration,
   notify,
@@ -1770,7 +1840,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   const [draft, setDraft] = useState('');
   const [makerSaving, setMakerSaving] = useState(false);
   const makerSavingRef = useRef(false);
-  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [requestedOutputFormat, setRequestedOutputFormat] = useState<CollaborationArtifactFormat | null>(null);
   const [uploadStatus, setUploadStatus] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -1880,6 +1949,8 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     () => sessions.find(session => session.id === activeSessionId) || null,
     [sessions, activeSessionId],
   );
+
+  const pendingAttachments = activeSession?.draftAttachments ?? [];
 
   const visibleEmojiLibrary = useMemo(() => {
     const visibleCategories = emojiCategories.filter(category => (
@@ -1999,6 +2070,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   useEffect(() => {
     setEditingMessage(null);
     setEditDraft('');
+    setDraft(activeSessionId ? readCollaborationDraft(activeSessionId) : '');
     if (!activeSessionId) {
       setMessageRows([]);
       return;
@@ -2033,8 +2105,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     setSessions(previous => [session, ...previous]);
     setActiveSessionId(session.id);
     setMessageRows([]);
-    setDraft('');
-    setPendingAttachments([]);
     setShowModePicker(false);
     setShowEntryChooser(false);
     setDrawerOpen(false);
@@ -2043,6 +2113,12 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
 
   const showSession = (session: CollaborationSession) => {
     setSessions(previous => previous.map(item => item.id === session.id ? session : item).sort((a, b) => b.updatedAt - a.updatedAt));
+  };
+
+  /** 草稿按窗口存：等待期间换了窗口时只写进原来那个，不动眼前的输入框。 */
+  const writeDraft = (sessionId: string, text: string) => {
+    writeCollaborationDraft(sessionId, text);
+    if (activeSessionIdRef.current === sessionId) setDraft(text);
   };
 
   /** 按库里最新的窗口资料合并；窗口已删除时返回 undefined，不会写回来。 */
@@ -2160,6 +2236,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     stopGeneration(turnKey(session.id));
     stopGeneration(archiveKey(session.id));
     await CollaborationStore.deleteSession(session.id);
+    writeCollaborationDraft(session.id, '');
     trackEvent('删除协同窗口');
     const next = sessions.filter(item => item.id !== session.id);
     setSessions(previous => previous.filter(item => item.id !== session.id));
@@ -2219,7 +2296,8 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   };
 
   const handleFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
+    const sessionId = activeSession?.id;
+    if (!files?.length || !sessionId) return;
     let acceptedCount = 0;
     for (const file of Array.from(files)) {
       try {
@@ -2261,7 +2339,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
           extractedText,
           pageCount,
         };
-        setPendingAttachments(previous => [...previous, { attachment, blob }]);
+        const updated = await CollaborationStore.addDraftAttachment(sessionId, attachment, blob);
+        if (!updated) break; // 读取期间窗口被删除
+        showSession(updated);
         acceptedCount += 1;
       } catch (error: any) {
         console.warn('[协同工作] 选择的文件未能读取', error);
@@ -2342,7 +2422,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     setMakerOpen(false);
     try {
       await updateSession(activeSession.id, { makerKind: next.makerKind, updatedAt: Date.now() });
-      setDraft(next.draft);
+      writeDraft(activeSession.id, next.draft);
       if (next.makerKind) trackEvent('选择协同制作类型', { 类型: analyticsMakerKind(next.makerKind) });
       else notify('已取消制作，后续不再附加制作要求', 'info');
     } catch {
@@ -2354,7 +2434,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   };
 
   const changeComposerDraft = (value: string) => {
-    setDraft(value);
+    if (activeSession) writeDraft(activeSession.id, value);
     if (!value.trim() && activeSession?.makerKind && !isGenerating) void chooseMaker(undefined, value);
   };
 
@@ -2377,12 +2457,15 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     trackEvent('切换日常聊天协同', { 状态: '开' });
   };
 
-  const persistPendingAttachments = async () => {
-    await Promise.all(pendingAttachments.map(item => CollaborationStore.saveAsset({
-      id: item.attachment.assetId,
-      blob: item.blob,
-      createdAt: item.attachment.createdAt,
-    })));
+  const removePendingAttachment = async (assetId: string) => {
+    if (!activeSession) return;
+    try {
+      const updated = await CollaborationStore.removeDraftAttachment(activeSession.id, assetId);
+      if (updated) showSession(updated);
+    } catch (error) {
+      console.error('[协同工作] 待发附件移除失败', error);
+      notify('附件移除失败，请重试', 'error');
+    }
   };
 
   const generateCollaborationReply = async (
@@ -2417,7 +2500,8 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         const immersiveContext = await buildLiveCollaborationChatContext({
           char: liveHistory.character,
           user,
-          groups,
+          // 选「不读取」时只用协同窗口的内容，角色所在群的近期原文也不带
+          groups: chatContextChoice === 0 ? [] : groups,
           emojis,
           categories: emojiCategories,
           recentChatMessages: liveRecentChatMessages,
@@ -2476,6 +2560,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
 
       const reply = await runCollaborationTurn({
         profile,
+        maxOutputTokens: settings.maxOutputTokens,
         contextSnapshot: sessionAtStart.mode === 'focused'
           ? contextSnapshot + collaborationThinkingPrompt(liveHistory.character, user)
           : contextSnapshot,
@@ -2491,51 +2576,55 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         thinkingEnabled: !!character.showThinkingChain,
         turnContext: turnMemoryContext,
       });
-      const parsedFiles = parseArtifactBlocks(reply.content);
-      const parsedInstallables = parseInstallableArtifactBlocks(parsedFiles.visibleText);
-      const visibleReply = sanitizeCollaborationRichOutputSource(normalizeCollaborationVisibleText(parsedInstallables.visibleText));
-      const generatedAttachments: CollaborationAttachment[] = [];
-      const generatedAssets: CollaborationAssetRecord[] = [];
-      for (const artifact of parsedFiles.artifacts) {
-        const materialized = await materializeArtifact(artifact);
-        generatedAssets.push({ id: materialized.attachment.assetId, blob: materialized.blob, createdAt: Date.now() });
-        generatedAttachments.push(materialized.attachment);
-      }
-      for (const artifact of parsedInstallables.artifacts) {
-        const materialized = materializeInstallableArtifact(artifact);
-        generatedAssets.push({ id: materialized.attachment.assetId, blob: materialized.blob, createdAt: Date.now() });
-        generatedAttachments.push(materialized.attachment);
-      }
+      const settled = await settleReply(reply);
+      const visibleReply = sanitizeCollaborationRichOutputSource(normalizeCollaborationVisibleText(settled.text));
       const assistantMessage: CollaborationMessage = {
         id: collaborationId('message'),
         sessionId: sessionAtStart.id,
         role: 'assistant',
-        content: visibleReply || (generatedAttachments.length ? '我做好了，作品放在这里。' : sanitizeCollaborationRichOutputSource(normalizeCollaborationVisibleText(reply.content))),
+        // 角色只交了作品、一句话没说时替它补一句；没做成的不补，状态卡片已经说明
+        content: visibleReply || (settled.outcomes.some(outcome => outcome.status === 'done') ? '我做好了，作品放在这里。' : ''),
         thinkingChain: reply.thinkingChain,
         createdAt: Date.now(),
-        attachments: generatedAttachments,
+        attachments: settled.attachments,
+        outcomes: settled.outcomes,
       };
       gen.commit();
       // 新回复完整到手，这时才删被它替换的旧消息。
       const committed = await CollaborationStore.commitTurn({
         sessionId,
         message: assistantMessage,
-        assets: generatedAssets,
+        assets: settled.assets,
         replacedIds: replacedMessages.map(message => message.id),
         patch: { updatedAt: assistantMessage.createdAt, lastMessagePreview: collaborationMessagePreview(assistantMessage) },
       });
       if (!committed) return;
       showSession(committed);
-      if (generatedAttachments.length > 0) {
-        const hasInstallable = generatedAttachments.some(attachment => attachment.kind === 'installable');
-        const hasFile = generatedAttachments.some(attachment => attachment.kind !== 'installable');
+      trackOutcomes(settled);
+      if (settled.attachments.length > 0) {
+        const hasInstallable = settled.attachments.some(attachment => attachment.kind === 'installable');
+        const hasFile = settled.attachments.some(attachment => attachment.kind !== 'installable');
         trackEvent('协同生成文件', {
           结果: hasInstallable && hasFile ? '文件和作品' : hasInstallable ? '可安装作品' : '文件',
-          数量: bucketFewCount(generatedAttachments.length),
+          数量: bucketFewCount(settled.attachments.length),
         });
       }
     });
     setLiveTurn(sessionId, null);
+  };
+
+  /** 导出失败的文件用留下的正文重新排版，不再请求模型。失败时抛出，卡片显示。 */
+  const retryOutcomeExport = async (message: CollaborationMessage, outcome: CollaborationOutcome) => {
+    const retried = await retryExport(outcome);
+    const latest = (await CollaborationStore.listMessages(message.sessionId)).find(row => row.id === message.id);
+    if (!latest) return;
+    const next: CollaborationMessage = {
+      ...latest,
+      attachments: [...(latest.attachments ?? []), retried.attachment],
+      outcomes: latest.outcomes?.map(item => item.id === outcome.id ? retried.outcome : item),
+    };
+    if (!await CollaborationStore.commitTurn({ sessionId: message.sessionId, message: next, assets: [retried.asset], patch: {} })) return;
+    setMessageRows(previous => previous.map(row => row.id === next.id ? next : row));
   };
 
   /** 失败处的重试：从原来那条用户消息重新生成，不重复写入，也不再确认。 */
@@ -2569,18 +2658,31 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
       content,
       ...(requestedOutputFormat ? { requestedFormat: requestedOutputFormat } : {}),
       createdAt: now,
-      attachments: pendingAttachments.map(item => item.attachment),
+      attachments: pendingAttachments,
     };
-    await persistPendingAttachments();
-    await CollaborationStore.saveMessage(userMessage);
+    const sentAssetIds = new Set(pendingAttachments.map(attachment => attachment.assetId));
+    let sentSession: CollaborationSession | undefined;
+    try {
+      // 消息写进去和待发附件清掉在同一个事务里：没发成功时草稿和附件都还在
+      sentSession = await CollaborationStore.commitTurn({
+        sessionId: activeSession.id,
+        message: userMessage,
+        patch: latest => ({ draftAttachments: latest.draftAttachments?.filter(attachment => !sentAssetIds.has(attachment.assetId)) }),
+      });
+      if (!sentSession) throw new Error('该协同窗口已不存在');
+    } catch (error) {
+      console.error('[协同工作] 消息未能保存', error);
+      notify('发送失败，请重试', 'error');
+      return;
+    }
+    writeDraft(activeSession.id, '');
+    showSession(sentSession);
     // 刚换过来的窗口可能还没读完消息，上文以库里的为准。
     const nextMessages = await CollaborationStore.listMessages(activeSession.id);
     if (activeSessionIdRef.current === activeSession.id) setMessageRows(nextMessages);
-    setDraft('');
-    setPendingAttachments([]);
     setRequestedOutputFormat(null);
 
-    await generateCollaborationReply(activeSession, nextMessages, userMessage);
+    await generateCollaborationReply(sentSession, nextMessages, userMessage);
   };
 
   const rerollLatestReply = async () => {
@@ -2631,6 +2733,11 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     const copied = await copyCollaborationText(message.content);
     trackEvent('复制协同消息', { 结果: copied ? '成功' : '失败', 角色: message.role });
     notify(copied ? '内容已复制' : '复制失败，请稍后重试', copied ? 'success' : 'error');
+  };
+
+  const copySource = async (source: string) => {
+    const copied = await copyCollaborationText(source);
+    notify(copied ? '原文已复制' : '复制失败，请稍后重试', copied ? 'success' : 'error');
   };
 
   const beginMessageEdit = (message: CollaborationMessage) => {
@@ -2809,10 +2916,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     : chatContextChoice > 0
       ? `Chat 实时 ${chatContextChoice} 条`
       : '不读取 Chat';
-  const streamingArtifactText = streamingText
-    ? parseInstallableArtifactBlocks(parseArtifactBlocks(streamingText).visibleText).visibleText
-    : '';
-  const streamingRichOutput = parseCollaborationRichOutput(streamingArtifactText);
+  // 正在写的作品块不在正文里显示，另外写一句进行中
+  const { visibleText: streamingVisible, working: streamingWork } = streamingReplyText(streamingText);
+  const streamingRichOutput = parseCollaborationRichOutput(streamingVisible);
   const streamingRichLabel = streamingRichOutput.voice
     ? '正在准备语音…'
     : streamingRichOutput.emojiNames.length > 0
@@ -2882,7 +2988,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                 <p className="mt-2 text-sm leading-relaxed text-slate-500">{uiThemeSpec.emptyDescription.replace('角色', character.name)}</p>
                 <div className="collab-empty-starters mt-8 flex flex-wrap justify-center gap-2">
                   {['帮我整理这份文件', '制作一份 PDF'].map(starter => (
-                    <button key={starter} type="button" onClick={() => setDraft(starter)} className="collab-empty-starter rounded-full border border-white/80 bg-white/70 px-3.5 py-2 text-xs text-slate-600 shadow-sm backdrop-blur-sm active:scale-95">{starter}</button>
+                    <button key={starter} type="button" onClick={() => changeComposerDraft(starter)} className="collab-empty-starter rounded-full border border-white/80 bg-white/70 px-3.5 py-2 text-xs text-slate-600 shadow-sm backdrop-blur-sm active:scale-95">{starter}</button>
                   ))}
                   <button type="button" onClick={() => setMakerOpen(true)} className="collab-empty-starter collab-accent-chip rounded-full border border-indigo-200 bg-indigo-50/90 px-3.5 py-2 text-xs font-semibold text-indigo-600 shadow-sm active:scale-95">制作可安装作品</button>
                 </div>
@@ -2902,6 +3008,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                   loading: voiceLoadingIds.has(message.id),
                   playing: playingVoiceId === message.id,
                 }}
+                busy={isGenerating}
+                onRetryExport={retryOutcomeExport}
+                onCopySource={source => void copySource(source)}
                 onPlayVoice={playCollaborationVoice}
                 onOpenAttachment={openAttachment}
                 onLongPress={openMessageActions}
@@ -2913,7 +3022,10 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                 <div className="collab-message-stack collab-message-bubble collab-message-bubble-assistant min-w-0 max-w-[78%] rounded-[20px] bg-white px-4 py-3 text-[15px] leading-7 text-slate-700 shadow-sm">
                   {streamingText
                     ? streamingRichOutput.text
-                      ? <CollaborationMarkdownView content={streamingRichOutput.text} />
+                      ? <>
+                          <CollaborationMarkdownView content={streamingRichOutput.text} />
+                          {streamingWork && <span className="mt-2 flex items-center gap-2 text-sm text-slate-500"><SpinnerGap size={16} className="animate-spin" />正在制作作品…</span>}
+                        </>
                       : <span className="flex items-center gap-2 text-sm text-slate-500"><SpinnerGap size={16} className="animate-spin" />{streamingRichLabel}</span>
                     : <span className="flex items-center gap-2 text-sm text-slate-500"><SpinnerGap size={16} className="animate-spin" />{generationText(generation)}</span>}
                 </div>
@@ -2944,10 +3056,10 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
             {(pendingAttachments.length > 0 || uploadStatus) && (
               <div className="mb-2 flex gap-2 overflow-x-auto no-scrollbar">
                 {pendingAttachments.map(item => (
-                  <div key={item.attachment.id} className="flex max-w-[220px] shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2">
-                    {isPicture(item.attachment) ? <PendingPicture blob={item.blob} onOpen={() => viewPicture(item.blob, item.attachment.name)} /> : <FileText size={16} className="shrink-0 text-indigo-500" />}
-                    <span className="truncate text-[11px] text-slate-600">{item.attachment.name}</span>
-                    <button type="button" onClick={() => setPendingAttachments(previous => previous.filter(pending => pending.attachment.id !== item.attachment.id))} className="-my-2 -ml-2 -mr-3 grid h-10 w-10 shrink-0 place-items-center text-slate-500"><X size={13} /></button>
+                  <div key={item.id} className="flex max-w-[220px] shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2">
+                    {isPicture(item) ? <PendingPicture assetId={item.assetId} onOpen={blob => viewPicture(blob, item.name)} /> : <FileText size={16} className="shrink-0 text-indigo-500" />}
+                    <span className="truncate text-[11px] text-slate-600">{item.name}</span>
+                    <button type="button" onClick={() => void removePendingAttachment(item.assetId)} aria-label={`移除 ${item.name}`} className="-my-2 -ml-2 -mr-3 grid h-10 w-10 shrink-0 place-items-center text-slate-500"><X size={13} /></button>
                   </div>
                 ))}
                 {uploadStatus && <div className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-500"><SpinnerGap size={14} className="animate-spin" />{uploadStatus}</div>}
@@ -2984,11 +3096,11 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         <header className="flex items-center justify-between gap-2 border-b border-slate-200 p-4">
           <button disabled={transferring} onClick={() => setTransferOpen(false)} className="relative before:absolute before:-inset-2.5 before:content-[''] text-sm text-slate-500">取消</button>
           <h2 className="text-sm font-semibold">选择消息</h2>
-          <button onClick={() => setTransferIds(new Set(messages.filter(message => message.sessionId === activeSession.id && (message.role === 'user' || message.role === 'assistant')).map(message => message.id)))} className="relative before:absolute before:-inset-2.5 before:content-[''] text-sm text-indigo-600">全选</button>
+          <button onClick={() => setTransferIds(new Set(messages.filter(canTransferMessage).map(message => message.id)))} className="relative before:absolute before:-inset-2.5 before:content-[''] text-sm text-indigo-600">全选</button>
         </header>
         <p className="px-4 py-3 text-xs text-slate-500">仅发送勾选的正文和附件文字，不包含思考过程。</p>
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
-          {messages.filter(message => message.sessionId === activeSession.id && (message.role === 'user' || message.role === 'assistant')).map(message => <label key={message.id} className="mb-3 flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
+          {messages.filter(canTransferMessage).map(message => <label key={message.id} className="mb-3 flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
             <input type="checkbox" className="mt-1" checked={transferIds.has(message.id)} onChange={() => setTransferIds(prev => { const next = new Set(prev); if (next.has(message.id)) next.delete(message.id); else next.add(message.id); return next; })}/>
             <span className="min-w-0 flex-1"><span className="block text-[11px] font-semibold text-slate-500">{message.role === 'user' ? user.name : character.name}</span><span className="mt-1 block whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">{message.content || '附件消息'}</span>{message.attachments?.map(attachment => <span key={attachment.id} className="mt-2 block break-all text-[11px] text-indigo-600">文件：{attachment.name}</span>)}</span>
           </label>)}
@@ -3057,12 +3169,24 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
           characters={characters}
           currentCharacterId={character.id}
           onClose={() => setPreviewArtifact(null)}
+          onRestoreStyle={async targetCharacterId => {
+            try { await onRestoreStyle(previewArtifact.kind, targetCharacterId); } catch (error) {
+              console.error('[协同工作] 恢复使用前的样式失败', { kind: previewArtifact.kind }, error);
+              throw error;
+            }
+            trackEvent('恢复使用前样式', { 类型: analyticsMakerKind(previewArtifact.kind) });
+            notify('已恢复使用前的样式', 'success');
+          }}
           onInstall={async targetCharacterId => {
             let message: string;
             try { message = await onInstallArtifact(previewArtifact, targetCharacterId); }
             catch (error) {
               // 询问外部样式时点了取消：留在预览页，不当成出错
-              if ((error as Error)?.name !== 'AbortError') throw error;
+              if ((error as Error)?.name !== 'AbortError') {
+                console.error('[协同工作] 使用作品失败', { kind: previewArtifact.kind }, error);
+                trackEvent('使用协同作品失败', { 类型: analyticsMakerKind(previewArtifact.kind) });
+                throw error;
+              }
               notify((error as Error).message, 'info');
               return;
             }

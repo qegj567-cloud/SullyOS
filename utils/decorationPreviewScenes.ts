@@ -26,7 +26,7 @@ export function decorationPreviewScenes(value: unknown, scope: 'preset'|'all' = 
   if((value as Partial<DecorationPreset>|null)?.parts?.date)return [{id:'date-reading',label:'见面界面',messages:[]}];
   if((value as Partial<DecorationPreset>|null)?.parts?.story)return [{id:'story-reading',label:'剧情界面',messages:[]}];
   // The composer checks the whole conversation, including content that keeps default styling.
-  if((value as Partial<DecorationPreset>|null)?.parts?.journal)return [{id:'journal-app',label:'交换日记',messages:[]}];
+  if((value as Partial<DecorationPreset>|null)?.parts?.journal)return [['journal-app','日记本选择'],['journal-calendar','日记列表'],['journal-write','书写页']].map(([id,label])=>({id,label,messages:[]}));
   const scheduleScene={id:'schedule-card',label:'日程表',messages:[]};
   const hasSchedule=!!(value as Partial<DecorationPreset>|null)?.parts?.schedule;
   const profileScenes=['当前','设定','日程'].map((label,i)=>({id:'profile-'+['current','settings','schedule'][i],label:'名片 · '+label,messages:[]}));

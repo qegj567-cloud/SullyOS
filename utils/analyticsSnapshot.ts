@@ -1,3 +1,4 @@
+import { MIN_COLLABORATION_OUTPUT_TOKENS } from './outputLimit';
 import { hasCustomPlacement } from './callRolePlacement';
 import { hiddenFeatures, supportsHairBase } from './desktopPet/faceVisibility';
 import { resolveTimeContractTheme } from './timeContract';
@@ -632,7 +633,7 @@ export interface FeatureSources {
     amsg2Global: { enabled?: boolean; workerUrl?: string; initializedAt?: number; instantChatEnabled?: boolean; cloudGen?: ActiveMsg2GlobalConfig['cloudGen'] }
         & Pick<ActiveMsg2GlobalConfig, 'useRelay' | 'relayToken' | 'relayFeatures'>;
     /** 协同 sidecar 只用 count() 取出的行数，不读取窗口标题、消息、文件名或 Blob。 */
-    collaborationUsage: { sessions: number; messages: number; assets: number };
+    collaborationUsage: { sessions: number; messages: number; assets: number; /** 协同设置里的「单次最大输出」，只用来分档。 */ maxOutputTokens?: number };
     /** 装了几个自定义 App，用 count() 取，不读包的内容。 */
     customAppCount: number;
 }
@@ -792,7 +793,9 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 协同工作 ──
         // 三个数字都来自 IndexedDB.count()，不会把窗口标题、对话正文或文件名读进统计层。
-        协同窗口数: bucketFewCount(src.collaborationUsage.sessions),
+        // 这一组的格子已满，「单次最大输出」接在窗口数后面：没填不加，填了只报档位
+        协同窗口数: bucketFewCount(src.collaborationUsage.sessions)
+            + (!src.collaborationUsage.maxOutputTokens ? '' : src.collaborationUsage.maxOutputTokens <= MIN_COLLABORATION_OUTPUT_TOKENS ? '·上限8000内' : '·上限更大'),
         协同消息数: bucketFewCount(src.collaborationUsage.messages),
         协同文件数: bucketFewCount(src.collaborationUsage.assets),
 
@@ -893,7 +896,10 @@ export async function collectFeatureFlagsAsync(
         getVRApi().then(cfg => Boolean(cfg)).catch(() => false),
         ActiveMsgStore.getGlobalConfig().catch(() => ({ workerUrl: '' })),
         import('../features/collaboration/store')
-            .then(module => module.CollaborationStore.getUsageCounts())
+            .then(async ({ CollaborationStore }) => ({
+                ...await CollaborationStore.getUsageCounts(),
+                maxOutputTokens: (await CollaborationStore.loadSettings().catch(() => null))?.maxOutputTokens,
+            }))
             .catch(() => ({ sessions: 0, messages: 0, assets: 0 })),
         // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来。App Store 构建不带自定义 App，备份带来的不算
         packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,

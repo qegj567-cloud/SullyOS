@@ -19,7 +19,7 @@
 
 import { getCharNameById } from './charNameRegistry';
 import { sanitizeUrlForLog } from './networkRequestSource';
-import { isEmptyCompletionAtOutputLimit, isTruncatedCompletionAtOutputLimit } from './outputLimit';
+import { isEmptyCompletionAtOutputLimit, isTruncatedCompletionAtOutputLimit, type OutputLimitOwner } from './outputLimit';
 import { readAssistantMessage } from './assistantThinking';
 
 /** 调用方可补充的语义信息（哪个 App / 角色 / 用途）。能填多少填多少。 */
@@ -34,6 +34,8 @@ export interface ApiCallMeta {
     charName?: string;
     /** 具体用途，如 '聊天回复' / '情绪评估' / '记忆提取'，可空 */
     purpose?: string;
+    /** 输出上限归哪里调；不写就是 API 配置里的「最大生成 Token」。只用来写提示，不进调用记录。 */
+    outputLimitOwner?: OutputLimitOwner;
     /**
      * 这次调用是哪个自定义 App 的哪个写入入口连带引出来的（docs/custom-apps.md「写入记录与撤销」），比如角色接 App 发的哔哔动态。
      * 只是多标一行，appId / appName / purpose 照旧写实际发请求的 App。名字来自第三方包，只当文字显示。

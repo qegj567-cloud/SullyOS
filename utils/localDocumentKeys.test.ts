@@ -10,7 +10,7 @@ describe('用户空间中的逻辑键分类', () => {
             'space_selection:aetheros.mcp.servers', 'space_selection:os_realtime_config',
             'sully_chrome_css_presets_v1', 'sully_music_state_v1', 'sully_music_local_album_v1',
             'sully-beauty-author-session-v1', 'sully-beauty-usage-v1',
-            'os_theme', 'chat_draft_char-id', 'groupchat_draft_123', 'like520_cc_draft_k_vr:123',
+            'os_theme', 'chat_draft_char-id', 'groupchat_draft_123', 'collaboration_draft_session-1', 'like520_cc_draft_k_vr:123',
             'vr_user_bm_book1', 'vr_sar_simulations_v1', 'signal_my_authorship',
             'signal_my_lines', 'os_pending_diary_writes', 'amsg2_cloud_gen_pending_v1:123',
             'os_conversation_engagement_v2:123', 'os_mp_recall_receipts_123', 'tama_board_fg_123',

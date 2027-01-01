@@ -158,6 +158,15 @@ export type JournalAppearancePresetId =
   | 'forest'
   | 'midnight';
 
+/** 从协同换上气泡、白框或心象卡之前的整组聊天装扮。fields 里没有的字段是当时没设过；applied 是换上之后的指纹和分组归属。 */
+export interface CollaborationOutfitBefore {
+  fields: Record<string, unknown>;
+  applied: { outfit: string; background: string; profile: string; independent: string[]; following: string[] };
+}
+
+/** 从协同换上日记本、日程卡、组件样式之前的样式，按作品种类各一份。whitebox 是从全局白框里抽走的那段规则。 */
+export type CollaborationGlobalStyleBefore = Partial<Record<string, { applied: string; value?: unknown; whitebox?: { rules: string; base: string } }>>;
+
 /** 交换日记 App 的全局皮肤。预设负责开箱即用，自定义 CSS 最后注入并可覆盖预设。 */
 export interface JournalAppearance {
   preset?: JournalAppearancePresetId;
@@ -3705,6 +3714,8 @@ export interface CharacterProfile {
   htmlModeCustomPrompt?: string;
   /** 可选：在日常 ChatApp 注入任务优先的协同工作规则。提示词较长，默认关闭。 */
   chatCollaborationEnabled?: boolean;
+  /** 从协同工作换上气泡、白框、心象卡之前的整组装扮，供「恢复使用前的样式」用。见 features/collaboration/styleBefore.ts。 */
+  collabStyleBefore?: CollaborationOutfitBefore;
   /** 该角色专属的聊天「白框」自定义 CSS（叠加在全局 osTheme.chatChromeCustomCss 之上）。 */
   chromeCustomCss?: string;
   /** 白框「提示音」：仅当 ta 新发的消息成为会话最后一条时播放一次。src 可为内置音效 key / 音频直链 / 上传后内联的 data:audio。

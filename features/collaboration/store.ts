@@ -1,6 +1,7 @@
 import { spaceDatabaseName, SESSION_SPACE_ID, assertUserSpaceAvailable } from '../../utils/userSpaces';
 import type {
   CollaborationAssetRecord,
+  CollaborationAttachment,
   CollaborationCategory,
   CollaborationMessage,
   CollaborationLibraryFile,
@@ -49,23 +50,28 @@ export const openCollaborationSpace = (spaceId = SESSION_SPACE_ID): Promise<IDBD
         db.createObjectStore(STORE_ASSETS, { keyPath: 'id' });
       }
     };
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => {
-        db.close();
-        if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
-      };
-      db.onclose = () => {
-        if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
-      };
+    const forget = () => { if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId); };
+    const ready = (db: IDBDatabase) => {
+      db.onversionchange = () => { db.close(); forget(); };
+      db.onclose = forget;
       resolve(db);
     };
+    request.onsuccess = () => ready(request.result);
     request.onerror = () => {
-      if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
+      // 本机的库可能比这一版代码新（用过测试通道再回正式版）。新版只加表加索引，不带版本号打开照样能读写，
+      // 不降级、不清库。与主库 utils/db.ts 的做法一致。
+      if (request.error?.name === 'VersionError') {
+        console.warn('[协同工作] 数据库版本高于当前代码，改为不带版本号打开', request.error);
+        const fallback = indexedDB.open(DB_NAME);
+        fallback.onsuccess = () => ready(fallback.result);
+        fallback.onerror = () => { forget(); reject(fallback.error); };
+        return;
+      }
+      forget();
       reject(request.error);
     };
     request.onblocked = () => {
-      if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
+      forget();
       reject(new Error(IS_PACKAGED_APP ? '协同工作数据库正被占用，请重新打开 App 后重试' : '协同工作数据库被其它标签页占用，请关闭其它页面后重试'));
     };
   });
@@ -150,12 +156,14 @@ export const CollaborationStore = {
    * 一轮生成的落库：文件、新消息、被它替换的旧消息和窗口资料在同一个事务里，要么都生效要么都不变。
    * 窗口资料按库里最新的合并，等待期间的归档、改分类不会被撤掉；窗口已删除时什么都不写，返回 undefined。
    */
-  commitTurn: async ({ sessionId, patch, message, assets = [], replacedIds = [] }: {
+  commitTurn: async ({ sessionId, patch, message, assets = [], replacedIds = [], removedAssetIds = [] }: {
     sessionId: string;
     patch: Partial<CollaborationSession> | ((latest: CollaborationSession) => Partial<CollaborationSession>);
     message?: CollaborationMessage;
     assets?: CollaborationAssetRecord[];
     replacedIds?: string[];
+    /** 只用来删还没发出过的草稿附件；发出过的文件可能被聊天引用，不在这里删。 */
+    removedAssetIds?: string[];
   }): Promise<CollaborationSession | undefined> => {
     const files = await Promise.all(assets.map(withOwnBytes)); // 事务里不能等读文件
     const db = await openCollaborationDatabase();
@@ -169,6 +177,7 @@ export const CollaborationStore = {
       updated = { ...latest, ...(typeof patch === 'function' ? patch(latest) : patch), id: sessionId };
       sessionStore.put(updated);
       files.forEach(asset => transaction.objectStore(STORE_ASSETS).put(asset));
+      removedAssetIds.forEach(id => transaction.objectStore(STORE_ASSETS).delete(id));
       const messageStore = transaction.objectStore(STORE_MESSAGES);
       if (message) messageStore.put(message);
       replacedIds.forEach(id => messageStore.delete(id));
@@ -177,13 +186,32 @@ export const CollaborationStore = {
     return updated;
   },
 
+  /** 选好的附件立刻存下，刷新后还在。窗口已删除时什么都不写，返回 undefined。 */
+  addDraftAttachment: (sessionId: string, attachment: CollaborationAttachment, blob: Blob): Promise<CollaborationSession | undefined> => CollaborationStore.commitTurn({
+    sessionId,
+    patch: latest => ({ draftAttachments: [...(latest.draftAttachments ?? []), attachment] }),
+    assets: [{ id: attachment.assetId, blob, createdAt: attachment.createdAt }],
+  }),
+
+  removeDraftAttachment: (sessionId: string, assetId: string): Promise<CollaborationSession | undefined> => CollaborationStore.commitTurn({
+    sessionId,
+    patch: latest => ({ draftAttachments: latest.draftAttachments?.filter(attachment => attachment.assetId !== assetId) }),
+    removedAssetIds: [assetId],
+  }),
+
   deleteSession: async (sessionId: string): Promise<void> => {
     const db = await openCollaborationDatabase();
     // Do not delete assets here. A ChatApp file card may still point at one of
     // them by assetId; retaining the canonical Blob keeps those deliveries
     // valid without copying the file into the main chat database.
-    const transaction = db.transaction([STORE_SESSIONS, STORE_MESSAGES], 'readwrite');
-    transaction.objectStore(STORE_SESSIONS).delete(sessionId);
+    // The exception is a draft attachment: it was never sent, so nothing can point at it.
+    const transaction = db.transaction([STORE_SESSIONS, STORE_MESSAGES, STORE_ASSETS], 'readwrite');
+    const sessionStore = transaction.objectStore(STORE_SESSIONS);
+    const draftRequest = sessionStore.get(sessionId);
+    draftRequest.onsuccess = () => {
+      (draftRequest.result as CollaborationSession | undefined)?.draftAttachments?.forEach(({ assetId }) => transaction.objectStore(STORE_ASSETS).delete(assetId));
+      sessionStore.delete(sessionId);
+    };
     const messageStore = transaction.objectStore(STORE_MESSAGES);
     const cursorRequest = messageStore.index('sessionId').openCursor(IDBKeyRange.only(sessionId));
     cursorRequest.onsuccess = () => {

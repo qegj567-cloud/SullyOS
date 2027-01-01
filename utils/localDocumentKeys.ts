@@ -90,7 +90,7 @@ const documents = new Set([
 ]);
 
 const documentPrefixes = [
-    'chat_draft_', 'groupchat_draft_', 'like520_cc_draft_',
+    'chat_draft_', 'groupchat_draft_', 'collaboration_draft_', 'like520_cc_draft_',
     'chat_translate_subtitle_', 'chat_translate_style_', 'chat_translate_lang_',
     'chat_translate_source_lang_', 'chat_translate_enabled_', 'chat_translate_expanded_',
     'os_mp_recall_receipts_', 'os_conversation_engagement_v2:', 'sully_last_innerstate_',
@@ -116,4 +116,4 @@ export function localDocumentLabel(key: string): string {
 }
 
 /** 输入框里还没发出的文字。各种备份都原样进出，不解析、不置空。 */
-export const isChatDraft = (key: string) => /^(?:group)?chat_draft_.+/.test(key);
+export const isChatDraft = (key: string) => /^(?:(?:group)?chat|collaboration)_draft_.+/.test(key);

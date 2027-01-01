@@ -11,7 +11,7 @@ import { AppID } from '../types';
 import { parseStandardWorldbook, serializeSullyWorldbook, upsertMountedWorldbooks } from './worldbook';
 import { CUSTOM_APP_SAMPLE, CUSTOM_APP_SHORTCUT_EXAMPLE, CUSTOM_APP_WIDGET_EXAMPLE, CUSTOM_APP_WRITE_EXAMPLE } from './customApps/devGuide';
 import { validateManifest } from './customApps/manifest';
-import { buildCollaborationModelMessages } from '../features/collaboration/context';
+import { parseReplyWorks } from '../features/collaboration/replyWorks';
 import {
   COLLABORATION_MAKER_MAP,
   COLLABORATION_MAKERS,
@@ -21,13 +21,12 @@ import {
   materializeInstallableArtifact,
   installableToThemePatch,
   installableToWorldbooks,
-  parseInstallableArtifactBlocks,
   validateInstallableArtifact,
 } from '../features/collaboration/makers';
 
 describe('collaboration installable makers', () => {
   it('installs the worldbook example exactly as prompted and round-trips it with native titles', () => {
-    const [artifact] = parseInstallableArtifactBlocks(COLLABORATION_MAKER_MAP.worldbook.prompt).artifacts;
+    const [artifact] = parseReplyWorks(COLLABORATION_MAKER_MAP.worldbook.prompt).installables;
     expect(artifact.payload).toMatchObject({ format: 'sullyos-worldbook', version: 1 });
     expect(validateInstallableArtifact(artifact)).toEqual([]);
     const books = installableToWorldbooks(artifact);
@@ -48,23 +47,25 @@ describe('collaboration installable makers', () => {
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('完整接口清单不等于必须逐项输出');
   });
   it('parses typed installable blocks without exposing the internal protocol', () => {
-    const parsed = parseInstallableArtifactBlocks(`我按你的气质做了一版。\n\n\`\`\`sully-artifact
+    const parsed = parseReplyWorks(`我按你的气质做了一版。\n\n\`\`\`sully-artifact
 kind: journal-css
 title: 夜航日记
 ---
 {"css":".sully-journal-root{background:#111827!important;}"}
 \`\`\``);
     expect(parsed.visibleText).toBe('我按你的气质做了一版。');
-    expect(parsed.artifacts).toEqual([{
+    expect(parsed.installables).toEqual([{
       kind: 'journal-css',
       title: '夜航日记',
       payload: { css: '.sully-journal-root{background:#111827!important;}' },
     }]);
   });
 
-  it('keeps malformed generated blocks visible so content is not silently lost', () => {
+  it('keeps the source and the reason of a malformed generated block', () => {
     const raw = '```sully-artifact\nkind: bubble-theme\ntitle: 坏掉的作品\n---\n{not-json}\n```';
-    expect(parseInstallableArtifactBlocks(raw)).toEqual({ visibleText: raw, artifacts: [] });
+    const parsed = parseReplyWorks(raw);
+    expect(parsed).toMatchObject({ visibleText: '', installables: [] });
+    expect(parsed.issues).toEqual([expect.objectContaining({ status: 'malformed', reason: '内容无法解析', kind: 'bubble-theme', title: '坏掉的作品', source: raw })]);
   });
 
   it('rejects CSS that escapes its native product scope', () => {
@@ -142,7 +143,7 @@ title: 夜航日记
       }),
       '```',
     ].join('\n');
-    const { artifacts: [artifact] } = parseInstallableArtifactBlocks(reply);
+    const { installables: [artifact] } = parseReplyWorks(reply);
     expect(validateInstallableArtifact(artifact)).toEqual([]);
     expect(buildInstallablePreviewDocument(artifact)).toContain('5 个条目');
     const books = installableToWorldbooks(artifact);
@@ -210,14 +211,13 @@ title: 夜航日记
 
   it('builds a network-isolated full-screen CSS preview document', () => {
     const doc = buildInstallablePreviewDocument({
-      kind: 'journal-css',
-      title: '星夜信笺',
-      payload: { css: '.sully-journal-paper{background:#111827!important;}' },
+      kind: 'launcher-widget-css',
+      title: '星夜',
+      payload: { css: '.sully-widget-card{background:#111827!important;}' },
     });
     expect(doc).toContain('Content-Security-Policy');
     expect(doc).toContain("default-src 'none'");
-    expect(doc).toContain('.sully-journal-paper{background:#111827!important;}');
-    expect(doc).toContain('<article class="sully-journal-paper"');
+    expect(doc).toContain('.sully-widget-card{background:#111827!important;}');
   });
 
   it('keeps the first five input-bar makers unchanged after adding the launcher makers', () => {
@@ -234,7 +234,7 @@ describe('launcher-widget maker (桌面组件模板)', () => {
   const prompt = COLLABORATION_MAKER_MAP['launcher-widget'].prompt;
 
   it('prompts with the sample serialized from the constant, and that sample installs', () => {
-    const [artifact] = parseInstallableArtifactBlocks(prompt).artifacts;
+    const [artifact] = parseReplyWorks(prompt).installables;
     expect(artifact.kind).toBe('launcher-widget');
     expect(artifact.payload).toEqual(SAMPLE_CUSTOM_WIDGET);
     expect(validateInstallableArtifact(artifact)).toEqual([]);
@@ -357,7 +357,7 @@ describe('custom-app maker (App 制作)', () => {
   });
 
   it('the sample block in the prompt parses into { manifest, code }, validates and becomes an installable package', () => {
-    const [artifact] = parseInstallableArtifactBlocks(prompt).artifacts;
+    const [artifact] = parseReplyWorks(prompt).installables;
     expect(artifact.kind).toBe('custom-app');
     expect(artifact.payload).toEqual({ manifest: CUSTOM_APP_SAMPLE.manifest, code: CUSTOM_APP_SAMPLE.code.trim() });
     expect(validateInstallableArtifact(artifact)).toEqual([]);
@@ -375,32 +375,33 @@ describe('custom-app maker (App 制作)', () => {
       '*/',
       'document.body.textContent = greet + "\\n" + path;',
     ].join('\n');
-    const parsed = parseInstallableArtifactBlocks(block(manifestJson, code));
+    const parsed = parseReplyWorks(block(manifestJson, code));
     expect(parsed.visibleText).toBe('这一版做好了。');
-    expect(parsed.artifacts[0].payload.code).toBe(code);
-    expect(installableToCustomAppPackage(parsed.artifacts[0]).code).toBe(code);
+    expect(parsed.installables[0].payload.code).toBe(code);
+    expect(installableToCustomAppPackage(parsed.installables[0]).code).toBe(code);
   });
 
   it('only the first own-line divider splits; later dividers stay in the source', () => {
     const code = 'var a = 1;\n--- app.js ---\nvar b = 2;';
-    expect(parseInstallableArtifactBlocks(block(manifestJson, code)).artifacts[0].payload.code).toBe(code);
+    expect(parseReplyWorks(block(manifestJson, code)).installables[0].payload.code).toBe(code);
   });
 
-  it('keeps the raw block visible when the divider is missing or the manifest is not JSON', () => {
-    for (const reply of [block(manifestJson, null), block('{ id: sample }', 'var a = 1;')]) {
-      const parsed = parseInstallableArtifactBlocks(reply);
-      expect(parsed.artifacts).toEqual([]);
-      expect(parsed.visibleText).toBe(reply);
+  it('reports why when the divider is missing or the manifest is not JSON', () => {
+    for (const [reply, reason] of [[block(manifestJson, null), '缺源码分隔线'], [block('{ id: sample }', 'var a = 1;'), '内容无法解析']]) {
+      const parsed = parseReplyWorks(reply);
+      expect(parsed.installables).toEqual([]);
+      expect(parsed.visibleText).toBe('这一版做好了。');
+      expect(parsed.issues).toEqual([expect.objectContaining({ reason, title: '小账本', source: reply.slice(reply.indexOf('```')) })]);
     }
   });
 
   it('reports an invalid manifest or empty source through validation, and refuses to build a package', () => {
-    const [badManifest] = parseInstallableArtifactBlocks(block(JSON.stringify({ ...CUSTOM_APP_SAMPLE.manifest, id: 'X' }), 'var a = 1;')).artifacts;
+    const [badManifest] = parseReplyWorks(block(JSON.stringify({ ...CUSTOM_APP_SAMPLE.manifest, id: 'X' }), 'var a = 1;')).installables;
     expect(validateInstallableArtifact(badManifest)[0]).toContain('id');
     expect(() => installableToCustomAppPackage(badManifest)).toThrow('id');
     expect(buildInstallablePreviewDocument(badManifest)).toContain('<pre');
 
-    const [emptyCode] = parseInstallableArtifactBlocks(block(manifestJson, '   ')).artifacts;
+    const [emptyCode] = parseReplyWorks(block(manifestJson, '   ')).installables;
     expect(validateInstallableArtifact(emptyCode)).toEqual(['app.js 内容为空']);
     expect(() => installableToCustomAppPackage(emptyCode)).toThrow('app.js 内容为空');
   });
@@ -430,7 +431,7 @@ describe('custom-app maker (App 制作)', () => {
     expect(prompt).toContain(JSON.stringify(manifest, null, 2));
     expect(prompt).toContain(CUSTOM_APP_WRITE_EXAMPLE.code);
     const code = `${CUSTOM_APP_SAMPLE.code.trim()}\n\n${CUSTOM_APP_WRITE_EXAMPLE.code.trim()}`;
-    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest, null, 2), code)).artifacts;
+    const [artifact] = parseReplyWorks(block(JSON.stringify(manifest, null, 2), code)).installables;
     expect(validateInstallableArtifact(artifact)).toEqual([]);
     const doc = buildInstallablePreviewDocument(artifact);
     for (const purpose of manifest.writePurposes!) expect(doc).toContain(purpose.label);
@@ -447,7 +448,7 @@ describe('custom-app maker (App 制作)', () => {
     // 模型看到的就是这份示例
     expect(prompt).toContain(JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE));
     const manifest = { ...CUSTOM_APP_SAMPLE.manifest, api: 2, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] };
-    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest, null, 2), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
+    const [artifact] = parseReplyWorks(block(JSON.stringify(manifest, null, 2), CUSTOM_APP_SAMPLE.code.trim())).installables;
     expect(validateInstallableArtifact(artifact)).toEqual([]);
     const doc = buildInstallablePreviewDocument(artifact);
     expect(doc).toContain('桌面组件');
@@ -457,7 +458,7 @@ describe('custom-app maker (App 制作)', () => {
     expect(installableToCustomAppPackage(artifact).manifest.widgets).toEqual([CUSTOM_APP_WIDGET_EXAMPLE]);
 
     const bad = { ...manifest, widgets: [{ ...CUSTOM_APP_WIDGET_EXAMPLE, html: '<p title="{{app.mood}}"></p>' }] };
-    const [rejected] = parseInstallableArtifactBlocks(block(JSON.stringify(bad), 'var a = 1;')).artifacts;
+    const [rejected] = parseReplyWorks(block(JSON.stringify(bad), 'var a = 1;')).installables;
     expect(validateInstallableArtifact(rejected)[0]).toContain('第 1 个桌面组件（today）');
     expect(() => installableToCustomAppPackage(rejected)).toThrow('仅可写在文字中');
   });
@@ -466,7 +467,7 @@ describe('custom-app maker (App 制作)', () => {
     expect(prompt).toContain(JSON.stringify(CUSTOM_APP_SHORTCUT_EXAMPLE));
     const [shortcut] = CUSTOM_APP_SHORTCUT_EXAMPLE.shortcuts;
     const manifest = { ...CUSTOM_APP_SAMPLE.manifest, modelPurposes: [], ...CUSTOM_APP_SHORTCUT_EXAMPLE, shortcuts: [{ ...shortcut, label: '记录<b>心情</b>', description: '记<i>一条</i>', params: [{ name: 'mood', label: '<u>心情</u>' }] }] };
-    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
+    const [artifact] = parseReplyWorks(block(JSON.stringify(manifest), CUSTOM_APP_SAMPLE.code.trim())).installables;
     expect(validateInstallableArtifact(artifact)).toEqual([]);
     const doc = buildInstallablePreviewDocument(artifact);
     for (const text of ['向角色提供快捷方式', '记录&lt;b&gt;心情&lt;/b&gt;', '私聊、群聊', '记&lt;i&gt;一条&lt;/i&gt;', '参数：&lt;u&gt;心情&lt;/u&gt;']) expect(doc).toContain(text);
@@ -479,7 +480,7 @@ describe('custom-app maker (App 制作)', () => {
       requests: [{ id: 'today', label: '查<b>天气</b>', method: 'GET', url: 'https://api.example.com/v1?city={city}&key={secret:api-key}' }],
       secrets: [{ id: 'api-key', label: '天气服务的 Key', host: 'api.example.com' }],
     };
-    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
+    const [artifact] = parseReplyWorks(block(JSON.stringify(manifest), CUSTOM_APP_SAMPLE.code.trim())).installables;
     expect(validateInstallableArtifact(artifact)).toEqual([]);
     const doc = buildInstallablePreviewDocument(artifact);
     expect(doc).toContain('查&lt;b&gt;天气&lt;/b&gt;');
@@ -490,29 +491,22 @@ describe('custom-app maker (App 制作)', () => {
 
   it('a write entry the validator rejects never reaches the installer', () => {
     const manifest = { ...CUSTOM_APP_WRITE_EXAMPLE.manifest, writePurposes: [{ id: 'send', label: '发消息', target: 'chat.text', trigger: 'user' }] };
-    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), 'var a = 1;')).artifacts;
+    const [artifact] = parseReplyWorks(block(JSON.stringify(manifest), 'var a = 1;')).installables;
     expect(validateInstallableArtifact(artifact)[0]).toContain('as');
     expect(() => installableToCustomAppPackage(artifact)).toThrow('as');
   });
 
   it('app.js with a syntax error or markdown code fence is rejected before reaching the installer', () => {
-    const [broken] = parseInstallableArtifactBlocks(
+    const [broken] = parseReplyWorks(
       block(JSON.stringify(CUSTOM_APP_SAMPLE.manifest), 'function boot() {\n  const x = ;\n}'),
-    ).artifacts;
+    ).installables;
     expect(validateInstallableArtifact(broken)[0]).toMatch(/app\.js 第 2 行.*语法错误/);
     expect(() => installableToCustomAppPackage(broken)).toThrow(/app\.js 第 2 行/);
   });
 
-  it('carries the previous version into the next turn through the attachment text', () => {
-    const [artifact] = parseInstallableArtifactBlocks(prompt).artifacts;
-    const { attachment } = materializeInstallableArtifact(artifact);
-    expect(attachment.extractedText).toContain('--- app.js ---');
-    expect(attachment.extractedText).toContain(CUSTOM_APP_SAMPLE.code.trim());
-    const messages = buildCollaborationModelMessages('', [
-      { id: 'm1', sessionId: 's', role: 'assistant', content: '做好了。', createdAt: 1, attachments: [attachment] },
-    ], 'custom-app');
-    expect(String(messages.at(-1)?.content)).toContain(CUSTOM_APP_SAMPLE.code.trim());
-    // 其他种类的作品照旧不带正文
+  it('no work puts its body into the attachment text, which is also read by transfers, archives and recall', () => {
+    const [artifact] = parseReplyWorks(prompt).installables;
+    expect(materializeInstallableArtifact(artifact).attachment.extractedText).toBeUndefined();
     const widget = materializeInstallableArtifact({ kind: 'launcher-widget', title: '组件', payload: { ...SAMPLE_CUSTOM_WIDGET } });
     expect(widget.attachment.extractedText).toBeUndefined();
   });

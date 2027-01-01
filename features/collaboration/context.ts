@@ -8,6 +8,7 @@ import { injectMemoryPalace } from '../../utils/memoryPalace/pipeline';
 import type { MemoryNode } from '../../utils/memoryPalace/types';
 import type { CollaborationContextMessage, CollaborationMakerKind, CollaborationMessage, CollaborationMode } from './types';
 import { getCollaborationMakerPrompt } from './makers';
+import { pastWorkRecord } from './currentWork';
 
 const COLLABORATION_PROTOCOL = `### 协同工作规则
 这是一个由用户主动打开的独立协同会话。你仍然是角色本人，但这间窗口以把事情可靠地做完为第一目标。
@@ -222,15 +223,14 @@ export const buildLiveCollaborationChatContext = async ({
 };
 
 const formatAttachmentContext = (message: CollaborationMessage): string => {
-  const attachments = message.attachments || [];
-  if (attachments.length === 0) return '';
+  // 可安装作品不在这里：旧版见 pastWorkRecord，当前版见 currentWork.ts
+  const attachments = (message.attachments || []).filter(attachment => attachment.kind !== 'installable');
   return attachments.map(attachment => {
     const text = attachment.extractedText?.trim();
     const isImage = /^image\//i.test(attachment.mimeType);
     if (!text && isImage) return `\n\n[用户上传参考图片：${attachment.name}；图片数据将作为视觉输入发送]`;
     if (!text) return `\n\n[附件：${attachment.name}，未提取到可读正文]`;
-    // 可安装作品里只有 App 带正文（上一版的 manifest 和源码）
-    const label = attachment.kind === 'artifact' || attachment.kind === 'installable'
+    const label = attachment.kind === 'artifact'
       ? '本会话已生成文件'
       : isImage
         ? '用户上传参考图片（已识图）'
@@ -346,13 +346,22 @@ export const buildCollaborationModelMessages = (
   makerKind?: CollaborationMakerKind,
   chatContextSnapshot: CollaborationContextMessage[] = [],
   turnContext = '',
+  /** 正在改的那件作品的当前内容（currentWork.ts），接在最后一条用户消息后面。 */
+  currentWork = '',
 ): ModelMessage[] => {
-  const mapped = messages
-    .filter(message => message.role === 'user' || message.role === 'assistant')
-    .map(message => ({
-      role: message.role as 'user' | 'assistant',
-      content: `${message.content}${formatRequestedOutput(message)}${formatAttachmentContext(message)}`.trim(),
-    }))
+  const turns = messages.filter(message => message.role === 'user' || message.role === 'assistant');
+  const lastUserIndex = turns.map(message => message.role).lastIndexOf('user');
+  let pastWork = '';
+  const mapped = turns
+    .map((message, index) => {
+      const notes = message.role === 'user' ? [pastWork, index === lastUserIndex ? currentWork : ''] : [];
+      // 连着几条回复的说明攒到下一条用户消息一起写
+      pastWork = message.role === 'user' ? '' : [pastWork, pastWorkRecord(message)].filter(Boolean).join('\n');
+      return {
+        role: message.role as 'user' | 'assistant',
+        content: [`${message.content}${formatRequestedOutput(message)}${formatAttachmentContext(message)}`, ...notes].filter(Boolean).join('\n\n').trim(),
+      };
+    })
     .filter(message => !!message.content);
 
   let budget = MAX_HISTORY_CHARS;

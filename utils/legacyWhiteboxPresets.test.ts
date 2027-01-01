@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { applyWhiteboxPresets, migrateLegacyWhiteboxPresets, WHITEBOX_PRESETS } from './legacyWhiteboxPresets';
+import { addWhiteboxPreset, applyWhiteboxPresets, migrateLegacyWhiteboxPresets, WHITEBOX_PRESETS } from './legacyWhiteboxPresets';
 
 const key = 'sully_chrome_css_presets_v1';
 const blue = { name: '同名', code: 'body{color:blue}' };
@@ -69,4 +69,23 @@ it('编辑器仍能替换唯一同名项，导入和另存时不合并其他同�
     expect(applyWhiteboxPresets([red, blue], [other])).toEqual([red, blue, other]);
     expect(applyWhiteboxPresets([red, blue], [extra])).toEqual([red, blue, extra]);
     expect(applyWhiteboxPresets([blue], [blue, red])).toEqual([blue, red]);
+});
+
+it('收进一份白框：同名的其他版本都留着，不截断；内容相同的不重复收', async () => {
+    const many = Array.from({ length: 70 }, (_, index) => ({ name: `收藏${index}`, code: `.a${index}{}` }));
+    const store = storeWith([blue, ...many]);
+    await addWhiteboxPreset(store, { name: '同名', code: 'body{color:green}' });
+    expect(await store.getAssetRaw(WHITEBOX_PRESETS)).toEqual([{ name: '同名', code: 'body{color:green}' }, blue, ...many]);
+    await addWhiteboxPreset(store, { name: '同名', code: 'body{color:green}', swatch: '#fff' });
+    expect(store.saveAssetRaw).toHaveBeenCalledTimes(1);
+});
+
+it('收藏读取失败或格式不对时如实失败，什么都不写', async () => {
+    const broken = storeWith(null);
+    broken.getAssetRaw.mockRejectedValue(new Error('数据库读取失败'));
+    await expect(addWhiteboxPreset(broken, blue)).rejects.toThrow('数据库读取失败');
+    const invalid = storeWith([{ name: 1 }]);
+    await expect(addWhiteboxPreset(invalid, blue)).rejects.toThrow('格式无效');
+    expect(broken.saveAssetRaw).not.toHaveBeenCalled();
+    expect(invalid.saveAssetRaw).not.toHaveBeenCalled();
 });

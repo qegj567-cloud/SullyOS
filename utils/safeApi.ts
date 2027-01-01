@@ -19,7 +19,7 @@ import { isAnthropicEndpoint, readLlmResponseText, statusInOkBody, type LlmReque
 import { normalizeAssistantCompletion, readAssistantMessage, splitInlineThinking } from './assistantThinking';
 import { SseAssembler, formatApiErrorPayload, isSseResponseText, parseSseToCompletion, type SseFeedDelta, type SseStreamErrorInfo } from './sseCompletion';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
-import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readRequestMaxTokens } from './outputLimit';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readRequestMaxTokens, type OutputLimitOwner } from './outputLimit';
 import { hasProviderConsent } from './providerConsent';
 import { annotateFailure, explainFailure, isNotRetryable, isShownInPlace, type RetryTicket, type RetryTicketInit, type ShownInPlaceInit } from './requestFailure';
 import { LLM_RETRY_LIMIT, llmRetryDelay, type LlmFailure } from './llmRetry';
@@ -42,6 +42,8 @@ export function isChatCompletionUrl(url: string): boolean {
 export interface OutputLimitOptions {
     allowEmptyAtOutputLimit?: boolean;
     fixedOutputLimit?: boolean;
+    /** 上限归哪里调，提示照它写。safeFetchJson 从 meta 里取。 */
+    outputLimitOwner?: OutputLimitOwner;
 }
 
 /** safeFetchJson 的请求参数：在 LlmRequestInit 上可以多挂上面两种声明。 */
@@ -65,7 +67,7 @@ export type SafeFetchInit = LlmRequestInit & ShownInPlaceInit & {
  */
 function assertOutputNotCutOff(data: any, maxTokens: number | undefined, options?: OutputLimitOptions): void {
     if (options?.allowEmptyAtOutputLimit || !isEmptyCompletionAtOutputLimit(data)) return;
-    throw createOutputLimitError({ maxTokens, fixed: options?.fixedOutputLimit });
+    throw createOutputLimitError({ maxTokens, fixed: options?.fixedOutputLimit, owner: options?.outputLimitOwner });
 }
 
 async function readResponseBody(response: Response, info?: LlmResponseInfo, onChunk?: () => void): Promise<any> {
@@ -462,7 +464,7 @@ export async function safeFetchJson(
             // 非流式、整包 SSE、真流式三条路都在这里收口，只判断一次。调用记录在上面已经记下
             // （recordApiCall 自己会认出这类响应），catch 里不再重复记。
             assertOutputNotCutOff(data, readRequestMaxTokens(options.body),
-                { allowEmptyAtOutputLimit: options.__sullyAllowEmptyOutput, fixedOutputLimit: options.__sullyFixedOutputLimit });
+                { allowEmptyAtOutputLimit: options.__sullyAllowEmptyOutput, fixedOutputLimit: options.__sullyFixedOutputLimit, outputLimitOwner: meta?.outputLimitOwner });
             return data;
         } catch (e: any) {
             if (timeoutHandle) clearTimeout(timeoutHandle);

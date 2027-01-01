@@ -16,6 +16,8 @@ import { safeFetchJson, safeResponseJson } from './safeApi';
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 const URL = 'https://relay.example.com/v1/chat/completions';
 const KEY = 'test:failure';
+/** 不在任何已保存的配置里的接口。 */
+const UNLISTED = 'https://api.unlisted-host.org/v1';
 const network = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const nativeFetch = window.fetch;
 let logs: SystemLog[] = [];
@@ -29,7 +31,7 @@ beforeEach(async () => {
     localStorage.setItem('os_api_config', JSON.stringify({ baseUrl: 'https://relay.example.com/v1', apiKey: 'k', model: 'm' }));
     network.mockReset();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    window.fetch = vi.fn(async (input: any, init?: any) => String(input?.url ?? input) === URL ? network(URL, init) : Response.json({})) as any;
+    window.fetch = vi.fn(async (input: any, init?: any) => String(input?.url ?? input) === URL || String(input?.url ?? input).startsWith(UNLISTED) ? network(String(input?.url ?? input), init) : Response.json({})) as any;
     function Page() {
         loaded = useOS().isDataLoaded;
         logs = useOSStatus(s => s.systemLogs);
@@ -208,4 +210,19 @@ it.each([503, 529])('%i 最终失败：原处的说明写明服务商繁忙', as
     network.mockImplementation(async () => json({ error: { message: 'overloaded' } }, status));
     await act(async () => { await generation.run('正在生成便签', gen => safeFetchJson(URL, init({ signal: gen.signal, __sullyAutoRetries: 0 }), 0, 0, { purpose: '生成便签' })); });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('服务商繁忙，请稍后重试。');
+});
+
+it('接口不在任何已知配置里：嫌输出上限太大时，仍按请求写的归属和接口类型说去处', async () => {
+    const body = { error: { type: 'invalid_request_error', message: 'max_tokens: 64000 > 32000, which is the maximum allowed number of output tokens' } };
+    const action = async (path: string, meta: object) => {
+        network.mockResolvedValue(json(body, 400));
+        return (await failure(() => safeFetchJson(`${UNLISTED}${path}/chat/completions`, init(), 0, 0, { appName: '协同工作', purpose: '协同角色发言', ...meta }))).advice!.action;
+    };
+    const openai = await action('', { outputLimitOwner: 'collaboration' });
+    expect(openai).toContain('「单次最大输出」改为 8000');
+    expect(openai).toContain('清空此项');
+    const native = await action('/messages', { outputLimitOwner: 'collaboration' });
+    expect(native).toContain('「单次最大输出」改为 8000');
+    expect(native).not.toContain('清空');
+    expect(await action('', {})).toContain('最大生成 Token');
 });

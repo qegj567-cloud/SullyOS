@@ -25,7 +25,7 @@ export default function DialogueApiFields({
   onUrlBlur,
   onFieldBlur,
   invalidFields = [],
-  fixedOutputLimit = false,
+  hideOutputLimit = false,
 }: {
   value: DialogueApiConfig;
   onChange: (patch: Partial<DialogueApiConfig>) => void;
@@ -37,8 +37,8 @@ export default function DialogueApiFields({
   onFieldBlur?: () => void;
   /** 没填好的必填项，输入框标红 */
   invalidFields?: readonly ('name' | 'url' | 'model')[];
-  /** 这项功能的输出上限是固定的（识图），填了也用不上，不显示输入框 */
-  fixedOutputLimit?: boolean;
+  /** 输出上限不在这里填（识图是固定的，协同工作有自己的设置），不显示输入框 */
+  hideOutputLimit?: boolean;
 }) {
   const {
     baseUrl: localUrl,
@@ -185,7 +185,7 @@ export default function DialogueApiFields({
             <p className="text-xs text-slate-500 leading-relaxed">
               通常保持默认即可；如接口有输出额度或流式要求，可按服务商说明调整。
             </p>
-            {!fixedOutputLimit && <label className="block">
+            {!hideOutputLimit && <label className="block">
               <span className={FIELD_LABEL_CLASS}>最大生成 Token（max_tokens）</span>
               <input
                 type="number"

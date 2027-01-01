@@ -141,6 +141,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         DB.getAllMedPlans().catch(() => []),
         readStoryTheaterUsage().catch(() => undefined),
     ]);
+    const collaboration = await import('../features/collaboration/store').then(module => module.CollaborationStore.loadSettings()).catch(() => undefined);
     const waterReminder = lifeSettings?.waterReminder;
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
     const chatApi = resolveDialogueApi(apiConfig, char);
@@ -161,6 +162,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     return {
         随行桌宠: await import('./desktopPet/snapshot').then(m=>m.petHelpSnapshot()).catch(()=>'未能读取'),
         当前平台: platform,
+        协同工作: collaboration ? { 单次最大输出: collaboration.maxOutputTokens ?? '未填写，使用默认值' } : '未能读取',
         生活记录设置: lifeSettings === undefined ? '未能读取' : {
             主题: lifeSettings?.uiTheme || '默认', 收起的内置便签: lifeSettings?.hiddenModules || [],
             自定义便签数: lifeSettings?.customTrackers?.length || 0,

@@ -1,7 +1,8 @@
 import type { ApiPreset, CharacterProfile, DialogueApiConfig, SystemLog } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { redactRelayTokensInText } from './networkRequestSource';
-import { isFixedOutputLimitText, OUTPUT_LIMIT_MARKER } from './outputLimit';
+import { isAnthropicEndpoint } from './llmEndpoint';
+import { isFixedOutputLimitText, outputLimitAdvice, outputLimitOwnerOfText, OUTPUT_LIMIT_MARKER, type OutputLimitOwner } from './outputLimit';
 
 export interface ErrorAdvice { title: string; action: string }
 type Endpoint = Pick<DialogueApiConfig, 'baseUrl' | 'model'> & { apiKey?: string };
@@ -299,9 +300,11 @@ export function textErrorAdvice(message: string, detail = '', isPackagedApp = fa
     if (text.includes(OUTPUT_LIMIT_MARKER) || /用完输出额度/.test(text)) {
         // 短版文案（上限写死在功能里、设置调不了）带固定片段；通用文案对两种上限都说得通，所以也带上反馈
         const fixed = isFixedOutputLimitText(text);
+        const owner = outputLimitOwnerOfText(text);
         return advice(feature + '未完成，输出上限（max_tokens）太小', '带思考的模型会先将额度用于思考，本次未输出任何正文。'
             + (fixed
                 ? '此功能的上限无法在设置中调整，可先调低或关闭思考；如仍出现，请向我们反馈。'
+                : owner ? `${outputLimitAdvice('small', owner)}调整后如仍出现，请向我们反馈。`
                 : '可调低或关闭思考，或调大此功能使用的最大输出（多数在 API 配置「高级」的「最大生成 Token」）；调整后如仍出现，请向我们反馈。'));
     }
     if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '未完成，模型回复被截断', '很可能是输出上限（max_tokens）不足，直接重试未必有效。' + raiseLimit);
@@ -338,8 +341,9 @@ const NO_IMAGE_INPUT = /(?:not|n't|un-?)\s*support\w*.{0,60}(?:image|vision|mult
 /**
  * 状态码和服务商的错误正文 → 下一步做什么。0 是没连上，408 也用于本机等到超时。
  * 400、403、404、413 原样重试多半还是一样，所以都说清要改哪里。
+ * limit：这次请求的输出上限归哪里调、走不走 Anthropic 原生接口，上限被拒时按它说去处。
  */
-export function httpStatusAction(status: number, body = ''): string {
+export function httpStatusAction(status: number, body = '', limit: { owner?: OutputLimitOwner; native?: boolean } = {}): string {
     if (status === 401) return '请检查该 API 的 Key。';
     if (status === 402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body)) return '请检查该 API 的余额或额度。';
     if (status === 429) return '请求过于频繁或额度受限，请稍后重试。';
@@ -357,7 +361,7 @@ export function httpStatusAction(status: number, body = ''): string {
     if (status === 403) return '该 Key 无权使用此模型，或服务商拒绝了本次访问。请在服务商后台检查 Key 的权限和可用模型，或更换模型。';
     // 说的是数值不合适；参数名不认（要换 max_completion_tokens）和思考额度冲突不归这里
     if ((status === 400 || status === 422) && /max_?(?:completion_?|output_?)?tokens/i.test(body) && !/unsupported|not support|instead|budget_tokens/i.test(body)) {
-        return '该模型不接受当前的输出上限。请在 API 配置的「高级」中调小「最大生成 Token」，或留空使用默认值。';
+        return outputLimitAdvice('rejected', limit.owner, limit.native);
     }
     if (status === 400 || status === 422) return '服务商不接受本次请求，可能是该模型不支持部分参数。请检查模型名称和 API 配置「高级」中的参数，或更换模型。';
     if (status === 408 || status === 504 || status === 524) return '模型长时间没有返回结果。请稍后重试；如持续出现，可更换响应更快的模型，或联系该 API 的服务商。';
@@ -395,7 +399,7 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
             : '请检查文件链接是否有效，或联系 API 服务商排查下载权限。';
         return advice((meta?.purpose ? meta.purpose+'：' : '')+label+'下载外链文件被拒绝（403）',hint);
     }
-    return advice((meta?.purpose ? meta.purpose+'：' : '')+label+(status === 408 ? '响应超时' : '请求失败'), httpStatusAction(status, body));
+    return advice((meta?.purpose ? meta.purpose+'：' : '')+label+(status === 408 ? '响应超时' : '请求失败'), httpStatusAction(status, body, { owner: meta?.outputLimitOwner, native: isAnthropicEndpoint(request) }));
 }
 export function siliconAdvice(status: number, body: string) {
     const action = status===402 || /余额不足|insufficient.balance/i.test(body) ? '请检查硅基流动账号的余额。'

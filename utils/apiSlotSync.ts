@@ -221,7 +221,6 @@ function refreshCollabProfileSnapshot(
     baseUrl: nextSlot.baseUrl,
     apiKey: nextSlot.apiKey,
     model: nextSlot.model,
-    maxTokens: nextSlot.maxTokens,
     reasoningEffort: nextSlot.reasoningEffort,
     source: 'preset',
     sourceId: preset.id,

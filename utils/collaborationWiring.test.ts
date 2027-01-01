@@ -158,7 +158,7 @@ describe('collaboration sidecar wiring', () => {
 
   it('cleans leaked ChatApp transcript prefixes from streamed and stored replies', () => {
     const windowSource = read('features/collaboration/CollaborationWindow.tsx');
-    expect(windowSource).toContain('normalizeCollaborationVisibleText(parsedInstallables.visibleText)');
+    expect(windowSource).toContain('normalizeCollaborationVisibleText(settled.text)');
     expect(windowSource).toContain('parseCollaborationMarkdown(normalizeCollaborationVisibleText(content))');
   });
 
@@ -323,7 +323,7 @@ describe('collaboration sidecar wiring', () => {
     expect(view).toBeGreaterThan(open.indexOf("attachment.kind === 'installable'"));
     expect(open.slice(view, open.indexOf('shareOrDownloadBlob('))).toMatch(/viewPicture\(blob[\s\S]*return;/);
     expect(windowSource).toContain('URL.revokeObjectURL(viewingPicture.url)');
-    expect(windowSource).toContain('<PendingPicture blob={item.blob}');
+    expect(windowSource).toContain('<PendingPicture assetId={item.assetId}');
     expect(isCollaborationImageFile({ name: '', type: 'image/png' })).toBe(true);
     expect(isCollaborationImageFile({ name: '', type: 'image/svg+xml' })).toBe(false);
   });

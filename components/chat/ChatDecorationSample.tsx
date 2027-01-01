@@ -1,7 +1,7 @@
 import {renderCollaborationBeautySample} from '../../features/collaboration/CollaborationBeautySample';
 import {resolveChatInputCss} from '../../utils/chatInputCssCompatibility';
 import {avatarFrameLayer,readAvatarFrameSlots} from '../../utils/avatarFrameTarget';
-import JournalThemeArtwork from '../journal/JournalThemeArtwork';
+import JournalPreviewSample from './JournalPreviewSample';
 import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss, storyComposerAppearance, STORY_TEXT_SIZE_CSS} from '../../utils/meetingAppearance';
 import {StoryComposer} from '../date/story/StoryComposer';
 import composerCss from '../date/story/storyComposer.css?raw';
@@ -78,15 +78,15 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
   </main>);
   return {markup,css:baseCss+STORY_TEXT_SIZE_CSS+'\n'+(composer?.game?composerCss:'')+MEETING_READING_CSS+'\n'+(composer?.customCss??meetingCustomCss(p.date))};
  }
- if(thumbnailPart==='journal'||sceneId==='journal-app'){
+ if(thumbnailPart==='journal'||sceneId.startsWith('journal-')){
   const preset=p.journal?.preset||'original';
-  const markup=renderToStaticMarkup(<main className={`sully-journal-root sully-journal-select h-full w-full bg-amber-50 flex flex-col font-light${preset==='original'?'':` sully-journal-designed sully-journal-theme-${preset}`}`}><JournalThemeArtwork preset={preset} scene="select"/><header className="sully-journal-header border-b border-amber-100 bg-amber-50/80 relative z-20"><div className="h-12 px-6 flex items-center justify-between"><span className="sully-journal-back">‹</span><b className="sully-journal-header-title text-amber-900">选择日记本</b><span>⋯</span></div></header><div className="sully-journal-notebook-grid p-6 grid grid-cols-2 gap-5 overflow-y-auto">{['示例角色','另一本日记'].map(name=><div key={name} className="sully-journal-notebook aspect-[3/4] bg-white rounded-r-2xl rounded-l-md border-l-4 border-l-amber-800 shadow-lg p-4 flex flex-col items-center justify-center gap-3 relative overflow-hidden"><div className="sully-journal-notebook-avatar w-16 h-16 rounded-full border border-amber-100 bg-amber-50"><img src={BEAUTY_PREVIEW_AVATAR} className="w-full h-full rounded-full object-cover" alt="示例头像"/></div><b className="sully-journal-notebook-name text-amber-900 text-sm">{name}</b><span className="sully-journal-notebook-label text-[9px] text-amber-600">JOURNAL</span></div>)}</div></main>);
+  const markup=renderToStaticMarkup(<JournalPreviewSample preset={preset} scene={thumbnailPart||sceneId==='journal-app'?'select':sceneId==='journal-calendar'?'calendar':'write'}/>);
   return {markup,css:`${baseCss}\n.beauty-preview-body{width:360px;height:${thumbnailPart?360:600}px;font:14px/1.5 system-ui;--app-font:system-ui;--chrome-top:0px}.sully-journal-root{position:relative;overflow:hidden}\n${resolveJournalAppearanceCss(p.journal)}\n${JOURNAL_APPEARANCE_SAFETY_CSS}`};
  }
  if(thumbnailPart==='schedule' ||sceneId==='schedule-card'){
   const schedule={id:'preview',charId:'preview',date:'2026-09-27',generatedAt:0,slots:[{startTime:'08:00',activity:'慢慢吃一顿早餐',description:'留一点时间给自己。',emoji:'☕'},{startTime:'10:00',activity:'去街角的书店',description:'挑一本喜欢的书，再写下今天的小计划。',emoji:'📖'},{startTime:'18:00',activity:'一起散步',description:'沿着熟悉的小路走走。',emoji:'🌿'}]};
-  const markup=renderToStaticMarkup(<div style={{padding:16}}><ScheduleCardView schedule={schedule as any} character={{id:'preview',name:'示例角色',avatar:BEAUTY_PREVIEW_AVATAR} as any} theme={{hue:260,scheduleCardAppearance:p.schedule} as any} previewNow={new Date(2026,8,27,10,30)} compact={!!thumbnailPart}/></div>);
-  return {markup,css:`${baseCss}\n.beauty-preview-body{width:360px;height:${thumbnailPart?360:600}px;overflow:auto;scrollbar-width:none;background:#f4f2f5;font:14px/1.5 system-ui;--app-font:system-ui;--safe-top:0px}\n${p.schedule?.customCss||''}`};
+  const markup=renderToStaticMarkup(<div style={{padding:16}}><ScheduleCardView schedule={schedule as any} character={{id:'preview',name:'示例角色',avatar:BEAUTY_PREVIEW_AVATAR} as any} theme={{hue:260,scheduleCardAppearance:p.schedule} as any} previewNow={new Date(2026,8,27,10,30)} compact={!!thumbnailPart}/>{!thumbnailPart&&<ScheduleChangeNotice onDone={noop} detail={{eventId:'preview',charId:'preview',date:'2026-09-27',schedule:{} as any,changes:[{startTime:'18:00',before:'整理房间',after:'一起散步'},{startTime:'20:00',before:'看书',after:'一起看电影'}]}}/>}</div>);
+  return {markup,css:`${baseCss}\n.beauty-preview-body{width:360px;height:${thumbnailPart?360:600}px;overflow:auto;scrollbar-width:none;background:#f4f2f5;font:14px/1.5 system-ui;--app-font:system-ui;--safe-top:0px;--primary-hue:260}.sully-schedule-change{position:relative;left:auto;top:auto;transform:none;animation:none;margin:16px auto 0}\n${p.schedule?.customCss||''}`};
  }
  const scene=CHAT_PREVIEW_SCENES.find(item=>item.id===sceneId)||CHAT_PREVIEW_SCENES[0];
   const messages=scene.messages.flatMap(message=>{const status=state.transfers?.[message.id];if(!status||message.type!=='transfer'||message.metadata?.receipt)return [message];return [{...message,metadata:{...message.metadata,status}},{...message,id:-message.id,role:'user' as const,metadata:{amount:message.metadata?.amount,receipt:status}}];});

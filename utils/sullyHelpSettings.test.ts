@@ -170,3 +170,19 @@ it('云端生成的每一行开关都在摘要里，记忆整理只有开关一�
     expect(result.主动消息全局.云端生成.记忆整理).toBe(false);
     expect(result.主动消息全局.云端生成.见面).toMatchObject({ 云端生成: true, 完成时通知: true });
 });
+
+it('协同设置只给「单次最大输出」的数值，不带接口地址、Key 和自定义样式', async () => {
+    const { CollaborationStore } = await import('../features/collaboration/store');
+    const { DEFAULT_COLLABORATION_SETTINGS } = await import('../features/collaboration/types');
+    const profile = { baseUrl: 'https://PRIVATE_HOST/v1', apiKey: 'PRIVATE_KEY', model: 'PRIVATE_MODEL', stream: true, temperature: 0.7 };
+    const load = vi.spyOn(CollaborationStore, 'loadSettings');
+    load.mockResolvedValueOnce({ ...DEFAULT_COLLABORATION_SETTINGS, immersive: profile, focused: profile, customCss: 'PRIVATE_CSS', maxOutputTokens: 32000 });
+    const filled = await readHelpDeskSettings(base);
+    expect(filled).toHaveProperty('协同工作', { 单次最大输出: 32000 });
+    expect(JSON.stringify(filled)).not.toContain('PRIVATE');
+    load.mockResolvedValueOnce(DEFAULT_COLLABORATION_SETTINGS);
+    expect(await readHelpDeskSettings(base)).toHaveProperty('协同工作.单次最大输出', '未填写，使用默认值');
+    load.mockRejectedValueOnce(new Error('读取失败'));
+    expect(await readHelpDeskSettings(base)).toHaveProperty('协同工作', '未能读取');
+    load.mockRestore();
+});

@@ -1354,7 +1354,7 @@ const FILE_WORDS: Array<[RegExp, FileFormat]> = [
 interface Upload { name: string; length: number; points: string[] }
 /** 用户传来的文件，一份一段：原样摘句，不编没读到的内容。代码围栏去掉，否则会把交付用的文件块提前收尾。 */
 function readUploads(source: string): Upload[] {
-    return source.split(/\n\n(?=\[(?:用户上传|本会话已生成文件|附件：))/).flatMap(part => {
+    return source.split(/\n\n(?=\[(?:用户上传|本会话已生成文件|附件：|应用记录|以下由应用提供))/).flatMap(part => {
         const [, name, , text] = part.match(/^\s*\[用户上传文件：([^\]；]+)(；[^\]]*)?\]\n([\s\S]+)/) ?? [];
         if (!name) return [];
         const body = text.replace(/^\[PDF[^\n]*\]\s*/, '').trim();
@@ -1379,8 +1379,8 @@ function sample(typed: string): Draft {
 }
 
 function collaborate(ctx: DemoCtx): DemoReply {
-    // 去掉应用替用户写好的开头（makerSelection.ts）和拼在后面的格式要求、附件，只留他这次自己写的话
-    const typed = ctx.lastUser.replace(/^请和我一起做「[^」]*」。我希望它的感觉是：/, '').replace(/\n*\[(?:本轮文件交付格式|用户上传|附件：|本会话已生成文件)[\s\S]*$/, '').trim();
+    // 去掉应用替用户写好的开头（makerSelection.ts）和拼在后面的格式要求、附件、作品记录与当前作品（currentWork.ts），只留他这次自己写的话
+    const typed = ctx.lastUser.replace(/^请和我一起做「[^」]*」。我希望它的感觉是：/, '').replace(/\n*\[(?:本轮文件交付格式|用户上传|附件：|本会话已生成文件|应用记录|以下由应用提供)[\s\S]*$/, '').trim();
     if (isCrisisInput(typed)) return { content: CRISIS.join('\n\n'), typing: true };
     const said = clip(typed.replace(/["“”「」`\n]/g, ' '), 24), calm = afterCrisis(ctx);
     const reasoning = !calm && ctx.requestText.includes(THINKING_HINT)
@@ -1390,7 +1390,7 @@ function collaborate(ctx: DemoCtx): DemoReply {
     const kind = grab(ctx.requestText, /用户选择了「([a-z-]+)」制作。/);
     const work = kind && makerWork(kind, ctx, typed);
     if (work) {
-        const again = ctx.messages.some(m => m.role === 'assistant' && messageText(m.content).includes('[附件：'));
+        const again = ctx.messages.some(m => m.role === 'user' && /\[应用记录，[\s\S]*交付了《/.test(messageText(m.content)));
         const open = again ? '换了一版，和上一份放在一起比比看。' : said ? `你说的「${said}」，我按自己的理解做了一版。` : '我先按自己的想法做了一版。';
         const mood = /css|theme|launcher|preset/.test(kind) ? `主色是「${paletteFor(ctx, typed).name}」，${paletteFor(ctx, typed).mood}。\n\n` : '';
         return say(`${open}\n\n${mood}${work.note}\n\n点下面的作品可以预览，满意再安装；想换颜色或改哪一处，直接说。\n\n\`\`\`sully-artifact\nkind: ${kind}\ntitle: ${work.title}\n---\n${JSON.stringify(work.payload, null, 2)}\n\`\`\``);

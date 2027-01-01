@@ -1,8 +1,11 @@
 import {beforeEach,afterEach,expect,it,vi} from 'vitest';
 import * as mcp from './mcpClient';
 import * as api from './safeApi';
-import {runCollaborationTurn} from '../features/collaboration/engine';
+import {runCollaborationTurn,summarizeCollaborationForMemory} from '../features/collaboration/engine';
 import {buildMcpOpenAITools} from './mcpToolBridge';
+import {isOutputLimitError} from './outputLimit';
+import {readFailureAdvice} from './requestFailure';
+import {describeGenerationError} from './generationRuns';
 
 const profile={baseUrl:'https://model.example/v1',apiKey:'model-key',model:'test',temperature:.5,stream:true};
 const messages=[{id:'u',sessionId:'s',role:'user' as const,content:'查看仓库里的 README',createdAt:1}];
@@ -107,4 +110,71 @@ it('runs the real SSE parser and MCP handshake/call transport end to end',async(
  }));
  expect((await turn({signal:new AbortController().signal})).content).toBe('真实工具返回已收到。');
  expect(rpc).toEqual(['initialize','notifications/initialized','tools/call']);expect(models).toHaveLength(2);
+});
+
+const appBlock=(close='\n```')=>`做好了。\n\n\`\`\`sully-artifact\nkind: custom-app\ntitle: 搜索\n---\n{"id":"finder"}\n--- app.js ---\n${name()}({"path":"from-source"})${close}`;
+it('作品源码里和工具同名的调用不执行，带着作品的回复照常交付；没收尾的作品块也一样',async()=>{
+ mcp.setMcpUseNativeTools(false);
+ for(const content of [appBlock(),appBlock('')]){
+  request.mockClear();request.mockResolvedValue(answer(content));
+  expect((await turn()).content).toBe(content.trim());expect(tool).not.toHaveBeenCalled();expect(request).toHaveBeenCalledOnce();
+ }
+});
+it('兼容模式下作品块之外真正的工具调用仍会执行',async()=>{
+ mcp.setMcpUseNativeTools(false);
+ request.mockResolvedValueOnce(answer(`${name()}({"path":"README.md"})\n\n${appBlock()}`)).mockResolvedValueOnce(answer('读完了。'));
+ await turn();expect(tool).toHaveBeenCalledOnce();expect(tool.mock.calls[0][2]).toEqual({path:'README.md'});
+});
+it('温度填 0 就发 0；没有这一项时用 0.7',async()=>{
+ mcp.saveMcpServers([]);request.mockResolvedValue(answer('好。'));
+ await turn({profile:{...profile,temperature:0}});expect(body(0).temperature).toBe(0);
+ await turn({profile:{...profile,temperature:undefined}});expect(body(1).temperature).toBe(.7);
+});
+it('输出上限只认协同自己的「单次最大输出」：不足 8000 按 8000，接口配置里的上限不起作用',async()=>{
+ mcp.saveMcpServers([]);request.mockResolvedValue(answer('好。'));
+ const native={...profile,baseUrl:'https://api.anthropic.com/v1/messages',model:'claude-sonnet-4-6'};
+ const limit=async(api:object,options={})=>{request.mockClear();await turn({profile:api,...options});return body(0).max_tokens;};
+ for(const api of [profile,native]){
+  expect(await limit(api,{maxOutputTokens:2000})).toBe(8000);expect(await limit(api,{maxOutputTokens:32000})).toBe(32000);
+ }
+ // 留空：原生接口按型号给，其他接口不带；旧设置里留下的 maxTokens 不再读
+ for(const source of ['chat','preset','custom']){
+  expect(await limit({...native,maxTokens:2000,source})).toBe(64000);expect(await limit({...profile,maxTokens:2000,source})).toBeUndefined();
+ }
+ expect(await limit({...native,stream:false})).toBe(16000);expect(await limit({...native,model:'some-relay-model'})).toBe(8000);
+});
+it('Anthropic 原生接口开思考不给模型名加后缀；思考额度按发出的上限折算，不带上限时照旧',async()=>{
+ mcp.saveMcpServers([]);request.mockResolvedValue(answer('好。'));
+ const claude={...profile,model:'claude-sonnet-4-6'};
+ await turn({profile:{...claude,baseUrl:'https://api.anthropic.com/v1/messages'},thinkingEnabled:true});expect(body(0).model).toBe('claude-sonnet-4-6');
+ await turn({profile:claude,thinkingEnabled:true,maxOutputTokens:2000});expect(body(1)).toMatchObject({model:'claude-sonnet-4-6-thinking',max_tokens:8000,thinking:{budget_tokens:4000}});
+ await turn({profile:claude,thinkingEnabled:true});expect(body(2)).not.toHaveProperty('max_tokens');expect(body(2).thinking.budget_tokens).toBe(4000);
+});
+it('归档总结达到上限时说明上限是固定的，不让用户去调对它不起作用的设置',async()=>{
+ request.mockRestore();
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({choices:[{finish_reason:'length',message:{content:''}}]}),{headers:{'Content-Type':'application/json'}})));
+ const error=await summarizeCollaborationForMemory({profile:{...profile,source:'custom'} as any,characterName:'阿澈',userName:'小明',sessionTitle:'任务',messages}).catch((e:unknown)=>e);
+ const {action}=describeGenerationError(error)!;
+ expect(action).toContain('思考');expect((error as Error).message).toContain('此功能的上限是固定的');
+ for(const text of [action,(error as Error).message]){expect(text).not.toContain('最大生成 Token');expect(text).not.toContain('单次最大输出');}
+});
+it('归档总结不带上限，也不读接口配置里的上限',async()=>{
+ request.mockResolvedValue(answer('我们一起做了一份文件。'));
+ await summarizeCollaborationForMemory({profile:{...profile,maxTokens:2000,source:'custom'} as any,characterName:'阿澈',userName:'小明',sessionTitle:'任务',messages});
+ expect(body(0)).not.toHaveProperty('max_tokens');
+});
+it('没写完的回复带上标记；一个字都没写出来时，提示指向协同自己的设置',async()=>{
+ mcp.saveMcpServers([]);
+ request.mockResolvedValueOnce({choices:[{finish_reason:'length',message:{content:'写到一半'}}]});
+ expect(await turn()).toMatchObject({content:'写到一半',truncated:true});
+ request.mockResolvedValueOnce(answer('写完了'));expect(await turn()).not.toHaveProperty('truncated');
+});
+it('输出上限的提示按请求上写的归属说去处：没写出正文、服务商嫌太大都指向「单次最大输出」，失败照常留日志',async()=>{
+ mcp.saveMcpServers([]);request.mockRestore();
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({choices:[{finish_reason:'length',message:{content:''}}]}),{headers:{'Content-Type':'application/json'}})));
+ const error:any=await turn({profile:{...profile,stream:false}}).catch((e:unknown)=>e);
+ expect(isOutputLimitError(error)).toBe(true);expect(error.limitOwner).toBe('collaboration');
+ expect(readFailureAdvice(error)).toBeUndefined(); // 带着它会被当成已经写进日志
+ const shown=describeGenerationError(error)!;expect(shown.title).toContain('输出上限（max_tokens）太小');expect(shown.action).toContain('单次最大输出');expect(shown.action).not.toContain('最大生成 Token');
+ expect((vi.mocked(fetch).mock.calls[0][1] as any).__sullyMeta).toMatchObject({appId:'collaboration',outputLimitOwner:'collaboration'});
 });

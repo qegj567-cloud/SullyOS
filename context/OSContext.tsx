@@ -93,13 +93,13 @@ import { VR_DEFAULT_INTERVAL_MIN } from '../utils/vrWorld/constants';
 import { WorldScheduler, toTickEntries } from '../utils/worldHome/scheduler';
 import { readOkBodyError, isChatCompletionUrl } from '../utils/safeApi';
 import { extractSseStreamError, isSseResponseText } from '../utils/sseCompletion';
-import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiCallAmbientContext, updateApiRequestCaptureUsage } from '../utils/apiCallLog';
+import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiCallAmbientContext, updateApiRequestCaptureUsage, type ApiCallMeta } from '../utils/apiCallLog';
 import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
 import { isUserLocationLookupUrl } from '../utils/userLocationPrivacy';
 import { CUSTOM_APP_NETWORK_META } from '../utils/customApps/networkSend';
 import { isReceiptRequest } from '../utils/supportReceiptEndpoint';
 import { shouldUpgradeChatRequestToStream, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
-import type { LlmRequestInit } from '../utils/llmEndpoint';
+import { isAnthropicEndpoint, type LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
 import { gateXhsForPackage } from '../utils/xhsMcpConfig';
 import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
@@ -1395,9 +1395,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               isPackagedApp: IS_PACKAGED_APP,
           });
           // 给界面看的原因：按 API 配置归因，认不出是哪个 API 时只按状态码说
-          const adviseCaller = (status: number, bodyText: string, returnedUrl = '') => requestErrorAdvice(routesAtStart, urlStr, returnedUrl, status, bodyText,
-              identifyFailure().model, (sendArgs[1] as any)?.__sullyMeta ?? explicitMetaAtStart ?? ambientMetaAtStart, effectiveHeaders)
-              ?? { title: 'API 请求失败', action: httpStatusAction(status, bodyText) };
+          const adviseCaller = (status: number, bodyText: string, returnedUrl = '') => {
+              const meta: ApiCallMeta | undefined = (sendArgs[1] as any)?.__sullyMeta ?? explicitMetaAtStart ?? ambientMetaAtStart;
+              return requestErrorAdvice(routesAtStart, urlStr, returnedUrl, status, bodyText, identifyFailure().model, meta, effectiveHeaders)
+                  ?? { title: 'API 请求失败', action: httpStatusAction(status, bodyText, { owner: meta?.outputLimitOwner, native: isAnthropicEndpoint(urlStr) }) };
+          };
           const localGen = isChatCompletion ? beginLocalGen({ url: urlStr, method, purpose: (explicitMetaAtStart || ambientMetaAtStart)?.purpose }) : undefined;
 
           try {

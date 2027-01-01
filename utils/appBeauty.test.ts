@@ -14,7 +14,7 @@ it.each(['schedule','journal'] as const)('%s shares only appearance, keeps app s
  expect(belongsInBeautyLibrary([category],'appearance')).toBe(true);
  expect(belongsInBeautyLibrary([category],'chat')).toBe(false);
  expect(validateBeautyPackage(preset).data).toEqual(preset);
- expect(decorationPreviewScenes(preset).map(s=>s.id)).toEqual([category==='schedule'?'schedule-card':'journal-app']);
+ expect(decorationPreviewScenes(preset).map(s=>s.id)).toEqual(category==='schedule'?['schedule-card']:['journal-app','journal-calendar','journal-write']);
  expect(decorationThumbnailPart(preset)).toBe(category);
  const imported=cssImportPreset(stampBeautyCss(css,{name:'样式',credit:'作者',category,allowRemix:false}),'file');
  expect(imported.preset.parts[category]?.customCss).toBe(css);

@@ -494,6 +494,16 @@ describe('当前功能启用 · 开关值的判定', () => {
         expect(flags.协同文件数).toBe('1');
     });
 
+    it('协同的「单次最大输出」接在窗口数后面，只报档位，不占新的一格；没填不加', () => {
+        const usage = (maxOutputTokens?: number) => collectFeatureFlags(poisonedSources({ collaborationUsage: { sessions: 2, messages: 9, assets: 1, maxOutputTokens } }));
+        expect(usage().协同窗口数).toBe('2-3');
+        for (const value of [1, 2000, 8000]) expect(usage(value).协同窗口数).toBe('2-3·上限8000内');
+        expect(usage(32123).协同窗口数).toBe('2-3·上限更大');
+        expect(JSON.stringify(usage(32123))).not.toContain('32123');
+        expect(Object.keys(usage(32123))).toEqual(Object.keys(usage()));
+        for (const value of [2000, 32123]) expect(usage(value).协同窗口数.length).toBeLessThanOrEqual(12);
+    });
+
     it('MCP 分开数「配了几个 / 启用几个 / 连通几个」', () => {
         localStorage.setItem('aetheros.mcp.servers', JSON.stringify([
             { id: 'a', name: 'a', url: 'https://a.invalid', enabled: true, tools: [{ name: 'x' }] },

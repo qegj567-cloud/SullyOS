@@ -178,7 +178,7 @@ const INTERRUPTED: ErrorAdvice = { title: '生成已中断', action: '请重试�
 export function describeGenerationError(error: unknown): ErrorAdvice | null {
     if (isProviderConsentDeclined(error)) return null;
     if (isOutputLimitError(error)) {
-        const [title, action] = outputLimitShortMessage(error.fixedLimit).split(/，(?=可)/);
+        const [title, action] = outputLimitShortMessage(error.fixedLimit, error.limitOwner).split(/，(?=可)/);
         return { title, action };
     }
     const known = readFailureAdvice(error);
