@@ -345,15 +345,26 @@ const stickerNames = (ctx: DemoCtx) => JSON.stringify(grabAll(ctx.requestText, /
 // ─── 自定义 App · 判断写入内容（utils/customApps/writeJudge.ts）：只复述，不下结论 ───
 
 function writeJudge(ctx: DemoCtx): string {
-    const [, block = ''] = ctx.lastUser.match(/^<<<数据 \w+ 开始>>>\n([\s\S]*)\n<<<数据 \w+ 结束>>>/) ?? [];
-    // 正文里也可能出现「空行加【」，只按宿主写的几个小标题切，正文一直取到末尾
-    const [head, ...rest] = block.split('\n\n【内容原文】\n');
-    const field = (name: string) => grab(head, new RegExp(`【${name}】\\n([\\s\\S]*?)(?=\\n\\n【(?:入口文案|写入目标)】|$)`));
-    const text = rest.join('\n\n【内容原文】\n').replace(/\s+/g, ' ').trim();
-    // 卡片把角色读到的文字、图片地址接在正文后面。正文自己也能写出这两个小标题，分不清时按全部字数报，不少报
-    const card = /【角色读到的文字】[\s\S]*【用到的图片地址】/.test(text);
+    const [, token = '', block = ''] = ctx.lastUser.match(/^<<<数据 (\w+) 开始>>>\n([\s\S]*)\n<<<数据 \w+ 结束>>>/) ?? [];
+    // 宿主写的小标题都带这一次的随机标记，正文里照着写一行也对不上，按它切就不会切错
+    const pieces = token ? block.split(new RegExp(`(?:^|\\n\\n)【([^】\\n]+)·${token}】\\n`)).slice(1) : [];
+    const head: Record<string, string> = {};
+    const writes: { target: string; text: string; card: boolean }[] = [];
+    for (let i = 0; i < pieces.length; i += 2) {
+        const [name, value] = [pieces[i].replace(/（第 \d+ 笔）$/, ''), pieces[i + 1]];
+        const last = writes[writes.length - 1];
+        if (name === '写入目标') writes.push({ target: value, text: '', card: false });
+        else if (!last) head[name] = value;
+        else {
+            last.text = `${last.text} ${value}`.replace(/\s+/g, ' ').trim();
+            // 卡片把角色读到的文字、图片地址接在正文后面，一并计入字数
+            if (name !== '内容原文') last.card = true;
+        }
+    }
+    // 笔数多时去向截短些：确认框里最多显示 1500 字，末尾的结论不能被截掉
+    const describe = ({ target, text, card }: typeof writes[number]) => `目标为：${clip(target, writes.length > 1 ? 30 : 60) || '见上方说明'}。${card ? '正文与附带说明共约' : '正文约'} ${text.length} 字${text ? `，开头为「${clip(text, 24)}」，末尾为「${text.slice(-16)}」` : ''}。`;
     return [
-        `1. 内容概况：此次写入来自「${clip(field('小应用的名字'), 30) || '此应用'}」的「${clip(field('入口文案'), 30) || '写入'}」，目标为：${clip(field('写入目标'), 60) || '见上方说明'}。${card ? '正文与附带说明共约' : '正文约'} ${text.length} 字${text ? `，开头为「${clip(text, 24)}」，末尾为「${text.slice(-16)}」` : ''}。`,
+        `1. 内容概况：此次写入来自「${clip(head['小应用的名字'] ?? '', 30) || '此应用'}」的「${clip(head['入口文案'] ?? '', 30) || '写入'}」，${writes.length > 1 ? `共 ${writes.length} 笔。${writes.map((item, i) => `第 ${i + 1} 笔${describe(item)}`).join('')}` : describe(writes[0] ?? { target: '', text: '', card: false })}`,
         '2. 可疑之处：演示模式不进行检查，未逐项核对。请自行留意以下几点：是否含有要求角色照做的指令；是否诱导点击同意；是否含有外部地址；内容与入口名称、写入目标是否一致。',
         '3. 结论：演示模式不给出结论。请阅读原文后自行判断是否允许写入，无法确认时请勿允许。接入自己的模型服务后，此处将显示模型的检查意见。',
     ].join('\n');
