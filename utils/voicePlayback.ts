@@ -38,7 +38,16 @@ export function shouldAutoPlayGeneratedVoice(opts: {
 // 解锁播放用的静音：16 位单声道 8kHz、0.1 秒（800 个采样，后面一串 A 全是零）。
 // iOS 解不开 8 位、只有 4 个采样的 WAV，play() 会一直悬着不返回，元素永远停在「正在解锁」。
 export const SILENT_AUDIO = `data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAA${'A'.repeat(2132)}`;
-const audioOperations = new WeakMap<HTMLAudioElement, { priming: boolean; source?: string }>();
+interface AudioOperation {
+  priming: boolean;
+  source?: string;
+  /** 被 suspendVoiceAudio 暂停着：元素停了，但这次播放还没结束。 */
+  suspended?: boolean;
+  /** 最近一次 play() 的编号。暂停会打断还没成功的那次，它迟到的失败不算数。 */
+  attempt: number;
+  fail?: (error: unknown) => void;
+}
+const audioOperations = new WeakMap<HTMLAudioElement, AudioOperation>();
 
 export const isVoiceAudioPriming = (audio: HTMLAudioElement): boolean => {
   const operation = audioOperations.get(audio);
@@ -48,7 +57,7 @@ export const isVoiceAudioPriming = (audio: HTMLAudioElement): boolean => {
 /** Must run inside the click handler, before waiting for synthesis/network. */
 export function primeVoiceAudio(audio: HTMLAudioElement): void {
   if (!audio.paused && audio.src) return;
-  const operation = { priming: true, source: SILENT_AUDIO };
+  const operation: AudioOperation = { priming: true, source: SILENT_AUDIO, attempt: 0 };
   audioOperations.set(audio, operation);
   audio.src = SILENT_AUDIO;
   try {
@@ -70,6 +79,32 @@ export function stopVoiceAudio(audio: HTMLAudioElement): void {
   audio.pause();
 }
 
+async function attemptPlay(audio: HTMLAudioElement, operation: AudioOperation): Promise<void> {
+  const attempt = ++operation.attempt;
+  try {
+    await audio.play();
+  } catch (error) {
+    if (operation.attempt === attempt) operation.fail?.(error);
+  }
+}
+
+/** 暂停正在进行的播放，之后用 resumeVoiceAudio 从原处接着放；这期间不算停止，不触发 onStopped。 */
+export function suspendVoiceAudio(audio: HTMLAudioElement): void {
+  const operation = audioOperations.get(audio);
+  // 放完的、没在放的不算，否则恢复时会从头再响一遍
+  if (!operation || operation.priming || audio.paused) return;
+  operation.suspended = true;
+  operation.attempt++;
+  audio.pause();
+}
+
+export function resumeVoiceAudio(audio: HTMLAudioElement): void {
+  const operation = audioOperations.get(audio);
+  if (!operation?.suspended) return;
+  operation.suspended = false;
+  void attemptPlay(audio, operation);
+}
+
 export function voicePlaybackErrorMessage(error: unknown, replayLabel = '语音条'): string {
   if ((error as { name?: string })?.name === 'NotAllowedError') {
     return `播放被阻止，请点击“${replayLabel}”继续；无需重新生成语音。`;
@@ -81,7 +116,7 @@ export function voicePlaybackErrorMessage(error: unknown, replayLabel = '语音�
 export async function playVoiceAudio(audio: HTMLAudioElement, url: string, callbacks: {
   onPlaying: () => void; onStopped: () => void; onError: (error: unknown) => void;
 }): Promise<void> {
-  const operation = { priming: false };
+  const operation: AudioOperation = { priming: false, attempt: 0 };
   audioOperations.set(audio, operation);
   let failed = false;
   const isCurrent = () => audioOperations.get(audio) === operation;
@@ -91,14 +126,13 @@ export async function playVoiceAudio(audio: HTMLAudioElement, url: string, callb
     callbacks.onStopped();
     callbacks.onError(error);
   };
+  operation.fail = fail;
   audio.onended = () => { if (isCurrent()) callbacks.onStopped(); };
-  audio.onpause = () => { if (isCurrent() && audio.paused) callbacks.onStopped(); };
+  audio.onpause = () => { if (isCurrent() && audio.paused && !operation.suspended) callbacks.onStopped(); };
   audio.onerror = () => fail(audio.error);
-  try {
-    audio.src = url;
-    await audio.play();
-    if (isCurrent() && !failed && !audio.paused) callbacks.onPlaying();
-  } catch (error) { fail(error); }
+  audio.src = url;
+  await attemptPlay(audio, operation);
+  if (isCurrent() && !failed && !audio.paused) callbacks.onPlaying();
 }
 
 /** Remote fallbacks must stay out of WebAudio: cross-origin media sources output silence. */
