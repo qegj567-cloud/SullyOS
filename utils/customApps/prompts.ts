@@ -184,7 +184,9 @@ export function answerCustomAppPrompt<K extends CustomAppPrompt['kind']>(pending
   if (prompt.kind !== 'write' || answer !== 'deny' || !runState || runState.offered.has(prompt.purpose.id)) return;
   runState.offered.add(prompt.purpose.id);
   clearTimeout(rejectedTimer);
-  publish({ rejectedWrite: { app: pending.app, purpose: prompt.purpose, text: prompt.text, run: runState.run } });
+  const count = prompt.items.length;
+  const text = prompt.items.map((item, index) => (count > 1 ? `【第 ${index + 1} 笔，共 ${count} 笔】\n${item.text}` : item.text)).join('\n\n');
+  publish({ rejectedWrite: { app: pending.app, purpose: prompt.purpose, text, run: runState.run } });
   runState.track?.({ type: 'report-pill' });
   rejectedTimer = setTimeout(() => publish({ rejectedWrite: undefined }), REJECTED_WRITE_PILL_MS);
 }

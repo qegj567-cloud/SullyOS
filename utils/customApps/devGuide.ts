@@ -60,6 +60,7 @@ import {
   WIDGET_TEMPLATE_MAX_BYTES,
   WIDGET_TEXT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
+  WRITE_BATCH_MAX,
 } from './limits';
 import { CUSTOM_APP_AUDIO_FORMATS } from './audioData';
 import { API_VERSION_FEATURES } from './manifest';
@@ -473,7 +474,7 @@ const WRITE_ERRORS = {
   character_not_granted: '这个角色用不了了，重新挑一个吧。',
 };
 
-// 写入要在用户点按之后调用；点一下最多写一笔
+// 写入要在用户点按之后调用；点一下只能调一次 write
 $('save').addEventListener('click', async () => {
   $('save').disabled = true;
   $('status').textContent = '等待确认……'; // 用户可能要看很久，也可能请 AI 判断
@@ -698,7 +699,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 
 版本 4：permissions 里的 status，manifest 的 shortcuts，接口 sully.status，launch() 的 shortcut 来源
 
-版本 5：characters.pick 的 multiple，接口 sully.model.confirm，shortcut 来源里的 callId、initiatorName
+版本 5：characters.pick 的 multiple，接口 sully.model.confirm，sully.write 一次写几笔，shortcut 来源里的 callId、initiatorName
 
 ### 5.3 联网请求
 
@@ -890,6 +891,8 @@ ${JSON.stringify(CUSTOM_APP_WRITE_EXAMPLE.manifest, null, 2)}
 
 sully.write(入口 id, 内容) → { id }，id 是这笔写入的编号，只供你自己记账。内容是一个对象，字段见下表，表外的字段忽略。文字字段先剥掉看不见的字符（见 9.5），剥完是空的算没填；标了「单行」的不能有换行，首尾空白会去掉。日期按用户设备的本地日期。
 
+同一个入口要写几笔时，内容给数组，最多 ${WRITE_BATCH_MAX} 笔：sully.write('save-memory', ids.map((id) => ({ character: id, content }))) → 按顺序的结果数组，成功是 { id }，失败是 { error: 短码 }，要逐个检查。用户在一个确认框里一次答完；一笔不合规就整批不写。memory.palace 有一位的记忆授权被拒也是整批不写，先用 pick 的 multiple 让用户一并授权。
+
 表里有 character 的目标是按角色的：只认用户挑给本 App 的角色 id，所以还要申请 characters，先用 sully.characters.list() / pick() 拿到角色。
 
 会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（还没打开过哔哔、停用了哔哔，或没开记忆宫殿）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）；duplicate、model_failed（只有 memory.palace）。
@@ -908,9 +911,9 @@ ${writeTables}
 ### 9.4 点按与次数
 
 - trigger 为 user 的入口：用户每真实点按一次（认定方式同第 8 节），App 得到一个写入名额。名额不累计（连点几下也只有一个）、不过期，写一次用掉；用户拒绝也算用掉。内容不合规（invalid_argument）、角色没挑过或已被删除（character_not_granted）、目标不可用（unavailable）时不消耗，也不弹确认框。没有名额时抛 not_user_triggered，不弹确认框。
-- 一次点按同时给一次调模型的资格和一个写入名额，两者互不占用，所以「点按钮 → 调模型 → 把结果写回」可以，模型多慢都行。一次点按要写两笔的，第二笔会被拒：把它登记成 auto 入口，或者让用户再点一下。
+- 一次点按同时给一次调模型的资格和一个写入名额，两者互不占用，所以「点按钮 → 调模型 → 把结果写回」可以，模型多慢都行。一次点按要写几笔的，同一个入口用数组，合起来只用一个名额；分开调的第二次会被拒，登记成 auto 入口或让用户再点一下。
 - 用户在宿主的挑角色、授权弹窗里点了同意，也算一次点按，和 App 里的点按共用同一个名额：「点按钮 → 挑角色 → 写入」合起来是一个名额，不会多出一个留到以后。写入确认框上的「允许」不给。
-- trigger 为 auto 的入口不用点按，本 App 所有自动写入合计每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次（用户可以在应用管理里调，也可以调成不允许），到了抛 limit_reached。用户允许了的才计数。
+- trigger 为 auto 的入口不用点按，本 App 所有自动写入合计每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次（用户可以在应用管理里调，也可以调成不允许），到了抛 limit_reached。用户允许了的才计数，数组按笔数算，剩下的不够整批就不写。
 
 ### 9.5 内容的处理
 
@@ -963,7 +966,7 @@ ${errorTable}
 - 用到的标签、属性、事件、input type 都在第 3 节名单里；没有 form、a 的 href、外链图片和字体。
 - 用到的每个 sully 接口都在 permissions 里申请了；每次 generate 的 purpose 都登记过，trigger 和实际调用方式一致。
 - trigger 为 user 的 generate 都在点按的处理函数里直接调，一次点按只调一次；confirm 过的那批除外。
-- 写入：每个 write 的入口都登记在 writePurposes 里；按角色的目标先拿到挑过的角色；trigger 为 user 的一次点按只写一笔；调用后有等待状态；内容对照第 9 节的字段表。
+- 写入：每个 write 的入口都登记在 writePurposes 里；按角色的目标先拿到挑过的角色；trigger 为 user 的一次点按只调一次 write；调用后有等待状态；内容对照第 9 节的字段表。
 - 卡片：用到的标签、样式写法、图片地址对照 9.6；外部图片都登记在 imageUrls 里，地址逐字一致；拼进卡片的文字先转义。
 - 联网：每条请求登记在 requests 里，地址是最终地址；没有写死的密钥；not_reviewed、denied、network_failed 有给用户看的说明，联不上时 App 仍能用。
 - 快捷方式：打开时先看 launch() 的 source；参数先给用户看过再用，空串也不出错；有引导用户去打开开关的说明。

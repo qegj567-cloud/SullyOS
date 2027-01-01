@@ -23,6 +23,7 @@ import {
   VISION_IMAGE_MAX_LENGTH,
   VISION_PROMPT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
+  WRITE_BATCH_MAX,
 } from './limits';
 import { HostApiError, type HostErrorCode } from './protocol';
 import { readCustomAppAudio, type CustomAppAudioData } from './audioData';
@@ -161,14 +162,19 @@ export interface CustomAppWriteRequest {
   card?: CustomAppWriteCard;
 }
 
-/** 写入的确认框。canSkip：过审的 App 才有「这个入口以后不再询问」。 */
-export interface CustomAppWriteConfirm {
-  purpose: CustomAppWritePurpose;
+/** 确认框里的一笔。 */
+export interface CustomAppWriteItem {
   characterId?: string;
   text: string;
-  canSkip: boolean;
   /** HTML 卡片才有：预览里不加载的登记图片、消毒去掉了几处。 */
   card?: CustomAppWriteCard;
+}
+
+/** 写入的确认框。items 至少一笔，同一个入口一次写几笔时逐笔列出、一次答完。canSkip：过审的 App 才有「这个入口以后不再询问」。 */
+export interface CustomAppWriteConfirm {
+  purpose: CustomAppWritePurpose;
+  items: CustomAppWriteItem[];
+  canSkip: boolean;
 }
 
 /** 按角色给的几项和它们在授权记录里的字段。包里把它们标成必需时，挑角色的那一下连它们一起给。 */
@@ -272,8 +278,10 @@ export type CustomAppHostEvent =
   | {
       type: 'write';
       answer: 'allow' | 'always' | 'deny' | 'dismissed' | 'no-ask';
-      /** duplicate：写记忆宫殿时和已有记忆太像，被跳过、什么都没写。 */
-      stored?: 'ok' | 'failed' | 'limit' | 'duplicate';
+      /** duplicate：写记忆宫殿时和已有记忆太像，被跳过、什么都没写。partial：一次写几笔，只写成了一部分。 */
+      stored?: 'ok' | 'failed' | 'limit' | 'duplicate' | 'partial';
+      /** 一次写几笔的那种，整批一条。 */
+      batch?: true;
       target: CustomAppWriteTarget;
       trigger: 'user' | 'auto';
       source: InstalledCustomApp['source'];
@@ -946,13 +954,16 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     }
   };
 
-  const autoWriteLimitReached = () => (usage.get().autoWrite ?? 0) >= (options.modelLimits?.autoWritePerDay ?? WRITE_AUTO_PER_DAY_DEFAULT);
+  const autoWriteLimitReached = (count: number) => (usage.get().autoWrite ?? 0) + count > (options.modelLimits?.autoWritePerDay ?? WRITE_AUTO_PER_DAY_DEFAULT);
 
   /**
    * 写入。目标和身份只来自包里登记的入口，App 只给内容；确认框里显示的就是写进去的。
+   * 内容给数组时是同一个入口一次写几笔：合成一个确认框，只用一个名额，自动入口按笔数算次数；
+   * 有一笔不合规就整批不写，放行之后逐笔写、各有各的结果，写不成的一笔不影响别的。
    * 顺序：权限 → 入口 → 角色 → 内容 →（记忆宫殿）手动入口先看有没有名额、再要读取记忆的授权 → 写之前的检查 → 名额或每日上限 → 确认 → 写库记账。
    */
   const write = async (purposeId: unknown, raw: unknown, taps: number | undefined) => {
+    const batch = Array.isArray(raw);
     let purpose: CustomAppWritePurpose | undefined;
     let prepared;
     let grantDenied = false;
@@ -961,9 +972,13 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       purpose = manifest.writePurposes?.find((item) => item.id === purposeId);
       if (!purpose) throw new HostApiError('unknown_purpose');
       const rule = WRITE_TARGET_RULES[purpose.target];
-      if (!isRecord(raw)) throw invalid();
-      const characterId = rule.perCharacter ? requirePickedCharacter(raw.character) : undefined;
-      const { text, fields, card } = rule.read(raw, { imageUrls: manifest.imageUrls ?? [] });
+      if (batch && (raw.length === 0 || raw.length > WRITE_BATCH_MAX)) throw invalid();
+      const items = Array.from(batch ? raw : [raw], (data: unknown) => {
+        if (!isRecord(data)) throw invalid();
+        const characterId = rule.perCharacter ? requirePickedCharacter(data.character) : undefined;
+        return { characterId, ...rule.read(data, { imageUrls: manifest.imageUrls ?? [] }) };
+      });
+      const characterIds = [...new Set(items.map((item) => item.characterId))];
       // 写记忆宫殿要这个角色的读取记忆授权：入库时和这个角色的全部记忆比对去重，duplicate 会透露记忆里有没有这件事，
       // 写之前的检查也会透露开没开记忆宫殿。有了这项授权，App 本来就能召回这些记忆，这两样不再多给出任何东西。
       if (purpose.target === 'memory.palace') {
@@ -971,24 +986,24 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         // 手动入口先看手头有没有点按名额，没有就不弹授权；这一步弹的授权也不另给名额（名额在下面才扣）
         if (purpose.trigger === 'user' && !hasWriteQuota(taps)) throw new HostApiError('not_user_triggered');
         try {
-          await requireGrant({ permission: 'memory.recall', characterId: characterId! }, { noteTap: purpose.trigger !== 'user' });
+          for (const characterId of characterIds) await requireGrant({ permission: 'memory.recall', characterId: characterId! }, { noteTap: purpose.trigger !== 'user' });
         } catch (error) {
           grantDenied = error instanceof HostApiError && error.code === 'denied';
           throw error;
         }
       }
       // 注定写不成的（角色已经被删、哔哔没打开过）在这里就拒：不弹确认、不消耗名额
-      await data.checkWrite(purpose.target, characterId);
-      // 用户触发的每笔写入消耗一次点按给的名额：点一下最多写一笔。没有名额直接拒，确认框不弹。
+      for (const characterId of characterIds) await data.checkWrite(purpose.target, characterId);
+      // 用户触发的每次写入消耗一次点按给的名额：点一下最多弹一个确认框。没有名额直接拒，确认框不弹。
       if (purpose.trigger === 'user' && !takeWriteQuota(taps)) throw new HostApiError('not_user_triggered');
-      if (purpose.trigger === 'auto' && autoWriteLimitReached()) throw new HostApiError('limit_reached');
+      if (purpose.trigger === 'auto' && autoWriteLimitReached(items.length)) throw new HostApiError('limit_reached');
       // 没过审的 App 每次都问，grants 里即使有残留也不认。
       const canSkip = options.source === 'reviewed';
-      const noAskKey = characterId === undefined ? purpose.id : `${purpose.id}|${characterId}`;
-      const asked = !(canSkip && grants.writeNoAsk?.includes(noAskKey));
+      const noAskKeys = characterIds.map((characterId) => (characterId === undefined ? purpose!.id : `${purpose!.id}|${characterId}`));
+      const asked = !(canSkip && noAskKeys.every((key) => grants.writeNoAsk?.includes(key)));
       // 拒绝过的自动写入，同一个入口这次运行里不再问；用户亲手点出来的每次都可以重新决定。
       if (asked && purpose.trigger === 'auto' && deniedThisRun.has(`write|${purpose.id}`)) throw new HostApiError('denied');
-      prepared = { purpose, characterId, text, fields, card, canSkip, noAskKey, asked };
+      prepared = { purpose, items, canSkip, noAskKeys, asked };
     } catch (error) {
       track({
         type: 'write-blocked',
@@ -1000,37 +1015,63 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       });
       throw error;
     }
-    const { characterId, text, fields, card, canSkip, noAskKey, asked } = prepared;
+    const { items, canSkip, noAskKeys, asked } = prepared;
     const chosen = prepared.purpose;
     const outcome = (answer: Extract<CustomAppHostEvent, { type: 'write' }>['answer'], stored?: Extract<CustomAppHostEvent, { type: 'write' }>['stored']) =>
-      track({ type: 'write', answer, ...(stored ? { stored } : {}), target: chosen.target, trigger: chosen.trigger, source: options.source });
+      track({ type: 'write', answer, ...(stored ? { stored } : {}), ...(batch ? { batch: true as const } : {}), target: chosen.target, trigger: chosen.trigger, source: options.source });
     let answer: 'allow' | 'always' | 'no-ask' = 'no-ask';
     if (asked) {
-      const reply = await ui.confirmWrite({ purpose: chosen, characterId, text, canSkip, ...(card ? { card } : {}) });
+      const reply = await ui.confirmWrite({ purpose: chosen, items: items.map(({ characterId, text, card }) => ({ characterId, text, ...(card ? { card } : {}) })), canSkip });
       if (reply === 'deny' || reply === 'dismissed') {
         outcome(reply);
         if (chosen.trigger === 'auto') deniedThisRun.add(`write|${chosen.id}`);
         throw new HostApiError('denied');
       }
       answer = reply;
-      if (reply === 'always' && canSkip) await updateGrants((current) => ({ ...current, writeNoAsk: withItem(current.writeNoAsk, noAskKey) }));
+      if (reply === 'always' && canSkip) await updateGrants((current) => ({ ...current, writeNoAsk: noAskKeys.reduce(withItem, current.writeNoAsk ?? []) }));
     }
     if (chosen.trigger === 'auto') {
       // 等确认的这段时间里别的自动写入可能已经把次数用完了
-      if (autoWriteLimitReached()) {
+      if (autoWriteLimitReached(items.length)) {
         outcome(answer, 'limit');
         throw new HostApiError('limit_reached');
       }
-      usage.add('autoWrite');
+      for (const _ of items) usage.add('autoWrite');
     }
-    try {
-      const id = await data.write({ purpose: chosen, characterId, text, fields, asked, ...(card ? { card } : {}) });
-      outcome(answer, 'ok');
-      return { id };
-    } catch (error) {
-      outcome(answer, error instanceof HostApiError && error.code === 'duplicate' ? 'duplicate' : 'failed');
-      throw error;
+    const failedAs = (error: unknown) => (error instanceof HostApiError && error.code === 'duplicate' ? 'duplicate' as const : 'failed' as const);
+    const store = async ({ characterId, text, fields, card }: (typeof items)[number]) => {
+      try {
+        return await data.write({ purpose: chosen, characterId, text, fields, asked, ...(card ? { card } : {}) });
+      } catch (error) {
+        // App 只拿到短码，原因留在日志里。和已有记忆重复是正常的结果，不算失败
+        if (failedAs(error) === 'failed') console.warn(`[custom-app] 写入失败，应用 ${manifest.id}，目标 ${chosen.target}`, error);
+        throw error;
+      }
+    };
+    if (!batch) {
+      try {
+        const id = await store(items[0]);
+        outcome(answer, 'ok');
+        return { id };
+      } catch (error) {
+        outcome(answer, failedAs(error));
+        throw error;
+      }
     }
+    const results: ({ id: string } | { error: HostErrorCode })[] = [];
+    const stored = new Set<'ok' | 'failed' | 'duplicate'>();
+    // 一笔写完再写下一笔：记忆宫殿的去重要看得到前一笔。App 中途被关掉也照样写完，用户放行的是整批
+    for (const item of items) {
+      try {
+        results.push({ id: await store(item) });
+        stored.add('ok');
+      } catch (error) {
+        results.push({ error: error instanceof HostApiError ? error.code : 'internal_error' });
+        stored.add(failedAs(error));
+      }
+    }
+    outcome(answer, stored.size === 1 ? [...stored][0] : stored.has('ok') ? 'partial' : 'failed');
+    return results;
   };
 
   const run = async (method: string, args: unknown[], context: CallContext): Promise<unknown> => {

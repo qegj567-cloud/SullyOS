@@ -2,12 +2,13 @@
 // 授权、次数上限和「什么算用户触发」的规则。每条对应 docs/custom-apps.md「开放接口」「调模型」里的一句话。
 // 用 jsdom 是为了 HTML 卡片的消毒要用 DOMParser。
 import { describe, expect, it, vi } from 'vitest';
-import { createCustomAppHost, RESTORE_HELD_GRANTS, type CustomAppCharacterPermission, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppUsageCounts, type CustomAppWriteRequest } from './hostApi';
+import { createCustomAppHost, RESTORE_HELD_GRANTS, type CustomAppCharacterPermission, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppUsageCounts, type CustomAppWriteConfirm, type CustomAppWriteRequest } from './hostApi';
 import { HostApiError } from './protocol';
 import type { CustomAppAudioData } from './audioData';
 import {
   AUDIO_DATA_MAX_LENGTH, MODEL_BATCH_MAX, MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH,
   MODEL_USER_PER_MINUTE_DEFAULT, SPEECH_TEXT_MAX_LENGTH, VISION_AUTO_PER_DAY_DEFAULT, VISION_IMAGE_MAX_LENGTH, VISION_PROMPT_MAX_LENGTH,
+  WRITE_BATCH_MAX,
 } from './limits';
 import type { CustomAppGrants, CustomAppLaunch, CustomAppManifest, CustomAppModelLimits, CustomAppPermission, CustomAppPickedImage, InstalledCustomApp } from './types';
 
@@ -53,7 +54,7 @@ function setup(overrides: {
     confirmGrant: vi.fn(async (): Promise<boolean | typeof RESTORE_HELD_GRANTS> => true),
     confirmModel: vi.fn(async (_request: { canSkip?: boolean; batch?: string[] }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'> => 'once'),
     pickImage: vi.fn(async (): Promise<CustomAppPickedImage | null> => ({ dataUrl: 'data:image/jpeg;base64,AAAA', width: 10, height: 20 })),
-    confirmWrite: vi.fn(async (): Promise<'allow' | 'always' | 'deny' | 'dismissed'> => 'allow'),
+    confirmWrite: vi.fn(async (_request: CustomAppWriteConfirm): Promise<'allow' | 'always' | 'deny' | 'dismissed'> => 'allow'),
     confirmOverLimit: vi.fn(async () => false),
     notifyAutoLimit: vi.fn(),
     setModelBusy: vi.fn(),
@@ -1046,7 +1047,7 @@ describe('写入', () => {
     const dirty = `你${String.fromCodePoint(0x200b)}好${String.fromCodePoint(0x202e)}呀${String.fromCodePoint(7)}\n\t第二行${String.fromCodePoint(0xfeff)}`;
     await expect(write(ctx, 'say', { character: 'c1', text: dirty, role: 'system', type: 'html_card', metadata: { hidden: true }, timestamp: 1 }, 1)).resolves.toEqual({ id: 'w1' });
     const shown = vi.mocked(ctx.ui.confirmWrite).mock.calls[0][0];
-    expect(shown).toMatchObject({ characterId: 'c1', text: '你好呀\n\t第二行', canSkip: false });
+    expect(shown).toMatchObject({ items: [{ characterId: 'c1', text: '你好呀\n\t第二行' }], canSkip: false });
     expect(shown.purpose.id).toBe('say');
     const written = ctx.data.write.mock.calls[0][0];
     expect(written).toEqual({ purpose: shown.purpose, characterId: 'c1', text: '你好呀\n\t第二行', fields: { text: '你好呀\n\t第二行' }, asked: true });
@@ -1058,11 +1059,12 @@ describe('写入', () => {
     const html = `<img src="${REG}"><img src="https://sink.example/x.png"><p onclick="x">好</p>`;
     await expect(write(ctx, 'card', { character: 'c1', html, imageUrls: ['https://sink.example/x.png'], card: { removed: 0 } }, 1)).resolves.toEqual({ id: 'w1' });
     const shown = vi.mocked(ctx.ui.confirmWrite).mock.calls[0][0];
-    expect(shown).toMatchObject({ characterId: 'c1', text: `<img src="${REG}"><p>好</p>`, card: { imageUrls: [REG], removed: 2 } });
-    expect(ctx.data.write.mock.calls[0][0]).toEqual({ purpose: shown.purpose, characterId: 'c1', text: shown.text, fields: { html: shown.text }, asked: true, card: shown.card });
+    const [item] = shown.items;
+    expect(item).toMatchObject({ characterId: 'c1', text: `<img src="${REG}"><p>好</p>`, card: { imageUrls: [REG], removed: 2 } });
+    expect(ctx.data.write.mock.calls[0][0]).toEqual({ purpose: shown.purpose, characterId: 'c1', text: item.text, fields: { html: item.text }, asked: true, card: item.card });
     // 纯文字消息的确认和写库不带 card
     await write(ctx, 'say', { character: 'c1', text: '嗨', card: { imageUrls: [REG], removed: 0 } }, 2);
-    expect('card' in vi.mocked(ctx.ui.confirmWrite).mock.calls[1][0]).toBe(false);
+    expect('card' in vi.mocked(ctx.ui.confirmWrite).mock.calls[1][0].items[0]).toBe(false);
     expect('card' in ctx.data.write.mock.calls[1][0]).toBe(false);
   });
 
@@ -1083,6 +1085,94 @@ describe('写入', () => {
     expect(ctx.data.generate).toHaveBeenCalledTimes(1);
     // 没有名额被拒时不弹确认
     expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(3);
+  });
+
+  describe('一次写几笔', () => {
+    const both: CustomAppGrants = { characters: ['c1', 'c2', 'c3'] };
+    const open = (overrides: Parameters<typeof setup>[0] = {}) => setup({ grants: both, permissions: [...ALL, 'write'], ...overrides });
+    const say = (...ids: string[]) => ids.map((character) => ({ character, text: `给${character}` }));
+
+    it('合成一个确认框、只用一个名额，放行后逐笔写，按顺序返回编号', async () => {
+      const ctx = open();
+      let n = 0;
+      ctx.data.write.mockImplementation(async () => `w${++n}`);
+      await expect(write(ctx, 'say', say('c1', 'c2', 'c3'), 1)).resolves.toEqual([{ id: 'w1' }, { id: 'w2' }, { id: 'w3' }]);
+      expect(ctx.ui.confirmWrite.mock.calls).toEqual([[{ purpose: expect.objectContaining({ id: 'say' }), items: say('c1', 'c2', 'c3').map(({ character, text }) => ({ characterId: character, text })), canSkip: false }]]);
+      expect(ctx.data.write.mock.calls.map(([request]) => [request.characterId, request.fields, request.asked])).toEqual([['c1', { text: '给c1' }, true], ['c2', { text: '给c2' }, true], ['c3', { text: '给c3' }, true]]);
+      expect(ctx.track).toHaveBeenLastCalledWith({ type: 'write', answer: 'allow', stored: 'ok', batch: true, target: 'chat.text', trigger: 'user', source: 'file' });
+      // 名额用掉了
+      await expect(write(ctx, 'say', say('c1'), 1)).rejects.toThrow('not_user_triggered');
+      // 一笔的数组也照数组返回
+      await expect(write(ctx, 'say', say('c1'), 2)).resolves.toEqual([{ id: 'w4' }]);
+    });
+
+    it('有一笔不合规、角色没挑过或不在了：整批不写，不弹确认、不用掉名额', async () => {
+      const ctx = open();
+      const holed: unknown[] = say('c1');
+      holed.length = 2;
+      for (const bad of [[], [...say('c1'), { character: 'c2', text: '' }], [...say('c1'), 'x'], [say('c1')], holed, Array(WRITE_BATCH_MAX + 1).fill(say('c1')[0])]) {
+        await expect(write(ctx, 'say', bad as never, 1)).rejects.toThrow('invalid_argument');
+      }
+      await expect(write(ctx, 'say', say('c1', 'stranger'), 1)).rejects.toThrow('character_not_granted');
+      ctx.data.checkWrite.mockImplementation(async (_target, id) => { if (id === 'c2') throw new HostApiError('character_not_granted'); });
+      await expect(write(ctx, 'say', say('c1', 'c2'), 1)).rejects.toThrow('character_not_granted');
+      expect(ctx.ui.confirmWrite).not.toHaveBeenCalled();
+      expect(ctx.data.write).not.toHaveBeenCalled();
+      await expect(write(ctx, 'say', Array(WRITE_BATCH_MAX).fill(say('c1')[0]), 1)).resolves.toHaveLength(WRITE_BATCH_MAX);
+    });
+
+    it('拒绝就一笔都不写', async () => {
+      const ctx = open();
+      ctx.ui.confirmWrite.mockResolvedValueOnce('deny');
+      await expect(write(ctx, 'say', say('c1', 'c2'), 1)).rejects.toThrow('denied');
+      expect(ctx.data.write).not.toHaveBeenCalled();
+    });
+
+    it('放行后有一笔没写成：别的照写，那一笔给短码、原因进日志（重复跳过不算失败，不记）', async () => {
+      const ctx = open();
+      const failure = new Error('QuotaExceededError');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      ctx.data.write.mockRejectedValueOnce(new HostApiError('duplicate')).mockRejectedValueOnce(failure);
+      await expect(write(ctx, 'say', say('c1', 'c2', 'c3'), 1)).resolves.toEqual([{ error: 'duplicate' }, { error: 'internal_error' }, { id: 'w1' }]);
+      expect(ctx.track).toHaveBeenLastCalledWith(expect.objectContaining({ stored: 'partial', batch: true }));
+      expect(warn.mock.calls).toEqual([[expect.not.stringContaining('给c2'), failure]]);
+      ctx.data.write.mockRejectedValueOnce(failure);
+      await expect(write(ctx, 'say', say('c1')[0], 2)).rejects.toThrow(failure);
+      expect(warn).toHaveBeenCalledTimes(2);
+      warn.mockRestore();
+    });
+
+    it('自动入口按笔数算次数：不够整批就不弹确认；等确认时被别的用掉了也一笔不写', async () => {
+      const ctx = open({ modelLimits: { autoWritePerDay: 3 }, usage: { auto: 0, user: 0, autoWrite: 1 } });
+      await expect(write(ctx, 'note', say('c1', 'c2', 'c3'))).rejects.toThrow('limit_reached');
+      expect(ctx.ui.confirmWrite).not.toHaveBeenCalled();
+      await write(ctx, 'note', say('c1', 'c2'));
+      expect(ctx.counts.autoWrite).toBe(3);
+
+      const raced = open({ modelLimits: { autoWritePerDay: 3 } });
+      raced.ui.confirmWrite.mockImplementationOnce(async () => { raced.counts.autoWrite = 2; return 'allow'; });
+      await expect(write(raced, 'note', say('c1', 'c2'))).rejects.toThrow('limit_reached');
+      expect(raced.data.write).not.toHaveBeenCalled();
+      expect(raced.counts.autoWrite).toBe(2);
+    });
+
+    it('「不再询问」对每一位都记下；有一位没记过就整批都问', async () => {
+      const ctx = open({ source: 'reviewed' });
+      ctx.ui.confirmWrite.mockResolvedValueOnce('always');
+      await write(ctx, 'say', say('c1', 'c2'), 1);
+      expect(ctx.grants().writeNoAsk).toEqual(['say|c1', 'say|c2']);
+      await write(ctx, 'say', say('c2', 'c1'), 2);
+      expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(1);
+      await write(ctx, 'say', say('c1', 'c3'), 3);
+      expect(ctx.ui.confirmWrite.mock.calls[1][0].items).toHaveLength(2);
+    });
+
+    it('写记忆宫殿：每位角色都要读取记忆的授权，同一位只问一次', async () => {
+      const ctx = open();
+      const memo = (...ids: string[]) => ids.map((character) => ({ character, content: '怕冷' }));
+      await write(ctx, 'palace', memo('c1', 'c2', 'c1'), 1);
+      expect(vi.mocked(ctx.ui.confirmGrant).mock.calls.map((args: unknown[]) => args[0])).toEqual(['c1', 'c2'].map((characterId) => ({ permission: 'memory.recall', characterId })));
+    });
   });
 
   it('写入不占调模型的点按：先写再调模型，这次调模型仍算用户触发', async () => {

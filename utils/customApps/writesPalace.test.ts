@@ -27,7 +27,7 @@ const zw = String.fromCodePoint(0x200b);
 let confirmWrite: ReturnType<typeof vi.fn<(request: CustomAppWriteConfirm) => Promise<'allow'>>>;
 let events: CustomAppHostEvent[] = [];
 let taps = 0;
-const write = async (data: Record<string, unknown>) => {
+const call = async (data: unknown) => {
   const host = createCustomAppHost({
     // 写记忆宫殿要这个角色的读取记忆授权（没给时的行为在 hostApi.test.ts 里）
     manifest, source: 'file', grants: { characters: ['c1'], memoryRecall: ['c1'] }, saveGrants: async () => {},
@@ -37,8 +37,9 @@ const write = async (data: Record<string, unknown>) => {
     usage: { get: () => ({ auto: 0, user: 0 }), add: () => {} },
     track: (event) => events.push(event),
   });
-  return ((await host.call('write', ['palace', data], { tap: false, taps: ++taps })) as { id: string }).id;
+  return host.call('write', ['palace', data], { tap: false, taps: ++taps });
 };
+const write = async (data: Record<string, unknown>) => ((await call(data)) as { id: string }).id;
 /** 被拒的都不弹确认、不发向量请求、不记账。 */
 const expectRejected = async (inputs: Record<string, unknown>[], code: string) => {
   for (const data of inputs) await expect(write(data), JSON.stringify(data)).rejects.toThrow(code);
@@ -88,7 +89,7 @@ describe('写进记忆宫殿', () => {
   it('放行之后才发向量请求；房间、重要度、情绪由宿主填，节点和向量都在库里', async () => {
     const id = await write({ ...ok, content: `多${zw}行\n正文`, room: 'bedroom', importance: 10, mood: 'happy', tags: ['x'], pinnedUntil: 1, origin: 'extraction' });
     const request = confirmWrite.mock.calls[0][0];
-    expect(request).toMatchObject({ characterId: 'c1', text: '多行\n正文' });
+    expect(request).toMatchObject({ items: [{ characterId: 'c1', text: '多行\n正文' }] });
     expect(WRITE_TARGET_RULES['memory.palace'].describe(request.purpose, '角色甲')).toBe('在「角色甲」的记忆宫殿中存入一条记忆');
     expect(confirmWrite.mock.invocationCallOrder[0]).toBeLessThan(getMemoryEmbeddings.mock.invocationCallOrder[0]);
     const [node] = await nodesOf();
@@ -117,9 +118,22 @@ describe('写进记忆宫殿', () => {
     expect(events.at(-1)).toMatchObject({ type: 'write', stored: 'duplicate' });
   });
 
-  it('向量请求失败：model_failed，不留半截数据、不记账', async () => {
-    getMemoryEmbeddings.mockRejectedValueOnce(new Error('额度用完了'));
+  it('一次写几笔：后一笔去重看得到前一笔，一样的只存一条；不一样的各记各的账', async () => {
+    await expect(call([ok, { ...ok, content: '换个说法的同一件事' }])).resolves.toEqual([{ id: expect.any(String) }, { error: 'duplicate' }]);
+    expect(await nodesOf()).toHaveLength(1);
+    embedAs([0, 1]);
+    await call([{ ...ok, content: '另一件事' }]);
+    expect((await nodesOf()).map((node) => node.content).sort()).toEqual([ok.content, '另一件事'].sort());
+    expect(await DB.getCustomAppWrites(app.id)).toHaveLength(2);
+  });
+
+  it('向量请求失败：model_failed，不留半截数据、不记账，原始错误进日志', async () => {
+    const failure = new Error('额度用完了');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    getMemoryEmbeddings.mockRejectedValueOnce(failure);
     await expect(write(ok)).rejects.toThrow('model_failed');
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ cause: failure }));
+    warn.mockRestore();
     expect(await nodesOf()).toEqual([]);
     expect(await DB.getCustomAppWrites(app.id)).toEqual([]);
   });

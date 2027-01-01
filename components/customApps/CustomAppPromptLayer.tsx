@@ -212,11 +212,11 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     // 「写到哪、以谁的名义」由宿主按入口登记的目标拼，不用包里的文案；内容原样当文本显示，不渲染。
     // HTML 卡片另有一块不联网的预览，下面照常是消毒后的源码原文，和写进去的是同一份。
     const rule = WRITE_TARGET_RULES[prompt.purpose.target];
-    const { card } = prompt;
+    const many = prompt.items.length > 1;
     body = (
       <>
         <p className="text-base font-bold text-slate-800 break-words">{prompt.purpose.label}</p>
-        {rule && <p className="mt-1 text-xs text-slate-500 break-words">{rule.describe(prompt.purpose, prompt.characterId ? characterName(prompt.characterId) : '')}</p>}
+        {many && <p className="mt-1 text-xs text-slate-500">共 {prompt.items.length} 笔</p>}
         {judging && (
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
             <span className="w-3 h-3 shrink-0 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
@@ -232,23 +232,34 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
           </div>
         )}
         {current.judge?.state === 'failed' && <p className="mt-3 text-xs text-amber-700">{current.judge.truncated ? '判断失败：输出上限（max_tokens）太小' : ['判断失败', current.judge.failure?.title].filter(Boolean).join('：')}{current.judge.failure?.action && `。${current.judge.failure.action}`}</p>}
-        {card && <div className="mt-3"><CustomAppHtmlPreview html={prompt.text} /></div>}
-        <pre className={`mt-3 ${card ? 'max-h-[20vh] font-mono text-xs' : 'max-h-[40vh] font-sans text-sm'} overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-slate-700 select-text`}>{prompt.text}</pre>
-        {card && card.textPreview && (
-          <div className="mt-2 text-xs text-slate-500">
-            <p>角色读到的文字</p>
-            <pre className="mt-1 max-h-[14vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 font-sans text-xs text-slate-700 select-text">{card.textPreview}</pre>
+        {/* 一次写几笔时逐笔列全，按钮在最下面：要放行就得从每一笔旁边划过去 */}
+        {prompt.items.map(({ characterId, text, card }, index) => (
+          <div key={index} className={many ? 'mt-3 border-t border-slate-100 pt-3' : 'mt-1'}>
+            {rule && (
+              <p className="text-xs text-slate-500 break-words">
+                {many && <span className="font-bold text-slate-700">{index + 1}. </span>}
+                {rule.describe(prompt.purpose, characterId ? characterName(characterId) : '')}
+              </p>
+            )}
+            {card && <div className="mt-3"><CustomAppHtmlPreview html={text} /></div>}
+            <pre className={`${many ? 'mt-2' : 'mt-3'} ${card ? 'max-h-[20vh] font-mono text-xs' : `${many ? 'max-h-[24vh]' : 'max-h-[40vh]'} font-sans text-sm`} overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-slate-700 select-text`}>{text}</pre>
+            {card && card.textPreview && (
+              <div className="mt-2 text-xs text-slate-500">
+                <p>角色读到的文字</p>
+                <pre className="mt-1 max-h-[14vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 font-sans text-xs text-slate-700 select-text">{card.textPreview}</pre>
+              </div>
+            )}
+            {card && card.imageUrls.length > 0 && (
+              <div className="mt-2 text-xs text-slate-500">
+                <p>未加载的图片</p>
+                <ul className="mt-0.5 max-h-20 overflow-y-auto space-y-0.5">
+                  {card.imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-500">{url}</li>)}
+                </ul>
+              </div>
+            )}
+            {card && card.removed > 0 && <p className="mt-2 text-xs text-amber-700">已去掉 {card.removed} 处不允许的内容</p>}
           </div>
-        )}
-        {card && card.imageUrls.length > 0 && (
-          <div className="mt-2 text-xs text-slate-500">
-            <p>未加载的图片</p>
-            <ul className="mt-0.5 max-h-20 overflow-y-auto space-y-0.5">
-              {card.imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-500">{url}</li>)}
-            </ul>
-          </div>
-        )}
-        {card && card.removed > 0 && <p className="mt-2 text-xs text-amber-700">已去掉 {card.removed} 处不允许的内容</p>}
+        ))}
         {/* 只有过审的 App 才给这一项；没过审的每次都问 */}
         {prompt.canSkip && (
           <Checkbox
@@ -271,7 +282,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     actions = (
       <>
         <button onClick={() => answer('deny')} className={secondary}>拒绝</button>
-        <button onClick={() => answer(noAskChecked ? 'always' : 'allow')} className={primary}>允许</button>
+        <button onClick={() => answer(noAskChecked ? 'always' : 'allow')} className={primary}>{many ? `允许 ${prompt.items.length} 笔` : '允许'}</button>
       </>
     );
   } else if (prompt.kind === 'network-secret') {

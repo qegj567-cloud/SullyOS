@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 一次请几位角色的两处界面：多选的角色选择器、列出每一位的调模型胶囊。
+// 一次确认几位角色的几处界面：多选的角色选择器、列出每一位的调模型胶囊、逐笔列出的写入确认框。
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -71,4 +71,19 @@ it('一批的胶囊列出每一位和总次数', async () => {
   expect(find('同意本次')).toBeUndefined();
   await click('同意 3 次');
   expect(result).toBe('once');
+});
+
+it('一次写几笔：逐笔列出写给谁和原文，一次放行；只有一笔时不编号', async () => {
+  const purpose = { id: 'note', label: '记入记忆', target: 'memory.daily' as const, trigger: 'user' as const };
+  let result: unknown;
+  await act(async () => { void ui.confirmWrite({ purpose, items: [{ characterId: 'c1', text: '甲的那句' }, { characterId: 'c2', text: '<b>乙</b>' }], canSkip: false }).then((value) => { result = value; }); });
+  expect(host.textContent).toContain('共 2 笔');
+  const rows = [...host.querySelectorAll('pre')];
+  expect(rows.map((row) => row.textContent)).toEqual(['甲的那句', '<b>乙</b>']);
+  expect(rows.map((row) => row.parentElement!.querySelector('p')!.textContent)).toEqual([expect.stringMatching(/^1\. .*林一/), expect.stringMatching(/^2\. .*小满/)]);
+  await click('允许 2 笔');
+  expect(result).toBe('allow');
+  await act(async () => { void ui.confirmWrite({ purpose, items: [{ characterId: 'c1', text: '一句' }], canSkip: false }); });
+  expect(host.textContent).not.toMatch(/共 1 笔|1\. /);
+  expect(find('允许').textContent).toBe('允许');
 });

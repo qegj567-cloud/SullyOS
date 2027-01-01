@@ -167,6 +167,8 @@ export const STATUS_TEXT_MAX_LENGTH = 200;
 // ---- 写入 ----
 /** 自动触发的写入每日次数，用户可调。用户触发的每次都绑定一次点按，不另设次数。 */
 export const WRITE_AUTO_PER_DAY_DEFAULT = 20;
+/** 一次 sully.write 最多写几笔。确认框要逐笔列全，再多用户就不会往下看了。 */
+export const WRITE_BATCH_MAX = 10;
 /** 应用管理里自动写入每日上限的档位。恢复备份时超出首尾两档的值夹回这个范围。 */
 export const WRITE_AUTO_PER_DAY_STEPS = [0, 5, 20, 50, 100];
 

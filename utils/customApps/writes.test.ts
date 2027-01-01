@@ -141,7 +141,7 @@ describe('HTML 卡片', () => {
     expect(Object.keys(message.metadata).sort()).toEqual(['htmlImageUrls', 'htmlSource', 'htmlTextPreview', 'initiatedBy', 'source']);
     expect(isVisibleChatMessage(message)).toBe(true);
 
-    const shown = confirmWrite.mock.calls[0][0];
+    const [shown] = confirmWrite.mock.calls[0][0].items;
     expect(shown.text).toBe(clean);
     expect(shown.card).toEqual({ imageUrls: [REG], removed: 3, textPreview: '标题\n正文' });
     // 确认框里摆出来的「角色读到的文字」就是存进消息、发给模型的那一份。

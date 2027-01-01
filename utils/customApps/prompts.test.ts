@@ -44,7 +44,7 @@ describe('自定义 App 的确认', () => {
 
   it('App 关掉时没答的全部按拒绝结算，之后再发起的直接拒绝', async () => {
     const ui = createCustomAppPromptUi(app, vi.fn());
-    const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, characterId: 'c1', text: '嗨', canSkip: false };
+    const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, items: [{ characterId: 'c1', text: '嗨' }], canSkip: false };
     const answers = [
       ui.pickCharacter(pick), ui.confirmGrant({ permission: 'user.profile' }, true), ui.confirmModel({ purpose }), ui.confirmWrite(write), ui.confirmOverLimit('rate', 'chat'), ui.pickImage(),
       ui.askNetworkSecret({ id: 'key', label: 'Key', host: 'a.example.com' }), ui.confirmNetworkHost('a.example.com'), ui.confirmNetworkRequest({ label: '发一条', preview: { method: 'GET', url: 'https://a.example.com/', headers: [] } }),
@@ -130,7 +130,7 @@ describe('自定义 App 的确认', () => {
 });
 
 describe('写入确认上的「让 AI 判断」', () => {
-  const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, characterId: 'c1', text: '嗨', canSkip: false };
+  const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, items: [{ characterId: 'c1', text: '嗨' }], canSkip: false };
   /** 判断请求由测试手动结束；signal 记下来看有没有被中止。 */
   const judge = (available = true) => {
     const runs: { resolve(text: string): void; reject(error: Error): void; signal: AbortSignal }[] = [];
@@ -302,7 +302,7 @@ describe('写入确认上的「让 AI 判断」', () => {
     const ui = createCustomAppPromptUi(app, vi.fn(), impl);
     void ui.confirmWrite(write);
     void ui.confirmGrant({ permission: 'user.profile' }, false);
-    void ui.confirmWrite({ ...write, text: '第二条' });
+    void ui.confirmWrite({ ...write, items: [{ characterId: 'c1', text: '第二条' }] });
     const first = pending()[0].id;
     startCustomAppWriteJudge(pending()[0]);
     await flush();
@@ -318,7 +318,7 @@ describe('写入确认上的「让 AI 判断」', () => {
     const { impl, runs } = judge();
     const ui = createCustomAppPromptUi(app, vi.fn(), impl);
     void ui.confirmWrite(write);
-    void ui.confirmWrite({ ...write, text: '第二条' });
+    void ui.confirmWrite({ ...write, items: [{ characterId: 'c1', text: '第二条' }] });
     startCustomAppWriteJudge(pending()[0]);
     startCustomAppWriteJudge(pending()[1]);
     await flush();
@@ -376,7 +376,7 @@ describe('写入确认上的「让 AI 判断」', () => {
 describe('拒绝写入后的举报胶囊', () => {
   const sayPurpose = { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const };
   const notePurpose = { id: 'note', label: '记一笔', target: 'memory.daily' as const, trigger: 'auto' as const };
-  const write = (purpose: CustomAppWritePurpose = sayPurpose, text = '嗨') => ({ purpose, characterId: 'c1', text, canSkip: false });
+  const write = (purpose: CustomAppWritePurpose = sayPurpose, text = '嗨') => ({ purpose, items: [{ characterId: 'c1', text }], canSkip: false });
   const snap = () => getCustomAppPromptsSnapshot();
 
   it('用户拒绝后出胶囊，带着入口和内容原文，几秒后自己消失', async () => {
@@ -387,6 +387,14 @@ describe('拒绝写入后的举报胶囊', () => {
     expect(snap().rejectedWrite).toMatchObject({ app, purpose: sayPurpose, text: '嗨' });
     vi.advanceTimersByTime(REJECTED_WRITE_PILL_MS);
     expect(snap().rejectedWrite).toBeUndefined();
+    ui.dispose();
+  });
+
+  it('一次写几笔的被拒：内容逐笔列出，标着第几笔', () => {
+    const ui = createCustomAppPromptUi(app, vi.fn());
+    void ui.confirmWrite({ ...write(), items: [{ characterId: 'c1', text: '甲' }, { characterId: 'c2', text: '乙' }] });
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    expect(getCustomAppPromptsSnapshot().rejectedWrite?.text).toBe('【第 1 笔，共 2 笔】\n甲\n\n【第 2 笔，共 2 笔】\n乙');
     ui.dispose();
   });
 
@@ -446,7 +454,7 @@ describe('拒绝写入后的举报胶囊', () => {
 });
 
 describe('判断和举报胶囊交给使用统计的经过', () => {
-  const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, characterId: 'c1', text: '嗨', canSkip: false };
+  const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, items: [{ characterId: 'c1', text: '嗨' }], canSkip: false };
   const flush = () => vi.advanceTimersByTimeAsync(0);
   const setup = () => {
     const runs: { resolve(text: string): void; reject(error: Error): void }[] = [];

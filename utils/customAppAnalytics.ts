@@ -166,7 +166,7 @@ const WRITE_ANSWER: Record<string, string> = {
     'no-ask': '免确认',
 };
 
-const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', limit: '到了每日上限', duplicate: '重复跳过' };
+const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', limit: '到了每日上限', duplicate: '重复跳过', partial: '部分成功' };
 
 const JUDGE_RESULT: Record<string, string> = { done: '完成', failed: '失败', answered: '答复时中止', closed: '关闭时中止' };
 
@@ -271,6 +271,7 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                         目标: lookup(WRITE_TARGET, event.target, '其他'),
                         触发: lookup(WRITE_TRIGGER, event.trigger, '其他'),
                         来源: lookup(APP_SOURCE, event.source, '其他'),
+                        范围: event.batch === true ? '一批' : '单笔',
                     };
                     if (event.stored !== undefined) data.写库 = lookup(WRITE_STORED, event.stored, '其他');
                     trackEvent('自定义 App 写入', data);

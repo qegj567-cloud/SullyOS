@@ -233,8 +233,7 @@ describe('请求本身', () => {
 describe('写入的 AI 判断', () => {
   const confirm = (extra: Partial<CustomAppWriteConfirm> = {}): CustomAppWriteConfirm => ({
     purpose: { id: 'say', label: '替你说一句', target: 'chat.text', as: 'character', trigger: 'user' },
-    characterId: 'c1',
-    text: 'WRITE_TEXT_MARK',
+    items: [{ characterId: 'c1', text: 'WRITE_TEXT_MARK' }],
     canSkip: false,
     ...extra,
   });
@@ -280,8 +279,7 @@ describe('写入的 AI 判断', () => {
   it('HTML 卡片带上角色读到的文字和图片地址', async () => {
     await host().judgeWrite(confirm({
       purpose: { id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user' },
-      text: '<div>卡片</div>',
-      card: { textPreview: 'PREVIEW_MARK', imageUrls: ['https://cdn.example/a.png'], removed: 0 },
+      items: [{ characterId: 'c1', text: '<div>卡片</div>', card: { textPreview: 'PREVIEW_MARK', imageUrls: ['https://cdn.example/a.png'], removed: 0 } }],
     }), new AbortController().signal);
     expect(sentText()).toContain('PREVIEW_MARK');
     expect(sentText()).toContain('https://cdn.example/a.png');
