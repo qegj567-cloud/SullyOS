@@ -1,14 +1,12 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30554,
-  "versionName": "3.5.54",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.54/SullyOS-Android-v3.5.54.apk",
-  "sha256": "b69f399ac618268457abde5cb0bc90cf85425da0a39890903466393806d1edc1",
-  "sizeBytes": 133908975,
-  "publishedAt": "2026-12-30T16:43:39Z",
+  "versionCode": 30555,
+  "versionName": "3.5.55",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.55/SullyOS-Android-v3.5.55.apk",
+  "sha256": "38aaad1408b648fbee0ac0a26bf2301a2b9bd96ad8f5a54e904456df4db6452a",
+  "sizeBytes": 137857955,
   "releaseNotes": [
-    "备份导出和云备份写完后会逐项读回校验，全部通过才算成功。请等到校验完成再关闭应用。",
-    "正式版也支持角色主动来电与见面邀请。默认关闭，可在「神经链接」里为角色开启。",
-    "保留安卓局部样式更新、聊天气泡与表情缩略图复用、滚动优化，两个通道共用相同资源。"
+    "同步正式通道 c584d2822 和金丝雀通道 c584d2822。",
+    "保留安卓渲染优化与备份写入校验，可直接覆盖安装上一版。"
   ]
 }
