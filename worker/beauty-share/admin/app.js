@@ -78,8 +78,8 @@ function renderRepo(item) {
   const label = element('label', '', head); label.className = 'select-repo'; const check = document.createElement('input'); check.type = 'checkbox'; check.setAttribute('aria-label', '选择 Repo：' + m.name + ' / ' + item.signature); label.append(check);
   check.onchange = () => { if (check.checked) selected.add(item.id); else selected.delete(item.id); $('export-selected').textContent = `生成所选 Repo 合集卡（${selected.size}）`; };
   element('h2', m.name, head); badge(({ pending: '待审核', sent: item.inbox_delivered_at ? '已投递收件箱' : '已手动转达', archived: '已归档' })[item.status], item.status, head);
-  element('small', `作者：${m.credit} · ${item.author_code} · ${item.share_code}`, article);
-  element('p', `${m.platforms.join(' / ')}${m.contact ? ' · ' + m.contact : ''}`, article);
+  element('small', `作者：${m.credit || '作品已删除'} · ${item.author_code} · ${item.share_code}`, article);
+  if (m.platforms) element('p', `${m.platforms.join(' / ')}${m.contact ? ' · ' + m.contact : ''}`, article); // 作品删除后只留作品名
   const quote = element('blockquote', item.message, article); element('footer', '— ' + item.signature, quote);
   element('small', '收到于 ' + new Date(item.created_at).toLocaleString(), article);
   const actions = element('div', '', article); actions.className = 'actions';

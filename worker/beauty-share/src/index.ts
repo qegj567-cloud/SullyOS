@@ -161,6 +161,7 @@ async function remove(env: Env, id: string, author?: string) {
   await catalogMutation(env, () => env.DB.batch([
     env.DB.prepare('UPDATE submissions SET deleted_at=?,updated_at=?,pending_revision=NULL,published_revision=NULL WHERE id=?').bind(now(), now(), id),
     env.DB.prepare("UPDATE revisions SET status='withdrawn' WHERE submission_id=? AND status='pending'").bind(id),
+    ...eraseDeletedDetails(env),
     dirtyCatalog(env),
   ]));
   // Access is already revoked. Scheduled cleanup retries storage failures.
@@ -168,7 +169,16 @@ async function remove(env: Env, id: string, author?: string) {
   return json({ deleted: true });
 }
 
+// 删掉的作品只留编号、分享码和时间。读者留言另存着一份作品说明，只留作品名，收件箱里才知道写给哪件作品。
+const eraseDeletedDetails = (env: Env) => [
+  env.DB.prepare(`UPDATE revisions SET metadata='{}',catalog_cover='',review_note=''
+    WHERE metadata!='{}' AND submission_id IN (SELECT id FROM submissions WHERE deleted_at IS NOT NULL)`),
+  env.DB.prepare(`UPDATE beauty_repos SET metadata=json_object('name',json_extract(metadata,'$.name'))
+    WHERE json_extract(metadata,'$.credit') IS NOT NULL AND submission_id IN (SELECT id FROM submissions WHERE deleted_at IS NOT NULL)`),
+];
+
 export async function cleanup(env: Env) {
+  await env.DB.batch(eraseDeletedDetails(env)); // 补清以前删掉的作品
   const { results } = await env.DB.prepare(`SELECT r.id,r.blob_key,r.bytes FROM revisions r JOIN submissions s ON s.id=r.submission_id
     WHERE r.blob_key!='' AND (s.deleted_at IS NOT NULL OR (r.id!=COALESCE(s.published_revision,'')
     AND r.id!=COALESCE(s.pending_revision,'') AND r.id!=COALESCE(s.latest_revision,''))) LIMIT 100`).all();

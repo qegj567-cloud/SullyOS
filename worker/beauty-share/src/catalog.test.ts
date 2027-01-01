@@ -17,7 +17,7 @@ const databases:SQLiteDatabase[]=[];
 afterEach(()=>{databases.splice(0).forEach(db=>db.close());vi.restoreAllMocks();});
 async function fixture(){
   const db=new DatabaseSync(':memory:');databases.push(db);
-  for(const name of ['0001_initial','0002_private_repos','0003_public_catalog'])db.exec(readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8'));
+  for(const name of ['0001_initial','0002_private_repos','0003_public_catalog','0004_repo_inbox'])db.exec(readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8'));
   function statement(query:string):Statement{
     let args:any[]=[];
     return {bind(...values:unknown[]){args=values;return this;},async first<T>(){return db.prepare(query).get(...args) as T||null;},async all<T>(){return {results:db.prepare(query).all(...args) as T[]};},async run(){return {meta:{changes:Number(db.prepare(query).run(...args).changes)}};}};
@@ -104,6 +104,25 @@ describe('公开装扮库：真实 SQL、审批和快照边界',()=>{
     expect(blocked.status).toBe(429);expect(JSON.stringify(blocked.value)).toContain('200');
     f.db.prepare('UPDATE submissions SET deleted_at=1 WHERE id=?').run('quota-1');
     await f.submit();
+  });
+  it('删除作品清掉名称、署名、联系说明、留言和封面，读者留言只留作品名；没删的不动',async()=>{
+    const f=await fixture(),personal={...metadata,contact:'联系方式',message:'给读者的话'};
+    const gone=await f.submit(personal),kept=await f.submit(personal);
+    await f.approve(gone.revision);await f.approve(kept.revision);
+    const addRepo=f.db.prepare("INSERT INTO beauty_repos(id,request_key,submission_id,revision_id,metadata,signature,message,created_at) VALUES(?,?,?,?,?,'读者','好看',1)");
+    for(const work of [gone,kept])addRepo.run('repo-'+work.id,'key-'+work.id,work.id,work.revision,JSON.stringify(personal));
+    const read=(id:string)=>({
+      work:f.db.prepare('SELECT metadata,catalog_cover FROM revisions WHERE submission_id=?').get(id) as any,
+      repo:JSON.parse((f.db.prepare('SELECT metadata FROM beauty_repos WHERE submission_id=?').get(id) as any).metadata),
+    });
+    const before=read(kept.id);
+    vi.spyOn(f.env.FILES,'delete').mockRejectedValue(Error('temporary storage error')); // 文件没删成也不影响清说明
+    expect((await f.api('/submissions/'+gone.id,'author',undefined,'DELETE')).status).toBe(200);
+    expect(read(gone.id)).toEqual({work:{metadata:'{}',catalog_cover:''},repo:{name:'月光'}});
+    expect(read(kept.id)).toEqual(before);
+    expect((await f.api('/submissions','author')).value.submissions).toHaveLength(1);
+    const repos=(await f.api('/admin/repos?status=all','admin'));
+    expect(repos.status).toBe(200);expect(repos.value.repos).toHaveLength(2);
   });
   it('目录发布后清理旧文件失败，重试仍移除已撤回的公开文件',async()=>{
     const f=await fixture(),one=await f.submit();await f.approve(one.revision);await f.fire();

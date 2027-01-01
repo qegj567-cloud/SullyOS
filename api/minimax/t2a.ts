@@ -65,17 +65,15 @@ export default async function handler(req: any, res: any) {
     if (groupId && !requestBody.group_id) requestBody.group_id = groupId;
     const targetUrl = resolveTargetUrl(req);
     const requestStartedAt = Date.now();
-    const reqPreview = typeof requestBody.text === 'string' ? requestBody.text.slice(0, 80) : '';
 
+    // 日志留在托管平台上，待合成的文本可能是聊天内容，只记长度；也不记用户的账号分组编号。
     console.log('[minimax:t2a] request', {
       model: requestBody.model,
       stream: requestBody.stream,
       output_format: requestBody.output_format,
       voice_id: requestBody?.voice_setting?.voice_id,
-      group_id: requestBody.group_id || '',
       target: targetUrl,
       text_length: typeof requestBody.text === 'string' ? requestBody.text.length : 0,
-      text_preview: reqPreview,
     });
 
     const upstream = await fetch(targetUrl, {
