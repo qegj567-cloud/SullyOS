@@ -35,6 +35,7 @@ import { buildChatRequestPayload } from '../chatRequestPayload';
 import { safeFetchJson, extractContent } from '../safeApi';
 import type { GenerationTurn } from '../generationRuns';
 import { isOutputLimitReason, readFinishReason, ownOutputLimit } from '../outputLimit';
+import { hasTimelineCheck } from '../memoryPalace/checkQueue';
 import { processNewMessagesWithAutoArchive } from '../memoryPalace/autoArchive';
 import { loadMusicCfgStandalone } from '../../context/MusicContext';
 import { getCharLyricSnippet } from '../charLyricCache';
@@ -919,9 +920,8 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         try {
             const mpEmb = memoryPalaceConfig?.embedding;
             const mpLLM = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
-            if (char.memoryPalaceEnabled && mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM.baseUrl) {
-                const recentMsgs = await DB.getRecentMessagesByCharId(char.id, 50);
-                void processNewMessagesWithAutoArchive(recentMsgs, char.id, char.name, mpEmb as any, mpLLM as any, userProfile?.name || '', false).catch(() => {});
+            if (!hasTimelineCheck(char.id) && char.memoryPalaceEnabled && mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM.baseUrl) {
+                void processNewMessagesWithAutoArchive([], char.id, char.name, mpEmb as any, mpLLM as any, userProfile?.name || '', false).catch(() => {});
             }
         } catch { /* 记忆失败不影响主流程 */ }
 

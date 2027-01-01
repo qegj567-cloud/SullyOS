@@ -1,3 +1,4 @@
+import { noteTimelineWrite, noteMessageWrite } from './memoryPalace/checkQueue';
 import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
@@ -1573,6 +1574,7 @@ export const DB = {
           const key = `mp_lastMsgId_${charId}`;
           if (Number(localStorage.getItem(key)) >= firstId) localStorage.removeItem(key);
         } catch { /* Durable data is already committed. */ }
+        if (Number.isFinite(firstId)) noteTimelineWrite(charId);
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PHONE_GENERATION_COMMITTED, { detail: { charId, generation: committed } }));
         resolve();
       };
@@ -1667,6 +1669,7 @@ export const DB = {
             if (Number(localStorage.getItem(key)) >= result.messageId) localStorage.removeItem(key);
           } catch { /* Durable data is already committed. */ }
         }
+        if (result.inserted) noteTimelineWrite(charId);
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PHONE_EVIDENCE_SYNCED, { detail: { charId, recordId, messageId: result.messageId } }));
         resolve(result);
       };
@@ -1704,6 +1707,7 @@ export const DB = {
                     if (hwm >= newId) localStorage.removeItem(key);
                 }
             } catch { /* localStorage 不可用时静默跳过 */ }
+            noteMessageWrite(msg);
             resolve(newId);
         };
         request.onerror = () => reject(request.error);
@@ -1744,6 +1748,7 @@ export const DB = {
               if (parseInt(localStorage.getItem(key) || '0', 10) >= savedId) localStorage.removeItem(key);
             }
           } catch { /* message was committed even if browser preferences are unavailable */ }
+          noteMessageWrite(msg);
         }
         resolve(savedId);
       };
@@ -4637,6 +4642,7 @@ export const DB = {
                   }
                   cursor.continue();
               } else if (!found && card.insertIfMissing) {
+                  tx.addEventListener('complete', () => noteTimelineWrite(charId));
                   messages.add({ charId, role: 'assistant', type: 'world_card', content: card.content, metadata: card.metadata, timestamp: Date.now() });
               }
           };

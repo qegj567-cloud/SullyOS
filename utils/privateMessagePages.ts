@@ -14,20 +14,28 @@ export async function visitPrivateMessages(
 ): Promise<void> {
     if (signal?.aborted) return;
     await ensureStoryTimelineRepair(db);
+    await visitMessageTail(db, 'charId', charId, waterline, m => { if (!m.groupId) visit(m); }, signal);
+}
+
+/** One conversation, newest first. Never load rows at or below the committed boundary. */
+export async function visitMessageTail(
+    db: IDBDatabase, indexName: 'charId' | 'groupId', owner: string, waterline: number,
+    visit: (message: Message) => void, signal?: AbortSignal,
+): Promise<void> {
     let before: number | undefined;
     while (!signal?.aborted) {
         const next: number | undefined = await new Promise((resolve, reject) => {
             const tx = db.transaction('messages', 'readonly');
             const store = tx.objectStore('messages');
-            const index = store.index('charId');
-            const range = IDBKeyRange.only(charId);
+            const index = store.index(indexName);
+            const range = IDBKeyRange.only(owner);
             let resume: number | undefined;
             let pages = 0;
             tx.oncomplete = () => resolve(resume);
             tx.onabort = tx.onerror = () => reject(tx.error || new Error('读取消息摘要失败'));
 
-            // 同一索引键下主键有序。先看页首和页尾的键，连续时整页都属于该角色。
-            // 若有删行或其他角色穿插，只沿本角色的索引读取，不解码其他会话的附件。
+            // 同一索引键下主键有序。先看页首和页尾的键，连续时整页都属于该会话。
+            // 若有删行或其他角色穿插，只沿本会话的索引读取，不解码其他会话的附件。
             const sparse = (last: number) => {
                 const request = index.openCursor(range, 'prev');
                 let count = 0;
@@ -35,11 +43,11 @@ export async function visitPrivateMessages(
                     const cursor = request.result;
                     if (signal?.aborted || !cursor || Number(cursor.primaryKey) <= waterline) return;
                     if (Number(cursor.primaryKey) > last) {
-                        cursor.continuePrimaryKey(charId, last);
+                        cursor.continuePrimaryKey(owner, last);
                         return;
                     }
                     const m = cursor.value as Message;
-                    if (!m.groupId) visit(m);
+                    visit(m);
                     // 沿用当前游标，避免每 128 条就重新从最新一条（可能是大图）定位。
                     if (++count === (PAGES_PER_TRANSACTION - pages) * MESSAGE_PAGE_SIZE) resume = m.id;
                     else cursor.continue();
@@ -53,7 +61,7 @@ export async function visitPrivateMessages(
                 if (last === undefined) {
                     if (!cursor || Number(cursor.primaryKey) <= waterline) return;
                     if (before !== undefined && Number(cursor.primaryKey) >= before) {
-                        if (Number(cursor.primaryKey) > before) cursor.continuePrimaryKey(charId, before);
+                        if (Number(cursor.primaryKey) > before) cursor.continuePrimaryKey(owner, before);
                         else cursor.continue();
                         return;
                     }
@@ -72,7 +80,7 @@ export async function visitPrivateMessages(
                     for (let i = request.result.length - 1; i >= 0; i--) {
                         if (signal?.aborted) return;
                         const m = request.result[i] as Message;
-                        if (!m.groupId) visit(m);
+                        visit(m);
                     }
                     if (++pages === PAGES_PER_TRANSACTION) resume = first;
                     else {

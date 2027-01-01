@@ -9,6 +9,8 @@ import * as localDocuments from '../utils/localDocuments';
 import { handleLocalBack } from '../utils/localBackHandlers';
 import { updateVirtualTimeIfChanged } from '../utils/blurPolicy';
 import {isHomeAssetDisposal} from '../utils/homeAssetCancellation';
+import { installTimelineChecks } from '../utils/memoryPalace/timelineChecks';
+import { resumeTimelineCheck } from '../utils/memoryPalace/checkQueue';
 import { processHomeMemoryAfterSave } from '../utils/homeMemoryPostHook';
 import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
@@ -2806,6 +2808,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       // 云端代跑的提取在后台入库，没有调用方按进度弹完成提示，由这里补上同一句。
       const palaceStoredHandler = (e: Event) => {
+          resumeTimelineCheck((e as CustomEvent).detail.charId);
           addToast(`记忆整理完成！新增 ${((e as CustomEvent).detail as { stored: number }).stored} 条记忆`, 'success');
       };
 
@@ -2942,6 +2945,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   realtimeConfigRef.current = realtimeConfig;
   const memoryPalaceConfigRef = useRef(memoryPalaceConfig);
   memoryPalaceConfigRef.current = memoryPalaceConfig;
+
+  useEffect(() => {
+      if (!isDataLoaded) return;
+      return installTimelineChecks(() => ({
+          character: id => charactersRef.current.find(c => c.id === id),
+          config: memoryPalaceConfigRef.current,
+          api: apiConfigRef.current,
+          userName: userProfileRef.current?.name || '',
+      }));
+  }, [isDataLoaded]);
 
   useEffect(() => {
       if (!isDataLoaded) return;

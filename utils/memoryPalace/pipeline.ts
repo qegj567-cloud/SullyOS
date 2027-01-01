@@ -1,6 +1,7 @@
 import { isStillBusy, logShownInPlace } from '../requestFailure';
 import { isChatConversationEntry } from './trace';
 
+import { claimTimelineCheck, resumeTimelineCheck } from './checkQueue';
 import { readMaintenanceSettings } from './maintenanceMode';
 import { loadRangeMessageContents } from './rangeMessagePage';
 import { loadCharacterContextMessages } from '../chatContextRange';
@@ -1664,12 +1665,22 @@ export async function getMemoryPalaceOneShotPendingCount(
 
 /** 并发锁：防止多次 AI 回复同时触发 processNewMessages 产生竞态 */
 const processingLocks = new Set<string>();
+const waitingForMemory = new Set<string>();
+export function resumeCheckAfterMemoryWork(charId: string) {
+    // 'lock' also covers a cloud handoff or a failed request in backoff.
+    // Only a currently held local lock should cause an immediate wake-up.
+    if (processingLocks.has(charId)) waitingForMemory.add(charId);
+}
+function releaseMemoryWork(charId: string) {
+    processingLocks.delete(charId);
+    if (waitingForMemory.delete(charId)) resumeTimelineCheck(charId);
+}
 
 /** A turn replacement and an archive must not operate on different versions of the same reply. */
 export function lockMemoryForTurnRevision(charId: string): (() => void) | null {
     if (processingLocks.has(charId)) return null;
     processingLocks.add(charId);
-    return () => { processingLocks.delete(charId); };
+    return () => { releaseMemoryWork(charId); };
 }
 
 /** 日常自动提取没成之后，这么久之内不再自动重试（手动的不受限）。接口一直不通时每轮回复都重跑会每次扣费。 */
@@ -2327,9 +2338,12 @@ export async function processNewMessages(
         signal?.throwIfAborted();
         processingLocks.add(charId);
         try {
-            return await processBuffer(charId, charName, embeddingConfig, llmConfig, userName, force, onProgress, options, automatic);
+            const complete = automatic ? claimTimelineCheck(charId) : undefined;
+            const result = await processBuffer(charId, charName, embeddingConfig, llmConfig, userName, force, onProgress, options, automatic);
+            if (result?.skipReason === 'hot_zone' || result?.skipReason === 'threshold' || result?.autoArchive) complete?.();
+            return result;
         } finally {
-            processingLocks.delete(charId);
+            releaseMemoryWork(charId);
         }
     };
     if (!taken) return processRest();
@@ -2694,7 +2708,7 @@ export async function importExternalMemoryText(
             cause: error,
         };
     } finally {
-        processingLocks.delete(charId);
+        releaseMemoryWork(charId);
     }
 }
 
@@ -2785,7 +2799,7 @@ export async function processMessageRange(
         console.warn(`❌ [Pipeline] processMessageRange 失败 (charId=${charId}):`, err);
         return { stored: 0, skipped: 0, processedMessages: 0, memories: [], batches: [], error: err?.message || String(err || '未知错误'), cause: err };
     } finally {
-        processingLocks.delete(charId);
+        releaseMemoryWork(charId);
     }
 }
 
@@ -2813,6 +2827,6 @@ export async function storeStoryVectorArchive(
         if (!core.stored) throw new Error('提取模型没有给出可保存的剧情事件，本批未保存');
         await applyMemorySideEffects(charId, title, core.memories, core.crossTimeLinks, core.eventBoxHints, earlierIds ? [] : core.corrections, embedding, llm, userName);
     } finally {
-        processingLocks.delete(charId);
+        releaseMemoryWork(charId);
     }
 }
