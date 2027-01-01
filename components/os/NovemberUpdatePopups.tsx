@@ -9,6 +9,7 @@ import { classifyWebDeployment } from '../../utils/deploymentSource';
 import nightTrain from '../../assets/sully-support/receipts/rail-clock-front.webp';
 import silverHaloPreview from '../../assets/presets/silver-halo-preview.webp';
 import './NovemberUpdatePopups.css';
+import { SupportWorkStats } from './SupportWorkStats';
 import './SupportSafeDialog.css';
 
 type NoticeActions = { onDone: () => void; onVisit: () => void };
@@ -140,6 +141,7 @@ export function SullySupportNotice({ onDone, onVisit, onDonate }: NoticeActions 
         onVisit={() => { trackEvent('打赏报告提醒', { 操作: '查看名单' }); onVisit(); }}
         secondary={{ label: '我要打赏', action: () => { trackEvent('打赏报告提醒', { 操作: '我要打赏' }); onDonate(); } }}>
         <div className="winter-rail-art"><img src={nightTrain} alt="借一分钟，猫儿坐在跨年钟前，等你上车" /></div>
+        <SupportWorkStats month="202612" />
         <p>十二月的最后一分钟，猫儿想留给你。谢谢你送来的小鱼干，也谢谢你陪我走到这一站。</p>
         <p>12 月打赏感谢名单已经到站。长按自己的署名，领一张夜行车票吧。11 月投喂过的你，也可以从往期名单上车。</p>
     </NovemberNotice>;

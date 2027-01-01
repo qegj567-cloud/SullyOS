@@ -110,6 +110,10 @@ it.each([['查看感谢名单', 'report'], ['我要打赏', 'payment']])('opens 
     const close = await renderQueue();
     expect(host.querySelector('h2')?.textContent).toBe('下一站，明年');
     expect(host.textContent).toContain('12 月打赏感谢名单');
+    expect(Array.from(host.querySelectorAll('[aria-label="12 月更新与社区答疑"] > div'), item =>
+        [item.querySelector('dt')?.textContent, item.querySelector('dd')?.textContent])).toEqual([
+        ['代码提交', '1,029'], ['新功能', '30+'], ['优化与修复', '338'], ['完成答疑', '176'],
+    ]);
     act(() => button(label).click());
     expect(requestSettingsFocus).toHaveBeenLastCalledWith('support', target);
     expect(openApp).toHaveBeenCalledWith(AppID.Settings);

@@ -31,7 +31,7 @@
     background:linear-gradient(114deg,#d2e6ff,#fff7df 38%,#ebdff4 71%,#c5eced); color:#172b51; font-size:14px;
 }
 .november-notice--support .november-notice-actions button:not(.november-notice-primary) { border:1px solid #c3d3f264; background:none; color:#f0f5ff; }
-.winter-rail-art { isolation:isolate; position:relative; padding:15px 8px 22px; margin-bottom:12px; border-bottom:1px dashed #b6cff764; background:radial-gradient(ellipse,#b2c9ff6b,transparent 72%); }
+.winter-rail-art { isolation:isolate; position:relative; padding:15px 8px 8px; background:radial-gradient(ellipse,#b2c9ff6b,transparent 72%); }
 .winter-rail-art::before,.winter-rail-art::after { position:absolute; z-index:1; color:#fff9dc; content:'✦'; text-shadow:0 0 12px #fff; }
 .winter-rail-art::before { top:2%; right:1%; font-size:19px; }
 .winter-rail-art::after { bottom:7%; left:0; font-size:24px; }
