@@ -7,13 +7,15 @@ import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useOnlineRetry } from '../../hooks/useOnlineRetry';
-import { trackCustomAppManaged, trackCustomAppSubmitOpened, type CustomAppManageAction, type CustomAppSubmitEntryPoint } from '../../utils/customAppAnalytics';
+import { trackCustomAppManaged, trackCustomAppSubmitLogin, trackCustomAppSubmitOpened, type CustomAppManageAction, type CustomAppSubmitEntryPoint } from '../../utils/customAppAnalytics';
 import { customAppCatalogIconUrl, customAppCatalogScreenshotUrl } from '../../utils/customApps/catalog';
 import { copyCustomAppInstallLink } from '../../utils/customApps/installLink';
 import {
-  CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitConfig, fetchCustomAppSubmitOverview, isCredentialError, logoutCustomAppSubmit,
-  publishCustomApp, resolveCustomAppSubmitIdentity, setCustomAppAutoPublish, setCustomAppListed,
-  type CustomAppSubmitIdentity, type CustomAppSubmitOverview, type CustomAppSubmissionStatus, type MyCustomApp, type MyCustomAppSubmission,
+  communityErrorCode, communityErrorText, fetchCommunityConfig, isCredentialError, logoutCommunity, resolveCommunityIdentity, type CommunityIdentity,
+} from '../../utils/community/account';
+import {
+  deleteCustomApp, fetchCustomAppSubmitOverview, publishCustomApp, setCustomAppAutoPublish, setCustomAppListed,
+  type CustomAppSubmitOverview, type CustomAppSubmissionStatus, type MyCustomApp, type MyCustomAppSubmission,
 } from '../../utils/customApps/submit';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import BackButton from '../os/BackButton';
@@ -23,8 +25,8 @@ import Switch from '../os/Switch';
 import { CALLOUT_DANGER_CLASS, CALLOUT_WARNING_CLASS, CARD_CLASS, CARD_HEADER_CLASS, CARD_META_CLASS, CARD_TITLE_CLASS, FIELD_HELP_CLASS, INLINE_BUTTON_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
 import CustomAppFlagBadges from './CustomAppFlagBadges';
 import { customAppInitial } from './CustomAppIcon';
-import { CustomAppDescriptionForm, CustomAppPackageForm, CustomAppScreenshotsForm, SUBMIT_BOTTOM_STYLE, submitErrorText, type SubmitPageContext } from './CustomAppSubmitForm';
-import CustomAppSubmitIdentityPage from './CustomAppSubmitIdentity';
+import CommunityIdentityPage, { COMMUNITY_BOTTOM_STYLE } from '../community/CommunityIdentity';
+import { CustomAppDescriptionForm, CustomAppPackageForm, CustomAppScreenshotsForm, type SubmitPageContext } from './CustomAppSubmitForm';
 
 const STATUS: Record<CustomAppSubmissionStatus, { label: string; className: string }> = {
   pending: { label: '审核中', className: 'bg-amber-100 text-amber-800' },
@@ -93,7 +95,7 @@ const SubmissionRow: React.FC<{ item: MyCustomAppSubmission; onRevise?: () => vo
 };
 
 const HomePage: React.FC<{
-  identity: CustomAppSubmitIdentity;
+  identity: CommunityIdentity;
   overview: CustomAppSubmitOverview;
   onOpen: (page: Page) => void;
   onLogout: () => void;
@@ -160,13 +162,13 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
       addToast(done, 'success');
       await onChanged();
     } catch (caught) {
-      const code = caught instanceof CustomAppSubmitError ? caught.code : undefined;
+      const code = communityErrorCode(caught) || undefined;
       trackCustomAppManaged(action, false, code);
       if (!code) console.warn('[customApps submit] 管理操作失败', action, caught);
       if (alive.current && isCredentialError(caught)) ctx.onCredentialLost(caught);
       else {
         // 已经离开这一页的用提示条说
-        if (alive.current) setError(submitErrorText(caught)); else addToast(`「${app.name}」操作未完成：${submitErrorText(caught)}`, 'error');
+        if (alive.current) setError(communityErrorText(caught)); else addToast(`「${app.name}」操作未完成：${communityErrorText(caught)}`, 'error');
         // 没等到回音的可能已经生效，别处改过的要换成最新的
         void onChanged();
       }
@@ -273,9 +275,6 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
 
 type Gate = { status: 'checking' } | { status: 'closed'; message: string } | { status: 'identity'; discordLogin: boolean; reason?: string } | { status: 'ready' };
 
-/** 本机现成的身份；读不出来当没有，请用户重新确认。 */
-const localIdentity = () => resolveCustomAppSubmitIdentity().catch((caught) => { console.warn('[customApps submit] 读取本机的中转令牌失败', caught); return null; });
-
 const CLOSED_MESSAGE = '暂时无法使用应用内送审，请稍后重试，或前往官方 Discord 社区送审。';
 /** 这几个代号说明这里用不了送审，换身份、重试同一步都没有用。 */
 const CLOSED_CODES = ['not_open', 'not_relayable', 'unofficial_client'];
@@ -290,7 +289,7 @@ const CustomAppSubmitCenter: React.FC<{
   const { addToast } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [gate, setGate] = useState<Gate>({ status: 'checking' });
-  const [identity, setIdentity] = useState<CustomAppSubmitIdentity | null>(null);
+  const [identity, setIdentity] = useState<CommunityIdentity | null>(null);
   const [overview, setOverview] = useState<CustomAppSubmitOverview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -313,15 +312,15 @@ const CustomAppSubmitCenter: React.FC<{
 
   /** 登录失效而本机存着中转令牌时直接换用令牌；否则请用户重新确认身份。 */
   const onCredentialLost = async (caught: unknown) => {
-    if (caught instanceof CustomAppSubmitError && caught.code === 'invalid_session') {
-      const who = await localIdentity();
+    if (communityErrorCode(caught) === 'invalid_session') {
+      const who = await resolveCommunityIdentity();
       if (!alive.current) return;
       if (who) { setIdentity(who); await reload(who); return; }
     }
-    setGate({ status: 'identity', discordLogin: discordLoginRef.current, reason: submitErrorText(caught) });
+    setGate({ status: 'identity', discordLogin: discordLoginRef.current, reason: communityErrorText(caught) });
   };
 
-  const reload = async (who: CustomAppSubmitIdentity) => {
+  const reload = async (who: CommunityIdentity) => {
     const ticket = ++loadRef.current;
     setLoading(true);
     setError('');
@@ -331,8 +330,8 @@ const CustomAppSubmitCenter: React.FC<{
     } catch (caught) {
       if (!alive.current || ticket !== loadRef.current) return;
       if (isCredentialError(caught)) await onCredentialLost(caught);
-      else if (caught instanceof CustomAppSubmitError && CLOSED_CODES.includes(caught.code)) setGate({ status: 'closed', message: caught.code === 'not_relayable' ? CLOSED_MESSAGE : caught.message });
-      else setError(submitErrorText(caught));
+      else if (CLOSED_CODES.includes(communityErrorCode(caught))) setGate({ status: 'closed', message: communityErrorCode(caught) === 'not_relayable' ? CLOSED_MESSAGE : communityErrorText(caught) });
+      else setError(communityErrorText(caught));
     } finally {
       if (alive.current && ticket === loadRef.current) setLoading(false);
     }
@@ -340,7 +339,7 @@ const CustomAppSubmitCenter: React.FC<{
 
   const enter = async (first = false) => {
     setGate({ status: 'checking' });
-    const config = await fetchCustomAppSubmitConfig();
+    const config = await fetchCommunityConfig();
     if (!alive.current) return;
     if (!config) {
       if (first) trackCustomAppSubmitOpened(from, 'closed');
@@ -348,7 +347,7 @@ const CustomAppSubmitCenter: React.FC<{
       return;
     }
     discordLoginRef.current = config.discordLogin;
-    const who = await localIdentity();
+    const who = await resolveCommunityIdentity();
     if (!alive.current) return;
     if (first) trackCustomAppSubmitOpened(from, who?.kind ?? 'none');
     if (!who) { setGate({ status: 'identity', discordLogin: config.discordLogin }); return; }
@@ -386,7 +385,7 @@ const CustomAppSubmitCenter: React.FC<{
   const logout = () => {
     if (!identity) return;
     loadRef.current += 1; // 还在路上的刷新作废，别把退出的账号写回来
-    void logoutCustomAppSubmit(identity.credential);
+    void logoutCommunity(identity.credential);
     setIdentity(null);
     setOverview(null);
     void enter();
@@ -408,7 +407,7 @@ const CustomAppSubmitCenter: React.FC<{
     },
     onLateFailure: (caught) => {
       // 没等到回音的可能已经送达，所以不说「没送成」；以刷新出来的送审记录为准
-      addToast(`送审出错，请查看送审记录：${submitErrorText(caught)}`, 'error');
+      addToast(`送审出错，请查看送审记录：${communityErrorText(caught)}`, 'error');
       void refresh();
     },
   };
@@ -441,7 +440,7 @@ const CustomAppSubmitCenter: React.FC<{
     if (!overview) return error ? failed : spinner;
     if (page.kind === 'home') {
       return (
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={SUBMIT_BOTTOM_STYLE}>
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={COMMUNITY_BOTTOM_STYLE}>
           {error && <p role="alert" className={CALLOUT_DANGER_CLASS}>{error}</p>}
           <HomePage identity={identity} overview={overview} onOpen={setPage} onLogout={logout} />
         </div>
@@ -451,7 +450,7 @@ const CustomAppSubmitCenter: React.FC<{
     if (page.kind === 'screenshots') return <CustomAppScreenshotsForm ctx={ctx} app={app} />;
     if (page.kind === 'description') return <CustomAppDescriptionForm ctx={ctx} app={app} initialText={page.text} />;
     return (
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={SUBMIT_BOTTOM_STYLE}>
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={COMMUNITY_BOTTOM_STYLE}>
         {/* 删除要等一阵，这期间可能已经去了别的页面，那边填着的内容不能清掉 */}
         <AppPage ctx={ctx} app={app} reloadError={error} onOpen={setPage} onChanged={refresh} onDeleted={() => setPage((now) => (now.kind === 'app' && now.appId === app.appId ? { kind: 'home' } : now))} />
       </div>
@@ -476,7 +475,7 @@ const CustomAppSubmitCenter: React.FC<{
           <button type="button" onClick={() => void enter()} className={`${MODAL_SECONDARY_BUTTON_CLASS} mx-auto mt-4 !w-auto`}>重试</button>
         </div>
       )}
-      {gate.status === 'identity' && <CustomAppSubmitIdentityPage discordLogin={gate.discordLogin} reason={gate.reason} onReady={() => void enter()} />}
+      {gate.status === 'identity' && <CommunityIdentityPage discordLogin={gate.discordLogin} reason={gate.reason} intro="送审前需确认你在官方 Discord 社区的账号。使用中转令牌送审时，请求经过中转。" onLogin={trackCustomAppSubmitLogin} onReady={() => void enter()} />}
       {/* 填到一半凭证失效时只藏起来不卸载，确认完身份接着填 */}
       <div className={gate.status === 'ready' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>{renderPage()}</div>
       {confirmDialog}

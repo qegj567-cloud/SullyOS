@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { useOS } from '../context/OSContext';
 import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
-import { AppIconView, iconAppearance, type IconAppearance } from '../components/os/AppIcon';
+import { AppIconBadge, AppIconView, iconAppearance, type IconAppearance } from '../components/os/AppIcon';
 import { APP_ICON_SIZE_REM } from '../utils/appIconMetrics';
 import { useReducedBlur } from '../utils/blurPolicy';
 import { AppID, type AppConfig, type OSTheme } from '../types';
@@ -1451,11 +1451,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                         style={shownPreview ? slot < 0 ? { position: 'absolute' } : { order: slot } : undefined}>
                         <AppIconView app={app} customIcon={customIcons[app.id]} customAppIcon={customAppIcons.get(app.id)} appearance={appearance}
                             inactive={layoutEditing || staticPreview} onClick={stableOpenApp} variant="dock" />
-                        {app.id === 'chat' && totalUnread > 0 && (
-                            <div className="sully-app-icon-badge absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full text-white text-[9px] flex items-center justify-center border-2 border-white/20 shadow-sm font-bold pointer-events-none animate-pop-in">
-                                {totalUnread > 9 ? '9+' : totalUnread}
-                            </div>
-                        )}
+                        {app.id === 'chat' && <AppIconBadge count={totalUnread} />}
                    </div>
                ))}
                {shownPreview && shownPreview.gap >= 0 && (

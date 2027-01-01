@@ -18,7 +18,6 @@ const TINY_TEXT_LIMITS: Record<string, Record<string, number>> = {
     // 美化契约：登记过的聊天卡片、日程卡、系统界面部件，字号变了会挤坏已有的作品
     美化契约: {
         'apps/JournalApp.tsx': 4,
-        'apps/Launcher.tsx': 1,
         'components/chat/BubbleMaker.tsx': 2,
         'components/chat/ChatAvatarTimestamp.tsx': 1,
         'components/chat/ChatHeaderShell.tsx': 9,
@@ -44,7 +43,7 @@ const TINY_TEXT_LIMITS: Record<string, Record<string, number>> = {
         'components/launcher/widgets/RoomNoteWidget.tsx': 1,
         'components/launcher/widgets/SongLatestWidget.tsx': 1,
         'components/launcher/widgets/TrpgProgressWidget.tsx': 1,
-        'components/os/AppIcon.tsx': 2,
+        'components/os/AppIcon.tsx': 3,
         'components/os/GlobalMiniPlayer.tsx': 1,
         'components/schedule/ScheduleCard.tsx': 3,
         'components/schedule/ScheduleHomeWidget.tsx': 7,

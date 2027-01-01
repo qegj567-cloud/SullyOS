@@ -10,6 +10,7 @@
 | `components/os/FullscreenLayer.tsx` | 看图和裁剪共用的黑底全屏层 |
 | `hooks/useFrameGesture.ts`、`utils/imageViewport.ts` | 单指拖动与双指、滚轮缩放的手势；位移、边界和裁剪范围的计算。彼方的两台相机也用这套手势 |
 | `utils/file.ts` | 压缩、动图识别 |
+| `components/community/useUploadImages.tsx`、`utils/community/upload.ts` | 选几张图片等着上传：缩略图、移除、前移、点开看大图，以及上传前的处理。应用内送审的宣传图和问题反馈的截图共用 |
 
 ## 选图
 
@@ -18,6 +19,7 @@
 - `onPick` 是选图那一刻的闭包，压缩、存图之后要用最新状态时走 ref 或函数式更新。
 - 发给模型识图的截图先预览、确认后才发送：选错图也会产生费用。生活记录的三处共用 `components/lifeRecord/ImageSendConfirm.tsx`。
 - `skipCompression` 保存原文件，但会先试着打开：损坏或此设备不支持的格式存下来只会是一片空白。原样保存的上限是 50 MB，个别入口另有更小的限制。
+- 要发到社区的图片（`prepareUploadImage`）先去掉拍摄地点等附带信息，再按文件头认格式，只收 PNG、JPEG、WebP；超过上限的压缩后再传，打不开的当场报错。处理好的图读进内存再等着上传，重试时原文件被移走也不受影响。
 - 转 JPEG 时先垫白底，否则透明处会变成黑色。
 - 带数据的 PNG 分享卡不经过压缩和裁剪，见 [`png-sharing.md`](./png-sharing.md)。
 
@@ -36,6 +38,7 @@
 
 ## 看大图
 
+- 问题反馈里的图片和头像地址带着凭证，不能写进 `<img src>`：由 `components/community/CommunityImage.tsx` 取成 blob 再显示，滚到附近才取，最后一处用完就释放。点开时只翻看已经取到的。
 - 每张图给一组 `sources`，前一个打不开就换下一个，全部打不开时显示「图片无法显示」，不露裂图。保存时同样依次尝试：图床常常允许显示、不允许读取，微博图靠代理那条地址保存。
 - 只挂当前和前后各一张。十张手机原图同时解码会占用上 GB 内存。
 - 用原生 `<dialog>` 的 `showModal` 进浏览器顶层，从别的弹窗里打开时才不会被压住；返回键和 Esc 只关这一层。

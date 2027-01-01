@@ -1,7 +1,7 @@
 // 应用内送审的三个表单：送审新版本、更换宣传图、修改简介。设计见 docs/custom-apps.md「在应用里送审」。
 // 包先用和导入同一套规则在本机验一遍，不合规的当场写明，不上传。填的内容只在这一页里，离开就没有了，所以离开前先问。
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CaretRight, Plus, X } from '@phosphor-icons/react';
+import { CaretRight } from '@phosphor-icons/react';
 import { DB } from '../../utils/db';
 import { formatBytes } from '../../utils/format';
 import { trackCustomAppSubmission } from '../../utils/customAppAnalytics';
@@ -10,16 +10,18 @@ import { readCustomAppPackage } from '../../utils/customApps/package';
 import { buildCustomAppPackageExport } from '../../utils/customApps/packageExport';
 import { copyCustomAppInstallLink } from '../../utils/customApps/installLink';
 import { CUSTOM_APP_REVIEW_SCOPE } from '../../utils/customApps/review';
+import { communityErrorCode, communityErrorText, isCredentialError } from '../../utils/community/account';
+import { countCharacters } from '../../utils/community/upload';
 import {
-  CustomAppSubmitError, countCharacters, isCredentialError, prepareCustomAppScreenshot, runCustomAppSubmitJob,
+  reviewedFingerprint, runCustomAppSubmitJob,
   type CustomAppSubmitJob, type CustomAppSubmitOverview, type CustomAppSubmitProgress, type CustomAppSubmissionKind, type MyCustomApp,
 } from '../../utils/customApps/submit';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
-import { useImagePicker } from '../../hooks/useImagePicker';
-import { useImageViewer } from '../os/ImageViewer';
 import { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import { CALLOUT_DANGER_CLASS, CALLOUT_INFO_CLASS, CARD_CLASS, CARD_TITLE_CLASS, FIELD_CLASS, FIELD_HELP_CLASS, INLINE_BUTTON_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
+import { COMMUNITY_BOTTOM_STYLE } from '../community/CommunityIdentity';
+import { useUploadImages } from '../community/useUploadImages';
 import CustomAppIcon from './CustomAppIcon';
 
 /** 送审页交给各子页的东西。 */
@@ -37,12 +39,6 @@ export interface SubmitPageContext {
   /** 离开之后才失败的，用提示条说。 */
   onLateFailure(error: unknown): void;
 }
-
-/** 底部操作栏和滚动区的下边距：让开系统的底部安全区。 */
-export const SUBMIT_BOTTOM_STYLE: React.CSSProperties = { paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' };
-
-const errorCode = (error: unknown): string => (error instanceof CustomAppSubmitError ? error.code : '');
-export const submitErrorText = (error: unknown): string => (error instanceof Error && error.message ? error.message : '操作失败，请重试');
 
 type Run = { phase: 'idle' } | CustomAppSubmitProgress | { phase: 'failed'; error: unknown };
 
@@ -83,8 +79,8 @@ function useSubmitRun(ctx: SubmitPageContext) {
         update({ phase: 'idle' });
         return;
       }
-      trackCustomAppSubmission(current.kind, 'failed', error instanceof CustomAppSubmitError ? error.code : undefined);
-      if (!(error instanceof CustomAppSubmitError)) console.warn('[customApps submit] 提交失败', error);
+      trackCustomAppSubmission(current.kind, 'failed', communityErrorCode(error) || undefined);
+      if (!communityErrorCode(error)) console.warn('[customApps submit] 提交失败', error);
       update({ phase: 'failed', error });
       if (!alive.current) latest.current.onLateFailure(error);
       else if (isCredentialError(error)) latest.current.onCredentialLost(error);
@@ -136,11 +132,11 @@ function useLeaveGuard(ctx: SubmitPageContext, upload: SubmitRun, values: unknow
 const RunFooter: React.FC<{ upload: SubmitRun; disabled: boolean; reading?: boolean; hint?: string; onSubmit: () => void; onRetry: () => void }> = ({ upload, disabled, reading = false, hint, onSubmit, onRetry }) => {
   const { run } = upload;
   const error = run.phase === 'failed' ? run.error : null;
-  const fingerprint = error instanceof CustomAppSubmitError ? error.fingerprint : undefined;
+  const fingerprint = reviewedFingerprint(error);
   const [copied, setCopied] = useState('');
   const copy = async (value: string) => setCopied(await copyCustomAppInstallLink(value) ? '已复制安装链接' : '复制失败');
   return (
-    <div className="sully-side-bleed short-kb:hidden shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
+    <div className="sully-side-bleed short-kb:hidden shrink-0 border-t border-slate-100 bg-white p-4" style={COMMUNITY_BOTTOM_STYLE}>
       {run.phase === 'uploading' ? (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
@@ -155,13 +151,13 @@ const RunFooter: React.FC<{ upload: SubmitRun; disabled: boolean; reading?: bool
         <p role="status" className="py-3.5 text-center text-sm font-semibold text-slate-700">正在提交，可能需要几分钟</p>
       ) : run.phase === 'failed' ? (
         <>
-          <p role="alert" className={errorCode(error) === 'already_reviewed' ? CALLOUT_INFO_CLASS : CALLOUT_DANGER_CLASS}>
-            {submitErrorText(run.error)}
+          <p role="alert" className={communityErrorCode(error) === 'already_reviewed' ? CALLOUT_INFO_CLASS : CALLOUT_DANGER_CLASS}>
+            {communityErrorText(run.error)}
           </p>
           <div className="mt-3 flex gap-3">
             {fingerprint
               ? <button type="button" onClick={() => void copy(fingerprint)} className={MODAL_PRIMARY_BUTTON_CLASS}>复制安装链接</button>
-              : <button type="button" onClick={onRetry} disabled={reading} className={MODAL_PRIMARY_BUTTON_CLASS}>{errorCode(error) === 'upload_changed' ? '重新上传' : '重试'}</button>}
+              : <button type="button" onClick={onRetry} disabled={reading} className={MODAL_PRIMARY_BUTTON_CLASS}>{communityErrorCode(error) === 'upload_changed' ? '重新上传' : '重试'}</button>}
           </div>
           {copied && <p role="status" className="mt-2 text-center text-xs text-slate-500">{copied}</p>}
         </>
@@ -175,52 +171,7 @@ const RunFooter: React.FC<{ upload: SubmitRun; disabled: boolean; reading?: bool
   );
 };
 
-interface Shot { blob: Blob; url: string }
-
-/** 选宣传图：最多几张，点开看大图，箭头往前挪一位。 */
-function useScreenshots(limits: { screenshots: number; screenshotBytes: number }, onEdit: () => void) {
-  const [shots, setShots] = useState<Shot[]>([]);
-  const urls = useRef<string[]>([]);
-  useEffect(() => () => urls.current.forEach((url) => URL.revokeObjectURL(url)), []);
-  const [error, setError] = useState('');
-  const picker = useImagePicker('App 宣传图', async (file) => {
-    setError('');
-    const blob = await prepareCustomAppScreenshot(file, limits.screenshotBytes);
-    const url = URL.createObjectURL(blob);
-    urls.current.push(url);
-    onEdit();
-    setShots((list) => (list.length < limits.screenshots ? [...list, { blob, url }] : list));
-  }, { onError: setError });
-  const { show, viewer } = useImageViewer();
-  const edit = (change: (list: Shot[]) => Shot[]) => { onEdit(); setShots(change); };
-  const field = (locked: boolean) => (
-    <>
-      {locked && shots.length === 0 && <p className="text-sm text-slate-500">未添加</p>}
-      <div className="flex flex-wrap gap-3">
-        {shots.map((shot, index) => (
-          <div key={shot.url} className="relative">
-            <button type="button" onClick={() => show(shots.map((item, i) => ({ sources: [item.url], name: `宣传图 ${i + 1}` })), index)} aria-label={`查看第 ${index + 1} 张宣传图`} className="block h-36 w-24 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-              <img src={shot.url} alt="" className="h-full w-full object-contain" />
-            </button>
-            {!locked && (
-              <>
-                <button type="button" onClick={() => edit((list) => list.filter((item) => item !== shot))} aria-label={`移除第 ${index + 1} 张宣传图`} className="absolute -right-2 -top-2 grid h-10 w-10 place-items-center"><span className="grid h-6 w-6 place-items-center rounded-full bg-slate-700 text-white"><X size={12} weight="bold" /></span></button>
-                {index > 0 && <button type="button" onClick={() => edit((list) => { const next = [...list]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })} aria-label={`将第 ${index + 1} 张宣传图前移`} className="absolute -bottom-1 -left-1 grid h-10 w-10 place-items-center"><span className="grid h-6 w-6 place-items-center rounded-full bg-white text-slate-600 shadow ring-1 ring-slate-200"><ArrowLeft size={12} weight="bold" /></span></button>}
-              </>
-            )}
-          </div>
-        ))}
-        {!locked && shots.length < limits.screenshots && (
-          <button type="button" onClick={picker.open} disabled={picker.reading} aria-label="添加宣传图" className="grid h-36 w-24 place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-slate-500 disabled:opacity-50"><Plus size={22} /></button>
-        )}
-      </div>
-      {error && <p role="alert" className="mt-2 text-xs font-bold text-red-600">{error}</p>}
-      {picker.input}
-      {viewer}
-    </>
-  );
-  return { shots, field, reading: picker.reading };
-}
+const SHOTS = { label: '宣传图', size: 'h-36 w-24' } as const;
 
 interface PickedPackage {
   blob: Blob;
@@ -253,7 +204,7 @@ export const CustomAppPackageForm: React.FC<{
   const [initialPicked, setInitialPicked] = useState<PickedPackage | null>(null);
   const upload = useSubmitRun(ctx);
   const limits = overview?.limits ?? { packageBytes: Infinity, screenshots: 4, screenshotBytes: 5 * 1024 * 1024, notes: 500, description: 300 };
-  const { shots, field: shotField, reading: readingShot } = useScreenshots(limits, upload.reset);
+  const { images: shots, field: shotField, reading: readingShot } = useUploadImages({ ...SHOTS, max: limits.screenshots, maxBytes: limits.screenshotBytes, onEdit: upload.reset });
   const fileRef = useRef<HTMLInputElement>(null);
   const autoPicked = useRef(false);
 
@@ -385,7 +336,7 @@ const pendingNote = (ctx: SubmitPageContext, kind: CustomAppSubmissionKind, appI
 export const CustomAppScreenshotsForm: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp }> = ({ ctx, app }) => {
   const upload = useSubmitRun(ctx);
   const limits = ctx.overview?.limits ?? { screenshots: 4, screenshotBytes: 5 * 1024 * 1024 };
-  const { shots, field, reading } = useScreenshots(limits, upload.reset);
+  const { images: shots, field, reading } = useUploadImages({ ...SHOTS, max: limits.screenshots, maxBytes: limits.screenshotBytes, onEdit: upload.reset });
   const { run } = upload;
   const locked = run.phase === 'uploading' || run.phase === 'committing';
   useLeaveGuard(ctx, upload, shots, []);

@@ -93,6 +93,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 | 没过审的自定义 App（导入文件、安装、运行） | 没人看过的包外代码，宿主没法为它负责（2.5.2、4.7）；过审的照常装、照常用，见上文「自定义 App 只认过审的」 |
 | 带敏感内容标签的自定义 App（浏览、安装、运行） | 审核时标为成人、血腥猎奇或其他敏感内容的版本，按没过审处理；见 [`custom-apps.md`](./custom-apps.md)「敏感内容标签」 |
 | 协同工作「App 制作」、应用管理「下载开发文档」、应用内送审（应用市场的「我的送审」和「App 制作」预览里的「送审」） | 做出来的都是没过审的包，装不上；手里也就没有可送审的包，审核后端和中转同样不接受 iOS 包的来源 |
+| 使用帮助「问题反馈」（浏览和发布官方社区论坛的内容）、它的新回复横幅 | 显示用户发布的内容，审核指南 1.2 要求过滤、举报、屏蔽和公开联系方式，这里没有做；中转同样不接受 iOS 包的来源。常见问题和 Sully-11 在 iOS 包里仍指去官方 Discord 社区，见 [`community-feedback.md`](./community-feedback.md) |
 | 整套自定义 App（只有 App Store 构建不带） | 运行包外代码的小应用在审核里风险最高（2.5.2、4.7），首次上架不带；TestFlight 构建照上面几行处理，见「App Store 构建不带自定义 App」 |
 
 这些功能在网页版和安卓包里不受影响。
@@ -133,6 +134,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 - 粘贴小红书分享链接仍会变成卡片：卡片内容取自分享文案和公开链接，不用登录凭据。解析失败时的提示在 iOS 包里不提小红书配置。
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。
+- 问题反馈的闸是 `canUseFeedback`（`utils/community/forum.ts`，`packageHas('communityFeedback')` 加官方来源），使用帮助的标签、常见问题第 7 条、给 Sully-11 的说法和启动检查都看它；新回复横幅在 `components/PhoneShell.tsx` 里另按 `packageHas` 不挂载。
 - 自定义 App（[`custom-apps.md`](./custom-apps.md)）的入口在 TestFlight 构建里都开着：应用管理在桌面上，拉审核名单，安装链接和通用链接都能进链接安装，启动时照常提示「上次未正常退出」，冷启动快照报安装数。闸用 `packageHas('unreviewedCustomApps')`、`packageHas('restrictedCustomApps')` 和 `packageHas('customAppMaker')` 判断，落在这几处：
   - 安装：`installCustomApp`（`utils/customApps/installed.ts`）在写库之前现拉一次名单，不在「过审」里就拒装并给出「此版本仅支持安装通过审核的应用」；拉不到名单也拒装。不用本机存的那份，那份可能是撤销之前的。
   - 运行：`checkCustomAppBeforeLaunch`（`utils/customApps/reviewSync.ts`）照常限时拉名单，拉不到用本机存的；一份名单都没有、核对失败或不在「过审」里，运行页不启动 App 的代码，只显示「此版本仅支持运行通过审核的应用」和返回。撤销的照常弹撤销提示，但没有「继续作为未审 App 使用」，只有「导出数据并停用」和「返回」；在网页版点过的「继续使用」在 iOS 包里不算数。

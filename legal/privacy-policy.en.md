@@ -15,7 +15,7 @@ SullyOS is an AI character interaction app built around local storage. Before re
 - **No account registration:** You do not need to register a primary account or provide your real name, phone number or email address to use SullyOS. Some optional community or relay features use separate random identifiers or third-party community identities; the specific rules are set out in the relevant sections below.
 - **Core data stays on your device:** Your chat history, character definitions, memory store, app configuration and API keys are all stored locally on your own device. We do not operate servers that store this personal content, and we cannot view or retrieve it.
 - **Model requests go directly from your device:** SullyOS does not itself provide AI model services. The conversation content needed to generate a reply is sent directly from your device to the model provider you have configured, without passing through our servers.
-- **Ancillary services run on demand:** We operate only nine ancillary services: the network proxy, usage analytics, Theme Sharing (美化分享), the Beyond Post Office (彼方邮局), the Mainland China connection relay, iOS notification forwarding, custom app report forwarding, custom app review and tip receipt lookup. Except for usage analytics, each of these services processes requests only when you actively enable or use the corresponding feature.
+- **Ancillary services run on demand:** We operate only ten ancillary services: the network proxy, usage analytics, Theme Sharing (美化分享), the Beyond Post Office (彼方邮局), the Mainland China connection relay, iOS notification forwarding, custom app report forwarding, custom app review, tip receipt lookup and community feedback. Except for usage analytics, each of these services processes requests only when you actively enable or use the corresponding feature.
 - **Limits on use of data:** We do not sell your data to any third party, do not use your data for personalized advertising, and do not use your data to train artificial intelligence models.
 
 ## 2. Data Stored Only on Your Device
@@ -147,7 +147,7 @@ To use the relay service you must obtain a dedicated token in the official Disco
 
 The relay server strips client IP header information at the ingress layer and does not store request paths, target backend domains or the exact times of requests.
 
-When an author submits a custom app for review within SullyOS, the submission request is also received by this server, regardless of the switches above; see Section 4.9 for details.
+When an author submits a custom app for review within SullyOS, the submission request is also received by this server, regardless of the switches above; see Section 4.9 for details. The same applies when you browse and post community feedback within SullyOS; see Section 4.11 for details.
 
 ### 4.6 iOS Notification Forwarding (official iOS app only)
 
@@ -186,7 +186,7 @@ Custom apps may be submitted by their authors to the project maintainers for rev
 - **When a custom app is submitted within SullyOS:** Authors can confirm their identity with a relay token they have already obtained or by logging in with Discord. The relevant data is handled as follows:
   - The submission request is received by our relay server and contains information such as the identity credential, the identifier of the custom app and the release notes or new description. The relay server checks with Discord that the account is still in the official community and has not been timed out, and does not store the content of the request.
   - When you log in with Discord, the review service obtains only your Discord user ID and name; the access token issued by Discord is revoked once this information has been read and is not stored. The login record expires after 10 minutes, and the user ID and name in it are deleted once SullyOS has obtained the login result; records whose result is never obtained are deleted by a daily cleanup task.
-  - The submission credential issued after login is valid for 7 days and is kept on your device. The review service stores only its hash, the corresponding Discord user ID and the expiry time; these are deleted when you log out, and expired ones are deleted by a daily cleanup task.
+  - The login credential issued after login is kept on your device and is used to submit custom apps for review, to manage your own custom apps, and to browse and post community feedback (see Section 4.11). It expires after 30 consecutive days without use, and its validity is extended automatically each time it is used. The review service stores only its hash, the corresponding Discord user ID and the expiry time; these are deleted when you log out, and expired ones are deleted by a daily cleanup task.
   - Installation packages and screenshots are uploaded directly from your device to the review service. Files whose submission is not completed are deleted automatically within about one to two days; submitted files are retained and deleted together with the corresponding submission record, and are not deleted earlier when an approval is revoked or the author deletes the custom app.
 - When an approval is revoked, the review service deletes the installation package and icon made available for download, while the registration information and the reason for revocation continue to be retained so that devices on which that version is installed can learn of the revocation. The reason for revocation is included in the public list.
 - Submitted installation packages and screenshots, direct messages about review results and forum posts are stored by Discord; when the files submitted within SullyOS are large, the installation package is not sent to Discord and reviewers download it from the review service. Discord's handling of the data is governed by its own privacy policy.
@@ -199,6 +199,24 @@ The in-app tip report lists the names signed by past tippers and lets you look u
 - **Tip records kept by the service:** The amount, the time received (to the minute), the signed name and the message of each tip. Payment accounts are not included. Only signed names are shown in the public list, and tips without one are shown under a randomly assigned name. When a lookup matches exactly one tip, the message of that tip is returned.
 - **Lookup records:** Lookups are not written to a database or logged. To prevent abuse, the service limits the number of lookups per minute by IP address; the counts are held briefly by Cloudflare at its edge nodes.
 - To have your tip record in this service corrected or deleted, please contact us at the email address at the end of this policy.
+
+### 4.11 Community Feedback (not available in the official iOS app)
+
+Under "使用帮助 → 问题反馈" (Help → Feedback) you can browse the feedback forum of the official Discord community and post feedback or replies. The relevant requests are received by our relay server, which communicates with Discord, regardless of the "大陆连接优化" (Mainland Connection Optimization) switches.
+
+- **Confirming your identity:** You can confirm your identity with a relay token you have already obtained or by logging in with Discord; see Section 4.9 for how login is handled. The relay server queries Discord for your member information in the official community (nickname, avatar, roles and timeout status) to check whether you may view and post, and keeps it only briefly in memory.
+- **Browsing and searching:** The relay server receives your search keywords and the identifiers of the posts you open, and reads the corresponding content from Discord. While you are entering the title of a feedback post, SullyOS sends the title to the relay server to look for similar feedback.
+- **Content you post:** When you post feedback or a reply, the following content is sent to Discord, is stored by Discord, and can be viewed by all community members who have access to the forum:
+  - The title and text you enter, and any images you choose to attach (accompanying information such as the location where a photo was taken is removed on your device before sending).
+  - Environment information collected by the app when you post feedback: the app version, the operating system and device model, the browser version, the window size and how the app is being run. Its full content is shown to you before posting.
+  - The name of the chat model you are currently using, included by default; you can turn this off before posting.
+  - Error logs, which are not attached by default and are sent as an attachment only after you turn this on; the full text is shown to you first.
+  - Your nickname and avatar in the official community, and your Discord user ID written at the end of each message, to identify the poster.
+- **Processing by the relay server:** The relay server does not store the content you post and records no access logs. Post content, submission results, and the day's posting count and image traffic are kept only briefly in memory, in order to reduce repeated requests, avoid duplicate posts and limit frequency.
+- **Checking for new replies:** After you have posted feedback within SullyOS, or viewed your own feedback under "我的反馈" (My Feedback), SullyOS automatically checks at startup whether that feedback has new replies, at intervals of at least 30 minutes, and sends the identifiers of the relevant posts and messages when doing so. Devices on which this feature has not been used do not send such requests. Your read progress is kept on your device and is not exported with backups.
+- **Editing and deleting:** Within SullyOS you can edit the text you have posted through SullyOS and delete the replies you have posted through SullyOS; the content on Discord changes accordingly. To have an entire feedback post or its attachments deleted, please contact the administrators of the official community or send a request to the contact email at the end of this Policy.
+
+Do not include passwords, API keys, original chat content or any other information you do not wish to make public in your feedback. Discord's handling of the data is governed by its own privacy policy.
 
 ## 5. The Proactive Messages Backend You Deploy Yourself
 

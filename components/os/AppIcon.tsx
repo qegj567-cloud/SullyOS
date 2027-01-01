@@ -1,6 +1,6 @@
 
 import React from 'react';
-import type { AppConfig, AppID, OSTheme } from '../../types';
+import { AppID, type AppConfig, type OSTheme } from '../../types';
 import { Icons } from '../../constants';
 import { isPaperWallpaper, useOS } from '../../context/OSContext';
 import { useLauncherImage } from './launcherImages';
@@ -8,6 +8,7 @@ import { getAcnhIcon } from './acnhIcons';
 import { preloadApp, waitForAppClick } from './appPreload';
 import { isReducedBlurActive } from '../../utils/blurPolicy';
 import { customAppIconSrc, customAppInitial } from '../customApps/CustomAppIcon';
+import { useFeedbackUnread } from '../../utils/community/seen';
 import { APP_ICON_LABEL_GAP_REM, APP_ICON_SIZE_REM } from '../../utils/appIconMetrics';
 
 interface AppIconProps {
@@ -62,6 +63,16 @@ export function AppIconLabel({ name, appearance, size = 'md', contentColor, clas
 const iconBoxStyle = (size: 'sm' | 'md'): React.CSSProperties => ({ width: `${APP_ICON_SIZE_REM[size]}rem`, height: `${APP_ICON_SIZE_REM[size]}rem` });
 const ICON_BUTTON_STYLE: React.CSSProperties = { WebkitTapHighlightColor: 'transparent', gap: `${APP_ICON_LABEL_GAP_REM}rem` };
 
+/** 图标右上角的未读数，0 不显示。底栏的聊天和「使用帮助」共用。 */
+export const AppIconBadge: React.FC<{ count: number }> = ({ count }) => (count > 0 ? (
+  <div className="sully-app-icon-badge absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full text-white text-[9px] flex items-center justify-center border-2 border-white/20 shadow-sm font-bold pointer-events-none animate-pop-in">
+    {count > 9 ? '9+' : count}
+  </div>
+) : null);
+
+/** 自己的反馈有没看的新回复。单独订阅，数目变了只重画角标。 */
+const FeedbackBadge: React.FC = () => <AppIconBadge count={useFeedbackUnread()} />;
+
 // 网格和底栏由桌面统一读外观。图标本身不订阅整个 OS，消息、时钟等变化就不会唤醒每个图标。
 export const AppIconView = React.memo(({ app, onClick, size = 'md', variant = 'default', contentColorOverride, customAppIcon, customIcon, appearance, inactive }: AppIconProps & {
   customIcon?: string;
@@ -113,6 +124,7 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', variant = 'd
             )}
         </div>
         <AppIconLabel name={app.name} appearance={appearance} size={size} contentColor={contentColor} className={variant === 'dock' ? 'hidden' : 'block'} />
+        {app.id === AppID.FAQ && <FeedbackBadge />}
       </button>
     );
   }
@@ -169,6 +181,7 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', variant = 'd
       </div>
       
       <AppIconLabel name={app.name} appearance={appearance} size={size} contentColor={contentColor} className={variant === 'dock' ? 'hidden' : 'block'} />
+      {app.id === AppID.FAQ && <FeedbackBadge />}
     </button>
   );
 });
