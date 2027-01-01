@@ -1,4 +1,5 @@
 import type { CharacterProfile, GroupProfile, GroupTopicBox, Message } from '../../types';
+import { visitMessageTail } from '../privateMessagePages';
 import { isMessageSemanticallyRelevant } from '../messageFormat';
 import { messageLogText } from './format';
 import { getLocalDateKey } from '../localDate';
@@ -13,6 +14,28 @@ export type GroupTopicBatch = {
     pendingCount: number;
     hotZoneCount: number;
 };
+
+/**
+ * 已归档前缀不可能成为待处理内容。只数水位之后的有效消息，倒序跳过
+ * 最新 200 条，循环保留最早一批。读完不持有其余正文和附件。
+ */
+export async function readGroupTopicWindow(db: IDBDatabase, groupId: string, through: number, mode: 'auto' | 'manual' | 'count') {
+    let semantic = 0;
+    const ring: Message[] = [];
+    await visitMessageTail(db, 'groupId', groupId, through, message => {
+        if (!isMessageSemanticallyRelevant(message)) return;
+        const index = semantic++ - GROUP_TOPIC_HOT_ZONE;
+        if (index >= 0 && mode !== 'count') ring[index % GROUP_TOPIC_MAX_BATCH] = message;
+    });
+    const pendingCount = Math.max(0, semantic - GROUP_TOPIC_HOT_ZONE);
+    const threshold = mode === 'manual' ? 1 : GROUP_TOPIC_BUFFER_THRESHOLD;
+    let batch: GroupTopicBatch | null = null;
+    if (mode !== 'count' && pendingCount >= threshold) {
+        const messages = Array.from({length:ring.length}, (_, i) => ring[(pendingCount - 1 - i) % GROUP_TOPIC_MAX_BATCH]);
+        batch = { messages, pendingCount, hotZoneCount: GROUP_TOPIC_HOT_ZONE };
+    }
+    return {pendingCount, batch};
+}
 
 /** 只规划公共成盒范围；最近 200 条永远保留为原文热区。 */
 export function planGroupTopicBatch(

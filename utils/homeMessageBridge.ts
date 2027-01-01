@@ -1,3 +1,4 @@
+import { noteTimelineWrite } from './memoryPalace/checkQueue';
 import type {CharacterProfile, Message} from '../types';
 import {assignHomeTurns} from './homeTurns';
 import {assignHomeContextSegments,homeSegmentMessages} from './homeContextSegments';
@@ -80,6 +81,7 @@ export function persistCharacterWithHomeMessages(db:IDBDatabase,input:CharacterP
    };
   };
   tx.oncomplete=()=>{
+   if(typeof input!=='string')for(const charId of firstInserted.keys())noteTimelineWrite(charId);
    if(notesChanged)changedNotes.add(id);
    for(const charId of changedNotes)announceSecretNotesChanged(charId);
    for(const charId of changedCharacters)if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent(HOME_HISTORY_COMMITTED,{detail:{charId}}));

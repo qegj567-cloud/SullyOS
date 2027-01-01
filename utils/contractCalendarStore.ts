@@ -1,3 +1,4 @@
+import { noteTimelineWrite } from './memoryPalace/checkQueue';
 import { trackDiaryEvent } from './analytics';
 import { getLocalDateKey } from './localDate';
 import { contractMessage, taskCard } from './contractCard';
@@ -50,6 +51,7 @@ async function insertCard(tx: IDBTransaction, charId: string, payload: ContractC
     const mirror = (await read(assets.get(key)))?.data;
     if (Number(mirror?.msgId ?? mirror) >= id) assets.delete(key);
     tx.addEventListener('complete', () => {
+        noteTimelineWrite(charId);
         try {
             const key = 'mp_lastMsgId_' + charId;
             if (Number(localStorage.getItem(key)) >= id) localStorage.removeItem(key);

@@ -30,6 +30,7 @@ import { recoverWorldProgress } from './episodeOrder';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { safeFetchJson, extractContent } from '../safeApi';
 import { withReasoningEffort } from '../reasoningEffort';
+import { hasTimelineCheck } from '../memoryPalace/checkQueue';
 import { processNewMessagesWithAutoArchive } from '../memoryPalace/autoArchive';
 import { getScheduleKnownToChar } from '../scheduleGenerating';
 import {
@@ -617,9 +618,8 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
                 if (mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM.baseUrl) {
                     for (const beat of beats) {
                         const char = members.find(m => m.id === beat.charId);
-                        if (!char?.memoryPalaceEnabled) continue;
-                        const recentMsgs = await DB.getRecentMessagesByCharId(char.id, 50);
-                        void processNewMessagesWithAutoArchive(recentMsgs, char.id, char.name, mpEmb as any, mpLLM as any, userProfile?.name || '', false).catch(() => {});
+                        if (!char?.memoryPalaceEnabled || hasTimelineCheck(char.id)) continue;
+                        void processNewMessagesWithAutoArchive([], char.id, char.name, mpEmb as any, mpLLM as any, userProfile?.name || '', false).catch(() => {});
                     }
                 }
             } catch { /* 记忆失败不影响主流程 */ }

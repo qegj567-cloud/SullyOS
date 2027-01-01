@@ -1,3 +1,4 @@
+import { noteTimelineWrite } from './memoryPalace/checkQueue';
 import { openDB } from './db';
 import type { Message } from '../types';
 
@@ -58,5 +59,6 @@ export async function importChatRecordText(owner: RecordOwner, text: string) {
         for (const m of messages) tx.objectStore('messages').add({ ...m, charId: owner.id, ...(owner.group ? { groupId: owner.id } : {}) });
         tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('导入失败'));
     });
+    if (!owner.group && messages.length) noteTimelineWrite(owner.id);
     return messages.length;
 }

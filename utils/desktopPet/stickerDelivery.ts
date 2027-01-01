@@ -1,3 +1,4 @@
+import { noteTimelineWrite } from '../memoryPalace/checkQueue';
 import { hashBlob } from '@rei-standard/blob-store';
 import { AppID, type CharacterProfile, type Emoji, type EmojiCategory, type Message } from '../../types';
 import { isAppDisabled } from '../disabledApps';
@@ -110,6 +111,7 @@ export async function deliverStickerPack(char: Owner, samples: readonly Sample[]
             return fresh.length;
         });
         if (queued) {
+            noteTimelineWrite(char.id);
             try {
                 const key = 'mp_lastMsgId_' + char.id;
                 if (Number(localStorage.getItem(key)) >= messageId) localStorage.removeItem(key);

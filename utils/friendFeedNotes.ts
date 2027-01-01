@@ -1,3 +1,4 @@
+import { noteTimelineWrite } from './memoryPalace/checkQueue';
 import type {Message} from '../types';
 import type {CustomAppWriteOrigin} from './customApps/types';
 import {FRIEND_FEED_EXCERPT_LIMIT} from './friendFeedMaterial';
@@ -29,6 +30,7 @@ function friendFeedCommentContext(note: FriendFeedCommentNote): string {
 export function addFriendFeedNote(tx: IDBTransaction, charId: string, note: FriendFeedCommentNote, initiatedBy?: CustomAppWriteOrigin) {
     const compact = {...note, ...(note.source ? {source: {...note.source, text: note.source.text.slice(0, FRIEND_FEED_EXCERPT_LIMIT),
         truncated: note.source.truncated || note.source.text.length > FRIEND_FEED_EXCERPT_LIMIT}} : {})};
+    tx.addEventListener('complete', () => noteTimelineWrite(charId));
     return tx.objectStore('messages').add({
         charId, role: 'system', type: 'friend_feed_card', timestamp: Date.now(),
         content: friendFeedCommentContext(compact),
