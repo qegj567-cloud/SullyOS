@@ -50,10 +50,15 @@ const CharListeningWidget: React.FC<LauncherWidgetProps> = ({ size, config, edit
     if (compact) {
         return (
             <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex items-center gap-2.5 px-3">
-                <Cover accent={accent} className="w-11 h-11" />
+                <Cover accent={accent} className="w-10 h-10" />
                 <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                     <WidgetAppHeader app={AppID.Music} title={`${char.name} 在听`} />
-                    {song}{idle}
+                    {listening && (
+                        <span className="sully-widget-title block truncate text-[12.5px] font-bold leading-tight">
+                            {listening.songName}<span className="sully-widget-meta text-[11px] font-medium opacity-65"> {listening.artists}</span>
+                        </span>
+                    )}
+                    {listening === null && <WidgetPlaceholder className="truncate">TA 当前未在听歌</WidgetPlaceholder>}
                 </span>
             </WidgetCard>
         );

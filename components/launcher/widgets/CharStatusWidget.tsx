@@ -57,12 +57,12 @@ const CharStatusWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
             <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={onClick}
                 className="flex items-center gap-3 px-3.5">
                 <span className="relative shrink-0">
-                    <WidgetAvatar char={char} className="w-12 h-12 text-lg" rounded="rounded-2xl" />
+                    <WidgetAvatar char={char} className="w-10 h-10 text-base" rounded="rounded-2xl" />
                     {current?.emoji && (
                         <span className="sully-widget-emoji absolute -bottom-1 -right-1 text-[18px] leading-none" aria-hidden="true">{current.emoji}</span>
                     )}
                 </span>
-                <span className="flex-1 min-w-0 flex flex-col gap-0.5 text-[13px]">
+                <span className="flex-1 min-w-0 flex flex-col text-[13px] leading-tight">
                     <span className="sully-widget-title block text-[10.5px] font-semibold opacity-65 truncate">{char ? `${char.name} 此刻` : '角色此刻'}</span>
                     {activity}
                 </span>
@@ -78,13 +78,13 @@ const CharStatusWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
 
     return (
         <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={onClick}
-            className="flex flex-col gap-2 p-3.5">
+            className="flex flex-col gap-1.5 p-3.5">
             <span className="sully-widget-header flex items-center gap-2 min-w-0">
                 <WidgetAvatar char={char} className="w-8 h-8 text-sm" />
                 <span className="sully-widget-title flex-1 min-w-0 truncate text-[12px] font-bold">{char?.name || '角色此刻'}</span>
             </span>
-            <span className="flex-1 min-h-0 flex flex-col justify-center gap-0.5 text-[14px]">
-                {current?.emoji && <span className="sully-widget-emoji block text-[26px] leading-none mb-1" aria-hidden="true">{current.emoji}</span>}
+            <span className="flex-1 min-h-0 flex flex-col justify-center gap-0.5 text-[14px] leading-tight">
+                {current?.emoji && <span className="sully-widget-emoji block text-[20px] leading-none" aria-hidden="true">{current.emoji}</span>}
                 {activity}
             </span>
             {moodChip}

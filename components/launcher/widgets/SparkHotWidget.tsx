@@ -52,8 +52,8 @@ const SparkHotWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
             ) : wide ? (
                 <span className="flex-1 flex flex-col justify-around mt-1 min-h-0">
                     {posts.map((post, index) => (
-                        <span key={post.id} className={`sully-widget-row flex items-center gap-2.5 min-w-0 py-1 ${index ? 'border-t' : ''}`} style={index ? { borderColor: 'color-mix(in srgb, currentColor 14%, transparent)' } : undefined}>
-                            <span className="sully-widget-emoji shrink-0 w-8 h-8 rounded-xl flex items-center justify-center text-[18px]" style={{ background: TILE }}>{codepointToEmoji(post.emoji)}</span>
+                        <span key={post.id} className={`sully-widget-row flex items-center gap-2.5 min-w-0 py-0.5 ${index ? 'border-t' : ''}`} style={index ? { borderColor: 'color-mix(in srgb, currentColor 14%, transparent)' } : undefined}>
+                            <span className="sully-widget-emoji shrink-0 w-7 h-7 rounded-[0.625rem] flex items-center justify-center text-[16px]" style={{ background: TILE }}>{codepointToEmoji(post.emoji)}</span>
                             <span className="sully-widget-text flex-1 min-w-0 truncate text-[13px] font-semibold">{post.title}</span>
                             <Likes post={post} accent={accent} className="shrink-0" />
                         </span>
@@ -63,7 +63,7 @@ const SparkHotWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
                 <>
                     <span className="sully-widget-emoji mt-2 w-11 h-11 rounded-2xl flex items-center justify-center text-[26px]" style={{ background: TILE }}>{codepointToEmoji(posts[0].emoji)}</span>
                     <span className="flex-1" />
-                    <span className="sully-widget-text block text-[13px] font-semibold leading-snug line-clamp-2">{posts[0].title}</span>
+                    <span className="sully-widget-text text-[13px] font-semibold leading-snug line-clamp-2">{posts[0].title}</span>
                     <Likes post={posts[0]} accent={accent} className="mt-1" />
                 </>
             )}

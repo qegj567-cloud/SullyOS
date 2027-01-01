@@ -32,6 +32,7 @@ export const PACKAGE_FEATURES = [
   'unreviewedCustomApps', // 自定义 App 里没过审的包：导入文件、安装、运行（过审的照常装、照常开）
   'restrictedCustomApps', // 自定义 App 里带敏感标签的过审包：浏览、链接安装、安装、运行
   'customAppMaker', // 协同工作的「App 制作」和应用管理里的「下载开发文档」
+  'communityFeedback', // 使用帮助里的「问题反馈」：浏览和发布官方社区论坛的内容
   'customApps', // 整套自定义 App，只有 App Store 构建不带
 ] as const;
 export type PackageFeature = (typeof PACKAGE_FEATURES)[number];

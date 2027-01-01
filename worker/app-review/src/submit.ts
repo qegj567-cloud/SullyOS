@@ -34,7 +34,8 @@ class Failure extends Error {
 // 登录地址谁都能发给别人，所以应用和登录页显示同一个核对码，登录页上再点一次确认才算数。
 
 const LOGIN_TTL_MS = 10 * 60_000;
-const SESSION_TTL_MS = 7 * DAY_MS;
+/** 连续这么久没用才过期：签发时给满，之后每次使用由 index.ts 的 handleSession 顺延。 */
+export const SESSION_TTL_MS = 30 * DAY_MS;
 /** 凭证的样子：前缀加 43 个字符。中转按前缀和长度把它和中转令牌分开。 */
 export const SESSION_PATTERN = /^aps_[A-Za-z0-9_-]{43}$/;
 
@@ -174,7 +175,9 @@ async function loginCallback(url: URL, env: Env, deps: Deps): Promise<Response> 
     try { user = await discordUser(code, env, deps); } catch (error) { return failed(error instanceof Error ? error.message : 'unknown'); }
     const confirm = randomToken();
     if (!await save('waiting', await sha256Hex(confirm), user)) return page(409, '此登录链接已使用', RETRY);
-    return page(200, '确认登录', `<p>Discord 账号：${escapeHtml(user.name)}</p><div class="code">${codeOf(loginHash)}</div>
+    return page(200, '确认登录', `<p>Discord 账号：${escapeHtml(user.name)}</p>
+<p>登录后可在应用内送审和管理自己的 App，以及浏览和发布社区反馈。</p>
+<div class="code">${codeOf(loginHash)}</div>
 <p>请核对应用中显示的数字。如不一致，或并非由你本人在应用中发起登录，请选择取消。</p>
 <form method="post" action="/login/confirm"><input type="hidden" name="confirm" value="${confirm}">
 <button class="main" name="action" value="ok">数字一致，确认登录</button><button name="action" value="cancel">取消</button></form>`);

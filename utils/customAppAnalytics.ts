@@ -166,7 +166,7 @@ const WRITE_ANSWER: Record<string, string> = {
     'no-ask': '免确认',
 };
 
-const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', limit: '到了每日上限', duplicate: '重复跳过' };
+const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', limit: '到了每日上限', duplicate: '重复跳过', partial: '部分成功' };
 
 const JUDGE_RESULT: Record<string, string> = { done: '完成', failed: '失败', answered: '答复时中止', closed: '关闭时中止' };
 
@@ -214,7 +214,12 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
         track(event) {
             switch (event?.type) {
                 case 'pick':
-                    trackEvent('自定义 App 挑角色', { 结果: event.picked === true ? '挑了' : '取消' });
+                    trackEvent('自定义 App 挑角色', {
+                        结果: event.picked === true ? '挑了' : '取消',
+                        方式: event.many ? '多位' : '一位',
+                        // 选择器上顺带授权的选项；取消时勾没勾都不作数，不报
+                        ...(event.many && event.picked === true ? { 顺带授权: event.many.offered !== true ? '没有选项' : event.many.extra === true ? '勾了' : '没勾' } : {}),
+                    });
                     return;
                 case 'launch-gate':
                     trackEvent('自定义 App 启动前要权限', { 结果: event.passed === true ? '给全了' : '没给全' });
@@ -226,7 +231,7 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                     });
                     return;
                 case 'model-confirm':
-                    trackEvent('自定义 App 调模型确认', { 答复: lookup(MODEL_ANSWER, event.answer, '其他'), 类型: lookup(MODEL_KIND, event.modelKind, '其他') });
+                    trackEvent('自定义 App 调模型确认', { 答复: lookup(MODEL_ANSWER, event.answer, '其他'), 类型: lookup(MODEL_KIND, event.modelKind, '其他'), 范围: event.batch === true ? '一批' : '单次' });
                     return;
                 case 'model-blocked': {
                     // 同一种原因、同一种类型一次运行只报一次
@@ -266,6 +271,7 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                         目标: lookup(WRITE_TARGET, event.target, '其他'),
                         触发: lookup(WRITE_TRIGGER, event.trigger, '其他'),
                         来源: lookup(APP_SOURCE, event.source, '其他'),
+                        范围: event.batch === true ? '一批' : '单笔',
                     };
                     if (event.stored !== undefined) data.写库 = lookup(WRITE_STORED, event.stored, '其他');
                     trackEvent('自定义 App 写入', data);

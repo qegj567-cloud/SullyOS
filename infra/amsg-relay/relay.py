@@ -8,6 +8,7 @@
 2. 以 Sully Connect 机器人的身份连 Discord gateway，处理 /中转令牌 等几条全局命令，
    以及自定义 App 审核的几条命令（转给审核 Worker 的管理接口）、楼主删除自己帖子里消息的「删除此消息」。
    应用里送审、管理自己的 App 走 `/t/<凭证>/_apps/<操作>`，和 Discord 里的命令共用同一段处理。
+   应用里看和发问题反馈走 `/t/<凭证>/_community/<接口>`，业务在 community.py。
    同一个机器人还有别的进程在处理群命令（/判断有误），这里只认自己的命令，别的一律不回。
 
 不记录请求内容、路径、目标 Worker、来源 IP 和时间点；设计与取舍见 docs/amsg2-relay.md。
@@ -25,6 +26,7 @@ import secrets
 import socket
 import sqlite3
 import time
+import traceback
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -32,6 +34,9 @@ import aiohttp
 from aiohttp import web
 from aiohttp.abc import AbstractResolver
 from yarl import URL
+
+import community
+from community import DISCORD_EPOCH_MS, Refused
 
 log = logging.getLogger("amsg-relay")
 
@@ -75,13 +80,14 @@ PROXY_DAILY_BYTES_CAP = 200 * 1024 ** 2       # 每个账号每天上下行合�
 # 所有人每天合计。机器的月流量是进出都算，1 字节要占 2 字节；3 GB 一天约占每月 180 GB，给主动消息留足余量。
 # 到了上限客户端会自动改回直连。
 PROXY_TOTAL_DAILY_BYTES_CAP = 3 * 1024 ** 3
-# 应用内送审：只收小的 JSON，包和截图由应用直传审核 Worker。iOS 包没有送审入口，不放行它的来源
+# 应用内送审：只收小的 JSON，包和截图由应用直传审核 Worker。iOS 包没有送审和问题反馈的入口，不放行它的来源
 APPS_BLOCKED_ORIGINS = {"capacitor://localhost"}
 APPS_MAX_BODY = 64 * 1024
 APPS_SUBMIT_BURST, APPS_SUBMIT_PER_SEC = 12, 1 / 300  # 提交送审、换图、改简介合计：连着 12 次，之后每 5 分钟 1 次
 APPS_MEMBER_TTL = 600.0   # 核对过社区成员身份的，多久之内不再问 Discord
 # 应用里用 Discord 登录换来的送审凭证，由审核 Worker 签发；按前缀和长度与中转令牌（43 个字符）分开
 APPS_CREDENTIAL = re.compile(r"aps_[A-Za-z0-9_-]{43}")
+APPS_SESSION_TTL = 60.0   # 一页反馈要取几十张头像和图片，不能每张都去问一次审核 Worker
 CORS_HEADERS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -111,7 +117,6 @@ DROP_RESPONSE_HEADERS = {"connection", "keep-alive", "transfer-encoding", "upgra
 
 API = "https://discord.com/api/v10"
 GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
-DISCORD_EPOCH_MS = 1420070400000  # Discord 的 ID 里，时间从 2015 年起算
 USER_AGENT = "DiscordBot (https://sullyos.invalid, 1.0)"
 FATAL_GATEWAY_CLOSE = {4004, 4010, 4011, 4012, 4013, 4014}
 
@@ -391,14 +396,9 @@ def review_message(text: str, public: bool = False, components: list | None = No
 
 
 def image_type(data: bytes) -> tuple[str, str] | None:
-    """按文件头认截图格式，返回 (扩展名, MIME)。"""
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png", "image/png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "jpg", "image/jpeg"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp", "image/webp"
-    return None
+    """截图的格式，返回 (扩展名, MIME)。送审不收动图。"""
+    kind = community.image_type(data)
+    return kind if kind and kind[0] != "gif" else None
 
 
 def shots_problem(shots: list) -> str | None:
@@ -534,14 +534,6 @@ def replace_button(components, prefix: str, button: dict | None) -> list:
     return rows
 
 
-class Refused(Exception):
-    """送审、管理自己的 App 时不能继续的原因。text 回给 Discord（不可信文字已转义），plain 和 code 回给应用。"""
-
-    def __init__(self, code: str, text: str, status: int = 409, plain: str | None = None, **extra):
-        super().__init__(code)
-        self.code, self.text, self.status, self.plain, self.extra = code, text, status, plain or text, extra
-
-
 @dataclass
 class Published:
     """帖子已经在论坛里。recorded 为假是帖子地址没登记上，再发布一次只补登记；note 是另外没办成的小事，没有是空串。"""
@@ -588,7 +580,8 @@ class Relay:
                  app_review_channel_id: str = "", app_market_forum_id: str = "",
                  app_market_mature_forum_id: str = "", app_site_url: str = "",
                  autonomy_forum_ids: str = "", autonomy_log_channel_id: str = "",
-                 extra_origins: str = "",
+                 community_forum_id: str = "", community_webhook_url: str = "", community_tag_id: str = "",
+                 extra_origins: str = "", discord_api: str = API,
                  upstream_scheme: str = "https", upstream_resolver: AbstractResolver | None = None,
                  cf_api_base: str = CF_API_BASE, deploy_raw_base: str = DEPLOY_RAW_BASE):
         self.guild_id = guild_id
@@ -610,7 +603,12 @@ class Relay:
         self.autonomy_log_channel_id = autonomy_log_channel_id
         # 只在本机联调时配，逗号分隔
         self.allowed_origins = ALLOWED_ORIGINS | {o.strip() for o in extra_origins.split(",") if o.strip()}
-        self.members: dict[str, float] = {}  # 应用里送审的人 → 上次核对过成员身份的时间
+        self.discord_api = discord_api.rstrip("/")
+        self.members = community.Cache(APPS_MEMBER_TTL, 2000)  # 应用里送审、看反馈的人 → Discord 给的成员信息
+        self.sessions = community.Cache(APPS_SESSION_TTL, 2000)  # 有效的送审凭证（只存哈希）→ 账号
+        self.community = community.Community(
+            self, forum_id=community_forum_id, webhook_url=community_webhook_url, tag_id=community_tag_id,
+            headers=CORS_HEADERS, today=today)
         self.deciding: set[str] = set()     # 正在通过或退回的送审消息，一条同时只处理一个
         self.submitting: set[str] = set()   # 正在送审的作者，一人同时只办一件
         self.desc_prefill: dict[str, tuple[str, str]] = {}  # 作者 → 管理面板里正看着的 App 和它的简介，弹窗预填用
@@ -650,6 +648,13 @@ class Relay:
         self.direct: aiohttp.ClientSession | None = None
 
     async def start(self):
+        # 连接断在半路时，用它分辨请求有没有发出去。只有带了 trace_request_ctx 的请求才记
+        trace = aiohttp.TraceConfig()
+
+        async def mark_sent(_session, ctx, _params):
+            if ctx.trace_request_ctx is not None:
+                ctx.trace_request_ctx["sent"] = True
+        trace.on_request_headers_sent.append(mark_sent)
         connector = aiohttp.TCPConnector(resolver=self._upstream_resolver or PinnedCloudflareResolver(CF_IPS),
                                          use_dns_cache=False, limit=200)
         # 原样转发字节：不解压 Worker 的响应，Content-Encoding 和长度都保持一致
@@ -658,11 +663,6 @@ class Relay:
             timeout=aiohttp.ClientTimeout(total=None, connect=10, sock_read=300))
         # 其他联网功能单独一个小连接池：抓网页这类慢请求占满了，也挤不到主动消息。
         # 所有人打的是同一个域名，必须关掉 cookie 罐，否则上游给一个人下发的 cookie 会带到别人的请求里
-        trace = aiohttp.TraceConfig()
-
-        async def mark_sent(_session, ctx, _params):
-            ctx.trace_request_ctx["sent"] = True
-        trace.on_request_headers_sent.append(mark_sent)
         self.proxy = aiohttp.ClientSession(
             connector=aiohttp.TCPConnector(resolver=self._upstream_resolver or PinnedCloudflareResolver(CF_IPS),
                                            use_dns_cache=False, limit=60),
@@ -671,7 +671,7 @@ class Relay:
         # 机器人回复要在 3 秒内送到 Discord。dmit 去 1.1.1.1 的 DNS 会阵发性丢包，每次现查就可能
         # 在这一步超时，所以 discord.com 的地址缓存 6 小时（默认只缓存 10 秒）
         self.discord = aiohttp.ClientSession(
-            connector=aiohttp.TCPConnector(ttl_dns_cache=DISCORD_DNS_TTL),
+            connector=aiohttp.TCPConnector(ttl_dns_cache=DISCORD_DNS_TTL), trace_configs=[trace],
             headers={"User-Agent": USER_AGENT}, timeout=aiohttp.ClientTimeout(total=20))
         # 走正常 DNS 的连接池：一键部署连写死的 api.cloudflare.com 和 raw.githubusercontent.com，
         # 审核命令连 APP_REVIEW_URL。upstream 那个把所有域名钉到 CF IP，不能拿来带审核令牌
@@ -788,7 +788,7 @@ class Relay:
             return
         self.checking.add(user_id)
         try:
-            async with self.discord.get(f"{API}/guilds/{self.guild_id}/members/{user_id}",
+            async with self.discord.get(f"{self.discord_api}/guilds/{self.guild_id}/members/{user_id}",
                                         headers={"Authorization": f"Bot {self.bot_token}"}) as r:
                 if r.status == 404:
                     self.revoke(user_id)
@@ -976,6 +976,9 @@ class Relay:
         if rest.startswith("_apps/"):
             return await self.handle_apps(req, token, rest[len("_apps/"):])
 
+        if rest.startswith("_community/"):
+            return await self.handle_community(req, token, rest[len("_community/"):])
+
         host, _, tail = rest.partition("/")
         path = "/" + tail
         if req.method not in ALLOWED_METHODS or not HOST_RE.match(host) or not PATH_ALLOWLIST.match(path):
@@ -1002,65 +1005,121 @@ class Relay:
             return self.relay_error(404, "not_relayable", "不是中转支持的地址")
         if not self.review_configured():
             return self.relay_error(503, "not_open", "应用内送审尚未开放")
-        try:
+
+        async def run():
             if logout:  # 退出登录不用核对身份；中转令牌不在这里作废，也不往外发
                 if APPS_CREDENTIAL.fullmatch(token):
-                    await self.call_review("POST", "/admin/session", json={"credential": token, "end": True})
-                return web.json_response({"ok": True}, headers=CORS_HEADERS)
+                    try:
+                        await self.call_review("POST", "/admin/session", json={"credential": token, "end": True})
+                    finally:  # 放在作废之后删：放在前面的话，作废途中来的请求会把它重新存进来
+                        self.sessions.drop(lambda k: k == hash_token(token))
+                return {"ok": True}
             user_id = await self.apps_user(token)
-            if self.take_rate(f"apps:{user_id}"):
-                raise Refused("rate_limited", "请求过于频繁，请稍后再试", 429)
-            if self.is_banned(user_id):  # 令牌被停用且禁止重新领取的人，换成 Discord 登录也不行
-                raise Refused("blocked", "你的账号已被管理员停用，不能送审", 403)
-            await self.check_member(user_id)
-            # 身份、频率、成员都核对过才读请求体：来源头可以伪造，不能让没凭证的人把内容堆进内存
+            await self.admit(user_id, f"apps:{user_id}", "不能送审")
+            return await job(self, user_id, await self.read_json(req))
+        return await self.answer(f"apps {action}", run, "review_unavailable", "无法连接审核服务或 Discord，请稍后再试")
+
+    async def handle_community(self, req: web.Request, token: str, action: str) -> web.StreamResponse:
+        if req.headers.get("Origin") in APPS_BLOCKED_ORIGINS:
+            return self.relay_error(403, "unofficial_client", "此版本不提供问题反馈，请前往官方 Discord 社区")
+        if req.method == "OPTIONS":
+            return web.Response(status=204, headers=CORS_HEADERS)
+        feedback = self.community
+        job = feedback.ACTIONS.get((req.method, action))
+        if not job:
+            return self.relay_error(404, "not_relayable", "不是中转支持的地址")
+        if not feedback.configured:
+            return self.relay_error(503, "not_open", "问题反馈尚未开放")
+
+        async def run():
             try:
-                raw = await req.clone(client_max_size=APPS_MAX_BODY + 1).read()  # 到上限就断，不整个读完再量
-                body = json.loads(raw) if raw else {}
-            except (ValueError, web.HTTPRequestEntityTooLarge):
-                body = None
-            if not isinstance(body, dict):
-                raise Refused("invalid_request", "请求内容有误", 400)
-            return web.json_response(await job(self, user_id, body), headers=CORS_HEADERS)
+                user_id = await self.apps_user(token)
+            except Refused as e:
+                if e.status == 401:
+                    raise
+                raise Refused("discord_unavailable", "暂时无法核对登录状态，请稍后再试", 502) from e
+            writing = action in feedback.WRITES
+            kind, rate = ("write", community.WRITE_RATE) if writing else ("read", community.READ_RATE)
+            member = await self.admit(user_id, f"community-{kind}:{user_id}", "无法使用问题反馈", *rate, fresh=writing)
+            return await job(feedback, req, await feedback.viewer(user_id, member, action))
+        return await self.answer(f"community {action}", run, "discord_unavailable", "无法连接 Discord，请稍后再试")
+
+    async def answer(self, what: str, run, code: str, text: str) -> web.StreamResponse:
+        """跑一次送审或问题反馈的请求，把不能继续的原因写成应用认得的报错。code、text 用在没有更具体原因时。"""
+        try:
+            result = await run()
+            return result if isinstance(result, web.StreamResponse) else web.json_response(result, headers=CORS_HEADERS)
         except Refused as e:
             return web.json_response({"error": e.code, "message": e.plain, **e.extra}, status=e.status, headers={
                 **CORS_HEADERS, "X-Amsg-Relay-Error": e.code})
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-            log.warning("apps %s unreachable: %s", action, type(e).__name__)
-            return self.relay_error(502, "review_unavailable", "无法连接审核服务或 Discord，请稍后再试")
+            log.warning("%s unreachable: %s", what, type(e).__name__)
+            return self.relay_error(502, code, text)
         except Exception as e:
-            log.error("apps %s failed: %s", action, type(e).__name__)
-            return self.relay_error(502, "review_unavailable", "处理时发生错误，请稍后再试")
+            log.error("%s failed: %s", what, self.describe(e))
+            return self.relay_error(502, code, "处理时发生错误，请稍后再试")
+
+    @staticmethod
+    def describe(e: BaseException) -> str:
+        """写进日志的错误：类型和出错的位置。错误自带的文字可能含用户内容，不写。"""
+        frames = traceback.extract_tb(e.__traceback__)
+        return f"{type(e).__name__} at {os.path.basename(frames[-1].filename)}:{frames[-1].lineno}" if frames else type(e).__name__
+
+    async def admit(self, user_id: str, bucket: str, denied: str, burst: float | None = None,
+                    per_sec: float | None = None, fresh: bool = False) -> dict:
+        """频率、停用名单、社区成员逐项核对，返回成员信息。denied 接在原因后面，写明不能做什么。"""
+        if self.take_rate(bucket, burst, per_sec):
+            raise Refused("rate_limited", "请求过于频繁，请稍后再试", 429)
+        if self.is_banned(user_id):  # 令牌被停用且禁止重新领取的人，换成 Discord 登录也不行
+            raise Refused("blocked", f"你的账号已被管理员停用，{denied}", 403)
+        return await self.check_member(user_id, denied, fresh)
+
+    @staticmethod
+    async def read_json(req: web.Request) -> dict:
+        """身份、频率、成员都核对过才调用：来源头可以伪造，不能让没凭证的人把内容堆进内存。"""
+        try:
+            raw = await req.clone(client_max_size=APPS_MAX_BODY + 1).read()  # 到上限就断，不整个读完再量
+            body = json.loads(raw) if raw else {}
+        except (ValueError, web.HTTPRequestEntityTooLarge):
+            body = None
+        if not isinstance(body, dict):
+            raise Refused("invalid_request", "请求内容有误", 400)
+        return body
 
     async def apps_user(self, token: str) -> str:
         """中转令牌或送审凭证 → Discord 账号 ID，两条路归到同一个人，次数和封禁共用。"""
         if APPS_CREDENTIAL.fullmatch(token):
-            status, result = await self.call_review("POST", "/admin/session", json={"credential": token})
-            if status != 200 or not isinstance(result, dict):
-                raise self.refused(status, result)
-            if not result.get("authorId"):
-                raise Refused("invalid_session", "登录已失效，请重新登录", 401)
-            return str(result["authorId"])
+            async def load():
+                status, result = await self.call_review("POST", "/admin/session", json={"credential": token})
+                if status != 200 or not isinstance(result, dict):
+                    raise self.refused(status, result)
+                if not result.get("authorId"):
+                    raise Refused("invalid_session", "登录已失效，请重新登录", 401)
+                return str(result["authorId"])
+            return await self.sessions.get(hash_token(token), load)
         auth = self.authenticate(token)
         if not auth:
             raise Refused("invalid_token", "中转令牌无效或已过期，请在 Discord 群内重新领取", 401)
         return auth[0]
 
-    async def check_member(self, user_id: str):
-        """在 Discord 里送审，前提是人在社区里、没被禁言；应用里送审照同样的条件核对。被封禁的人查不到成员信息。"""
-        now = time.monotonic()
-        if now - self.members.get(user_id, -APPS_MEMBER_TTL) < APPS_MEMBER_TTL:
-            return
-        status, member = await self.bot_api("GET", f"/guilds/{self.guild_id}/members/{user_id}", "member check")
-        if status == 404:
-            raise Refused("not_member", "你的 Discord 账号不在官方社区中，请加入社区后再试", 403)
-        if status >= 300 or not isinstance(member, dict):
-            raise Refused("discord_unavailable", "无法向 Discord 核对账号，请稍后再试", 502)
+    async def check_member(self, user_id: str, denied: str, fresh: bool = False) -> dict:
+        """人要在社区里、没被禁言。在 Discord 里送审和发帖本来就有这个前提，应用里照同样的条件核对。被封禁的人查不到成员信息。
+        fresh 用在经 webhook 发言之前：webhook 不受 Discord 自己的禁言和身份组约束，只有这里能拦。"""
+        if fresh:
+            self.members.drop(lambda k: k == user_id)
+        async def load():
+            status, member = await self.bot_api("GET", f"/guilds/{self.guild_id}/members/{user_id}", "member check")
+            if status == 404:
+                raise Refused("not_member", "你的 Discord 账号不在官方社区中，请加入社区后再试", 403)
+            if status >= 300 or not isinstance(member, dict):
+                raise Refused("discord_unavailable", "无法向 Discord 核对账号，请稍后再试", 502)
+            return member
+        member = await self.members.get(user_id, load)
         muted = member.get("communication_disabled_until")
         if member.get("pending") or (muted and datetime.fromisoformat(muted.replace("Z", "+00:00")) > datetime.now(timezone.utc)):
-            raise Refused("blocked", "你的 Discord 账号目前无法在社区中发言，不能送审", 403)
-        self.members = {u: t for u, t in self.members.items() if now - t < APPS_MEMBER_TTL}
-        self.members[user_id] = now
+            self.members.drop(lambda k: k == user_id)  # 解除之后马上就能用，不等缓存过期
+            raise Refused("blocked", f"你的 Discord 账号目前无法在社区中发言，{denied}", 403)
+        return member
 
     async def apps_submission(self, user_id: str, job) -> dict:
         """送审、换截图、改简介：和 Discord 里共用「同一人同时只办一件」。"""
@@ -1217,7 +1276,7 @@ class Relay:
     async def reply(self, it: dict, content: str | dict):
         """字符串回成只有本人看得到的消息；dict 原样作为公开消息发出（面板）。"""
         data = content if isinstance(content, dict) else {"content": content, "flags": 64}
-        async with self.discord.post(f"{API}/interactions/{it['id']}/{it['token']}/callback",
+        async with self.discord.post(f"{self.discord_api}/interactions/{it['id']}/{it['token']}/callback",
                                      json={"type": 4, "data": data}) as r:
             if r.status >= 300:
                 log.warning("interaction reply failed: %s", r.status)
@@ -1440,7 +1499,7 @@ class Relay:
         return True
 
     async def interaction_callback(self, it: dict, payload: dict) -> bool:
-        async with self.discord.request("POST", f"{API}/interactions/{it['id']}/{it['token']}/callback",
+        async with self.discord.request("POST", f"{self.discord_api}/interactions/{it['id']}/{it['token']}/callback",
                                         json=payload) as r:
             if r.status >= 300:
                 log.warning("interaction callback failed: %s", r.status)
@@ -1461,7 +1520,7 @@ class Relay:
             log.error("app review %s failed: %s", what, type(e).__name__)
             text = "处理时发生错误，本次操作可能未完成，请稍后再试。"
         async with self.discord.request(
-                "PATCH", f"{API}/webhooks/{it['application_id']}/{it['token']}/messages/@original",
+                "PATCH", f"{self.discord_api}/webhooks/{it['application_id']}/{it['token']}/messages/@original",
                 json=review_message(text) if isinstance(text, str) else text) as r:
             if r.status >= 300:
                 log.warning("interaction edit failed: %s", r.status)
@@ -1480,16 +1539,17 @@ class Relay:
                 log.warning("app review %s: HTTP %s", path, r.status)
             return r.status, result
 
-    async def bot_api(self, method: str, path: str, what: str, **kwargs) -> tuple[int, object]:
-        """以机器人身份调 Discord。日志只记用途和状态码，不记频道和用户 ID。"""
-        async with self.discord.request(method, API + path, headers={"Authorization": f"Bot {self.bot_token}"},
-                                        **kwargs) as r:
+    async def bot_api(self, method: str, path: str, what: str, bot: bool = True, **kwargs) -> tuple[int, object]:
+        """以机器人身份调 Discord；webhook 的接口靠地址里的密钥认，bot 传 False。
+        日志只记用途、状态码和 Discord 的错误码，不记地址、频道和用户 ID。"""
+        headers = {"Authorization": f"Bot {self.bot_token}"} if bot else {}
+        async with self.discord.request(method, self.discord_api + path, headers=headers, **kwargs) as r:
             try:
                 result = await r.json(content_type=None)
             except ValueError:
                 result = None
             if r.status >= 300:
-                log.warning("discord %s failed: %s", what, r.status)
+                log.warning("discord %s failed: %s %s", what, r.status, result.get("code", "") if isinstance(result, dict) else "")
             return r.status, result
 
     async def send_dm(self, user_id: str, payload: dict) -> bool:
@@ -1693,7 +1753,7 @@ class Relay:
             log.warning("app review screenshots unreachable: %s", type(e).__name__)
             return None
 
-    async def send_with_files(self, method: str, path: str, what: str, payload: dict, files: list | None):
+    async def send_with_files(self, method: str, path: str, what: str, payload: dict | None, files: list | None, **kwargs):
         """发或改一条带附件的消息。files 是 [(文件名, 字节, MIME)]，消息上的附件整组换成这些（空列表即清空）；
         None 表示不带 attachments 字段，编辑时原有附件保持不动。开帖时附件写在 payload["message"] 里。"""
         if files is not None:
@@ -1701,13 +1761,13 @@ class Relay:
             payload = ({**payload, "message": {**payload["message"], "attachments": attachments}}
                        if "message" in payload else {**payload, "attachments": attachments})
         if not files:
-            return await self.bot_api(method, path, what, json=payload)
+            return await self.bot_api(method, path, what, json=payload, **kwargs)
         form = aiohttp.FormData()
         form.add_field("payload_json", json.dumps(payload), content_type="application/json")
         for i, (filename, data, content_type) in enumerate(files):
             form.add_field(f"files[{i}]", data, filename=filename, content_type=content_type)
         # 包最大 25 MB，discord 连接池默认 20 秒总时限不够传完
-        return await self.bot_api(method, path, what, data=form, timeout=aiohttp.ClientTimeout(total=REVIEW_TIMEOUT))
+        return await self.bot_api(method, path, what, data=form, timeout=aiohttp.ClientTimeout(total=REVIEW_TIMEOUT), **kwargs)
 
     async def post_for_review(self, submission: dict, text: str, approve_action: str, files: list,
                               too_big: str, markable: bool = False, embeds: list | None = None,
@@ -3031,14 +3091,14 @@ class Relay:
 
     async def register_commands(self):
         auth = {"Authorization": f"Bot {self.bot_token}"}
-        async with self.discord.get(f"{API}/applications/@me", headers=auth) as r:
+        async with self.discord.get(f"{self.discord_api}/applications/@me", headers=auth) as r:
             r.raise_for_status()
             app_id = (await r.json())["id"]
         # 全局命令逐条 upsert：同一机器人的另一个进程会整份覆盖「群命令」清单，碰不到这里
         for cmd in ALL_COMMANDS:
             # 连发几条就会撞 429，按 Discord 给的 retry_after 等一下再发，不然排在后面的命令会被跳过
             for _ in range(5):
-                async with self.discord.post(f"{API}/applications/{app_id}/commands", headers=auth, json=cmd) as r:
+                async with self.discord.post(f"{self.discord_api}/applications/{app_id}/commands", headers=auth, json=cmd) as r:
                     if r.status == 429:
                         await asyncio.sleep(float((await r.json()).get("retry_after", 1)) + 0.2)
                         continue
@@ -3110,21 +3170,28 @@ class Relay:
             await asyncio.sleep(3600)
 
 
+def relay_from_env() -> Relay:
+    return Relay(os.environ.get("RELAY_DB", "/var/lib/amsg-relay/relay.db"),
+                 guild_id=os.environ["DISCORD_GUILD_ID"], verified_role_ids=os.environ["DISCORD_VERIFIED_ROLE_ID"],
+                 admin_role_id=os.environ["DISCORD_ADMIN_ROLE_ID"], bot_token=os.environ["DISCORD_TOKEN"],
+                 app_review_url=os.environ.get("APP_REVIEW_URL", ""),
+                 app_review_token=os.environ.get("APP_REVIEW_ADMIN_TOKEN", ""),
+                 app_review_role_id=os.environ.get("APP_REVIEW_ROLE_ID", ""),
+                 app_review_channel_id=os.environ.get("APP_REVIEW_CHANNEL_ID", ""),
+                 app_market_forum_id=os.environ.get("APP_MARKET_FORUM_ID", ""),
+                 app_market_mature_forum_id=os.environ.get("APP_MARKET_MATURE_FORUM_ID", ""),
+                 app_site_url=os.environ.get("APP_SITE_URL", ""),
+                 autonomy_forum_ids=os.environ.get("AUTONOMY_FORUM_IDS", ""),
+                 autonomy_log_channel_id=os.environ.get("AUTONOMY_LOG_CHANNEL_ID", ""),
+                 community_forum_id=os.environ.get("COMMUNITY_FORUM_ID", ""),
+                 community_webhook_url=os.environ.get("COMMUNITY_WEBHOOK_URL", ""),
+                 community_tag_id=os.environ.get("COMMUNITY_TAG_ID", ""),
+                 extra_origins=os.environ.get("RELAY_EXTRA_ORIGINS", ""))
+
+
 async def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    relay = Relay(os.environ.get("RELAY_DB", "/var/lib/amsg-relay/relay.db"),
-                  guild_id=os.environ["DISCORD_GUILD_ID"], verified_role_ids=os.environ["DISCORD_VERIFIED_ROLE_ID"],
-                  admin_role_id=os.environ["DISCORD_ADMIN_ROLE_ID"], bot_token=os.environ["DISCORD_TOKEN"],
-                  app_review_url=os.environ.get("APP_REVIEW_URL", ""),
-                  app_review_token=os.environ.get("APP_REVIEW_ADMIN_TOKEN", ""),
-                  app_review_role_id=os.environ.get("APP_REVIEW_ROLE_ID", ""),
-                  app_review_channel_id=os.environ.get("APP_REVIEW_CHANNEL_ID", ""),
-                  app_market_forum_id=os.environ.get("APP_MARKET_FORUM_ID", ""),
-                  app_market_mature_forum_id=os.environ.get("APP_MARKET_MATURE_FORUM_ID", ""),
-                  app_site_url=os.environ.get("APP_SITE_URL", ""),
-                  autonomy_forum_ids=os.environ.get("AUTONOMY_FORUM_IDS", ""),
-                  autonomy_log_channel_id=os.environ.get("AUTONOMY_LOG_CHANNEL_ID", ""),
-                  extra_origins=os.environ.get("RELAY_EXTRA_ORIGINS", ""))
+    relay = relay_from_env()
     await relay.start()
     # 服务日志只有启动、gateway 状态和不带用户信息的错误类型
     runner = relay.make_runner()

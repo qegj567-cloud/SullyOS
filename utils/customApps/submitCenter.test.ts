@@ -9,16 +9,20 @@ const os = vi.hoisted(() => ({ addToast: vi.fn(), requestConfirm: vi.fn(async ()
 vi.mock('../../context/OSContext', () => ({ useOS: () => os }));
 vi.mock('./installed', async (load) => ({ ...await load<typeof import('./installed')>(), useInstalledCustomApps: () => ({ apps: [], loaded: true }) }));
 vi.mock('../../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({ requestConfirm: os.requestConfirm, confirmDialog: null }) }));
+vi.mock('../community/account', async (load) => ({
+  ...await load<typeof import('../community/account')>(),
+  fetchCommunityConfig: async () => ({ discordLogin: false }),
+  resolveCommunityIdentity: async () => ({ kind: 'token', credential: 'T'.repeat(43), name: '' }),
+}));
 vi.mock('./submit', async (load) => ({
   ...await load<typeof import('./submit')>(),
-  fetchCustomAppSubmitConfig: async () => ({ discordLogin: false }),
-  resolveCustomAppSubmitIdentity: async () => ({ kind: 'token', credential: 'T'.repeat(43), name: '' }),
   fetchCustomAppSubmitOverview: vi.fn(), deleteCustomApp: vi.fn(), publishCustomApp: vi.fn(), setCustomAppListed: vi.fn(), runCustomAppSubmitJob: vi.fn(),
 }));
 
 import CustomAppSubmitCenter from '../../components/customApps/CustomAppSubmitCenter';
 import { handleLocalBack } from '../localBackHandlers';
-import { CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitOverview, publishCustomApp, runCustomAppSubmitJob, setCustomAppListed } from './submit';
+import { CommunityError } from '../community/account';
+import { deleteCustomApp, fetchCustomAppSubmitOverview, publishCustomApp, runCustomAppSubmitJob, setCustomAppListed } from './submit';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom 换掉了全局的 Uint8Array，TextEncoder 却仍返回 Node 的那种，JSZip 打包时认不出；浏览器里两者是同一个
@@ -106,7 +110,7 @@ describe('我的送审', () => {
     await back();
     expect(document.querySelector('textarea')).toBeNull();
     const loaded = load.mock.calls.length;
-    await act(async () => fail(new CustomAppSubmitError('timeout', '服务长时间未响应')));
+    await act(async () => fail(new CommunityError('timeout', '服务长时间未响应')));
     expect(vi.mocked(runCustomAppSubmitJob).mock.calls[0][1]).toMatchObject({ kind: 'description', appId: 'a.b', text: '新简介' });
     expect(os.addToast).toHaveBeenCalledWith('送审出错，请查看送审记录：服务长时间未响应', 'error');
     expect(load.mock.calls.length).toBe(loaded + 1);
@@ -119,7 +123,7 @@ describe('我的送审', () => {
     await openApp(onLateChange);
     await click('删除 App');
     act(() => root.render(null));
-    await act(async () => fail(new CustomAppSubmitError('review_unavailable', '审核服务暂时无法连接')));
+    await act(async () => fail(new CommunityError('review_unavailable', '审核服务暂时无法连接')));
     expect(os.addToast).toHaveBeenCalledWith('「小日记」操作未完成：审核服务暂时无法连接', 'error');
     expect(onLateChange).toHaveBeenCalledOnce();
   });
@@ -150,10 +154,10 @@ describe('我的送审', () => {
     const pkg = { manifest: { id: 'a.b', name: '小日记', version: '1.0', author: '小明', description: '', api: 1, permissions: [], requiredPermissions: [], modelPurposes: [] }, code: 'sully.ready();', icon: '' };
     await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'maker', onClose: vi.fn(), initialPackage: pkg } as any)));
     await settle();
-    vi.mocked(runCustomAppSubmitJob).mockRejectedValueOnce(new CustomAppSubmitError('upload_changed', '提交的内容与上次不一致，请重新上传'));
+    vi.mocked(runCustomAppSubmitJob).mockRejectedValueOnce(new CommunityError('upload_changed', '提交的内容与上次不一致，请重新上传'));
     await click('提交审核');
     expect(document.querySelector('[role=alert]')?.textContent).toBe('提交的内容与上次不一致，请重新上传');
-    vi.mocked(runCustomAppSubmitJob).mockRejectedValueOnce(new CustomAppSubmitError('already_reviewed', '此版本已通过审核，无需重新送审', { fingerprint: 'a'.repeat(64) }));
+    vi.mocked(runCustomAppSubmitJob).mockRejectedValueOnce(new CommunityError('already_reviewed', '此版本已通过审核，无需重新送审', { body: { fingerprint: 'a'.repeat(64) } }));
     await click('重新上传');
     expect(document.querySelector('[role=alert]')?.textContent).toBe('此版本已通过审核，无需重新送审');
     // 没有剪贴板时复制失败要留下原因
@@ -166,7 +170,7 @@ describe('我的送审', () => {
     await openApp();
     await click('修改');
     await type('简介', '新简介');
-    vi.mocked(runCustomAppSubmitJob).mockRejectedValue(new CustomAppSubmitError('timeout', '服务长时间未响应'));
+    vi.mocked(runCustomAppSubmitJob).mockRejectedValue(new CommunityError('timeout', '服务长时间未响应'));
     await click('提交审核');
     await click('重试');
     const jobs = () => vi.mocked(runCustomAppSubmitJob).mock.calls.map((call) => call[1]);
@@ -210,7 +214,7 @@ describe('我的送审', () => {
   it('发布到论坛：没登记上的照实说、按钮留着；发成了连附注一起说', async () => {
     load.mockResolvedValue({ ...overview, apps: [{ ...app, canPublish: true }] } as any);
     await openApp();
-    vi.mocked(publishCustomApp).mockRejectedValueOnce(new CustomAppSubmitError('publish_unrecorded', '帖子已发布，但登记失败。'));
+    vi.mocked(publishCustomApp).mockRejectedValueOnce(new CommunityError('publish_unrecorded', '帖子已发布，但登记失败。'));
     await click('发布到论坛');
     expect(document.querySelector('[role=alert]')?.textContent).toBe('帖子已发布，但登记失败。');
     vi.mocked(publishCustomApp).mockResolvedValueOnce('旧帖未更新。');
@@ -221,7 +225,7 @@ describe('我的送审', () => {
   it('管理操作后刷新失败，在这一页就能看到', async () => {
     await openApp();
     vi.mocked(setCustomAppListed).mockResolvedValue({ listed: true, unlistedReason: null });
-    load.mockRejectedValue(new CustomAppSubmitError('network', '网络连接失败'));
+    load.mockRejectedValue(new CommunityError('network', '网络连接失败'));
     await click('在应用市场展示');
     expect(os.addToast).toHaveBeenCalledWith('已在应用市场展示', 'success');
     expect(document.querySelector('[role=alert]')?.textContent).toContain('网络连接失败');

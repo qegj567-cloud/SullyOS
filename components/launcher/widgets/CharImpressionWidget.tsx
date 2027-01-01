@@ -69,7 +69,7 @@ const CharImpressionWidget: React.FC<LauncherWidgetProps> = ({ size, config, edi
                         {updated && <span className="sully-widget-time block text-[10px] opacity-60 tabular-nums">{updated} 更新</span>}
                     </span>
                     <span className="flex-1 min-w-0 flex flex-col justify-center gap-2">
-                        {view.summary && <span className="sully-widget-text block text-[12.5px] leading-relaxed line-clamp-3 break-words">{view.summary}</span>}
+                        {view.summary && <span className="sully-widget-text text-[12.5px] leading-relaxed line-clamp-3 break-words">{view.summary}</span>}
                         {traits}
                     </span>
                 </span>

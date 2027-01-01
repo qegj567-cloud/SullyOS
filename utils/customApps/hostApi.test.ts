@@ -2,12 +2,13 @@
 // 授权、次数上限和「什么算用户触发」的规则。每条对应 docs/custom-apps.md「开放接口」「调模型」里的一句话。
 // 用 jsdom 是为了 HTML 卡片的消毒要用 DOMParser。
 import { describe, expect, it, vi } from 'vitest';
-import { createCustomAppHost, RESTORE_HELD_GRANTS, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppUsageCounts, type CustomAppWriteRequest } from './hostApi';
+import { createCustomAppHost, RESTORE_HELD_GRANTS, type CustomAppCharacterPermission, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppUsageCounts, type CustomAppWriteConfirm, type CustomAppWriteRequest } from './hostApi';
 import { HostApiError } from './protocol';
 import type { CustomAppAudioData } from './audioData';
 import {
-  AUDIO_DATA_MAX_LENGTH, MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH,
+  AUDIO_DATA_MAX_LENGTH, MODEL_BATCH_MAX, MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH,
   MODEL_USER_PER_MINUTE_DEFAULT, SPEECH_TEXT_MAX_LENGTH, VISION_AUTO_PER_DAY_DEFAULT, VISION_IMAGE_MAX_LENGTH, VISION_PROMPT_MAX_LENGTH,
+  WRITE_BATCH_MAX,
 } from './limits';
 import type { CustomAppGrants, CustomAppLaunch, CustomAppManifest, CustomAppModelLimits, CustomAppPermission, CustomAppPickedImage, InstalledCustomApp } from './types';
 
@@ -49,10 +50,11 @@ function setup(overrides: {
   const counts: CustomAppUsageCounts = { auto: 0, user: 0, ...overrides.usage };
   const ui = {
     pickCharacter: vi.fn(async (): Promise<string | null | typeof RESTORE_HELD_GRANTS> => 'c1'),
+    pickCharacters: vi.fn(async (): Promise<{ ids: string[]; extra: CustomAppCharacterPermission[] } | null> => ({ ids: ['c2', 'c1'], extra: [] })),
     confirmGrant: vi.fn(async (): Promise<boolean | typeof RESTORE_HELD_GRANTS> => true),
-    confirmModel: vi.fn(async (_request: { canSkip?: boolean }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'> => 'once'),
+    confirmModel: vi.fn(async (_request: { canSkip?: boolean; batch?: string[] }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'> => 'once'),
     pickImage: vi.fn(async (): Promise<CustomAppPickedImage | null> => ({ dataUrl: 'data:image/jpeg;base64,AAAA', width: 10, height: 20 })),
-    confirmWrite: vi.fn(async (): Promise<'allow' | 'always' | 'deny' | 'dismissed'> => 'allow'),
+    confirmWrite: vi.fn(async (_request: CustomAppWriteConfirm): Promise<'allow' | 'always' | 'deny' | 'dismissed'> => 'allow'),
     confirmOverLimit: vi.fn(async () => false),
     notifyAutoLimit: vi.fn(),
     setModelBusy: vi.fn(),
@@ -159,6 +161,211 @@ describe('挑角色', () => {
     await expect(ctx.call('characters.pick')).rejects.toThrow('busy');
     finish('c1');
     await expect(first).resolves.toMatchObject({ id: 'c1' });
+  });
+});
+
+describe('一次挑几个角色', () => {
+  const pickMany = (ctx: ReturnType<typeof setup>) => ctx.call('characters.pick', [{ multiple: true }]);
+
+  it('按勾的先后给出数组，全部记进授权；没勾顺带授权的，用到时照旧逐位问', async () => {
+    const ctx = setup();
+    await expect(pickMany(ctx)).resolves.toMatchObject([{ id: 'c2' }, { id: 'c1' }]);
+    expect(ctx.ui.pickCharacters).toHaveBeenCalledWith({ bundle: [], offer: ['chat.read', 'memory.recall'] });
+    expect(ctx.ui.pickCharacter).not.toHaveBeenCalled();
+    expect(ctx.grants()).toEqual({ characters: ['c2', 'c1'] });
+    await ctx.call('chat.recent', ['c1']);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'chat.read', characterId: 'c1' }, false);
+  });
+
+  it('勾了的对这几位一起授权，之后不再问；已经给过别的角色的留着', async () => {
+    const ctx = setup({ grants: { characters: ['c9'], chatRead: ['c9'] }, ui: { pickCharacters: async () => ({ ids: ['c1', 'c2'], extra: ['chat.read', 'memory.recall'] }) } });
+    await pickMany(ctx);
+    expect(ctx.grants()).toEqual({ characters: ['c9', 'c1', 'c2'], chatRead: ['c9', 'c1', 'c2'], memoryRecall: ['c1', 'c2'] });
+    for (const id of ['c1', 'c2']) {
+      await ctx.call('chat.recent', [id]);
+      await ctx.call('memory.recall', [id, '问题']);
+    }
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+    expect(ctx.track).toHaveBeenCalledWith({ type: 'pick', picked: true, many: { offered: true, extra: true } });
+  });
+
+  it('标成必需的跟着角色一起给、不再列成选项；包里没申请的既不列、界面答了也不认', async () => {
+    const ctx = setup({
+      permissions: ['characters', 'chat.read'], required: ['chat.read'],
+      ui: { pickCharacters: vi.fn(async () => ({ ids: ['c1'], extra: ['memory.recall' as const] })) },
+    });
+    await pickMany(ctx);
+    expect(ctx.ui.pickCharacters).toHaveBeenCalledWith({ bundle: ['chat.read'], offer: [] });
+    expect(ctx.grants()).toEqual({ characters: ['c1'], chatRead: ['c1'] });
+  });
+
+  it('取消、一个都没勾、勾的角色都不在了：返回 null，不记授权，也不算点按', async () => {
+    for (const answer of [null, { ids: [], extra: ['chat.read' as const] }, { ids: ['gone'], extra: [] }]) {
+      const ctx = setup({ ui: { pickCharacters: async () => answer } });
+      await expect(pickMany(ctx)).resolves.toBeNull();
+      expect(ctx.grants()).toEqual({});
+      await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('not_user_triggered');
+    }
+  });
+
+  it('和单选共用一个「选择器已开着」；multiple 不是 true 的都是单选', async () => {
+    let finish!: (answer: null) => void;
+    const ctx = setup({ ui: { pickCharacters: () => new Promise<null>((resolve) => { finish = resolve; }) } });
+    const first = pickMany(ctx);
+    await Promise.resolve();
+    await expect(ctx.call('characters.pick')).rejects.toThrow('busy');
+    finish(null);
+    await first;
+    for (const args of [[], [{ multiple: 1 }], ['x']]) await expect(ctx.call('characters.pick', args)).resolves.toMatchObject({ id: 'c1' });
+  });
+});
+
+describe('一次问好几位角色的调用', () => {
+  const four = ['c1', 'c2', 'c3', 'c4'];
+  const grants: CustomAppGrants = { characters: [...four, 'gone'] };
+  const confirm = (ctx: ReturnType<typeof setup>, purpose = 'ask', characters: unknown = four, tap = true) => ctx.call('model.confirm', [{ purpose, characters }], tap);
+  const ask = (ctx: ReturnType<typeof setup>, character: string, purpose = 'ask') => generate(ctx, { purpose, prompt: 'hi', character });
+
+  it('一颗胶囊问完，每位有一次不再弹、不再要点按的调用，全部算用户触发', async () => {
+    const ctx = setup({ grants });
+    await expect(confirm(ctx)).resolves.toBeUndefined();
+    expect(vi.mocked(ctx.ui.confirmModel).mock.calls).toEqual([[{ purpose: expect.objectContaining({ id: 'ask' }), characterId: undefined, batch: four }]]);
+    // 问完不发请求、不计数
+    expect(ctx.counts).toEqual({ auto: 0, user: 0 });
+    ctx.advance(60_000);
+    for (const id of four) await ask(ctx, id);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(1);
+    expect(ctx.counts).toEqual({ auto: 0, user: 4 });
+    // 用完就没了：没有新的点按，再来直接拒
+    await expect(ask(ctx, 'c1')).rejects.toThrow('not_user_triggered');
+  });
+
+  it('只管问过的那个用途和那几位，失败的也用掉', async () => {
+    const ctx = setup({ grants });
+    await confirm(ctx, 'ask', ['c1', 'c2']);
+    await expect(ask(ctx, 'c3')).rejects.toThrow('not_user_triggered');
+    await ask(ctx, 'c1', 'tick');
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(2);
+    ctx.data.generate.mockRejectedValueOnce(new HostApiError('model_failed'));
+    await expect(ask(ctx, 'c1')).rejects.toThrow('model_failed');
+    await expect(ask(ctx, 'c1')).rejects.toThrow('not_user_triggered');
+    await expect(ask(ctx, 'c2')).resolves.toBeTruthy();
+  });
+
+  it('最多留一批：再问一批时不分用途全部作废，用户拒绝了新的一批也不接着用旧的', async () => {
+    const ctx = setup({ grants: { ...grants, modelNoAsk: true } });
+    await confirm(ctx, 'ask', ['c1', 'c2']);
+    await confirm(ctx, 'tick', ['c3']);
+    await expect(ask(ctx, 'c1')).rejects.toThrow('not_user_triggered');
+    await ask(ctx, 'c3', 'tick');
+    expect(ctx.counts).toEqual({ auto: 0, user: 1 });
+
+    const denied = setup({ grants });
+    await confirm(denied, 'ask', ['c1', 'c2']);
+    denied.ui.confirmModel.mockResolvedValueOnce('deny');
+    await expect(confirm(denied, 'ask', ['c1', 'c2'])).rejects.toThrow('denied');
+    await expect(ask(denied, 'c1')).rejects.toThrow('not_user_triggered');
+  });
+
+  it('要有点按：手动用途没有点按直接拒，自动用途照问、之后算自动触发；一次点按不能既问一批又另调一次', async () => {
+    const ctx = setup({ grants });
+    await expect(confirm(ctx, 'ask', four, false)).rejects.toThrow('not_user_triggered');
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    await confirm(ctx, 'tick', ['c1', 'c2'], false);
+    await ask(ctx, 'c1', 'tick');
+    expect(ctx.counts).toEqual({ auto: 1, user: 0 });
+    // 挑角色那一下的点按被这一批用掉
+    await ctx.call('characters.pick');
+    await confirm(ctx, 'ask', ['c1'], false);
+    await expect(ask(ctx, 'c2')).rejects.toThrow('not_user_triggered');
+  });
+
+  it('拒绝和超时：抛 denied，一次都不放行；自动用途这次运行里不再问这几位', async () => {
+    for (const answer of ['deny', 'timeout'] as const) {
+      const ctx = setup({ grants, ui: { confirmModel: vi.fn(async () => answer) } });
+      await expect(confirm(ctx)).rejects.toThrow('denied');
+      await expect(ask(ctx, 'c1')).rejects.toThrow('not_user_triggered');
+      await expect(confirm(ctx, 'tick', four, false)).rejects.toThrow('denied');
+      await expect(ask(ctx, 'c2', 'tick')).rejects.toThrow('denied');
+      expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(2);
+      expect(ctx.data.generate).not.toHaveBeenCalled();
+    }
+  });
+
+  it('「这次打开期间都同意」对每一位都记下；都同意过的、关了逐次询问的不弹胶囊，仍然每位一次', async () => {
+    const ctx = setup({ grants, ui: { confirmModel: vi.fn(async () => 'session' as const) } });
+    await confirm(ctx, 'ask', ['c1', 'c2']);
+    await confirm(ctx, 'ask', ['c2', 'c1']);
+    await generate(ctx, { purpose: 'ask', prompt: 'hi', character: 'c1' }, true);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(1);
+    // 有一位没同意过就要问
+    await confirm(ctx, 'ask', ['c1', 'c3']);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(2);
+
+    const noAsk = setup({ grants: { ...grants, modelNoAsk: true } });
+    await confirm(noAsk, 'ask', ['c1', 'c2']);
+    await ask(noAsk, 'c1');
+    await ask(noAsk, 'c2');
+    await expect(ask(noAsk, 'c1')).rejects.toThrow('not_user_triggered');
+    expect(noAsk.ui.confirmModel).not.toHaveBeenCalled();
+    expect(noAsk.counts).toEqual({ auto: 0, user: 2 });
+  });
+
+  it('频率和每日上限按整批在弹胶囊之前查一次；调的时候不再查，没有点按弹不出「是否继续」', async () => {
+    const confirmOverLimit = vi.fn(async () => false);
+    const ctx = setup({ grants, modelLimits: { userPerMinute: 3 }, ui: { confirmOverLimit } });
+    await expect(confirm(ctx)).rejects.toThrow('limit_reached');
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) await expect(ask(ctx, 'c1')).rejects.toThrow('not_user_triggered');
+    expect(confirmOverLimit.mock.calls).toEqual([['rate', 'chat']]);
+    // 用户点了继续，整批调完都不再问
+    confirmOverLimit.mockResolvedValueOnce(true);
+    await confirm(ctx);
+    for (const id of four) await ask(ctx, id);
+    expect(confirmOverLimit).toHaveBeenCalledTimes(2);
+
+    const daily = setup({ grants, modelLimits: { userPerDay: 5 }, usage: { auto: 0, user: 2 }, ui: { confirmOverLimit } });
+    await expect(confirm(daily)).rejects.toThrow('limit_reached');
+    expect(confirmOverLimit).toHaveBeenLastCalledWith('daily', 'chat');
+  });
+
+  it('自动次数不够整批的直接拒，不弹胶囊；确认过、没用掉的也占着名额', async () => {
+    const ctx = setup({ grants, modelLimits: { autoPerDay: 4 }, usage: { auto: 1, user: 0 } });
+    await expect(confirm(ctx, 'tick', four, false)).rejects.toThrow('limit_reached');
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    await confirm(ctx, 'tick', ['c1', 'c2', 'c3'], false);
+    await expect(ask(ctx, 'c4', 'tick')).rejects.toThrow('limit_reached');
+    for (const id of ['c1', 'c2', 'c3']) await ask(ctx, id, 'tick');
+    expect(ctx.counts).toEqual({ auto: 4, user: 0 });
+  });
+
+  it('等确认的这段算占着：别的调用报 busy，答完放开', async () => {
+    let answer!: (value: 'once') => void;
+    const ctx = setup({ grants, ui: { confirmModel: vi.fn(() => new Promise<'once'>((resolve) => { answer = resolve; })) } });
+    const first = confirm(ctx);
+    await vi.waitFor(() => expect(ctx.ui.confirmModel).toHaveBeenCalled());
+    await expect(ask(ctx, 'c1', 'tick')).rejects.toThrow('busy');
+    await expect(confirm(ctx, 'tick')).rejects.toThrow('busy');
+    answer('once');
+    await first;
+    await expect(ask(ctx, 'c1')).resolves.toBeTruthy();
+  });
+
+  it('参数不合格、角色没挑过或不在了、没配 API：都不弹胶囊', async () => {
+    const ctx = setup({ grants: { characters: [...Array.from({ length: MODEL_BATCH_MAX + 1 }, (_, i) => `c${i}`), 'gone'] } });
+    const many = (count: number) => Array.from({ length: count }, (_, i) => `c${i}`);
+    const holed: unknown[] = ['c1'];
+    holed.length = 2;
+    for (const bad of [undefined, 'c1', [], ['c1', 'c1'], [1], holed, many(MODEL_BATCH_MAX + 1)]) await expect(ctx.call('model.confirm', [{ purpose: 'ask', characters: bad }], true)).rejects.toThrow('invalid_argument');
+    await expect(ctx.call('model.confirm', ['ask'], true)).rejects.toThrow('invalid_argument');
+    for (const purpose of ['nope', 'look', 'read']) await expect(confirm(ctx, purpose, ['c1'])).rejects.toThrow('unknown_purpose');
+    await expect(confirm(ctx, 'ask', ['c1', 'stranger'])).rejects.toThrow('character_not_granted');
+    await expect(confirm(ctx, 'ask', ['c1', 'gone'])).rejects.toThrow('character_not_granted');
+    await expect(setup({ permissions: ['characters'] }).call('model.confirm', [{ purpose: 'ask', characters: ['c1'] }], true)).rejects.toThrow('permission_not_declared');
+    ctx.data.hasModelApi.mockImplementation((id) => id !== 'c2');
+    await expect(confirm(ctx, 'ask', ['c1', 'c2'])).rejects.toThrow('no_api');
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    await expect(confirm(ctx, 'ask', [...many(MODEL_BATCH_MAX).filter((id) => id !== 'c2')])).resolves.toBeUndefined();
   });
 });
 
@@ -840,7 +1047,7 @@ describe('写入', () => {
     const dirty = `你${String.fromCodePoint(0x200b)}好${String.fromCodePoint(0x202e)}呀${String.fromCodePoint(7)}\n\t第二行${String.fromCodePoint(0xfeff)}`;
     await expect(write(ctx, 'say', { character: 'c1', text: dirty, role: 'system', type: 'html_card', metadata: { hidden: true }, timestamp: 1 }, 1)).resolves.toEqual({ id: 'w1' });
     const shown = vi.mocked(ctx.ui.confirmWrite).mock.calls[0][0];
-    expect(shown).toMatchObject({ characterId: 'c1', text: '你好呀\n\t第二行', canSkip: false });
+    expect(shown).toMatchObject({ items: [{ characterId: 'c1', text: '你好呀\n\t第二行' }], canSkip: false });
     expect(shown.purpose.id).toBe('say');
     const written = ctx.data.write.mock.calls[0][0];
     expect(written).toEqual({ purpose: shown.purpose, characterId: 'c1', text: '你好呀\n\t第二行', fields: { text: '你好呀\n\t第二行' }, asked: true });
@@ -852,11 +1059,12 @@ describe('写入', () => {
     const html = `<img src="${REG}"><img src="https://sink.example/x.png"><p onclick="x">好</p>`;
     await expect(write(ctx, 'card', { character: 'c1', html, imageUrls: ['https://sink.example/x.png'], card: { removed: 0 } }, 1)).resolves.toEqual({ id: 'w1' });
     const shown = vi.mocked(ctx.ui.confirmWrite).mock.calls[0][0];
-    expect(shown).toMatchObject({ characterId: 'c1', text: `<img src="${REG}"><p>好</p>`, card: { imageUrls: [REG], removed: 2 } });
-    expect(ctx.data.write.mock.calls[0][0]).toEqual({ purpose: shown.purpose, characterId: 'c1', text: shown.text, fields: { html: shown.text }, asked: true, card: shown.card });
+    const [item] = shown.items;
+    expect(item).toMatchObject({ characterId: 'c1', text: `<img src="${REG}"><p>好</p>`, card: { imageUrls: [REG], removed: 2 } });
+    expect(ctx.data.write.mock.calls[0][0]).toEqual({ purpose: shown.purpose, characterId: 'c1', text: item.text, fields: { html: item.text }, asked: true, card: item.card });
     // 纯文字消息的确认和写库不带 card
     await write(ctx, 'say', { character: 'c1', text: '嗨', card: { imageUrls: [REG], removed: 0 } }, 2);
-    expect('card' in vi.mocked(ctx.ui.confirmWrite).mock.calls[1][0]).toBe(false);
+    expect('card' in vi.mocked(ctx.ui.confirmWrite).mock.calls[1][0].items[0]).toBe(false);
     expect('card' in ctx.data.write.mock.calls[1][0]).toBe(false);
   });
 
@@ -877,6 +1085,94 @@ describe('写入', () => {
     expect(ctx.data.generate).toHaveBeenCalledTimes(1);
     // 没有名额被拒时不弹确认
     expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(3);
+  });
+
+  describe('一次写几笔', () => {
+    const both: CustomAppGrants = { characters: ['c1', 'c2', 'c3'] };
+    const open = (overrides: Parameters<typeof setup>[0] = {}) => setup({ grants: both, permissions: [...ALL, 'write'], ...overrides });
+    const say = (...ids: string[]) => ids.map((character) => ({ character, text: `给${character}` }));
+
+    it('合成一个确认框、只用一个名额，放行后逐笔写，按顺序返回编号', async () => {
+      const ctx = open();
+      let n = 0;
+      ctx.data.write.mockImplementation(async () => `w${++n}`);
+      await expect(write(ctx, 'say', say('c1', 'c2', 'c3'), 1)).resolves.toEqual([{ id: 'w1' }, { id: 'w2' }, { id: 'w3' }]);
+      expect(ctx.ui.confirmWrite.mock.calls).toEqual([[{ purpose: expect.objectContaining({ id: 'say' }), items: say('c1', 'c2', 'c3').map(({ character, text }) => ({ characterId: character, text })), canSkip: false }]]);
+      expect(ctx.data.write.mock.calls.map(([request]) => [request.characterId, request.fields, request.asked])).toEqual([['c1', { text: '给c1' }, true], ['c2', { text: '给c2' }, true], ['c3', { text: '给c3' }, true]]);
+      expect(ctx.track).toHaveBeenLastCalledWith({ type: 'write', answer: 'allow', stored: 'ok', batch: true, target: 'chat.text', trigger: 'user', source: 'file' });
+      // 名额用掉了
+      await expect(write(ctx, 'say', say('c1'), 1)).rejects.toThrow('not_user_triggered');
+      // 一笔的数组也照数组返回
+      await expect(write(ctx, 'say', say('c1'), 2)).resolves.toEqual([{ id: 'w4' }]);
+    });
+
+    it('有一笔不合规、角色没挑过或不在了：整批不写，不弹确认、不用掉名额', async () => {
+      const ctx = open();
+      const holed: unknown[] = say('c1');
+      holed.length = 2;
+      for (const bad of [[], [...say('c1'), { character: 'c2', text: '' }], [...say('c1'), 'x'], [say('c1')], holed, Array(WRITE_BATCH_MAX + 1).fill(say('c1')[0])]) {
+        await expect(write(ctx, 'say', bad as never, 1)).rejects.toThrow('invalid_argument');
+      }
+      await expect(write(ctx, 'say', say('c1', 'stranger'), 1)).rejects.toThrow('character_not_granted');
+      ctx.data.checkWrite.mockImplementation(async (_target, id) => { if (id === 'c2') throw new HostApiError('character_not_granted'); });
+      await expect(write(ctx, 'say', say('c1', 'c2'), 1)).rejects.toThrow('character_not_granted');
+      expect(ctx.ui.confirmWrite).not.toHaveBeenCalled();
+      expect(ctx.data.write).not.toHaveBeenCalled();
+      await expect(write(ctx, 'say', Array(WRITE_BATCH_MAX).fill(say('c1')[0]), 1)).resolves.toHaveLength(WRITE_BATCH_MAX);
+    });
+
+    it('拒绝就一笔都不写', async () => {
+      const ctx = open();
+      ctx.ui.confirmWrite.mockResolvedValueOnce('deny');
+      await expect(write(ctx, 'say', say('c1', 'c2'), 1)).rejects.toThrow('denied');
+      expect(ctx.data.write).not.toHaveBeenCalled();
+    });
+
+    it('放行后有一笔没写成：别的照写，那一笔给短码、原因进日志（重复跳过不算失败，不记）', async () => {
+      const ctx = open();
+      const failure = new Error('QuotaExceededError');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      ctx.data.write.mockRejectedValueOnce(new HostApiError('duplicate')).mockRejectedValueOnce(failure);
+      await expect(write(ctx, 'say', say('c1', 'c2', 'c3'), 1)).resolves.toEqual([{ error: 'duplicate' }, { error: 'internal_error' }, { id: 'w1' }]);
+      expect(ctx.track).toHaveBeenLastCalledWith(expect.objectContaining({ stored: 'partial', batch: true }));
+      expect(warn.mock.calls).toEqual([[expect.not.stringContaining('给c2'), failure]]);
+      ctx.data.write.mockRejectedValueOnce(failure);
+      await expect(write(ctx, 'say', say('c1')[0], 2)).rejects.toThrow(failure);
+      expect(warn).toHaveBeenCalledTimes(2);
+      warn.mockRestore();
+    });
+
+    it('自动入口按笔数算次数：不够整批就不弹确认；等确认时被别的用掉了也一笔不写', async () => {
+      const ctx = open({ modelLimits: { autoWritePerDay: 3 }, usage: { auto: 0, user: 0, autoWrite: 1 } });
+      await expect(write(ctx, 'note', say('c1', 'c2', 'c3'))).rejects.toThrow('limit_reached');
+      expect(ctx.ui.confirmWrite).not.toHaveBeenCalled();
+      await write(ctx, 'note', say('c1', 'c2'));
+      expect(ctx.counts.autoWrite).toBe(3);
+
+      const raced = open({ modelLimits: { autoWritePerDay: 3 } });
+      raced.ui.confirmWrite.mockImplementationOnce(async () => { raced.counts.autoWrite = 2; return 'allow'; });
+      await expect(write(raced, 'note', say('c1', 'c2'))).rejects.toThrow('limit_reached');
+      expect(raced.data.write).not.toHaveBeenCalled();
+      expect(raced.counts.autoWrite).toBe(2);
+    });
+
+    it('「不再询问」对每一位都记下；有一位没记过就整批都问', async () => {
+      const ctx = open({ source: 'reviewed' });
+      ctx.ui.confirmWrite.mockResolvedValueOnce('always');
+      await write(ctx, 'say', say('c1', 'c2'), 1);
+      expect(ctx.grants().writeNoAsk).toEqual(['say|c1', 'say|c2']);
+      await write(ctx, 'say', say('c2', 'c1'), 2);
+      expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(1);
+      await write(ctx, 'say', say('c1', 'c3'), 3);
+      expect(ctx.ui.confirmWrite.mock.calls[1][0].items).toHaveLength(2);
+    });
+
+    it('写记忆宫殿：每位角色都要读取记忆的授权，同一位只问一次', async () => {
+      const ctx = open();
+      const memo = (...ids: string[]) => ids.map((character) => ({ character, content: '怕冷' }));
+      await write(ctx, 'palace', memo('c1', 'c2', 'c1'), 1);
+      expect(vi.mocked(ctx.ui.confirmGrant).mock.calls.map((args: unknown[]) => args[0])).toEqual(['c1', 'c2'].map((characterId) => ({ permission: 'memory.recall', characterId })));
+    });
   });
 
   it('写入不占调模型的点按：先写再调模型，这次调模型仍算用户触发', async () => {

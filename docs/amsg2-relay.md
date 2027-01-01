@@ -7,6 +7,8 @@
 - **主动消息 2.0**：浏览器发给用户自己 Worker 的请求。「主动消息 2.0 → 后台管理 → 后台连接」的 Worker 地址下面、首次部署向导第一步（网络环境问题选「是」后出现）、重新部署向导第一步和「曾使用过或正在使用」的连接码、Token、手动部署三个子页里也有这个开关，和设置里的是同一个。
 - **其他联网功能**：发给官方主代理的小请求，见「其他联网功能」一节。
 
+这台服务器另外接两类请求，和上面的开关无关：自定义 App 的[应用内送审](#应用内送审)，和使用帮助里的[应用内问题反馈](#应用内问题反馈)。
+
 ## 为什么需要它
 
 大陆网络对 `*.workers.dev` 有两层封锁：域名解析被污染（解析出来的不是 Cloudflare 的 IP），换成正确 IP 后 TLS 握手也会因为 SNI 里的域名被重置。给 Worker 绑自己的域名能绕开前者，但部分网络下连 Cloudflare 本身也不稳定，所以绑了自定义域名的用户同样可以走中转。
@@ -73,7 +75,7 @@
 
 - 在 SullyOS 的 Discord 群里点 #中转令牌 频道那条面板消息上的「领取 / 重置令牌」按钮（或者发 `/中转令牌`），有「已验证」或另外放行的身份组才能领（服务器上 `DISCORD_VERIFIED_ROLE_ID` 用逗号写多个 ID，有任意一个就行，每天复查时也按同一份名单）。机器人回一条只有本人看得到的消息，令牌只显示这一次；再领一次就是重置，旧的立即作废。
 - 面板消息由管理员在频道里发 `/中转面板` 生成，发一次就一直在。按钮比命令好用：点按钮不需要频道开「使用应用命令」权限，用户也不用记命令名。按钮和命令走同一段处理逻辑，按钮的 `custom_id` 带 `amsg_relay:` 前缀；中转服务只回 `amsg_relay:` 和自定义 App 审核的 `app_review:` 两种前缀的按钮，同一机器人的其他进程也要只回自己的按钮，否则两边会抢着回同一次点击。
-- 领中转令牌不在应用里用 Discord 登录：大陆打不开 discord.com，用户在群里领最稳。自定义 App 的应用内送审另有一个 Discord 登录，换到的是只能送审的凭证，不能当中转令牌用，见「应用内送审」。
+- 领中转令牌不在应用里用 Discord 登录：大陆打不开 discord.com，用户在群里领最稳。应用内送审和问题反馈另有一个 Discord 登录，换到的凭证只能用在这两处，不能当中转令牌用，连续 30 天没用才过期，见「应用内送审」。
 - 连续 30 天没用自动失效。
 - 退群或者没了「已验证」：令牌被使用时，如果当天还没核对过，就顺手查一次这个人还在不在群里、身份组还在不在，不在就作废。用的是「查单个成员」接口，不需要 Server Members 权限，也不监听退群事件；每人每天核对成功一次后不再查。查询失败不动令牌，下一次请求再查。
 - 管理命令：`/中转吊销`（可选「禁止重新领取」）、`/中转解封`、`/中转面板`、`/中转统计`，只认「中转管理」身份组，服务器管理员权限不算。维护者不是服务器管理员，所以这几条命令对所有人可见（不按 Discord 权限隐藏），没有这个身份组的人点了只会收到「仅管理员可使用此命令」。
@@ -142,7 +144,7 @@
 
 ### 应用内送审
 
-应用经 `/t/<凭证>/_apps/<接口>` 送审和管理自己的 App。凭证是中转令牌，或者 Discord 登录换到的送审凭证（`aps_` 开头；中转拿它向审核 Worker 的 `/admin/session` 查是谁的）。用中转令牌时不要求开着「大陆连接优化」。为什么这样分工、登录和上传的细节见 [自定义 App](./custom-apps.md#在应用里送审) 的「在应用里送审」。
+应用经 `/t/<凭证>/_apps/<接口>` 送审和管理自己的 App。凭证是中转令牌，或者 Discord 登录换到的登录凭证（`aps_` 开头；中转拿它向审核 Worker 的 `/admin/session` 查是谁的，每查一次顺延到 30 天后）。问题反馈用的是同一枚。用中转令牌时不要求开着「大陆连接优化」。为什么这样分工、登录和上传的细节见 [自定义 App](./custom-apps.md#在应用里送审) 的「在应用里送审」。
 
 | 接口 | 做什么 |
 |---|---|
@@ -154,14 +156,14 @@
 | `POST consent`、`auto-publish` | 开关应用内展示、过审后自动发布 |
 | `POST publish` | 发布到论坛，回帖子地址、登记上没有（`recorded`）和附注；已经发过的回原帖地址，上次没登记上的只补登记 |
 | `POST delete` | 删除 App |
-| `POST logout` | 退出登录，作废送审凭证 |
+| `POST logout` | 退出登录，作废登录凭证。问题反馈的退出登录也调它 |
 
 - **认人**：每次操作都由机器人向 Discord 核对此人仍在社区里、没有被禁言，通过的结果在内存里记 10 分钟。被 `/中转吊销` 禁止重新领取令牌的人，换成 Discord 登录也不能在应用里送审。之后和 Discord 里的命令走同一段逻辑，每日次数、同一个人同时只能处理一个、新的顶掉没审完的旧的都共用。
 - **文件**：包和截图由应用直接传给审核 Worker，不经过中转。合计不超过 4 MB 的，机器人从审核 Worker 取来当附件传到审核频道；超过的，消息上放只有审核频道看得到的下载地址，截图用嵌入图片显示，由 Discord 自己去取。所以送审包不受机器人上传大小的限制。
 - **额度和限流**：请求体上限 64 KB，身份、频率、社区成员都核对过才读，读到上限就断开。来源头可以伪造，先读后验的话，没有凭证的人也能把内容堆进中转机的内存。没读完请求体就拒绝的，回完就关掉这条连接（所有接口都一样）：aiohttp 会让它停在暂停接收的状态，Caddy 再复用时，后面的请求会卡住。字节不计入主动消息和其他联网功能的额度，限流用单独的一个令牌桶，送审再频繁也不影响收发消息。提交送审、换图、改简介另外合计限频：连着 12 次之后每 5 分钟 1 次，防止拿脚本反复验包或往审核频道连发。
 - **来源**：只认官方网址和官方安卓包，不认 iOS 包（没有送审入口）。
 - **报错**：响应体是 `{ "error": "<代号>", "message": "<可直接显示的文字>" }`，应用按代号判断。同一张凭单只会产生一条送审、一条审核消息，请求超时后用原来的凭单编号重试是安全的，还在处理时回 `busy`。交没交过由审核 Worker 的送审记录认，做法见 [自定义 App](./custom-apps.md#在应用里送审)。
-- **数据**：送审记录、上传的文件、凭证都在审核 Worker，中转不存审核数据。不记访问日志，出错时只记接口名、状态码和错误类型。
+- **数据**：送审记录、上传的文件、凭证都在审核 Worker，中转不存审核数据。不记访问日志，出错时只记接口名、状态码、错误类型和出错的代码位置。
 
 ### 环境变量
 
@@ -304,6 +306,20 @@
 
 审核 Worker 的 `DEV_ORIGINS`（额外放行的前端来源）和 `DISCORD_URL`（假的 Discord 地址）只在本机联调时配，线上不配。
 
+## 应用内问题反馈
+
+应用经 `/t/<凭证>/_community/<接口>` 看和发官方社区反馈论坛的帖子。业务都在 [`infra/amsg-relay/community.py`](../infra/amsg-relay/community.py)，`relay.py` 只管来源、认人、限流和报错格式。接口、缓存、限额、去重和部署顺序见 [应用内问题反馈](./community-feedback.md)。
+
+和应用内送审共用的：凭证（中转令牌或登录凭证）、来源名单、社区成员的核对和 10 分钟缓存、停用名单。分开的：读取和写入各一个令牌桶；图片和日志每人每天 100 MB、合计每天 1 GB，记在内存里，不进流量表。
+
+| 变量 | 是什么 |
+|---|---|
+| `COMMUNITY_FORUM_ID` | 反馈论坛的频道 ID |
+| `COMMUNITY_WEBHOOK_URL` | 这个论坛的 webhook 地址，按密码保管 |
+| `COMMUNITY_TAG_ID` | 新帖固定带的标签 ID |
+
+三项都配好才开放，缺任何一项，接口回 `not_open`，其他功能照常。要单独停用就清空这三项再重启。
+
 ## 楼主删除消息
 
 自治论坛的楼主可以删除别人发在自己帖子里的消息：长按消息（电脑上右键）→「应用」→「删除此消息」，结果只有本人看得到。Discord 的「管理消息」权限只能按频道给，给了就能删整个论坛所有帖子里的消息，所以由机器人核对后代删。它也是 Sully Connect 的全局命令，由中转服务接。
@@ -332,7 +348,7 @@ Discord 里的权限：
 二改版本里可能带着改过的主动消息逻辑，发出的流量没经过认证，在中转看来和滥用分不清。所以官方中转只给官方渠道用，判定复用首页二改提醒那套（`utils/deploymentSource.ts`：三个官方网址，加签名校验过的官方 APK 和按团队编号识别的官方 iOS 包）。
 
 - **客户端**：不是官方渠道时，「大陆连接优化」开关不能点，下面写明原因；`resolveWorkerFetchBase` 也一律直连。本地开发（localhost）判不出来源，同样不能用。
-- **中转服务**：按请求头 `Origin` 放行，名单是官方网址加 `https://localhost`（官方 APK 由 Capacitor 以这个来源加载；本地开发服务器带端口，进不来）和 `capacitor://localhost`（iOS 安装包）。浏览器发出的 `Origin` 页面脚本改不了，二改版本只删客户端那道闸也过不来，会收到 403 `unofficial_client`。两边名单由 `utils/amsgRelay.test.ts` 对照。`_apps` 的名单少 iOS 安装包那一条。
+- **中转服务**：按请求头 `Origin` 放行，名单是官方网址加 `https://localhost`（官方 APK 由 Capacitor 以这个来源加载；本地开发服务器带端口，进不来）和 `capacitor://localhost`（iOS 安装包）。浏览器发出的 `Origin` 页面脚本改不了，二改版本只删客户端那道闸也过不来，会收到 403 `unofficial_client`。两边名单由 `utils/amsgRelay.test.ts` 对照。`_apps` 和 `_community` 的名单少 iOS 安装包那一条。
 - 自己重签的 APK 也是 `https://localhost`、重签的 iOS 包也是 `capacitor://localhost`，服务端分不出来，靠客户端的签名校验和团队编号挡；非浏览器的脚本能伪造 `Origin`，这类归到「恶意滥用」，靠令牌追到账号再吊销。
 
 ## 转发的边界
@@ -342,11 +358,13 @@ Discord 里的权限：
 1. **用户 Worker 只连得到 Cloudflare**：通用 `/t/<令牌>/<worker 域名>/...` 路径不按域名查 IP，固定连几个 Cloudflare 的公共 IP，握手时报目标域名。CF 托管的域名都能转；不在 CF 上的站点在握手阶段就失败。只认 `workers.dev` 挡不住什么：谁都能免费开一个。
 2. **路径白名单与固定部署入口**：通用转发只放行 2.0 的接口（`relay.py` 里的 `PATH_ALLOWLIST`）。一键部署专用的 `/t/<令牌>/_cf-api` 与 `/t/<令牌>/_deploy/<文件名>` 在服务端写死目标地址（`api.cloudflare.com/client/v4` 下的 `/accounts`、`/memberships`、`/user/tokens/verify` 三个前缀，与官方部署仓库的 `worker.bundle.js` / `wrangler.toml`），调用方不能传入任意域名；这两条专用入口走正常 DNS 连接池（GitHub Raw 托管在 Fastly，不在 Cloudflare IP 上），其中部署代码包在内存缓存 2 分钟，避免重复拉取。
    其他联网功能的 `/t/<令牌>/_proxy/<路径>` 同样把目标写死成 `proxy.friedsully.com`，路径按 `PROXY_PATH_ALLOWLIST` 放行，方法只有 GET / POST，请求体上限 1 MB。
-   应用内送审的 `/t/<凭证>/_apps/<接口>` 不转发：路径里的接口名是固定的几个，由中转自己处理后调用审核 Worker 和 Discord，请求体上限 64 KB。送审凭证只在这里有效，用在别的路径上按无效令牌处理。
+   应用内送审的 `/t/<凭证>/_apps/<接口>` 不转发：路径里的接口名是固定的几个，由中转自己处理后调用审核 Worker 和 Discord，请求体上限 64 KB。
+   应用内问题反馈的 `/t/<凭证>/_community/<接口>` 同样不转发，只读写配置里那一个论坛；图片只按编号取本论坛里的附件，不收网址。带图和日志的提交最大约 21 MB，边收边量，身份、频率、权限都核对过才读。
+   登录凭证只在 `_apps` 和 `_community` 有效，用在别的路径上按无效令牌处理。
 3. 带 `Upgrade` 头的请求一律拒绝（翻墙 Worker 最常见的走法），方法只放行 GET / POST / PUT / DELETE / OPTIONS。
-4. **按账号限流**：每个账号一个令牌桶（容量 120 次，每秒回填 2 次），每天上下行合计 1 GB。数值是先放宽的初值，有了真实用量再收紧。其他联网功能另有一份令牌桶和额度，见「其他联网功能」；应用内送审另有一个令牌桶，不计流量额度，送审次数由审核 Worker 按人按天算。
+4. **按账号限流**：每个账号一个令牌桶（容量 120 次，每秒回填 2 次），每天上下行合计 1 GB。数值是先放宽的初值，有了真实用量再收紧。其他联网功能另有一份令牌桶和额度，见「其他联网功能」；应用内送审另有一个令牌桶，不计流量额度，送审次数由审核 Worker 按人按天算；应用内问题反馈的限额见「应用内问题反馈」。
 
-请求体上限 10MB（最大的 client-state 同步实测约 800KB）。中转自己的报错带 `X-Amsg-Relay-Error` 头（`unofficial_client` / `invalid_token` / `not_relayable` / `rate_limited` / `quota_exceeded` / `upstream_unreachable`，`_proxy` 另有 `body_too_large` / `upstream_interrupted`；`_apps` 另有自己的一批代号，见「应用内送审」）。在 `_proxy` 里，只有 `upstream_interrupted` 表示请求可能已经送达，客户端靠它决定能不能重发，改报错码时要保持这个含义。通用转发和 `_cf-api` 不作区分，连上之后断开或超时也回 `upstream_unreachable`。
+Caddy 的请求体上限是 25 MB，留给带图的问题反馈；中转服务给转发的请求另设 10 MB（最大的 client-state 同步实测约 800KB），`_proxy`、`_apps` 的上限更小，见上面第 2 条。中转自己的报错带 `X-Amsg-Relay-Error` 头（`unofficial_client` / `invalid_token` / `not_relayable` / `rate_limited` / `quota_exceeded` / `upstream_unreachable`，`_proxy` 另有 `body_too_large` / `upstream_interrupted`；`_apps` 另有自己的一批代号，见「应用内送审」）。在 `_proxy` 里，只有 `upstream_interrupted` 表示请求可能已经送达，客户端靠它决定能不能重发，改报错码时要保持这个含义。通用转发和 `_cf-api` 不作区分，连上之后断开或超时也回 `upstream_unreachable`。`_community` 有自己的一组代号，其中只有 `unconfirmed` 表示可能已经发布。
 
 **新增 Worker 接口时要同步改白名单。** [`utils/amsgRelay.test.ts`](../utils/amsgRelay.test.ts) 会从客户端 SDK、`activeMsgClient.ts`、`worker/amsg/src/index.ts` 和 `amsg-server` 里把实际用到的路径提取出来，逐个对照 `PATH_ALLOWLIST`；漏了哪一个，它就会报哪一个。改完还要部署到线上（见「运维」）。
 
@@ -361,19 +379,20 @@ Discord 里的权限：
 
 - 中转要在中间解开 TLS 才能转发，而 2.0 的加密密钥本身也是经这条连接从 `/get-user-key` 下发的，所以中转技术上能看到经过的全部内容：消息、提示词、API Key、用户 ID 和共享密钥。其他联网功能经过时，看得到点单 token 和订单、小红书和网易云的登录 Cookie（验证码登录网易云时还有手机号和验证码）、搜索词、链接、Notion 和飞书的密钥与内容。中转服务不保存这些内容。
 - 有了令牌，中转知道某个请求属于哪个 Discord 账号。落盘的有上面的流量表、令牌表（Discord 账号 ID、令牌哈希、领取日、最后使用日、最后核对日，都只到日期）和禁止领取名单（`/中转吊销` 选了「禁止重新领取」的 Discord 账号 ID，保留到 `/中转解封`），另记一个与用户无关的接口版本号。自定义 App 审核的数据都在审核 Worker，中转不存；应用内送审时，中转看得到凭证、App 标识、更新内容和新简介，社区成员身份的核对结果只在内存里留 10 分钟。
+- 应用内问题反馈经过时，中转看得到用户打开和搜索了什么、发布的标题、正文、图片和日志，以及论坛里帖子的内容。帖子内容只在内存里短暂缓存（多数 10 秒到 1 分钟，标题列表一直留到重启），图片边收边转，都不落盘；提交的结果在内存里留 15 分钟，用来认出重复提交。
 - 开关在界面上叫「大陆连接优化」，旁边只留一句用途。第一次打开任意一项会先弹确认窗（正文比共用弹窗默认的字大一档、颜色深一档，重点加粗），讲清以上几点、需要在群里领令牌、中转是维护者自费搭的（不保证一直能用、会尽力维护），确认按钮倒数 5 秒后才能点，确认后才存盘。关掉不弹窗，直接恢复直连。这个顺序由 `utils/activeMsgSettingsModal.test.ts` 和 `utils/relaySettings.test.ts` 里的用例守着。
 - 用户 IP 在 Caddy 转给中转服务那一跳就去掉了，中转服务和 Worker 都拿不到。
-- Caddy 的中转站点不写日志指令（Caddy 默认不记访问日志，运行时日志由全局块统一丢弃），中转服务关掉了访问日志，服务日志只有启动、gateway 状态和不带用户信息的错误类型。
+- Caddy 的中转站点不写日志指令（Caddy 默认不记访问日志，运行时日志由全局块统一丢弃），中转服务关掉了访问日志，服务日志只有启动、gateway 状态和不带用户信息的错误类型、错误码和出错的代码位置。
 
 ## 运维
 
 - `amsg-relay.friedsully.com` 在 Cloudflare 上必须是灰云（DNS only）。走橙云的话流量又绕回 Cloudflare，中转就白做了。
 - 中转机：Ubuntu 24.04，SSH 只认密钥，自动安全更新开着。商家装机时屏蔽了系统更新的定时器和服务、允许 root 用密码登录，装机后已改回。商家的 SSH 配置在 `/etc/ssh/ppflight-login.conf`，主配置第一行就引入它，比 `sshd_config.d/` 先读，要改 SSH 设置就改这份。Caddy 从官方 apt 源装（发行版自带的版本太旧）。
-- 中转服务：`/opt/amsg-relay/relay.py`，systemd 单元 `amsg-relay`（副本 [`infra/amsg-relay/amsg-relay.service`](../infra/amsg-relay/amsg-relay.service)），只听 `127.0.0.1:8787`。依赖用发行版的 `python3-aiohttp`。机器人令牌、群 ID、能领令牌的身份组 ID（逗号分隔）和「中转管理」身份组的 ID，以及自定义 App 审核用的几项（见「自定义 App 审核」），在 `/etc/amsg-relay/env`（root 600，不进仓库），数据库在 `/var/lib/amsg-relay/relay.db`。内存约 40 MB，上限 150 MB。
-- 改了 `relay.py`：先跑 `python3 -m unittest test_relay.py`（推送和 PR 时 `test-amsg-relay.yml` 会自动跑；本机没装 aiohttp 可以用 `uv run --no-project --python 3.12 --with aiohttp==3.9.1 python -m unittest test_relay.py`，版本和中转机一致），再 `scp` 到中转机的 `/opt/amsg-relay/`，`systemctl restart amsg-relay`。重启时命令会重新 upsert 一遍。
+- 中转服务：`/opt/amsg-relay/` 下的 `relay.py` 和 `community.py`，systemd 单元 `amsg-relay`（副本 [`infra/amsg-relay/amsg-relay.service`](../infra/amsg-relay/amsg-relay.service)），只听 `127.0.0.1:8787`。依赖用发行版的 `python3-aiohttp`。机器人令牌、群 ID、能领令牌的身份组 ID（逗号分隔）和「中转管理」身份组的 ID，自定义 App 审核用的几项（见「自定义 App 审核」），以及应用内问题反馈的三项（见「应用内问题反馈」），在 `/etc/amsg-relay/env`（root 600，不进仓库），数据库在 `/var/lib/amsg-relay/relay.db`。内存约 40 MB，上限 150 MB。
+- 改了 `relay.py` 或 `community.py`：先在 `infra/amsg-relay/` 下跑 `python3 -m unittest discover -p 'test_*.py'`（推送和 PR 时 `test-amsg-relay.yml` 会自动跑；本机没装 aiohttp 可以用 `uv run --no-project --python 3.12 --with aiohttp==3.9.1 python -m unittest discover -p 'test_*.py'`，版本和中转机一致），再把两个文件一起 `scp` 到中转机的 `/opt/amsg-relay/`，`systemctl restart amsg-relay`。`relay.py` 引用 `community.py`，只传一个可能启动不了。重启时命令会重新 upsert 一遍。
 - 两台机器的 Caddy 都开着 `admin off`，`systemctl reload caddy` 会失败（旧配置照常运行），改完 Caddyfile 要 `caddy validate` 后 `systemctl restart caddy`，所有站点会断一两秒。
-- 统计服务器的 `/etc/caddy/Caddyfile` 与仓库 `infra/Caddyfile` 每天由隐私审计 CI 比对指纹，改了一边要在同一天同步另一边并合进 master，否则 CI 会红。中转机的 Caddyfile、`relay.py` 都不在指纹清单里，审计 CI 也不连中转机，改了要手动同步仓库副本。
-- 统计服务器的 Caddyfile 里还留着一段中转站点，把 DNS 缓存还没过期、仍连到那边的客户端原样转给中转机。等没人再连那边就整段删掉，删的时候同样要当天同步 `infra/Caddyfile` 并合进 master。这段里不要写日志指令，也别在注释里写出那个字面量：`assert-privacy.sh` 靠数这一行的出现次数来判断日志有没有被打开，多一处就会误判。
+- 统计服务器的 `/etc/caddy/Caddyfile` 与仓库 `infra/Caddyfile` 每天由隐私审计 CI 比对指纹，改了一边要在同一天同步另一边并合进 master，否则 CI 会红。中转机的 Caddyfile、`relay.py`、`community.py` 都不在指纹清单里，审计 CI 也不连中转机，改了要手动同步仓库副本。
+- 统计服务器的 Caddyfile 里还留着一段中转站点，把 DNS 缓存还没过期、仍连到那边的客户端原样转给中转机。这段的请求体上限仍是 10 MB，从那边绕过来的客户端发不了更大的带图反馈。等没人再连那边就整段删掉，删的时候同样要当天同步 `infra/Caddyfile` 并合进 master。这段里不要写日志指令，也别在注释里写出那个字面量：`assert-privacy.sh` 靠数这一行的出现次数来判断日志有没有被打开，多一处就会误判。
 - 固定连的 Cloudflare IP 列在 `relay.py` 的 `CF_IPS`。不是所有 CF 的 IP 都通用（比如 `104.16.132.229` 对所有域名都回 403），换之前在中转机上用 `curl --resolve <worker 域名>:443:<IP>` 实测一遍。
 - 机器人对 Discord 的 DNS 缓存 6 小时（`DISCORD_DNS_TTL`）：回复 interaction 只有 3 秒，机器网络抖一下、现查 DNS 就会超时。中转偶发 502、机器人偶发「应用程序没有响应」时，先在中转机上 `ping -c 40 -i 0.25 1.1.1.1` 看是不是线路。
 - 数据库只在中转机本地，商家不做备份。机器没了的后果是所有人重新领令牌，流量记录和禁止领取名单清空，被禁止的人要重新吊销一次。

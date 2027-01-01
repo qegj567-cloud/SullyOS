@@ -10,11 +10,13 @@ import CustomAppIcon from '../customApps/CustomAppIcon';
 interface AppShortcutCardProps {
     /** 消息上的 metadata.appShortcut，按不可信的形状读。 */
     data: unknown;
-    /** 这条消息的编号，只用来让使用统计不重复数同一张卡片。 */
+    /** 这条消息的编号：让使用统计不重复数同一张卡片，也给没记下编号的旧卡片当编号。 */
     messageId: number;
     scene: CustomAppChat['scene'];
     /** 发言者的标识。没挑给这个 App 的角色和群友不会传给 App，由 customAppShortcutLaunch 判断。 */
     initiatorId: string | null;
+    /** 发言者显示在聊天里的名字，群友按它交给 App。 */
+    initiatorName: string;
     selectionMode?: boolean;
 }
 
@@ -33,7 +35,7 @@ const ArgValue: React.FC<{ value: string; disabled: boolean }> = ({ value, disab
     );
 };
 
-const AppShortcutCard: React.FC<AppShortcutCardProps> = ({ data, messageId, scene, initiatorId, selectionMode = false }) => {
+const AppShortcutCard: React.FC<AppShortcutCardProps> = ({ data, messageId, scene, initiatorId, initiatorName, selectionMode = false }) => {
     // 装扮预览在没有 OSContext 的静态渲染里画卡片
     const os = useOptionalOS();
     const { apps, loaded } = useInstalledCustomApps();
@@ -72,7 +74,9 @@ const AppShortcutCard: React.FC<AppShortcutCardProps> = ({ data, messageId, scen
                     className={`mt-3 block w-full truncate rounded-xl px-3 py-2 text-[12px] font-semibold ring-1 ring-current ${unavailable ? 'opacity-50 bg-slate-100 text-slate-500' : 'bg-primary-fill text-on-primary active:bg-primary-fill-focus'} sully-chat-card-action`}
                     onClick={(event) => {
                         event.stopPropagation();
-                        const launch = customAppShortcutLaunch(data, apps, scene, initiatorId);
+                        // 角色给本名：群聊里显示的可能是用户写的备注，那是给自己看的，不能交给 App
+                        const name = os?.characters.find((character) => character.id === initiatorId)?.name ?? initiatorName;
+                        const launch = customAppShortcutLaunch(data, apps, scene, { id: initiatorId, name }, messageId);
                         if (!launch) return;
                         os?.openCustomApp(view.appId, launch);
                         trackCustomAppShortcutOpened(messageId, scene, view.unreviewed ? 'file' : 'reviewed');

@@ -58,7 +58,7 @@ const VRRecentWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
                             <span className="sully-widget-label shrink-0 text-[12px] font-bold" style={{ color: accent }}>{card.room}</span>
                             <span className="sully-widget-time flex-1 min-w-0 truncate text-[10px] opacity-60 tabular-nums">{formatWidgetMessageTime(card.at)}</span>
                         </span>
-                        <span className={`sully-widget-text block text-[12px] leading-relaxed break-words ${wide ? 'line-clamp-2' : 'line-clamp-3'}`}>{card.activity}</span>
+                        <span className={`sully-widget-text text-[12px] leading-snug break-words ${wide ? 'line-clamp-2' : 'line-clamp-3'}`}>{card.activity}</span>
                     </>
                 ) : card === null && !running ? <WidgetPlaceholder className="!text-[12px]">尚未去过彼方</WidgetPlaceholder> : null}
             </>

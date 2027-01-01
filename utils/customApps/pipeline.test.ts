@@ -378,6 +378,39 @@ describe('表单控件在两边保持一致', () => {
     expect(byId(app, 'd').innerHTML).toBe('<p>x</p><p>y</p>');
   });
 
+  it('innerHTML 里不成标签的尖括号按文字保留：样式的子选择器、输入框的初始内容、正文里的箭头和比较', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<style media="all">.tag > :not(.piece) { color: red } @media (400px <= width) { .a>.b { content: "<b>" } }</style>'
+        + '<p id="p" title="a > b">1 < 2, A -> B &gt; C</p><textarea id="t">x <b>y</b></textarea>'
+        + '<!-- 换行的注释\\n<i>不显示</i> > --><div id="d"><span>in</span\\n>out</div>';
+      console.log(document.querySelector('style').textContent);
+      document.body.innerHTML += '<p id="more">z</p>';
+    `);
+    await app.settle();
+    const css = '.tag > :not(.piece) { color: red } @media (400px <= width) { .a>.b { content: "<b>" } }';
+    expect(lastLog(app)).toBe(css);
+    // 读出来再写回去（+=）也不变
+    expect(app.root.querySelector('style')!.textContent).toBe(css);
+    expect(byId(app, 'p').textContent).toBe('1 < 2, A -> B > C');
+    expect(byId(app, 'p').title).toBe('a > b');
+    expect((byId(app, 't') as HTMLTextAreaElement).value).toBe('x <b>y</b>');
+    expect(byId(app, 'd').innerHTML).toBe('<span>in</span>out');
+    expect(app.root.querySelector('i')).toBeNull();
+    expect(app.root.textContent).not.toContain('注释');
+    expect(byId(app, 'more').textContent).toBe('z');
+  });
+
+  it('属性写得不规整的标签照样是标签，不会把源码露在界面上；空注释不抛错', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<div class="a"id="p1">一</div><div id="p2" title="He said "hi" there">二</div>'
+        + '<div id="p3" style="color:red"">三</div><div id="p4" data-o="{"a":1}">四</div><!----><div id="p5" title="x > y"/>五</div>';
+    `);
+    await app.settle();
+    expect(app.workerErrors).toEqual([]);
+    expect(app.root.textContent).toBe('一二三四五');
+    expect(app.root.children).toHaveLength(5);
+  });
+
   it('没写 value 的勾选框读到 on；option 的文字去掉多余空白；第一项禁用时下拉框取第一个能选的', async () => {
     const app = launch(`
       document.body.innerHTML = '<input id="c" type="checkbox"><input id="r" type="radio">'
@@ -618,6 +651,9 @@ describe('宿主接口', () => {
   it('读取和调模型的接口按名单里的 method 发出 call，失败时 App 拿到短码', async () => {
     const app = launch(`
       sully.characters.pick();
+      sully.characters.pick({ multiple: true });
+      sully.characters.pick(new Event('click'));
+      sully.model.confirm({ purpose: 'ask', characters: ['c1', 'c2'] });
       sully.user.profile();
       sully.chat.recent('c1', { limit: 5 });
       sully.memory.recall('c1', '问题');
@@ -627,6 +663,9 @@ describe('宿主接口', () => {
     const calls = app.side.filter((message) => message.t === 'call');
     expect(calls.map((call) => [call.method, call.args])).toEqual([
       ['characters.pick', []],
+      ['characters.pick', [{ multiple: true }]],
+      ['characters.pick', []],
+      ['model.confirm', [{ purpose: 'ask', characters: ['c1', 'c2'] }]],
       ['user.profile', []],
       ['chat.recent', ['c1', { limit: 5 }]],
       ['memory.recall', ['c1', '问题']],
@@ -634,7 +673,7 @@ describe('宿主接口', () => {
     ]);
     for (const call of calls) expect(HOST_METHODS).toContain(call.method);
 
-    app.reply({ t: 'ret', n: calls[4].n, ok: false, error: 'not_user_triggered' });
+    app.reply({ t: 'ret', n: calls.at(-1)!.n, ok: false, error: 'not_user_triggered' });
     await app.settle();
     expect(app.root.textContent).toBe('not_user_triggered');
   });

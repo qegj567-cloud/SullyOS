@@ -9,7 +9,7 @@ import { AUDIO_MAX_CHANNELS } from './limits';
 import { HostApiError } from './protocol';
 import type { CustomAppHostAudio } from './hostApi';
 import type { CustomAppPermission } from './types';
-import { playVoiceAudio, primeVoiceAudio, stopVoiceAudio } from '../voicePlayback';
+import { playVoiceAudio, primeVoiceAudio, resumeVoiceAudio, stopVoiceAudio, suspendVoiceAudio } from '../voicePlayback';
 
 /** 用到的 <audio> 元素的那几样，测试里用假的。 */
 export type CustomAppAudioElement = Pick<HTMLAudioElement, 'src' | 'loop' | 'volume' | 'paused' | 'play' | 'pause' | 'load' | 'removeAttribute' | 'onended' | 'onerror' | 'onpause' | 'error'>;
@@ -42,8 +42,18 @@ const revoke = (url: string) => {
   if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 };
 
-/** 一次运行的播放。App 关掉时 dispose 全部停掉。elements 不给就用模块级那组。 */
-export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioElements()): CustomAppHostAudio {
+type PageVisibility = Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>;
+
+/**
+ * 一次运行的播放。App 关掉时 dispose 全部停掉。elements 不给就用模块级那组。
+ *
+ * 页面切到后台（换应用、锁屏、换标签页）时全部暂停，回来从原处接着放：App 没有后台，也不知道自己被切走了，
+ * 不由宿主停的话背景音乐会在锁屏后一直响。暂停对 App 不可见，那一路照常占着，朗读也照常等读完才返回。
+ */
+export function createCustomAppAudio(
+  elements: CustomAppAudioElement[] = audioElements(),
+  page: PageVisibility | undefined = typeof document === 'undefined' ? undefined : document,
+): CustomAppHostAudio {
   const [speechElement, ...channels] = elements;
   let disposed = false;
   /** 正在朗读的那一段的结算函数。停掉时要由这边结算：播放的回调已经被 stopVoiceAudio 摘掉了。 */
@@ -51,6 +61,19 @@ export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioEl
   /** 编号 → 正在播的元素和它的 blob 地址。 */
   const playing = new Map<number, { element: CustomAppAudioElement; url: string }>();
   let nextId = 1;
+
+  const followVisibility = () => {
+    for (const element of elements) (page?.hidden ? suspendVoiceAudio : resumeVoiceAudio)(element as HTMLAudioElement);
+  };
+  page?.addEventListener('visibilitychange', followVisibility);
+
+  /** 在后台要播的先占好位置，回到前台再出声。 */
+  const start: typeof playVoiceAudio = (element, url, callbacks) => {
+    const started = playVoiceAudio(element, url, callbacks);
+    if (page?.hidden) suspendVoiceAudio(element);
+    return started;
+  };
+  const warn = (error: unknown) => console.warn('[自定义 App] 声音播放失败', error);
 
   const stopSpeech = () => {
     const finish = speaking;
@@ -80,6 +103,7 @@ export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioEl
         const finish = () => {
           if (speaking !== finish) return;
           speaking = undefined;
+          silence(speechElement);
           revoke(url);
           if (failed) reject(new HostApiError('unavailable'));
           else resolve();
@@ -87,11 +111,11 @@ export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioEl
         speaking = finish;
         speechElement.loop = false;
         speechElement.volume = 1;
-        void playVoiceAudio(speechElement as HTMLAudioElement, url, {
+        void start(speechElement as HTMLAudioElement, url, {
           onPlaying: () => undefined,
           // 失败时 playVoiceAudio 先报停止、再报错误，晚一拍再结算才分得出是哪一种
           onStopped: () => queueMicrotask(finish),
-          onError: () => { failed = true; },
+          onError: (error) => { failed = true; warn(error); },
         });
       });
     },
@@ -109,16 +133,17 @@ export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioEl
       element.volume = volume;
       element.loop = loop;
       let failed = false;
-      // 播完、被停掉都从这里空出这一路，只放一次地址
+      // 播完、被停掉都从这里空出这一路，只放一次地址。元素一并停掉：编号没了以后 App 和 dispose 都够不着它
       const release = () => {
         if (playing.get(id) !== entry) return;
         playing.delete(id);
+        silence(element);
         revoke(url);
       };
-      await playVoiceAudio(element as HTMLAudioElement, url, {
+      await start(element as HTMLAudioElement, url, {
         onPlaying: () => undefined,
         onStopped: release,
-        onError: () => { failed = true; },
+        onError: (error) => { failed = true; warn(error); },
       });
       // 开播前 App 就关掉了：这一路不能留着响（地址已经在 dispose 的 stop 里放掉了）
       if (disposed) {
@@ -134,6 +159,7 @@ export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioEl
     stop,
     dispose() {
       disposed = true;
+      page?.removeEventListener('visibilitychange', followVisibility);
       stopSpeech();
       stop();
     },

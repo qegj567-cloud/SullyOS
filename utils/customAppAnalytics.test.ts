@@ -239,6 +239,8 @@ describe('自定义 App 统计', () => {
         usage.track({ type: 'launch-gate', passed: false });
         usage.track({ type: 'pick', picked: true });
         usage.track({ type: 'pick', picked: false });
+        for (const many of [{ offered: false, extra: false }, { offered: true, extra: false }, { offered: true, extra: true }]) usage.track({ type: 'pick', picked: true, many });
+        usage.track({ type: 'pick', picked: false, many: { offered: true, extra: false } });
         usage.track({ type: 'grant', permission: 'user.profile', allowed: true });
         usage.track({ type: 'grant', permission: 'chat.read', allowed: false });
         usage.track({ type: 'grant', permission: 'memory.recall', allowed: true });
@@ -246,21 +248,27 @@ describe('自定义 App 统计', () => {
         for (const answer of ['once', 'session', 'deny', 'timeout'] as const) usage.track({ type: 'model-confirm', answer, modelKind: 'chat' });
         usage.track({ type: 'model-confirm', answer: 'always', modelKind: 'vision' });
         usage.track({ type: 'model-confirm', answer: 'once', modelKind: 'speech' });
+        usage.track({ type: 'model-confirm', answer: 'once', modelKind: 'chat', batch: true });
         expect(trackEvent.mock.calls).toEqual([
             ['自定义 App 启动前要权限', { 结果: '给全了' }],
             ['自定义 App 启动前要权限', { 结果: '没给全' }],
-            ['自定义 App 挑角色', { 结果: '挑了' }],
-            ['自定义 App 挑角色', { 结果: '取消' }],
+            ['自定义 App 挑角色', { 结果: '挑了', 方式: '一位' }],
+            ['自定义 App 挑角色', { 结果: '取消', 方式: '一位' }],
+            ['自定义 App 挑角色', { 结果: '挑了', 方式: '多位', 顺带授权: '没有选项' }],
+            ['自定义 App 挑角色', { 结果: '挑了', 方式: '多位', 顺带授权: '没勾' }],
+            ['自定义 App 挑角色', { 结果: '挑了', 方式: '多位', 顺带授权: '勾了' }],
+            ['自定义 App 挑角色', { 结果: '取消', 方式: '多位' }],
             ['自定义 App 授权', { 权限: '名字和人设', 结果: '允许' }],
             ['自定义 App 授权', { 权限: '最近聊天', 结果: '拒绝' }],
             ['自定义 App 授权', { 权限: '记忆', 结果: '允许' }],
             ['自定义 App 授权', { 权限: '纪念日', 结果: '拒绝' }],
-            ['自定义 App 调模型确认', { 答复: '同意这一次', 类型: '对话' }],
-            ['自定义 App 调模型确认', { 答复: '这次打开期间都同意', 类型: '对话' }],
-            ['自定义 App 调模型确认', { 答复: '拒绝', 类型: '对话' }],
-            ['自定义 App 调模型确认', { 答复: '超时', 类型: '对话' }],
-            ['自定义 App 调模型确认', { 答复: '不再提醒', 类型: '识图' }],
-            ['自定义 App 调模型确认', { 答复: '同意这一次', 类型: '语音合成' }],
+            ['自定义 App 调模型确认', { 答复: '同意这一次', 类型: '对话', 范围: '单次' }],
+            ['自定义 App 调模型确认', { 答复: '这次打开期间都同意', 类型: '对话', 范围: '单次' }],
+            ['自定义 App 调模型确认', { 答复: '拒绝', 类型: '对话', 范围: '单次' }],
+            ['自定义 App 调模型确认', { 答复: '超时', 类型: '对话', 范围: '单次' }],
+            ['自定义 App 调模型确认', { 答复: '不再提醒', 类型: '识图', 范围: '单次' }],
+            ['自定义 App 调模型确认', { 答复: '同意这一次', 类型: '语音合成', 范围: '单次' }],
+            ['自定义 App 调模型确认', { 答复: '同意这一次', 类型: '对话', 范围: '一批' }],
         ]);
     });
 
@@ -352,14 +360,16 @@ describe('自定义 App 统计', () => {
         usage.track({ type: 'write', answer: 'dismissed', target: 'calendar.anniversary', trigger: 'user', source: 'file' });
         usage.track({ type: 'write', answer: 'allow', stored: 'ok', target: 'worldbook.character', trigger: 'user', source: 'file' });
         usage.track({ type: 'write', answer: 'allow', stored: 'duplicate', target: 'memory.palace', trigger: 'user', source: 'file' });
+        usage.track({ type: 'write', answer: 'allow', stored: 'partial', batch: true, target: 'memory.daily', trigger: 'user', source: 'file' });
         expect(trackEvent.mock.calls).toEqual([
-            ['自定义 App 写入', { 结果: '允许', 写库: '成功', 目标: '私聊消息', 触发: '手动', 来源: '文件' }],
-            ['自定义 App 写入', { 结果: '允许并不再询问', 写库: '失败', 目标: '哔哔动态', 触发: '自动', 来源: '过审' }],
-            ['自定义 App 写入', { 结果: '免确认', 写库: '到了每日上限', 目标: '银行收支', 触发: '自动', 来源: '过审' }],
-            ['自定义 App 写入', { 结果: '拒绝', 目标: '世界书条目', 触发: '手动', 来源: '文件' }],
-            ['自定义 App 写入', { 结果: '关闭时结算', 目标: '纪念日', 触发: '手动', 来源: '文件' }],
-            ['自定义 App 写入', { 结果: '允许', 写库: '成功', 目标: '挂给角色的世界书条目', 触发: '手动', 来源: '文件' }],
-            ['自定义 App 写入', { 结果: '允许', 写库: '重复跳过', 目标: '记忆宫殿', 触发: '手动', 来源: '文件' }],
+            ['自定义 App 写入', { 结果: '允许', 写库: '成功', 目标: '私聊消息', 触发: '手动', 来源: '文件', 范围: '单笔' }],
+            ['自定义 App 写入', { 结果: '允许并不再询问', 写库: '失败', 目标: '哔哔动态', 触发: '自动', 来源: '过审', 范围: '单笔' }],
+            ['自定义 App 写入', { 结果: '免确认', 写库: '到了每日上限', 目标: '银行收支', 触发: '自动', 来源: '过审', 范围: '单笔' }],
+            ['自定义 App 写入', { 结果: '拒绝', 目标: '世界书条目', 触发: '手动', 来源: '文件', 范围: '单笔' }],
+            ['自定义 App 写入', { 结果: '关闭时结算', 目标: '纪念日', 触发: '手动', 来源: '文件', 范围: '单笔' }],
+            ['自定义 App 写入', { 结果: '允许', 写库: '成功', 目标: '挂给角色的世界书条目', 触发: '手动', 来源: '文件', 范围: '单笔' }],
+            ['自定义 App 写入', { 结果: '允许', 写库: '重复跳过', 目标: '记忆宫殿', 触发: '手动', 来源: '文件', 范围: '单笔' }],
+            ['自定义 App 写入', { 结果: '允许', 写库: '部分成功', 目标: '日度记忆', 触发: '手动', 来源: '文件', 范围: '一批' }],
         ]);
     });
 

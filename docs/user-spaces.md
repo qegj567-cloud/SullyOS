@@ -54,6 +54,8 @@ Live2D 触摸校准按角色及模型保存于 `videoAvatar` 或 `videoAvatarWar
 
 自定义 App（[`custom-apps.md`](./custom-apps.md)）的三张表 `custom_apps`（已安装的包）、`custom_app_data`（各 App 自己的数据）、`custom_app_writes`（各 App 写回主应用的记录）在主库里，按用户空间隔离：每个用户装自己的 App，数据互不相通。三张表随个人／全部用户的文字和整合备份、云备份、故障页抢救导出及独立用户迁入保存；媒体备份只给本机已装的同一个 App 补图标，不新建、不改代码和数据。备份时这三张表除图标外原样进出，不经通用打包和迁入改编号，只有写入记录里记着的角色和数据编号在迁入时单独改写，原因见 [`backup-pipeline.md`](./backup-pipeline.md) 的「备份范围」。授权记录、各项次数上限（`modelLimits`）和用户填的联网密钥存在 `custom_apps` 那一行里，跟着包走，文件导出选择不含 API 密钥时不带联网密钥；授权里记的是角色标识，迁入为独立用户后角色换了新标识，旧授权指向的角色都不存在，应用管理里显示成已删除的角色、可以收回，不会指到别的角色上。「运行中」标记 `sullyos_notice_custom_app_running_v1` 和调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1` 是设备状态，各空间共用、不进备份；同一个 App 在几个空间里合用一份每日计数，只会更保守。继承角色不涉及自定义 App；单个 App 可以分享安装文件，过审的还可以分享安装链接，内容只有包，不带授权、密钥和 App 数据；外观预设和美化分享不带桌面上的 `capp:` 条目。
 
+社区账号（应用内送审和[问题反馈](./community-feedback.md)共用）对应的是一个 Discord 账号，和用户空间没有关系：登录凭证 `sullyos_notice_custom_app_submit_session_v1`、反馈的已读记录 `sullyos_notice_feedback_seen_v1`、看过反馈规则的标记 `sullyos_notice_feedback_rules_v1`、同意过使用前须知的标记 `sullyos_notice_feedback_intro_v1` 都由各空间共用，不进备份，不随迁入独立用户带走。没发出的反馈草稿不落盘。
+
 ## 生活记录的修改与固定运动项目
 
 固定项目保存在当前用户的 life_record_settings.exercisePlans，每次打卡在 life_records 独立保存项目名和时长。旧设置缺项按空列表读取。可选的 payload.countsAsWorkout 保存是否计次，旧手环汇总按正消耗或运动时长推断。沿用个人与全部用户文字、整合、云备份和独立迁入，媒体包只补对应记录的照片，不回滚资料或计划。没有新增角色卡、作品或单项分享内容。拆餐保留第一条原编号与图片，第二条独立编号。

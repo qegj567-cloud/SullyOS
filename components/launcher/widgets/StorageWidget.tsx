@@ -48,7 +48,7 @@ const StorageWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
 
     if (compact) {
         return (
-            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col justify-center gap-1.5 px-3.5">
+            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col justify-center gap-1.5 px-3.5 leading-tight">
                 {header}
                 <WidgetMeter shape="bar" fraction={view?.fraction ?? null} color={accent} trackColor={color} staticPreview={staticPreview} className="w-full h-1.5" />
                 {usedLine}

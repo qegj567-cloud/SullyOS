@@ -221,7 +221,25 @@ for (const name of ['placeholder', 'type', 'src', 'alt', 'title', 'name', 'href'
 for (const name of ['disabled', 'hidden', 'readOnly']) defineReflected(name, 'boolean');
 defineReflected('htmlFor', 'string', { attribute: 'for' });
 
-// ---- innerHTML：Remote DOM 的解析器不补 HTML 的隐式结束标签，<option>A<option>B 会把 B 套进 A 里 ----
+// ---- innerHTML：补上 Remote DOM 的解析器和网页不一样的两处 ----
+
+// 一、解析器把尖括号一律当标签的边界，不成标签的直接丢掉，样式里的子选择器 `.a > .b` 会悄悄变成后代选择器。
+// 网页里这些都是文字，<style> 和 <textarea> 的内容更是整段都是文字。交给它之前先写成字符引用，它读到后会还原。
+/** 标签名之后到 > 之前。照网页的规矩只有等号后面的引号才算引号，值里的 > 不结束标签；写得不规整的也认，交给解析器按原样处理。 */
+const ATTRS = String.raw`(?:[\s/](?:=\s*(?:"[^"]*"|'[^']*')|[^>=]|=(?!\s*["']))*)?`;
+/** 依次是：注释、内容只算文字的元素、开始标签、结束标签、剩下的单个尖括号。 */
+const MARKUP = new RegExp(
+  String.raw`<!--([\s\S]*?)-->|(<(style|textarea)${ATTRS}>)([\s\S]*?)(?:</\3\s*>|$)|<[a-z][a-z0-9:-]*${ATTRS}>|</([a-z][a-z0-9:-]*)\s*>|[<>]`, 'gi');
+const escapeBrackets = (text: string) => text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const keepLiteralBrackets = (html: string) => html.replace(MARKUP, (piece, comment, open, name, text, closing) => {
+  // 解析器不认跨行的注释，遇到空注释会抛错，也不认带空白的结束标签
+  if (comment !== undefined) return `<!--${comment.replace(/[\n\r\u2028\u2029]/g, ' ') || ' '}-->`;
+  if (open) return `${open}${escapeBrackets(text)}</${name}>`;
+  if (closing) return `</${closing}>`;
+  return piece.length === 1 ? escapeBrackets(piece) : piece;
+});
+
+// 二、解析器不补 HTML 的隐式结束标签，<option>A<option>B 会把 B 套进 A 里。
 /** 键是标签，值是遇到它时会被自动结束的外层标签。只收常见、套错了屏幕上会出错的几种。 */
 const IMPLIED_END = new Map([
   ['option', ['option']], ['optgroup', ['option', 'optgroup']], ['li', ['li']], ['p', ['p']], ['dt', ['dt', 'dd']], ['dd', ['dt', 'dd']],
@@ -234,7 +252,7 @@ Object.defineProperty(Element.prototype, 'innerHTML', {
     // 先在没挂上的容器里解析、修好层级，再整体插入一次。直接在页面上逐个挪，每挪一次渲染器都要把剩下的整条深链重建一遍。
     // 解析器只看容器的命名空间，HTML 用 div 当容器，免得创建出 App 自定义的元素。
     const scratch = this.namespaceURI === SVG_NS ? document.createElementNS(SVG_NS, this.localName) : document.createElement('div');
-    coreInnerHTML.set!.call(scratch, html);
+    coreInnerHTML.set!.call(scratch, keepLiteralBrackets(String(html)));
     for (const element of Array.from(scratch.querySelectorAll('*'))) {
       const closes = IMPLIED_END.get(element.localName);
       if (!closes) continue;
@@ -501,7 +519,8 @@ const sully = Object.freeze({
     usage: () => callHost('storage.usage', []),
   }),
   characters: Object.freeze({
-    pick: () => callHost('characters.pick', []),
+    // 只认 multiple: true，别的参数照旧不带：直接拿 pick 当事件处理函数的写法会收到一个传不出去的事件对象
+    pick: (options?: { multiple?: unknown }) => callHost('characters.pick', options?.multiple === true ? [{ multiple: true }] : []),
     list: () => callHost('characters.list', []),
     impression: (characterId: string) => callHost('characters.impression', [characterId]),
   }),
@@ -523,7 +542,7 @@ const sully = Object.freeze({
   calendar: Object.freeze({
     anniversaries: (characterId: string) => callHost('calendar.anniversaries', [characterId]),
   }),
-  model: Object.freeze({ generate }),
+  model: Object.freeze({ generate, confirm: (request: unknown) => callHost('model.confirm', [request]) }),
   write: (purposeId: string, data: unknown) => callHost('write', [purposeId, data]),
   launch: () => callHost('launch', []),
   navigate: Object.freeze({

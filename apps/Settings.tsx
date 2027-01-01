@@ -3010,6 +3010,7 @@ const Settings: React.FC = () => {
                 <p className="text-xs text-slate-500 leading-relaxed">
                     仅统计页面打开和功能使用的次数，以及记忆条数 / 角色数所在的区间。
                     {!IS_PACKAGED_APP && ' 网页版另外记录此设备打开页面的耗时（由浏览器测量，单位为毫秒），安装包不记录此项。 '}
+                    另按日、按月统计活跃设备数，仅在本机记录最近一次计数的日期。
                     不收集你和角色的任何对话、记忆、设定，不收集你输入的任何文字，不收集 API 和 MCP 配置。
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">

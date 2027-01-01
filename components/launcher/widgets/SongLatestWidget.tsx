@@ -21,7 +21,7 @@ const SongLatestWidget: React.FC<LauncherWidgetProps> = ({ size, editing, static
             <WidgetAppHeader app={AppID.Songwriting} title="我们的歌" />
             {song ? (
                 <>
-                    <span className="sully-widget-title block mt-0.5 text-[16px] font-bold leading-snug line-clamp-2 break-words">{song.title}</span>
+                    <span className="sully-widget-title mt-0.5 text-[16px] font-bold leading-snug line-clamp-2 break-words">{song.title}</span>
                     {song.style && <span className="sully-widget-meta block text-[11px] font-semibold opacity-65 truncate">{song.style}</span>}
                     <span className="flex-1" />
                     <span className="sully-widget-row flex items-center gap-1.5 min-w-0">

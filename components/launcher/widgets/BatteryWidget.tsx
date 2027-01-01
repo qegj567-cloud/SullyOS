@@ -40,10 +40,10 @@ const BatteryWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
 
     if (compact) {
         return (
-            <WidgetCard kind={KIND} size={size} editing={editing} className="flex flex-col justify-center gap-1.5 px-3.5">
+            <WidgetCard kind={KIND} size={size} editing={editing} className="flex flex-col justify-center gap-2 px-3.5">
                 <span className="flex items-center gap-2 min-w-0">
                     <span className="flex-1 min-w-0">{header}</span>
-                    <span className="flex items-center gap-0.5 text-[20px] font-bold leading-none">{bolt}{percent}</span>
+                    <span className="flex items-center gap-0.5 text-[18px] font-bold leading-none">{bolt}{percent}</span>
                 </span>
                 <WidgetMeter shape="bar" fraction={reading ? reading.percent / 100 : null} color={meterColor} trackColor={color} staticPreview={staticPreview} className="w-full h-2" />
             </WidgetCard>

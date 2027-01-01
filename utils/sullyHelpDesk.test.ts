@@ -577,3 +577,11 @@ it('tells the model how to use the current platform only when the settings summa
     expect(sent(1)).not.toContain('「当前平台」');
     transport.mockReset();
 });
+
+it('能在应用里提交反馈时指到「使用帮助 → 问题反馈」，其余来源和构建保持去 Discord 发帖', () => {
+    const ask = [{ role: 'user' as const, content: '设置打不开' }];
+    expect(buildHelpDeskKnowledge([], [], true)(ask)).toContain('「使用帮助 → 问题反馈」');
+    const plain = buildHelpDeskKnowledge([], [])(ask);
+    expect(plain).not.toContain('问题反馈」（');
+    expect(plain).toContain('只到 Discord → SullyOS 区 →「Bug反馈与疑问咨询」 发帖');
+});

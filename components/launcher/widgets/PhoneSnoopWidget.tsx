@@ -46,7 +46,7 @@ const PhoneSnoopWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
                         const type = phoneRecordTypeLabel(record.type);
                         const time = formatWidgetMessageTime(record.timestamp);
                         return (
-                            <span key={record.id} className="sully-widget-row flex flex-col min-w-0 py-1 border-t first:border-t-0"
+                            <span key={record.id} className={`sully-widget-row flex flex-col min-w-0 ${wide ? 'py-0.5' : 'py-1'} leading-tight border-t first:border-t-0`}
                                 style={{ borderColor: 'color-mix(in srgb, currentColor 14%, transparent)' }}>
                                 <span className="flex items-baseline gap-1.5 min-w-0">
                                     {type && <span className="sully-widget-label shrink-0 text-[10px] font-bold" style={{ color: accent }}>{type}</span>}

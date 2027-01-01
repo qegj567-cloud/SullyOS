@@ -15,6 +15,7 @@ import {
   MEMORY_RECALL_PER_DAY_DEFAULT,
   MEMORY_RECALL_PER_MINUTE,
   MODEL_AUTO_PER_DAY_DEFAULT,
+  MODEL_BATCH_MAX,
   MODEL_INPUT_MAX_LENGTH,
   MODEL_MAX_MESSAGES,
   MODEL_USER_PER_DAY_DEFAULT,
@@ -59,6 +60,7 @@ import {
   WIDGET_TEMPLATE_MAX_BYTES,
   WIDGET_TEXT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
+  WRITE_BATCH_MAX,
 } from './limits';
 import { CUSTOM_APP_AUDIO_FORMATS } from './audioData';
 import { API_VERSION_FEATURES } from './manifest';
@@ -472,7 +474,7 @@ const WRITE_ERRORS = {
   character_not_granted: '这个角色用不了了，重新挑一个吧。',
 };
 
-// 写入要在用户点按之后调用；点一下最多写一笔
+// 写入要在用户点按之后调用；点一下只能调一次 write
 $('save').addEventListener('click', async () => {
   $('save').disabled = true;
   $('status').textContent = '等待确认……'; // 用户可能要看很久，也可能请 AI 判断
@@ -568,6 +570,17 @@ const API_V2_MANIFEST_ITEMS = [
   API_VERSION_FEATURES.fields.filter((field) => field.since === 2).map((field) => field.name).join('、'),
 ].join('；');
 
+/** 「选图片」里的缩图示例。 */
+export const CUSTOM_APP_SHRINK_IMAGE_EXAMPLE = `async function shrink(dataUrl, maxSide) {
+  const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes]));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+  return new FileReaderSync().readAsDataURL(blob);
+}`;
+
 /** 第 1–12 节：规则。制作器的提示词用这一段，示例由它自己的作品块给出，不重复带一遍。 */
 export const CUSTOM_APP_DEV_GUIDE_RULES = `# SullyOS 自定义 App 开发文档（接口版本 ${CUSTOM_APP_API_VERSION}）
 
@@ -607,7 +620,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - console.log / warn / error：进运行页菜单里的「运行日志」，用户可以复制给你排错。
 
 不要用（不存在或不起作用）：
-- insertAdjacentHTML、insertAdjacentElement、innerText（用 textContent）。
+- template 元素、insertAdjacentHTML、insertAdjacentElement、innerText（用 textContent）。
 - 量尺寸和滚动：getBoundingClientRect、offsetWidth、clientWidth、scrollTop、scrollIntoView、getComputedStyle、matchMedia、window.innerWidth。布局全交给 CSS。
 - focus()、blur() 是空操作，代码没法让输入框获得焦点或收起键盘。
 - requestAnimationFrame 不一定存在：动画用 CSS 的 transition / animation，逐步变化用 setTimeout。
@@ -638,7 +651,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 - 屏幕是手机，用手指点。平时竖屏，宽约 360–430px，高度不定；手机横过来时宽约 650–840px、高只有 300px 上下，按钮别只靠贴着屏幕底部才看得见，也别让一块内容占满屏高。宽度用百分比、flex、grid，别写死超过 360px 的宽度；正文字号不小于 14px，辅助说明不小于 12px，输入框字号用 16px；可点的东西尽量不小于 44×44px，彼此留出间距，月历这类密集的格子可以小一些，但不要小于 36px。
 - 内容超出一屏时整页上下滚动，不用自己做滚动容器。
-- 样式由真实的浏览器渲染：flex、grid、渐变、阴影、transition、animation、emoji 都能用。
+- 样式由真实的浏览器渲染，不做过滤：flex、grid、渐变、阴影、filter、transition、animation、position: sticky / fixed、emoji 都能用，@media 也能用，减弱动态效果用 (prefers-reduced-motion: reduce)。横屏用 (min-width: 600px)，别用 orientation，弹出键盘会被误判。
 - 样式写在 <style> 里（放进 body 的 innerHTML，或 append 到 document.head），也可以用 style 属性和 el.style。宿主默认给了 box-sizing: border-box、body 无外边距和系统字体。
 - 样式里的外链都加载不了：@import、url(https://…)、网络字体无效。自定义字体写 @font-face { src: url(data:font/woff2;base64,…) }。
 - 运行页顶部有宿主的标题栏（关闭和菜单），App 不用画返回或关闭键。全屏时标题栏收起，右上角留一颗宿主的「⋯」按钮，约 48×48px，那里别放东西，也不用画「退出全屏」。状态栏和刘海的安全区由宿主处理。
@@ -686,6 +699,8 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 
 版本 4：permissions 里的 status，manifest 的 shortcuts，接口 sully.status，launch() 的 shortcut 来源
 
+版本 5：characters.pick 的 multiple，接口 sully.model.confirm，sully.write 一次写几笔，shortcut 来源里的 callId、initiatorName
+
 ### 5.3 联网请求
 
 只有过审的 App 能联网。刚做好、还没送审的装上后调用一律抛 not_reviewed，这不是代码写错了；把这一点告诉用户，并让 App 在联不上时仍然能用。
@@ -706,7 +721,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 
 ### 5.4 供角色使用
 
-登记快捷方式后，用户在官方聊天里打开开关，角色就能发起它：聊天里出现一张卡片，写着 App 名、快捷方式名和参数，用户点「打开」才启动 App，launch() 给 { source: 'shortcut', … }（见第 6 节）。用户不点什么都不发生，App 的代码也不会运行。没过审的 App 也能用。
+登记快捷方式后，用户在官方聊天里打开开关，角色就能发起它：聊天里出现一张卡片，写着 App 名、快捷方式名和参数，用户点「打开」才启动 App，launch() 给 { source: 'shortcut', … }（见第 6 节）。用户不点什么都不发生，App 的代码也不会运行。没过审的 App 也能用。卡片可以反复点开，只该处理一次的按 callId 去重。
 
 - shortcuts：最多 ${SHORTCUTS_MAX} 个，每个 { "id", "label", "description", "scenes", "params" }。id、label 的写法同 modelPurposes；description 是给角色看的一句说明，写清什么时候该用，单行，最多 ${SHORTCUT_DESCRIPTION_MAX_LENGTH} 字。
   - scenes：支持的场合，至少一项，只能是 ${shortcutScenes}。有 chat.private 就必须申请 characters。
@@ -733,6 +748,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 
 挑角色（characters）：
 - sully.characters.pick() → 弹出宿主的角色选择器 → { id, name, avatar, persona, timeZone }；用户取消返回 null。avatar 是 data:image 内嵌图片，没头像时是空串（用名字首字兜底）；persona 是角色设定；timeZone 是角色所在的 IANA 时区名，null 表示和设备一致，用 Intl.DateTimeFormat 的 timeZone 选项算角色那边几点。选择器已开着时抛 busy。
+- sully.characters.pick({ multiple: true }) → 一次挑几位，返回数组，每项同上，取消返回 null。申请了的 chat.read、memory.recall、calendar.read，用户可以在选择器上勾选、对这几位一起授权；没勾的用到时再问。
 - sully.characters.list() → 以前挑给本 App、现在还在的角色数组，每项的形状和 pick 的返回值相同，不弹窗；刚用 pick 挑的角色也在里面。打开 App 时先用它找回上次的角色，没有再让用户点按钮挑。
 - sully.worldbook.list(characterId) → [{ book, title, keywords, constant, content }]，角色挂载的、以它的身份调模型时可能带上的世界书条目。book 是书名；constant 为 true 是常驻，否则对话里出现 keywords 之一才带上。不弹窗。
 - 下面几个接口的角色参数只认用户挑过的角色 id，别的一律抛 character_not_granted。
@@ -766,15 +782,19 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
   - purpose：必填，modelPurposes 里登记过的 id
   - messages：[{ role: 'user' 或 'assistant', content: 非空字符串 }]，1–${MODEL_MAX_MESSAGES} 条。只有一句用户消息时可以改写成 prompt: '…'
   - system：可选，系统提示
-  - character：可选，挑过的角色 id，以这个角色的身份回答，宿主会带上角色设定和挂载的世界书；这时 system 作为这次玩法的规则和角色设定一起生效
+  - character：可选，挑过的角色 id，以这个角色的身份回答，宿主会带上角色设定、挂载的世界书，和已授权的用户资料、记忆（见下）；这时 system 作为这次玩法的规则和角色设定一起生效
   - maxTokens：可选，正整数，不传就用用户在对话 API 里设的输出上限（没设时 8000），传得比它大也按它发。带思考的模型会把思考也算进去，设小了思考就把它用完、拿不到回答（output_limit），没有把握就不要传；想要短回答，在 system 里写明
   - system 加全部消息不超过 ${MODEL_INPUT_MAX_LENGTH} 字
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed、output_limit
 - 流式：sully.model.generate(request, { onText(delta) { … } })。delta 是正文新增的片段，拼起来等于最后的 text，不含思考；用户的接口没开流式时最后一次给完。onText 抛错只记日志；失败照样抛错，已收到的片段作废。
-- 宿主不会替你把聊天记录、记忆放进请求：要用就先调 chat.recent、memory.recall，把结果写进 messages 或 system。请求不带工具，模型也不能联网搜索。
+- 聊天记录不会自动带，要用就先调 chat.recent，把结果写进 messages。写了 character 时，已授权的自动带上，别再拼一遍：user.profile 带用户的名字和人设，memory.recall 带这个角色的月度总结、详细记忆，以及按最后一条用户消息召回的记忆；两项都授权时还带印象和当天日程。generate 不会为它们弹授权，没授权就不带；需要时先调一次对应的接口，或标成必需。没写 character 时只有你给的 system 和消息。
+- sully.model.confirm({ purpose, characters: [角色 id] }) → 无返回值。请几位角色各调一次时先调它，用户只确认一次，用法见第 8 节。最多 ${MODEL_BATCH_MAX} 位，不能重复。会抛的同 generate。
+- 请求不带工具，模型也不能联网搜索。
 
 选图片（images.pick）：
 - sully.images.pick() → 宿主弹窗请用户选图 → { dataUrl, width, height }，取消返回 null。已重新编码成 JPEG，长边不超过 ${IMAGE_PICK_MAX_SIDE} 像素，去掉了拍摄位置等信息，能直接放进 img 的 src 或交给识图。每次都弹窗，开着时再调抛 busy。
+- 要存下来就先缩小，省配额。用 OffscreenCanvas（不能显示在界面上；iOS 16.4 以前没有，用 typeof 判断），data: 图片不能 fetch，要解码：
+${CUSTOM_APP_SHRINK_IMAGE_EXAMPLE}
 
 识图（vision）：
 - sully.vision.describe({ purpose, image, prompt }) → { text }，用用户的识图 API。purpose 是 kind 为 vision 的用途；image 是 data:image/…;base64 内嵌图片，不超过 ${VISION_IMAGE_MAX_LENGTH} 个字符，不收网址；prompt 可选，最多 ${VISION_PROMPT_MAX_LENGTH} 字，不给就描述图片。
@@ -785,7 +805,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、unavailable、model_failed
 
 播放声音（audio，申请了就能用，不弹授权）：
-- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/格式;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}，内容必须真是这种格式的文件（MP4 不能引用外部数据），否则抛 invalid_argument；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止。
+- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/格式;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}，内容必须真是这种格式的文件（MP4 不能引用外部数据），否则抛 invalid_argument；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止；切到后台或锁屏时宿主先暂停（朗读也是），回来接着放。
 - 会抛：invalid_argument、input_too_long、busy、unavailable
 
 写入（write）：
@@ -801,7 +821,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - 会抛：not_reviewed、unknown_purpose、invalid_argument、denied、limit_reached、network_failed
 
 启动与跳转：
-- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文；点桌面组件打开是 { source: 'widget', widgetId }；点角色发起的快捷方式卡片（5.4）打开是 { source: 'shortcut', shortcutId, args, scene, character }：args 是 { 参数名: 文字 }，登记过的参数都在，角色没给的是空串；scene 是发起的场合，写法同 scenes；character 是发起的角色 id，只有用户挑给本 App 的才给，别的（包括群友）是 null。
+- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文；点桌面组件打开是 { source: 'widget', widgetId }；点角色发起的快捷方式卡片（5.4）打开是 { source: 'shortcut', callId, shortcutId, args, scene, character, initiatorName }：callId 是这张卡片的编号，反复打开都一样；args 是 { 参数名: 文字 }，登记过的参数都在，角色没给的是空串；scene 是发起的场合，写法同 scenes；character 是发起的角色 id，只有用户挑给本 App 的才给，别的（包括群友）是 null；initiatorName 是发起者的名字，谁发起都有，只当文字显示。
 - sully.navigate.chat(characterId) → 跳到这个角色的私聊，App 随之关闭。要申请 characters，角色必须挑过；只能在点按的处理函数里调（同第 8 节），否则抛 not_user_triggered。
 
 桌面组件（不用申请权限，不弹确认）：
@@ -833,11 +853,17 @@ ${permissionList}
 
 - 每个用途都在 modelPurposes 登记。label 是用户确认时看到的固定说明；trigger 写 user（用户点了才调）或 auto（App 自己调，例如打开时生成一次）。
 - 本节对识图（vision.describe）和语音合成（speech.speak）同样适用，不同处另外写明。
-- 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate、describe、speak 或 navigate.chat 算用户触发。一次点按只抵其中一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
+- 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate、confirm、describe、speak 或 navigate.chat 算用户触发。一次点按只抵其中一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
   - 在 click 处理函数里尽快调用 generate；之前可以先 await 别的 sully 接口（它们不消耗点按），但别超过时限。
   - 用户在宿主的挑角色、授权弹窗里点了同意，或在选图弹窗里选好图，从那一下起也算一次点按。打开前问必需权限的那一次不算。
   - trigger 为 user 的用途没有点按就调用，抛 not_user_triggered。trigger 为 auto 的在点按之后调用，照用户触发算。
-  - 一次点按要调多次的，把后几次登记成 auto 用途，或者合并成一次请求。
+  - 一次点按要请几位角色各调一次的，先 sully.model.confirm，再逐位 await generate：
+    await sully.model.confirm({ purpose: 'reply', characters: ids });
+    for (const id of ids) {
+      try { const { text } = await sully.model.generate({ purpose: 'reply', character: id, prompt }); show(id, text); } catch (error) { showError(id, error.message); }
+    }
+    同意后每位有一次 generate 不弹确认、不要点按，中间可以先读聊天和记忆；失败也算用掉。再 confirm 时上一批没用掉的作废，等整批跑完再重试失败的。选择器不限人数，超过 ${MODEL_BATCH_MAX} 位要分批，每批点一次。
+  - 别的一次点按要调多次的，把后几次登记成 auto 用途，或者合并成一次请求。
 - 确认：默认每次调用都要用户在屏幕顶部的确认胶囊上点同意，用户也可以选「这次打开期间都同意」（同一用途、同一角色这次打开期间不再问）；识图和语音合成过审的 App 胶囊上还多一个「不再提醒」。${seconds(PROMPT_TIMEOUT_MS)}没人点算拒绝，抛 denied。自动触发被拒绝后，这次打开期间同一用途不再问、直接 denied。App 分不清是在等用户确认还是已经在生成，调用后显示一个统一的等待状态即可。
 - 同一时间只能有一个请求，等确认也算，三种共用；朗读只算合成那一段。再调抛 busy。请求进行中把触发按钮设成 disabled。
 - 次数上限（用户可以在应用管理里调）：自动触发默认每天 ${MODEL_AUTO_PER_DAY_DEFAULT} 次，到了抛 limit_reached。用户触发不占这个数，另有每分钟 ${MODEL_USER_PER_MINUTE_DEFAULT} 次、每天 ${MODEL_USER_PER_DAY_DEFAULT} 次两道保险，碰到时宿主问用户要不要继续，不继续就抛 limit_reached。请求一发出就计数，失败的也算。
@@ -865,6 +891,8 @@ ${JSON.stringify(CUSTOM_APP_WRITE_EXAMPLE.manifest, null, 2)}
 
 sully.write(入口 id, 内容) → { id }，id 是这笔写入的编号，只供你自己记账。内容是一个对象，字段见下表，表外的字段忽略。文字字段先剥掉看不见的字符（见 9.5），剥完是空的算没填；标了「单行」的不能有换行，首尾空白会去掉。日期按用户设备的本地日期。
 
+同一个入口要写几笔时，内容给数组，最多 ${WRITE_BATCH_MAX} 笔：sully.write('save-memory', ids.map((id) => ({ character: id, content }))) → 按顺序的结果数组，成功是 { id }，失败是 { error: 短码 }，要逐个检查。用户在一个确认框里一次答完；一笔不合规就整批不写。memory.palace 有一位的记忆授权被拒也是整批不写，先用 pick 的 multiple 让用户一并授权。
+
 表里有 character 的目标是按角色的：只认用户挑给本 App 的角色 id，所以还要申请 characters，先用 sully.characters.list() / pick() 拿到角色。
 
 会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（还没打开过哔哔、停用了哔哔，或没开记忆宫殿）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）；duplicate、model_failed（只有 memory.palace）。
@@ -883,9 +911,9 @@ ${writeTables}
 ### 9.4 点按与次数
 
 - trigger 为 user 的入口：用户每真实点按一次（认定方式同第 8 节），App 得到一个写入名额。名额不累计（连点几下也只有一个）、不过期，写一次用掉；用户拒绝也算用掉。内容不合规（invalid_argument）、角色没挑过或已被删除（character_not_granted）、目标不可用（unavailable）时不消耗，也不弹确认框。没有名额时抛 not_user_triggered，不弹确认框。
-- 一次点按同时给一次调模型的资格和一个写入名额，两者互不占用，所以「点按钮 → 调模型 → 把结果写回」可以，模型多慢都行。一次点按要写两笔的，第二笔会被拒：把它登记成 auto 入口，或者让用户再点一下。
+- 一次点按同时给一次调模型的资格和一个写入名额，两者互不占用，所以「点按钮 → 调模型 → 把结果写回」可以，模型多慢都行。一次点按要写几笔的，同一个入口用数组，合起来只用一个名额；分开调的第二次会被拒，登记成 auto 入口或让用户再点一下。
 - 用户在宿主的挑角色、授权弹窗里点了同意，也算一次点按，和 App 里的点按共用同一个名额：「点按钮 → 挑角色 → 写入」合起来是一个名额，不会多出一个留到以后。写入确认框上的「允许」不给。
-- trigger 为 auto 的入口不用点按，本 App 所有自动写入合计每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次（用户可以在应用管理里调，也可以调成不允许），到了抛 limit_reached。用户允许了的才计数。
+- trigger 为 auto 的入口不用点按，本 App 所有自动写入合计每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次（用户可以在应用管理里调，也可以调成不允许），到了抛 limit_reached。用户允许了的才计数，数组按笔数算，剩下的不够整批就不写。
 
 ### 9.5 内容的处理
 
@@ -937,8 +965,8 @@ ${errorTable}
 - 没有 import / export / 顶层 await，没有 fetch、localStorage、alert、confirm、prompt。
 - 用到的标签、属性、事件、input type 都在第 3 节名单里；没有 form、a 的 href、外链图片和字体。
 - 用到的每个 sully 接口都在 permissions 里申请了；每次 generate 的 purpose 都登记过，trigger 和实际调用方式一致。
-- trigger 为 user 的 generate 都在点按的处理函数里直接调，一次点按只调一次。
-- 写入：每个 write 的入口都登记在 writePurposes 里；按角色的目标先拿到挑过的角色；trigger 为 user 的一次点按只写一笔；调用后有等待状态；内容对照第 9 节的字段表。
+- trigger 为 user 的 generate 都在点按的处理函数里直接调，一次点按只调一次；confirm 过的那批除外。
+- 写入：每个 write 的入口都登记在 writePurposes 里；按角色的目标先拿到挑过的角色；trigger 为 user 的一次点按只调一次 write；调用后有等待状态；内容对照第 9 节的字段表。
 - 卡片：用到的标签、样式写法、图片地址对照 9.6；外部图片都登记在 imageUrls 里，地址逐字一致；拼进卡片的文字先转义。
 - 联网：每条请求登记在 requests 里，地址是最终地址；没有写死的密钥；not_reviewed、denied、network_failed 有给用户看的说明，联不上时 App 仍能用。
 - 快捷方式：打开时先看 launch() 的 source；参数先给用户看过再用，空串也不出错；有引导用户去打开开关的说明。

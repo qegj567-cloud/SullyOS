@@ -4,13 +4,16 @@ import { SAR_CHANGELOG } from '../utils/sarUpdate';
 import { HOME_CHANGELOG } from '../utils/homeUpdate';
 import { WINTER_CHANGELOG } from '../utils/novemberNotices';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useOS } from '../context/OSContext';
 import { AppID } from '../types';
 import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
 import { buildHelpDeskKnowledge } from '../utils/sullyHelpDesk';
 import { SullyHelpDesk } from '../components/SullyHelpDesk';
+import { canUseFeedback } from '../utils/community/forum';
+import { FEEDBACK_ENTRY_ID, useFeedbackUnread } from '../utils/community/seen';
+import type { FeedbackIntent } from '../components/community/FeedbackForum';
 import { Sparkle } from '@phosphor-icons/react';
 import {
     FAQ_TARGET_SECTION_KEY,
@@ -31,6 +34,10 @@ import {
 import { RELEASE_V325, RELEASE_V325_HIGHLIGHTS } from '../utils/releaseV325';
 import { trackEvent } from '../utils/analytics';
 import { IS_PACKAGED_APP, packageHas, type PackageFeature } from '../utils/iosPackage';
+
+const FeedbackForum = React.lazy(() => import('../components/community/FeedbackForum'));
+
+const BUG_QUESTION = '7. 遇到奇怪的 Bug 怎么办？';
 
 const FAQ_DATA = [
     {
@@ -107,7 +114,7 @@ const FAQ_DATA = [
         color: "bg-slate-50 text-slate-700"
     },
     {
-        q: "7. 遇到奇怪的 Bug 怎么办？",
+        q: BUG_QUESTION,
         supportAnswer: "先记录所在页面、复现步骤和去掉私密信息的错误原文。客服窗口只能协助排查，无法接收备份或代为报修。",
         reason: "可在群内咨询；正式报修需提供备份文件，便于排查。",
         solution: "请前往桌面【设置】→【数据备份】，导出 JSON 文件并发送给作者。\n问题需先复现才能修复。",
@@ -144,6 +151,13 @@ const FAQ_DATA = [
         color: "bg-teal-50 text-teal-700"
     }
 ];
+
+/** 能在应用里直接提交反馈时，第 7 条改写成新的做法；其余来源和构建保持原文。 */
+const FAQ_WITH_FEEDBACK = FAQ_DATA.map(item => item.q !== BUG_QUESTION ? item : {
+    ...item,
+    reason: "提交时请写明操作步骤、预期结果和实际结果，问题需先复现才能修复。",
+    solution: "打开【使用帮助】→【问题反馈】，先搜索是否已有相同的反馈，没有再点击「新建反馈」提交。\n内容会同步到官方 Discord 社区，社区成员均可查看，请勿包含私密信息。\n作者需要备份文件时，请前往桌面【设置】→【数据备份】导出 JSON 文件，单独发送给作者。",
+});
 
 interface ChangelogEntry {
     id: string;
@@ -316,14 +330,28 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
 
 export const VISIBLE_CHANGELOG_ENTRIES = CHANGELOG_ENTRIES.filter(entry => !entry.mentions?.some(feature => !packageHas(feature)));
 
-const helpDeskKnowledge = buildHelpDeskKnowledge(FAQ_DATA, VISIBLE_CHANGELOG_ENTRIES);
-
-type Tab = 'faq' | 'changelog' | 'support';
+type Tab = 'faq' | 'changelog' | 'support' | 'feedback';
+const TAB_TITLE: Record<Tab, string> = { faq: '常见问题', changelog: '更新日志', support: '使用帮助', feedback: '问题反馈' };
 
 const FAQApp: React.FC = () => {
-    const { closeApp } = useOS();
+    const { handleBack: systemBack } = useOS();
     const [tab, setTab] = useState<Tab>('faq');
     const [activeChangelog, setActiveChangelog] = useState<ChangelogEntry | null>(null);
+    /** 此构建和来源有没有「问题反馈」。没有就不画标签，文字也不提。 */
+    const [hasFeedback, setHasFeedback] = useState(false);
+    const [feedbackIntent, setFeedbackIntent] = useState<FeedbackIntent | null>(null);
+    // 打开过就一直挂着，切到别的标签时填到一半的反馈还在
+    const [feedbackOpened, setFeedbackOpened] = useState(false);
+    const feedbackUnread = useFeedbackUnread();
+    const faq = hasFeedback ? FAQ_WITH_FEEDBACK : FAQ_DATA;
+    const helpDeskKnowledge = useMemo(() => buildHelpDeskKnowledge(faq, VISIBLE_CHANGELOG_ENTRIES, hasFeedback), [faq, hasFeedback]);
+
+    useEffect(() => {
+        let alive = true;
+        void canUseFeedback().then(ok => { if (alive) setHasFeedback(ok); });
+        return () => { alive = false; };
+    }, []);
+    useEffect(() => { if (tab === 'feedback') setFeedbackOpened(true); }, [tab]);
 
     useEffect(() => {
         try {
@@ -343,6 +371,10 @@ const FAQApp: React.FC = () => {
         if (intent.entryId === SULLY_HELP_DESK_ID) {
             setActiveChangelog(null);
             setTab('support');
+        } else if (intent.entryId === FEEDBACK_ENTRY_ID) {
+            setActiveChangelog(null);
+            setFeedbackIntent({ postId: intent.resourceId });
+            setTab('feedback');
         }
     });
 
@@ -351,15 +383,23 @@ const FAQApp: React.FC = () => {
             setActiveChangelog(null);
             return;
         }
-        closeApp();
+        // 和系统返回键走同一条：问题反馈里有没发出的内容时先问
+        systemBack();
     };
 
-    const headerTitle = activeChangelog
-        ? activeChangelog.title
-        : tab === 'support' ? '使用帮助' : tab === 'changelog' ? '更新日志' : '常见问题';
+    const selectTab = (next: Tab) => {
+        setTab(next);
+        if (next === 'faq' || next === 'changelog') trackEvent('切换常见问题标签页', { tab: next });
+        else if (next === 'support' && tab !== 'support') trackEvent('打开 Sully-11', { 入口: '使用帮助' });
+    };
+    const tabs: { id: Tab; label: string }[] = [
+        { id: 'faq', label: '常见问题' }, { id: 'changelog', label: '更新日志' }, { id: 'support', label: '问 Sully-11' },
+        ...(hasFeedback ? [{ id: 'feedback' as const, label: '问题反馈' }] : []),
+    ];
+    const headerTitle = activeChangelog ? activeChangelog.title : TAB_TITLE[tab];
 
     return (
-        <div className="h-full w-full bg-slate-50 flex flex-col font-light">
+        <div className="relative h-full w-full bg-slate-50 flex flex-col font-light">
             {/* Header */}
             <div className="sully-side-bleed bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 sticky top-0 z-10 short-kb:hidden" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex items-center px-4 py-3 short:py-0">
@@ -378,31 +418,15 @@ const FAQApp: React.FC = () => {
             {!activeChangelog && (
                 // 横屏时叠进标题行右侧，省出一行；41px 是标题行的高度
                 <div className="sully-side-bleed shrink-0 bg-white/60 backdrop-blur-md border-b border-slate-200/60 px-4 py-2 short:relative short:z-20 short:-mt-[41px] short:flex short:h-[41px] short:items-center short:justify-end short:bg-transparent short:backdrop-blur-none short:pointer-events-none short-kb:hidden">
-                    <div className="short:pointer-events-auto inline-flex bg-slate-100 rounded-full p-1 gap-1">
-                        <button
-                            onClick={() => { setTab('faq'); trackEvent('切换常见问题标签页', { tab: 'faq' }); }}
-                            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
-                                tab === 'faq'
-                                    ? 'bg-white text-indigo-600 shadow-sm'
-                                    : 'text-slate-500 active:scale-95'
-                            }`}
-                        >
-                            常见问题
-                        </button>
-                        <button
-                            onClick={() => { setTab('changelog'); trackEvent('切换常见问题标签页', { tab: 'changelog' }); }}
-                            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
-                                tab === 'changelog'
-                                    ? 'bg-white text-indigo-600 shadow-sm'
-                                    : 'text-slate-500 active:scale-95'
-                            }`}
-                        >
-                            更新日志
-                        </button>
-                        <button onClick={() => { if (tab !== 'support') trackEvent('打开 Sully-11', { 入口: '使用帮助' }); setTab('support'); }} aria-pressed={tab === 'support'}
-                            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${tab === 'support' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 active:scale-95'}`}>
-                            问 Sully-11
-                        </button>
+                    {/* 竖屏铺满一行、四个标签分着占：320px 宽也放得下 */}
+                    <div className="short:pointer-events-auto flex bg-slate-100 rounded-full p-1 gap-1 sm:inline-flex short:inline-flex">
+                        {tabs.map(({ id, label }) => (
+                            <button key={id} type="button" onClick={() => selectTab(id)} aria-pressed={tab === id}
+                                className={`relative flex-auto whitespace-nowrap px-1 sm:px-4 short:px-3 py-1.5 rounded-full text-xs font-bold transition-all ${tab === id ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 active:scale-95'}`}>
+                                {label}
+                                {id === 'feedback' && feedbackUnread > 0 && <span aria-label={`${feedbackUnread} 条新回复`} className="absolute right-1 top-0.5 h-2 w-2 rounded-full bg-red-600" />}
+                            </button>
+                        ))}
                     </div>
                 </div>
             )}
@@ -411,6 +435,11 @@ const FAQApp: React.FC = () => {
             <div className={tab === 'support' && !activeChangelog ? 'flex min-h-0 flex-1' : 'hidden'}>
                 <SullyHelpDesk knowledge={helpDeskKnowledge} />
             </div>
+            {hasFeedback && (feedbackOpened || tab === 'feedback') && (
+                <Suspense fallback={tab === 'feedback' ? <div className="grid flex-1 place-items-center text-sm text-slate-500">正在加载…</div> : null}>
+                    <FeedbackForum active={tab === 'feedback' && !activeChangelog} intent={feedbackIntent} />
+                </Suspense>
+            )}
             {activeChangelog?.highlights ? (
                 <article className="flex-1 overflow-y-auto bg-[#faf7f2] px-6 py-8 text-slate-700">
                     <div className="mx-auto max-w-2xl space-y-7 pb-16">
@@ -429,7 +458,7 @@ const FAQApp: React.FC = () => {
                         className="w-full h-full border-0"
                     />
                 </div>
-            ) : tab === 'support' ? null : tab === 'faq' ? (
+            ) : tab === 'support' || tab === 'feedback' ? null : tab === 'faq' ? (
                 <div className="flex-1 overflow-y-auto p-5 pb-20 no-scrollbar">
                     {/* Intro Banner */}
                     <div className="bg-gradient-to-r from-pink-100 to-indigo-100 p-5 rounded-3xl mb-6 shadow-sm">
@@ -445,7 +474,7 @@ const FAQApp: React.FC = () => {
 
                     {/* FAQ Cards */}
                     <div className="space-y-4">
-                        {FAQ_DATA.map((item, index) => (
+                        {faq.map((item, index) => (
                             <div key={index} className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 animate-slide-up" style={{ animationDelay: `${index * 50}ms` }}>
                                 <div className="flex items-start gap-4">
                                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 ${item.color.split(' ')[0]}`}>

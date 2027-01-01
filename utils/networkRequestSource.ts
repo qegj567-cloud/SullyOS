@@ -1525,22 +1525,29 @@ export const buildSystemLogsExportPayload = (logs: SystemLog[]) => {
     };
 };
 
+/** 认得循环引用和 bigint；日志里有读不了的内容时抛错。 */
+export const stringifySystemLogsExport = (logs: SystemLog[]): string => {
+    const seen = new WeakSet<object>();
+    return JSON.stringify(
+        buildSystemLogsExportPayload(logs),
+        (_k, v) => {
+            if (typeof v === 'bigint') return String(v);
+            if (v && typeof v === 'object') {
+                if (seen.has(v)) return '[Circular]';
+                seen.add(v);
+            }
+            return v;
+        },
+        2,
+    );
+};
+
+/** 同上，读不了时只给条数，不抛错。 */
 export const serializeSystemLogsExport = (logs: SystemLog[]): string => {
     try {
-        const seen = new WeakSet<object>();
-        return JSON.stringify(
-            buildSystemLogsExportPayload(logs),
-            (_k, v) => {
-                if (typeof v === 'bigint') return String(v);
-                if (v && typeof v === 'object') {
-                    if (seen.has(v)) return '[Circular]';
-                    seen.add(v);
-                }
-                return v;
-            },
-            2,
-        );
-    } catch {
+        return stringifySystemLogsExport(logs);
+    } catch (error) {
+        console.warn('[系统日志] 导出时序列化失败，只导出条数', error);
         return JSON.stringify({ count: logs.length, note: 'partial-fallback' });
     }
 };

@@ -35,11 +35,21 @@ class FakeAudio {
   }
 }
 
+/** 页面的可见状态，switchTo 切换并发事件。 */
+class FakePage extends EventTarget {
+  hidden = false;
+  switchTo(state: 'hidden' | 'visible') {
+    this.hidden = state === 'hidden';
+    this.dispatchEvent(new Event('visibilitychange'));
+  }
+}
+
 const setup = () => {
   const elements = Array.from({ length: AUDIO_MAX_CHANNELS + 1 }, () => new FakeAudio());
-  const audio = createCustomAppAudio(elements as unknown as CustomAppAudioElement[]);
+  const page = new FakePage();
+  const audio = createCustomAppAudio(elements as unknown as CustomAppAudioElement[], page as unknown as Document);
   const [speech, ...channels] = elements;
-  return { audio, speech, channels };
+  return { audio, speech, channels, page };
 };
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** 校验过的一段声音（hostApi.ts 交过来的形状）。 */
@@ -150,6 +160,119 @@ describe('交给 <audio> 的地址', () => {
     expect(revoke).toHaveBeenLastCalledWith('blob:sound-4');
     expect(create).toHaveBeenCalledTimes(4);
     expect(revoke).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('切到后台', () => {
+  it('全部暂停，回来接着放：那一路不空出来、地址不释放，朗读不提前返回', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const { audio, speech, channels, page } = setup();
+    const id = await audio.play(sound(), { volume: 0.5, loop: true });
+    const src = channels[0].src;
+    let read = false;
+    const speaking = audio.speak('data:audio/mpeg;base64,AAAA').then(() => { read = true; });
+    await tick();
+
+    page.switchTo('hidden');
+    await tick();
+    expect([speech.paused, channels[0].paused]).toEqual([true, true]);
+    expect(read).toBe(false);
+    expect(revoke).not.toHaveBeenCalled();
+
+    page.switchTo('visible');
+    await tick();
+    expect([speech.paused, channels[0].paused]).toEqual([false, false]);
+    expect(channels[0]).toMatchObject({ src, volume: 0.5, loop: true });
+    // 没在播的几路不会跟着响
+    expect(channels.slice(1).every((element) => element.paused)).toBe(true);
+    audio.stop(id);
+    expect(channels[0].paused).toBe(true);
+    speech.end();
+    await speaking;
+  });
+
+  it('在后台才要播的先不出声，照常给编号，回来再放', async () => {
+    const { audio, channels, page } = setup();
+    page.switchTo('hidden');
+    await expect(audio.play(sound(), { volume: 1, loop: true })).resolves.toBeTypeOf('number');
+    expect(channels[0].paused).toBe(true);
+    page.switchTo('visible');
+    expect(channels[0].paused).toBe(false);
+  });
+
+  it('放完的音效、读完的朗读、系统先停掉的，回来都不再响', async () => {
+    const { audio, speech, channels, page } = setup();
+    await audio.play(sound(), { volume: 1, loop: false });
+    channels[0].end();
+    const speaking = audio.speak('data:audio/mpeg;base64,AAAA');
+    await tick();
+    speech.end();
+    await speaking;
+    await audio.play(sound(), { volume: 1, loop: true });
+    channels[0].pause();
+    page.switchTo('hidden');
+    page.switchTo('visible');
+    await tick();
+    expect([speech, ...channels].every((element) => element.paused)).toBe(true);
+  });
+
+  it('开播途中切走又马上回来，迟到的中断不算失败，之后照样停得掉', async () => {
+    const { audio, channels, page } = setup();
+    let interrupt!: (error: Error) => void;
+    vi.spyOn(channels[0], 'play').mockImplementationOnce(() => {
+      channels[0].paused = false;
+      return new Promise((_, reject) => { interrupt = reject; });
+    });
+    const pending = audio.play(sound(), { volume: 1, loop: true });
+    page.switchTo('hidden');
+    page.switchTo('visible');
+    interrupt(Object.assign(new Error('interrupted'), { name: 'AbortError' }));
+    await expect(pending).resolves.toBeTypeOf('number');
+    expect(channels[0].paused).toBe(false);
+    audio.dispose();
+    expect(channels[0].paused).toBe(true);
+  });
+
+  it('刚要开播就切走，play() 被中断不算失败', async () => {
+    const { audio, channels, page } = setup();
+    let interrupt!: (error: Error) => void;
+    vi.spyOn(channels[0], 'play').mockImplementationOnce(() => {
+      channels[0].paused = false;
+      return new Promise((_, reject) => { interrupt = reject; });
+    });
+    const pending = audio.play(sound(), { volume: 1, loop: true });
+    page.switchTo('hidden');
+    interrupt(Object.assign(new Error('interrupted'), { name: 'AbortError' }));
+    await expect(pending).resolves.toBeTypeOf('number');
+    page.switchTo('visible');
+    expect(channels[0].paused).toBe(false);
+  });
+
+  it('后台期间停掉的、App 关掉的，回来不再响', async () => {
+    const { audio, channels, page } = setup();
+    const id = await audio.play(sound(), { volume: 1, loop: true });
+    await audio.play(sound(), { volume: 1, loop: true });
+    page.switchTo('hidden');
+    audio.stop(id);
+    page.switchTo('visible');
+    expect(channels.map((element) => element.paused).slice(0, 2)).toEqual([true, false]);
+    page.switchTo('hidden');
+    audio.dispose();
+    page.switchTo('visible');
+    expect(channels.every((element) => element.paused)).toBe(true);
+  });
+
+  it('回来接不上时空出那一路，原因进日志', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { audio, channels, page } = setup();
+    await audio.play(sound(), { volume: 1, loop: true });
+    page.switchTo('hidden');
+    channels[0].refuse = true;
+    page.switchTo('visible');
+    await tick();
+    expect(warn.mock.calls[0][1]).toMatchObject({ name: 'NotAllowedError' });
+    channels[0].refuse = false;
+    for (let i = 0; i < AUDIO_MAX_CHANNELS; i++) await audio.play(sound(), { volume: 1, loop: false });
   });
 });
 

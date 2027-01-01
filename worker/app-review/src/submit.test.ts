@@ -781,7 +781,7 @@ describe('审核人看到的、机器人读到的、用户装到的是同一份'
 });
 
 describe('送审凭证', () => {
-    it('7 天后失效；退出登录后立刻失效，只影响这一张', async () => {
+    it('30 天没用就失效；退出登录后立刻失效，只影响这一张', async () => {
         const f = submitFixture();
         const [mine, other] = [await f.login(), await f.login()];
         expect(await f.session(mine)).toBe(AUTHOR);
@@ -790,9 +790,41 @@ describe('送审凭证', () => {
         expect(await f.session(mine)).toBeNull();
         expect(await f.session(mine, true)).toBeNull();
         expect(await f.session(other)).toBe(AUTHOR);
-        later(7 * DAY_MS + 1000);
+        later(30 * DAY_MS + 1000);
+        expect(await f.session(other)).toBeNull();
+        // 过期后再用不会复活
         expect(await f.session(other)).toBeNull();
         expect(await f.session(other, true)).toBeNull();
+    });
+
+    it('每次使用顺延到 30 天后，能延长的不足一天不写库；只动用到的那一张', async () => {
+        const f = submitFixture();
+        later(0);
+        const [mine, other] = [await f.login(), await f.login()];
+        const expiry = async (credential: string) => (f.db.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?')
+            .get(await hashOf(new TextEncoder().encode(credential))) as { expires_at: number }).expires_at;
+        const issued = Date.now() + 30 * DAY_MS;
+        expect(await expiry(mine)).toBe(issued);
+        later(DAY_MS - 1);
+        expect(await f.session(mine)).toBe(AUTHOR);
+        expect(await expiry(mine)).toBe(issued);
+        later(1);
+        expect(await f.session(mine)).toBe(AUTHOR);
+        expect([await expiry(mine), await expiry(other)]).toEqual([issued + DAY_MS, issued]);
+        later(29 * DAY_MS);
+        expect([await f.session(mine), await f.session(other)]).toEqual([AUTHOR, null]);
+        expect(await expiry(mine)).toBe(Date.now() + 30 * DAY_MS);
+    });
+
+    it('到了该顺延的时候同时退出登录，无论先后都以退出为准', async () => {
+        const f = submitFixture();
+        for (const ends of [[false, true], [true, false]]) {
+            const credential = await f.login();
+            later(2 * DAY_MS);
+            await Promise.all(ends.map(end => f.session(credential, end)));
+            expect(await f.session(credential)).toBeNull();
+            expect(f.count('sessions')).toBe(0);
+        }
     });
 });
 
@@ -852,7 +884,7 @@ describe('定时清理', () => {
         later(2 * MINUTE_MS);
         await f.scheduled();
         expect([f.count('logins'), f.count('sessions')]).toEqual([0, 1]);
-        later(6 * DAY_MS);
+        later(29 * DAY_MS);
         const recent = await f.login();
         later(DAY_MS);
         await f.scheduled();

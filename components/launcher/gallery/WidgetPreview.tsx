@@ -3,7 +3,7 @@
  */
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { useOS } from '../../../context/OSContext';
-import { fitScale, wallpaperBackgroundImage, widgetPreviewBox, widgetReservesCaption, widgetSlotBox, type LauncherCellMetrics } from '../../../utils/launcherWidgetGallery';
+import { fitScale, wallpaperBackgroundImage, widgetFaceBox, widgetReservesCaption, type LauncherCellMetrics } from '../../../utils/launcherWidgetGallery';
 import { launcherWidgetComponent } from '../widgetRegistry';
 import { EMPTY_WIDGET_CONFIG } from '../widgetTypes';
 
@@ -34,8 +34,12 @@ export function WallpaperLayer({ className = '', children }: { className?: strin
     );
 }
 
+/** App 组件下面那一行名字占的高（间距加一行字）和两侧比卡面多出来的宽（components/launcher/widgets/CustomAppWidget.tsx 的 SourceCaption）。 */
+const CAPTION_HEIGHT_PX = 24;
+const CAPTION_SIDE_PX = 12;
+
 /**
- * 一个组件的预览。editing=true 让点击不触发组件自己的动作；id 带 `#preview`，不会和桌面上的实例撞。
+ * 一个组件的预览，照桌面的结构画，加上桌面之前看到的就是加上之后的样子。editing=true 让点击不触发组件自己的动作；id 带 `#preview`，不会和桌面上的实例撞。
  * 外层带 sully-widget 和 data-widget-kind/size，用户写的组件样式在这里也生效，和桌面上看到的一样。
  * 整块 inert：预览只给人看，点哪里由外面的按钮决定。
  */
@@ -49,48 +53,22 @@ export const WidgetPreview = React.memo(function WidgetPreview({ kind, w, h, met
 }) {
     const size = useMemo(() => ({ w, h }), [w, h]);
     const Widget = launcherWidgetComponent(kind);
-    if (widgetReservesCaption(kind)) return <SlotPreview kind={kind} size={size} metrics={metrics} maxWidth={maxWidth} maxHeight={maxHeight} />;
-    const box = widgetPreviewBox(size, metrics);
-    const scale = fitScale(box, maxWidth, maxHeight);
-    return (
-        <div className="relative shrink-0 pointer-events-none" style={{ width: box.width * scale, height: box.height * scale }} {...{ inert: '' }}>
-            <div
-                className="launcher-cell sully-widget absolute left-0 top-0"
-                data-widget-kind={kind}
-                data-widget-size={`${w}x${h}`}
-                style={{ width: box.width, height: box.height, transform: `scale(${scale})`, transformOrigin: '0 0' }}
-            >
-                <Widget id={`widget:${kind}#preview`} size={size} config={EMPTY_WIDGET_CONFIG} editing staticPreview={false} />
-            </div>
-        </div>
-    );
-});
-
-/**
- * 自定义 App 的组件：照桌面的结构画整块占格，本体矮一行、下面是 App 的名字（apps/Launcher.tsx 里 App 组件那条样式），
- * 加上桌面之前看到的就是加上之后的样子。行距放进 --launcher-row-gap，和桌面网格上的一样。
- */
-function SlotPreview({ kind, size, metrics, maxWidth, maxHeight }: {
-    kind: string;
-    size: { w: number; h: number };
-    metrics: LauncherCellMetrics;
-    maxWidth: number;
-    maxHeight: number;
-}) {
-    const Widget = launcherWidgetComponent(kind);
-    const box = widgetSlotBox(size, metrics);
+    const caption = widgetReservesCaption(kind);
+    const face = widgetFaceBox(size, metrics, caption);
+    // 自定义 App 的组件下面还有一行 App 的名字，比卡面宽一点，一起算进预览的大小
+    const pad = caption ? { x: CAPTION_SIDE_PX, bottom: CAPTION_HEIGHT_PX } : { x: 0, bottom: 0 };
+    const box = { width: face.width + pad.x * 2, height: face.height + pad.bottom };
     const scale = fitScale(box, maxWidth, maxHeight);
     return (
         <div className="relative shrink-0 pointer-events-none" style={{ width: box.width * scale, height: box.height * scale }} {...{ inert: '' }}>
             <div
                 className="launcher-cell launcher-widget-slot absolute left-0 top-0"
-                style={{ width: box.width, height: box.height, transform: `scale(${scale})`, transformOrigin: '0 0', '--launcher-row-gap': `${metrics.rowGap}px` } as React.CSSProperties}
+                style={{ width: box.width, height: box.height, padding: `0 ${pad.x}px ${pad.bottom}px`, transform: `scale(${scale})`, transformOrigin: '0 0' }}
             >
-                <div className="launcher-widget-face sully-widget" data-widget-kind={kind} data-widget-size={`${size.w}x${size.h}`}
-                    style={{ '--launcher-widget-ratio': size.w / size.h, '--launcher-widget-rows': size.h } as React.CSSProperties}>
+                <div className="launcher-widget-face sully-widget" data-widget-kind={kind} data-widget-size={`${w}x${h}`}>
                     <Widget id={`widget:${kind}#preview`} size={size} config={EMPTY_WIDGET_CONFIG} editing staticPreview={false} />
                 </div>
             </div>
         </div>
     );
-}
+});

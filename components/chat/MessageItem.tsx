@@ -3326,7 +3326,7 @@ const MessageItem = React.memo(({
     if (m.type === 'app_shortcut_card') {
         // 数据可能来自别人的备份，形状不对整条不画，不留一个只有头像的空行
         if (!customAppShortcutCardView(m.metadata?.appShortcut, [])) return null;
-        return commonLayout(<AppShortcutCard data={m.metadata?.appShortcut} messageId={m.id} scene={m.groupId ? 'group.groupChat' : 'chat.private'} initiatorId={m.charId} selectionMode={selectionMode} />);
+        return commonLayout(<AppShortcutCard data={m.metadata?.appShortcut} messageId={m.id} scene={m.groupId ? 'group.groupChat' : 'chat.private'} initiatorId={m.charId} initiatorName={charName} selectionMode={selectionMode} />);
     }
 
     if (m.type === 'collaboration_file') {

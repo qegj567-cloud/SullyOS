@@ -40,7 +40,7 @@ const StudyProgressWidget: React.FC<LauncherWidgetProps> = ({ size, editing, sta
     if (compact) {
         return (
             <WidgetCard kind={KIND} size={size} editing={editing} onClick={open}
-                className="flex flex-col justify-center gap-1 px-3.5">
+                className="flex flex-col justify-center gap-1 px-3.5 leading-tight">
                 <span className="sully-widget-title block text-[13px] font-bold truncate">{view.title}</span>
                 <span className="sully-widget-meta block text-[10px] opacity-65 truncate">{chapterText(view)}</span>
                 <span className="sully-widget-row flex items-center gap-2">{meter}{percent}</span>
@@ -52,8 +52,8 @@ const StudyProgressWidget: React.FC<LauncherWidgetProps> = ({ size, editing, sta
         <WidgetCard kind={KIND} size={size} editing={editing} onClick={open}
             className="flex flex-col gap-2 p-3.5">
             <WidgetAppHeader app={AppID.Study} />
-            <span className="sully-widget-title block text-[15px] font-bold leading-snug line-clamp-2 break-words">{view.title}</span>
-            <span className="sully-widget-meta block text-[10.5px] opacity-65 leading-snug line-clamp-2 break-words">{chapterText(view)}</span>
+            <span className="sully-widget-title text-[15px] font-bold leading-snug line-clamp-2 break-words">{view.title}</span>
+            <span className="sully-widget-meta text-[10.5px] opacity-65 leading-snug line-clamp-2 break-words">{chapterText(view)}</span>
             <span className="flex-1" />
             <span className="sully-widget-row flex items-center gap-2">
                 {meter}

@@ -21,6 +21,7 @@ import { parseCustomAppInstallInput, hasCustomAppInstallParam, takeCustomAppInst
 import CustomAppModelPill from './customApps/CustomAppModelPill';
 import StatusBar from './os/StatusBar';
 import FriendFeedNotification from './os/FriendFeedNotification';
+import FeedbackReplyNotice from './community/FeedbackReplyNotice';
 import OptionalOverlayBoundary from './os/OptionalOverlayBoundary';
 import { SARModuleMonitor } from './sar/SARModuleMonitor';
 import Launcher from '../apps/Launcher';
@@ -168,7 +169,7 @@ import { App as CapApp } from '@capacitor/app';
 import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
-import { IS_IOS_PACKAGE, IS_PACKAGED_APP } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
 import { isCallReturnUrl, setOngoingCall } from '../utils/callLiveActivity';
 import { watchChatWallpaper } from '../utils/chatWallpaper';
 import { isAndroidDevice, isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
@@ -1327,6 +1328,11 @@ const PhoneShell: React.FC = () => {
           {!disabledApps.has(AppID.FriendFeed) && (
             <OptionalOverlayBoundary>
               <FriendFeedNotification />
+            </OptionalOverlayBoundary>
+          )}
+          {packageHas('communityFeedback') && (
+            <OptionalOverlayBoundary>
+              <FeedbackReplyNotice ready={installLinkReady && !showYearReviewIntro && !truncatedBackupNotice && !showBackupReminder && !showAutoBackupSetup && !showCanaryChangelog && !errorDialog} />
             </OptionalOverlayBoundary>
           )}
           {!disabledApps.has(AppID.VRWorld) && <SARModuleMonitor />}

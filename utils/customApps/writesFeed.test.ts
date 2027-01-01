@@ -100,7 +100,7 @@ describe('发动态', () => {
       createdAt: 1, initiatedBy: { appId: 'other' },
     });
     const post = await appPost();
-    expect(confirmWrite.mock.calls[0][0].text).toBe(post.text);
+    expect(confirmWrite.mock.calls[0][0].items[0].text).toBe(post.text);
     expect(post).toEqual({
       id: post.id, circleId: PUBLIC_FRIEND_FEED, audienceIds: ['a', 'b'], authorId: 'user', accountId: 'main', accountTags: [], authorName: '小明',
       text: '今天很好\n第二行', createdAt: expect.any(Number), comments: [], initiatedBy: origin(id),

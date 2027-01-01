@@ -14,6 +14,7 @@ const SEND_URL = 'https://umami.example.com/api/send';
 const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
+const COUNT_KEY = 'os_analytics_counted_on';
 
 describe('圣诞特别时光的统计边界', () => {
     const read = (file: string) => readFileSync(path.resolve(__dirname, '../components/events/christmas', file), 'utf8');
@@ -139,6 +140,10 @@ let appended: FakeScript[] = [];
 let tracked: Array<[string | undefined, unknown]> = [];
 /** 直接打到收集接口的请求（原生安装包走这条路）。 */
 let sent: Array<{ url: string; init: any; body: any }> = [];
+/** 活跃计数的请求单独收着：它和事件流无关，混在 sent 里会让每个用例都多数一条。 */
+let counted: Array<{ url: string; init: any; body: any }> = [];
+/** 切到后台或切回前台。 */
+let setVisibility: (state: 'visible' | 'hidden') => void = () => {};
 /** 收集接口的回包，用例可以换掉。 */
 let sendReply: () => Promise<unknown> = async () => ({ cache: 'cache-token' });
 const realFetch = globalThis.fetch;
@@ -153,10 +158,12 @@ function installFakeDom(
     appended = [];
     tracked = [];
     sent = [];
+    counted = [];
     sendReply = async () => ({ cache: 'cache-token' });
     define('fetch', (url: string, init: any) => {
-        sent.push({ url, init, body: JSON.parse(init.body) });
-        return sendReply().then(body => ({ json: async () => body }));
+        const body = JSON.parse(init.body);
+        (body.payload.name === '活跃计数' ? counted : sent).push({ url, init, body });
+        return sendReply().then(reply => ({ ok: true, status: 200, json: async () => reply }));
     });
 
     const createScript = (): FakeScript => {
@@ -178,7 +185,14 @@ function installFakeDom(
         },
         head: { appendChild: (el: FakeScript) => { appended.push(el); } },
         title: 'SullyOS·糯米机',
+        visibilityState: 'visible',
+        addEventListener: (type: string, fn: () => void) => { if (type === 'visibilitychange') onVisibility.push(fn); },
     });
+    const onVisibility: Array<() => void> = [];
+    setVisibility = state => {
+        (globalThis as any).document.visibilityState = state;
+        onVisibility.forEach(fn => fn());
+    };
 
     // Node 里 navigator 是只读 getter，直接赋值会抛，得用 defineProperty 盖掉。
     define('navigator', { doNotTrack: opts.doNotTrack ?? null, language: 'zh-CN' });
@@ -699,16 +713,19 @@ describe('规模档位', () => {
         expect((tracked[0][1] as any)['浏览器内核']).toBe('Chromium 92-97');
     });
 
-    it('节流标记不落 localStorage —— 统计不给自己记账', async () => {
+    it('除开关、告知状态和计数日期外，不在本机留统计记录', async () => {
         installFakeDom({ withUmami: true });
         const a = await loadModule(true);
+        a.initAnalytics();
+        await settle();
         a.trackDataScaleOnce({ ...SCALE, characterCount: 2, memoryCount: 10 });
 
         const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
         expect(keys).not.toContain('umami.disabled');
-        // 唯一允许出现的键是开关本身（用户偏好），而且这次没动过开关，
-        // 所以除了 beforeEach 放的那个免责标记，应该一个键都没多。
-        expect(keys).toEqual([DISCLAIMER_KEY]);
+        // 这次没动过开关、不用看告知弹窗，所以除了 beforeEach 放的免责标记，只多一个计数日期，
+        // 而且它只能是日期：换成编号或次数就成了能认出设备的东西。
+        expect(keys.sort()).toEqual([COUNT_KEY, DISCLAIMER_KEY].sort());
+        expect(localStorage.getItem(COUNT_KEY)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 });
 
@@ -1069,7 +1086,7 @@ describe('原生安装包直发', () => {
 
         expect(sent[1].init.headers['x-umami-cache']).toBe('cache-token');
         const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
-        expect(keys.sort()).toEqual([DISCLAIMER_KEY, NOTICE_KEY].sort());
+        expect(keys.sort()).toEqual([COUNT_KEY, DISCLAIMER_KEY, NOTICE_KEY].sort());
     });
 
     it('服务端回 disabled 之后不再发', async () => {
@@ -1259,10 +1276,6 @@ describe('求助卡片计数', () => {
     async function setup(opts: { platform?: 'ios' | 'android' | null; release?: boolean; configured?: boolean; prepare?: () => void } = {}) {
         native.platform = opts.platform === undefined ? 'ios' : opts.platform;
         installFakeDom({ hostname: 'localhost' });
-        define('fetch', async (url: string, init: any) => {
-            sent.push({ url, init, body: JSON.parse(init.body) });
-            return { ok: true, status: 200, json: async () => ({ cache: 'cache-token' }) };
-        });
         opts.prepare?.();
         vi.doMock('./iosAppIdentity', () => ({ getIosReleaseStatus: async () => ({ release: opts.release ?? true }) }));
         const a = await loadModule(opts.configured ?? true);
@@ -1336,6 +1349,111 @@ describe('求助卡片计数', () => {
         await countSelfHarmCard(app);
         expect(request).toHaveBeenCalledOnce();
         expect(warn).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
+    });
+});
+
+/** 日活和月活靠数这一条的次数，多报、漏报、带上能认出设备的东西都算退化。 */
+describe('活跃计数', () => {
+    let warn: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => { vi.useRealTimers(); warn.mockRestore(); });
+
+    const kinds = () => counted.map(r => r.body.payload.data.首次);
+    async function launch(at: string) {
+        vi.setSystemTime(new Date(at));
+        const a = await loadModule(true);
+        a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
+        await settle();
+        return a;
+    }
+
+    it('同一天只报一次；同月换一天报当日，跨月报当月；日期按北京时间算', async () => {
+        await launch('2027-01-30T15:00:00Z'); // 北京 1 月 30 日 23:00
+        await launch('2027-01-30T15:59:00Z');
+        expect(kinds()).toEqual(['当月']);
+        await launch('2027-01-30T16:00:00Z'); // 北京 1 月 31 日 00:00
+        expect(kinds()).toEqual(['当月', '当日']);
+        await launch('2027-01-31T16:00:00Z'); // 北京 2 月 1 日 00:00
+        expect(kinds()).toEqual(['当月', '当日', '当月']);
+        expect(localStorage.getItem(COUNT_KEY)).toBe('2027-02-01');
+    });
+
+    it('页面开着过夜，切回前台时补报；切到后台和当天来回切都不报', async () => {
+        await launch('2027-01-10T04:00:00Z');
+        setVisibility('hidden');
+        setVisibility('visible');
+        await settle();
+        expect(kinds()).toEqual(['当月']);
+        vi.setSystemTime(new Date('2027-01-11T04:00:00Z'));
+        setVisibility('hidden');
+        await settle();
+        expect(kinds()).toEqual(['当月']);
+        setVisibility('visible');
+        setVisibility('visible');
+        await settle();
+        expect(kinds()).toEqual(['当月', '当日']);
+    });
+
+    it.each([
+        ['网页版', null, 'sullyos-web'],
+        ['iOS 包', 'ios' as const, 'sullyos-ios'],
+        ['安卓包', 'android' as const, 'sullyos-android'],
+    ])('%s：请求里只有固定字段，不带本机日期、会话令牌、屏幕、语言、版本号和页面域名', async (_, platform, hostname) => {
+        native.platform = platform;
+        localStorage.setItem(NOTICE_KEY, 'done');
+        await launch('2027-01-10T04:00:00Z');
+        expect(counted).toHaveLength(1);
+        expect(counted[0].url).toBe(SEND_URL);
+        expect(counted[0].init.credentials).toBe('omit');
+        expect(counted[0].init.headers).toEqual({ 'Content-Type': 'application/json' });
+        expect(counted[0].body).toEqual({
+            type: 'event',
+            payload: { website: WEBSITE_ID, hostname, url: '/', name: '活跃计数', id: 'active-count', data: { 首次: '当月' } },
+        });
+    });
+
+    it.each([
+        ['断网', () => Promise.reject(new TypeError('Failed to fetch'))],
+        ['服务器报错', async () => ({ ok: false, status: 500 })],
+    ])('%s：不写日期、原因进日志，切回前台再补', async (_, reply) => {
+        const working = globalThis.fetch;
+        define('fetch', reply);
+        await launch('2027-01-10T04:00:00Z');
+        expect(localStorage.getItem(COUNT_KEY)).toBeNull();
+        expect(warn).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
+        define('fetch', working);
+        setVisibility('visible');
+        await settle();
+        expect(kinds()).toEqual(['当月']);
+        expect(localStorage.getItem(COUNT_KEY)).toBe('2027-01-10');
+    });
+
+    it.each([
+        ['开关关着', () => localStorage.setItem('os_analytics', '{"enabled":false}')],
+        ['开了 Do Not Track', () => installFakeDom({ doNotTrack: '1' })],
+        ['告知弹窗还没点', () => localStorage.clear()],
+        ['非官方安装包', () => { native.platform = 'ios'; deployment.source = 'unofficial'; localStorage.setItem(NOTICE_KEY, 'done'); }],
+        ['开发机', () => installFakeDom({ hostname: 'localhost' })],
+    ])('%s：不发，也不写日期', async (_, prepare) => {
+        prepare();
+        await launch('2027-01-10T04:00:00Z');
+        setVisibility('visible');
+        await settle();
+        expect(counted).toHaveLength(0);
+        expect(localStorage.getItem(COUNT_KEY)).toBeNull();
+    });
+
+    it('会话中途关掉开关，第二天切回前台不再报', async () => {
+        const a = await launch('2027-01-10T04:00:00Z');
+        a.setAnalyticsEnabled(false);
+        vi.setSystemTime(new Date('2027-01-11T04:00:00Z'));
+        setVisibility('visible');
+        await settle();
+        expect(kinds()).toEqual(['当月']);
     });
 });
 
@@ -1417,7 +1535,7 @@ describe('首次告知弹窗', () => {
         expect(sent).toHaveLength(1);
     });
 
-    it('一直在用网页版的老用户不弹，也不往本地写任何东西', async () => {
+    it('一直在用网页版的老用户不弹，也不写告知状态', async () => {
         const a = await loadModule(true);
         a.initAnalytics();
 
@@ -1494,13 +1612,14 @@ describe('首次告知弹窗', () => {
         expect(source).not.toMatch(/from ['"][^'"]*analytics['"]/);
     });
 
-    it('开关和告知状态都是设备状态：各用户空间共用、不进备份、不随迁入独立用户', async () => {
+    it('开关、告知状态和计数日期都是设备状态：各用户空间共用、不进备份、不随迁入独立用户', async () => {
         const a = await loadModule(true);
         const { isSharedSpaceKey } = await import('./userSpaces');
         const { privateLocalExcluded } = await import('./userSpaceBackup');
         const { canMigrateLocalKey } = await import('./independentUserRemap');
         expect(a.ANALYTICS_NOTICE_KEY).toBe(NOTICE_KEY);
-        for (const key of [NOTICE_KEY, 'os_analytics']) {
+        expect(a.ACTIVE_COUNT_KEY).toBe(COUNT_KEY);
+        for (const key of [NOTICE_KEY, 'os_analytics', COUNT_KEY]) {
             expect(isSharedSpaceKey(key)).toBe(true);
             expect(privateLocalExcluded(key)).toBe(true);
             expect(canMigrateLocalKey(key)).toBe(false);

@@ -38,7 +38,7 @@ const GroupLatestWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
     const message = (clamp: string) => last === null
         ? <WidgetPlaceholder>群聊暂无消息</WidgetPlaceholder>
         : last ? (
-            <span className={`sully-widget-text block text-[12px] leading-relaxed break-words ${clamp}`}>
+            <span className={`sully-widget-text text-[12px] leading-relaxed break-words ${clamp}`}>
                 {last.sender && <span className="font-bold">{last.sender}：</span>}{last.text}
             </span>
         ) : null;
@@ -47,7 +47,7 @@ const GroupLatestWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
         return (
             <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col justify-center gap-1 px-3.5">
                 <WidgetAppHeader app={AppID.GroupChat} title={group.name} right={timeNode} />
-                {message('line-clamp-1')}
+                {message('line-clamp-1 !leading-snug')}
             </WidgetCard>
         );
     }

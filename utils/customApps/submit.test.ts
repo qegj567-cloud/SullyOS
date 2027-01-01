@@ -13,14 +13,16 @@ import { canMigrateLocalKey } from '../independentUserRemap';
 import { privateLocalExcluded } from '../userSpaceBackup';
 import { isSharedSpaceKey } from '../userSpaces';
 import {
-  CUSTOM_APP_SUBMIT_SESSION_KEY, CustomAppSubmitError, checkDiscordLogin, countCharacters, fetchCustomAppSubmitConfig, fetchCustomAppSubmitOverview,
-  logoutCustomAppSubmit, parseCustomAppSubmitOverview, publishCustomApp, readCustomAppSubmitSession, readPendingDiscordLogin, resolveCustomAppSubmitIdentity, runCustomAppSubmitJob, startDiscordLogin, type CustomAppSubmitJob,
-} from './submit';
+  COMMUNITY_SESSION_KEY, CommunityError, checkDiscordLogin, fetchCommunityConfig,
+  logoutCommunity, readCommunitySession, readPendingDiscordLogin, resolveCommunityIdentity, startDiscordLogin,
+} from '../community/account';
+import { countCharacters } from '../community/upload';
+import { fetchCustomAppSubmitOverview, parseCustomAppSubmitOverview, publishCustomApp, reviewedFingerprint, runCustomAppSubmitJob, type CustomAppSubmitJob } from './submit';
 
 const CREDENTIAL = `aps_${'a1B2'.repeat(10)}xyz`;
 const TOKEN = 'T'.repeat(43);
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-const storeSession = (expiresAt = Date.now() + 60_000) => localStorage.setItem(CUSTOM_APP_SUBMIT_SESSION_KEY, JSON.stringify({ credential: CREDENTIAL, expiresAt, name: '小明' }));
+const storeSession = (extra = {}) => localStorage.setItem(COMMUNITY_SESSION_KEY, JSON.stringify({ credential: CREDENTIAL, name: '小明', ...extra }));
 
 /** 只实现用得到的几样；script 按顺序决定每次 PUT 的结局。 */
 const uploads: string[] = [];
@@ -67,36 +69,37 @@ describe('谁能送审', () => {
 
   it('配置拉不到、旧后端、版本不认识都当未开放', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, { v: 1, discordLogin: false })));
-    expect(await fetchCustomAppSubmitConfig()).toEqual({ discordLogin: false });
+    expect(await fetchCommunityConfig()).toEqual({ discordLogin: false });
     for (const response of [() => reply(404, {}), () => reply(200, { v: 2, discordLogin: true }), () => { throw new TypeError('offline'); }]) {
       vi.stubGlobal('fetch', vi.fn(async () => response()));
-      expect(await fetchCustomAppSubmitConfig()).toBeNull();
+      expect(await fetchCommunityConfig()).toBeNull();
     }
   });
 });
 
 describe('凭证', () => {
   it('是设备状态：各用户空间共用、不进备份、不随迁入独立用户', () => {
-    expect(isSharedSpaceKey(CUSTOM_APP_SUBMIT_SESSION_KEY)).toBe(true);
-    expect(privateLocalExcluded(CUSTOM_APP_SUBMIT_SESSION_KEY)).toBe(true);
-    expect(canMigrateLocalKey(CUSTOM_APP_SUBMIT_SESSION_KEY)).toBe(false);
+    expect(isSharedSpaceKey(COMMUNITY_SESSION_KEY)).toBe(true);
+    expect(privateLocalExcluded(COMMUNITY_SESSION_KEY)).toBe(true);
+    expect(canMigrateLocalKey(COMMUNITY_SESSION_KEY)).toBe(false);
   });
 
-  it('没登录时用本机的中转令牌；登录过就用送审凭证，过期后退回令牌', async () => {
-    expect(await resolveCustomAppSubmitIdentity()).toBeNull();
+  it('没登录时用本机的中转令牌；登录过就用登录凭证，过没过期不由本机判断', async () => {
+    expect(await resolveCommunityIdentity()).toBeNull();
     globalConfig.relayToken = ` ${TOKEN} `;
-    expect(await resolveCustomAppSubmitIdentity()).toEqual({ kind: 'token', credential: TOKEN, name: '' });
+    expect(await resolveCommunityIdentity()).toEqual({ kind: 'token', credential: TOKEN, name: '' });
     storeSession();
-    expect(await resolveCustomAppSubmitIdentity()).toEqual({ kind: 'discord', credential: CREDENTIAL, name: '小明' });
-    storeSession(Date.now() - 1);
-    expect((await resolveCustomAppSubmitIdentity())?.kind).toBe('token');
+    expect(await resolveCommunityIdentity()).toEqual({ kind: 'discord', credential: CREDENTIAL, name: '小明' });
+    // 以前的版本存过到期时间；后端每次使用都顺延，本机那个数不算数
+    storeSession({ expiresAt: 1 });
+    expect((await resolveCommunityIdentity())?.kind).toBe('discord');
   });
 
   it('失效后删掉本机那枚；报错和日志里没有凭证', async () => {
     storeSession();
     vi.stubGlobal('fetch', vi.fn(async () => reply(401, { error: 'invalid_session', message: '登录已失效，请重新登录' })));
     await expect(fetchCustomAppSubmitOverview(CREDENTIAL)).rejects.toMatchObject({ code: 'invalid_session', message: '登录已失效，请重新登录' });
-    expect(readCustomAppSubmitSession()).toBeNull();
+    expect(readCommunitySession()).toBeNull();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     await expect(fetchCustomAppSubmitOverview(CREDENTIAL)).rejects.toMatchObject({ code: 'network' });
     // 后端说明了原因的只记一行，断网的把原始错误留进「查看报错」
@@ -109,8 +112,8 @@ describe('凭证', () => {
   it('退出登录时没通知到后端：本机照样退出，只记警告，不进「查看报错」', async () => {
     storeSession();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-    await logoutCustomAppSubmit(CREDENTIAL);
-    expect(readCustomAppSubmitSession()).toBeNull();
+    await logoutCommunity(CREDENTIAL);
+    expect(readCommunitySession()).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
     expect(logged).not.toHaveBeenCalled();
   });
@@ -127,7 +130,7 @@ describe('凭证', () => {
     expect(await checkDiscordLogin('id')).toBe('pending');
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, { status: 'done', credential: CREDENTIAL, expiresAt: Date.now() + 1000, user: { name: '小明' } })));
     expect(await checkDiscordLogin('id')).toBe('done');
-    expect(readCustomAppSubmitSession()).toMatchObject({ credential: CREDENTIAL, name: '小明' });
+    expect(readCommunitySession()).toMatchObject({ credential: CREDENTIAL, name: '小明' });
     expect(readPendingDiscordLogin()).toBeNull();
   });
 
@@ -222,7 +225,7 @@ describe('上传和提交', () => {
     const done = run(job(), controller.signal).catch((caught) => caught);
     await vi.waitFor(() => expect(uploads).toHaveLength(2));
     controller.abort();
-    expect(await done).not.toBeInstanceOf(CustomAppSubmitError);
+    expect(await done).not.toBeInstanceOf(CommunityError);
     expect(calls.map((call) => call.action)).toEqual(['upload']);
   });
 
@@ -231,7 +234,7 @@ describe('上传和提交', () => {
     const controller = new AbortController();
     const done = run(job(), controller.signal).catch((caught) => caught);
     controller.abort();
-    expect(await done).not.toBeInstanceOf(CustomAppSubmitError);
+    expect(await done).not.toBeInstanceOf(CommunityError);
     expect(logged).not.toHaveBeenCalled();
   });
 
@@ -247,9 +250,11 @@ describe('上传和提交', () => {
   it('已过审的包带回指纹，形状不对的指纹不要', async () => {
     const fingerprint = 'a'.repeat(64);
     relay([() => reply(409, { error: 'already_reviewed', message: '此包已过审', fingerprint })]);
-    await expect(run(job())).rejects.toMatchObject({ code: 'already_reviewed', fingerprint });
+    const error = await run(job()).catch((caught) => caught);
+    expect(error).toMatchObject({ code: 'already_reviewed' });
+    expect(reviewedFingerprint(error)).toBe(fingerprint);
     relay([() => reply(409, { error: 'already_reviewed', message: '此包已过审', fingerprint: 'x' })]);
-    expect((await run(job()).catch((caught) => caught)).fingerprint).toBeUndefined();
+    expect(reviewedFingerprint(await run(job()).catch((caught) => caught))).toBeUndefined();
   });
 });
 
@@ -282,7 +287,7 @@ describe('我的 App 和送审记录', () => {
     expect(parsed.apps[0]).toMatchObject({ revoked: true, postUrl: '', screenshots: ['b'.repeat(64)], contentFlags: ['adult'], publicListing: false });
     expect(parsed.submissions.map((item) => [item.id, item.note, item.text])).toEqual([['1', '请修改', '']]);
     expect(parsed.limits).toMatchObject({ screenshots: 4, notes: 500, description: 300 });
-    expect(() => parseCustomAppSubmitOverview({ apps: [] })).toThrow(CustomAppSubmitError);
+    expect(() => parseCustomAppSubmitOverview({ apps: [] })).toThrow(CommunityError);
   });
 
   it('字数按字符数算，和后端一致', () => {

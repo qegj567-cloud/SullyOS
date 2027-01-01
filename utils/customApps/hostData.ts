@@ -362,14 +362,16 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
       const api = dialogueApi(undefined);
       if (!isRunnableLlmApi(api)) throw new HostApiError('no_api');
       const rule = WRITE_TARGET_RULES[request.purpose.target];
-      const characterName = request.characterId === undefined ? '' : findCharacter(request.characterId)?.name ?? '已删除的角色';
+      const characterName = (id: string | undefined) => (id === undefined ? '' : findCharacter(id)?.name ?? '已删除的角色');
       const messages = buildWriteJudgeMessages({
         appName: app.name,
         source: app.source,
         label: request.purpose.label,
-        target: rule ? rule.describe(request.purpose, characterName) : request.purpose.target,
-        text: request.text,
-        ...(request.card ? { card: request.card } : {}),
+        items: request.items.map(({ characterId, text, card }) => ({
+          target: rule ? rule.describe(request.purpose, characterName(characterId)) : request.purpose.target,
+          text,
+          ...(card ? { card } : {}),
+        })),
       });
       // 输出上限用用户在对话 API 里设的那个（没设是 8000），不另设更小的：不少接口把思考算进 max_tokens，
       // 带思考的模型会把小上限花光、正文为空。不传也不行：有的中转缺这个参数时默认只给几百。回答长短靠提示词约束

@@ -65,7 +65,7 @@ const CharGalleryWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
                 <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 px-3.5 pb-3 pt-8 text-white"
                     style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))', textShadow: '0 1px 2px rgba(0,0,0,0.35)' }}>
                     <span className="sully-widget-title block truncate text-[11px] font-bold opacity-85">{char.name}</span>
-                    {wide && photo.review && <span className="sully-widget-text block text-[12px] leading-snug line-clamp-2 break-words">{photo.review}</span>}
+                    {wide && photo.review && <span className="sully-widget-text text-[12px] leading-snug line-clamp-2 break-words">{photo.review}</span>}
                 </span>
             )}
         </WidgetCard>

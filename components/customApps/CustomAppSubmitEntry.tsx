@@ -1,9 +1,9 @@
 // 应用内送审的入口。协同工作的「App 制作」和应用市场都只用这一个组件：判断能不能送审、画入口、打开送审页。
-// 能不能送审：iOS 包没有「App 制作」也不能导入包，手里没有可送审的包；自部署的站点仍去 Discord 送审，
-// 送审凭证交给任意网址有被冒用的风险。不满足时什么都不画，服务端另按来源再拦一次（docs/custom-apps.md「在应用里送审」）。
+// 能不能送审：iOS 包没有「App 制作」也不能导入包，手里没有可送审的包；自部署的站点仍去 Discord 送审。
+// 不满足时什么都不画，服务端另按来源再拦一次（docs/custom-apps.md「在应用里送审」）。
 import React, { Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getRelayDeploymentSource } from '../../utils/amsgRelay';
+import { canUseCommunityAccount } from '../../utils/community/account';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import type { CustomAppSubmitEntryPoint } from '../../utils/customAppAnalytics';
 import type { CustomAppPackage } from '../../utils/customApps/types';
@@ -12,7 +12,7 @@ import { packageHas } from '../../utils/iosPackage';
 const CustomAppSubmitCenter = React.lazy(() => import('./CustomAppSubmitCenter'));
 
 export const canSubmitCustomApps = async (): Promise<boolean> =>
-  packageHas('customApps') && packageHas('customAppMaker') && await getRelayDeploymentSource() === 'official';
+  packageHas('customApps') && packageHas('customAppMaker') && await canUseCommunityAccount();
 
 interface Props {
   /** 从哪进的，只用于统计。 */

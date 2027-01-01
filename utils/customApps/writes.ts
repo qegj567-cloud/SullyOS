@@ -256,7 +256,7 @@ export const WRITE_EXECUTORS: Record<CustomAppWriteTarget, (context: CustomAppWr
       }));
     } catch (error) {
       // 向量请求失败（网络、额度、返回不完整）时什么都没写
-      if (!embedded) throw new HostApiError('model_failed');
+      if (!embedded) throw new HostApiError('model_failed', { cause: error });
       throw error;
     }
     // 和已有记忆太像被跳过：什么都没写，不记账

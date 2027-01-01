@@ -55,7 +55,7 @@ const expectRejected = async (purposeId: string, inputs: Record<string, unknown>
   for (const data of inputs) await expect(write(purposeId, data), JSON.stringify(data)).rejects.toThrow(code);
   expect(confirmWrite).not.toHaveBeenCalled();
 };
-const shownText = () => confirmWrite.mock.calls.at(-1)![0].text;
+const shownText = () => confirmWrite.mock.calls.at(-1)![0].items[0].text;
 const origin = (purposeId: string, writeId: string) => ({ appId: app.id, purposeId, writeId });
 
 const palace: MemoryFragment = { id: 'm-palace', date: yesterday, summary: '- 一起看了电影', mood: 'palace' };
@@ -196,7 +196,7 @@ describe('世界书条目并挂给角色', () => {
     const id = await write('wbc', { ...ok, keywords: ['甲'], scenes: [], disable: true, constant: true });
     const book = await created();
     const request = confirmWrite.mock.calls.at(-1)![0];
-    expect(request).toMatchObject({ characterId: 'c1', text: '书名：设定集\n标题：新条目\n关键词：甲\n正文：\n正文' });
+    expect(request).toMatchObject({ items: [{ characterId: 'c1', text: '书名：设定集\n标题：新条目\n关键词：甲\n正文：\n正文' }] });
     expect(WRITE_TARGET_RULES['worldbook.character'].describe(request.purpose, '角色甲')).toBe('在世界书中新增一个条目并挂载至「角色甲」，之后的对话和记忆整理均会包含该条目');
     expect(book).toMatchObject({ category: '设定集', title: '新条目', key: ['甲'], disable: false, constant: false, position: 1, order: 100, initiatedBy: origin('wbc', id) });
     expect(book.scenes).toBeUndefined();

@@ -70,6 +70,8 @@ const handbookPages = handbook.split(/^## /m).slice(1).filter(page => inThisBuil
 const communityTitle = 'Discord 社区规则';
 const platformRule = '设置摘要里的「当前平台」是用户此刻在用的版本。用户在 iOS 安装包时，手册写着「iOS 安装包里没有」的功能，直接说明这个安装包里没有；这时手册也只收这个安装包带的功能：用户说得出名字，目录和相关功能区里都查不到的，说明此安装包可能不提供、网页版或安卓版可能有，不必为此引导去社区发帖。在网页版或安卓安装包时照常回答，不提 iOS 的差异。';
 const feedbackForum = 'Discord → SullyOS 区 →「Bug反馈与疑问咨询」';
+/** 应用里能直接提交时的说法；自部署来源和 iOS 安装包没有这一页，仍指去 Discord。 */
+const feedbackInApp = `「使用帮助 → 问题反馈」（和 ${feedbackForum} 是同一个区，在应用里就能搜帖、发帖、看回复，需要是社区成员）`;
 const joinDiscord = '答疑和官方活动都在 Discord 社区。还没加入的话，去小红书搜作者「糯糯糯糯五」，看定期发布的招募公告，按当期说明加入；这期没开放就等下次。';
 const communityPage = {
     title: communityTitle, aliases: ['社区', 'Discord', 'DC', '规则', '禁言', '公益站'],
@@ -158,7 +160,10 @@ function selectAreas(history: HelpDeskMessage[], scope: HelpDeskScope) {
 export function buildHelpDeskKnowledge(
     faq: readonly { q: string; reason: string; solution: string; supportAnswer?: string }[],
     releases: readonly { title: string; subtitle: string }[],
+    /** 此来源的使用帮助里有没有「问题反馈」。 */
+    inAppFeedback = false,
 ) {
+    const forum = inAppFeedback ? feedbackInApp : feedbackForum;
     const references = [
         ...faq.map(item => ({ title: item.q, text: item.supportAnswer ?? item.solution })),
         ...releases.map(item => ({ title: item.title, text: item.subtitle })),
@@ -184,7 +189,7 @@ export function buildHelpDeskKnowledge(
                     '用户提到旧名「记忆链接」时，指到「对话校准」。先分清是记错事实、显示格式出错，还是想改变回复内容，再给对应页签。加号里的重新生成直接重写整轮，确认框可以勾选不再提示。校准里可点选一个或多个气泡重写。解释校准重写时说清候选要由用户决定保留原版或采用新版；你可以指路，无法代替用户查看私聊、修复或确认。',
                 ] : []),
                 '先用目录判断可能的入口；用户不知道属于哪个 App，也可以直接回答。跨入口时说清从哪开始。按界面按钮原名接着指下一步。仅凭目录无法确定时，查对应功能区；仍有两种可能就说出差别，问一句能区分它们的问题。',
-                `手册能解决就直接带用户操作。糯米机内置功能查过仍答不准、用户照做仍卡住且没有新的排查线索，或用户主动想找人问时，说清已经确认到哪一步、哪里还拿不准。提醒看过手册和更新说明后搜一下社区已有帖子，已做过的跳过；仍未解决，只到 ${feedbackForum} 发帖。已确定是第三方 API 或模型的问题，就说明该查哪一方。`,
+                `手册能解决就直接带用户操作。糯米机内置功能查过仍答不准、用户照做仍卡住且没有新的排查线索，或用户主动想找人问时，说清已经确认到哪一步、哪里还拿不准。提醒看过手册和更新说明后搜一下社区已有帖子，已做过的跳过；仍未解决，只到 ${forum} 发帖。已确定是第三方 API 或模型的问题，就说明该查哪一方。`,
                 '用户着急时，先用一句话回应他刚说的难处。需要转去社区、用户又怕发言时，告诉他这个区本来就欢迎使用疑问，还拿不准是不是 Bug 也可以问，可以写「11 号建议我来问」。别用处罚条款吓他，也别承诺免罚、必有人回或多久解决。转介时按用户亲自观察到的情况，帮他写一段能直接贴的短帖，带上现象、预期和试过的步骤；版本、机型及相关模型只填已知的，留空让他补。别放 API Key、私聊原文或你推测的诊断。',
                 `用户说还没进社区或问怎么加入时，告诉他：${joinDiscord} 小红书只指向招募公告，使用问题进群后在指定区发帖。不要猜邀请码、开放日期或当前是否开放；已经入群的人直接指频道。`,
                 '设置摘要只说明已填写或已开启，不能证明服务可用。你无法浏览角色私聊或实时屏幕，用户可以主动上传截图。社区问题按公告区分规定、作者意愿、期限及例外，个案由管理员裁决。召回原理只解释使用层面的条件和名额。只指引已开放的功能，手册查不到入口就如实说明。捏脸·开发是开发模式工具。',
@@ -208,7 +213,7 @@ export function buildHelpDeskKnowledge(
             },
         };
     }
-    return Object.assign((history: HelpDeskMessage[], scope?: HelpDeskScope) => prepare(history, scope).prompt, { prepare });
+    return Object.assign((history: HelpDeskMessage[], scope?: HelpDeskScope) => prepare(history, scope).prompt, { prepare, forum });
 }
 
 export async function askSullyHelpDesk(api: APIConfig, knowledge: ReturnType<typeof buildHelpDeskKnowledge>, history: HelpDeskMessage[], settings: HelpDeskSettings | null, signal: AbortSignal, scope: HelpDeskScope, onLookup?: (labels: string[]) => void, textOnly = false) {
@@ -249,7 +254,7 @@ export async function askSullyHelpDesk(api: APIConfig, knowledge: ReturnType<typ
         reply = extractContent(await complete(extra.prompt)).trim();
     }
     if (/\[\[查手册/.test(reply)) {
-        return `这一步我翻了手册也拿不准。要是卡在糯米机的内置功能，可以到 ${feedbackForum} 搜搜同样的情况。没找到的话，就在这个区发帖问，还没弄清是不是 Bug 也可以。你可以写「11 号建议我来问」，再写卡在哪儿、试过什么。\n\n${joinDiscord}`;
+        return `这一步我翻了手册也拿不准。要是卡在糯米机的内置功能，可以到 ${knowledge.forum} 搜搜同样的情况。没找到的话，就在这个区发帖问，还没弄清是不是 Bug 也可以。你可以写「11 号建议我来问」，再写卡在哪儿、试过什么。\n\n${joinDiscord}`;
     }
     if (!reply) throw new Error('模型未返回内容。请重试。');
     return reply;

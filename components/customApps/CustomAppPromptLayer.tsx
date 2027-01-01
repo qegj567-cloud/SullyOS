@@ -13,7 +13,7 @@ import { answerCustomAppPrompt, backCustomAppPrompt, canJudgeCustomAppWrite, clo
 import { writeJudgeDisplayText } from '../../utils/customApps/writeJudge';
 import { encodePickedImage } from '../../utils/customApps/imagePick';
 import type { CustomAppModelKind } from '../../utils/customApps/types';
-import { RESTORE_HELD_GRANTS, type CustomAppGrantRequest } from '../../utils/customApps/hostApi';
+import { RESTORE_HELD_GRANTS, type CustomAppCharacterPermission, type CustomAppGrantRequest } from '../../utils/customApps/hostApi';
 import { WRITE_TARGET_RULES } from '../../utils/customApps/writeTargets';
 import Checkbox from '../os/Checkbox';
 import { FIELD_CLASS } from '../os/fieldStyles';
@@ -24,7 +24,7 @@ import CustomAppReportPanel from './CustomAppReportPanel';
 import { CharacterAvatar } from './CustomAppGrantRows';
 
 type PromptOf<K extends CustomAppPrompt['kind']> = PendingCustomAppPrompt & { prompt: { kind: K } };
-type LayerPrompt = PromptOf<'pick' | 'image' | 'grant' | 'write' | 'network-secret' | 'network-host' | 'network-request' | 'over-limit'>;
+type LayerPrompt = PromptOf<'pick' | 'pick-many' | 'image' | 'grant' | 'write' | 'network-secret' | 'network-host' | 'network-request' | 'over-limit'>;
 
 const button = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform';
 const secondary = `${button} bg-slate-100 text-slate-600`;
@@ -42,6 +42,8 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
   // 写入确认里「此入口不再询问」、联网确认里「这次打开期间都同意」的勾选。换了一个确认就回到不勾。
   const [noAsk, setNoAsk] = useState<{ id: number; checked: boolean }>({ id: 0, checked: false });
   const noAskChecked = noAsk.id === current?.id && noAsk.checked;
+  // 一次挑几个角色时勾了谁（按勾的先后）、另外勾了哪几项授权。同样换一个确认就清空。
+  const [many, setMany] = useState<{ id: number; ids: string[]; extra: CustomAppCharacterPermission[] }>({ id: 0, ids: [], extra: [] });
   // 联网缺密钥时用户填的值，只在这里待到点「确定」
   const [secret, setSecret] = useState<{ id: number; value: string }>({ id: 0, value: '' });
   const secretText = secret.id === current?.id ? secret.value : '';
@@ -90,6 +92,11 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
   const BUNDLE_TEXT = { 'chat.read': '最近的聊天', 'memory.recall': '记忆', 'calendar.read': '纪念日' } as const;
   /** 甲、乙和丙 */
   const listText = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join('、')}和${items[items.length - 1]}` : items.join(''));
+  const providedText = (bundle: CustomAppCharacterPermission[]) => (
+    <p className="mt-1 text-xs text-slate-500">
+      选中的角色的名字、头像、设定和挂载的世界书{bundle.length > 0 && `，连同${listText(bundle.map((item) => BUNDLE_TEXT[item]))}，`}将提供给此应用
+    </p>
+  );
 
   let body: React.ReactNode;
   let actions: React.ReactNode;
@@ -98,9 +105,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     body = (
       <>
         <p className="text-base font-bold text-slate-800">请求选择角色</p>
-        <p className="mt-1 text-xs text-slate-500">
-          选中的角色的名字、头像、设定和挂载的世界书{prompt.bundle.length > 0 && `，连同${listText(prompt.bundle.map((item) => BUNDLE_TEXT[item]))}，`}将提供给此应用
-        </p>
+        {providedText(prompt.bundle)}
         <div className="mt-3 max-h-[45vh] overflow-y-auto -mx-1 space-y-1">
           {characters.length === 0
             ? <p className="py-6 text-center text-sm text-slate-500">暂无角色</p>
@@ -118,6 +123,53 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
       </>
     );
     actions = <button onClick={() => answer(null)} className={secondary}>{prompt.required ? '拒绝' : '取消'}</button>;
+  } else if (prompt.kind === 'pick-many') {
+    const { ids, extra } = many.id === current.id ? many : { ids: [] as string[], extra: [] as CustomAppCharacterPermission[] };
+    const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item]);
+    const answer = (result: { ids: string[]; extra: CustomAppCharacterPermission[] } | null) => answerCustomAppPrompt(current as PromptOf<'pick-many'>, result);
+    body = (
+      <>
+        <p className="text-base font-bold text-slate-800">请求选择多位角色</p>
+        {providedText(prompt.bundle)}
+        <div className="mt-3 max-h-[40vh] overflow-y-auto -mx-1 space-y-1">
+          {characters.length === 0
+            ? <p className="py-6 text-center text-sm text-slate-500">暂无角色</p>
+            : characters.map((character) => (
+              <button
+                key={character.id}
+                role="checkbox"
+                aria-checked={ids.includes(character.id)}
+                onClick={() => setMany({ id: current.id, ids: toggle(ids, character.id), extra })}
+                className="w-full flex items-center gap-3 rounded-xl px-2 py-2 text-left active:bg-slate-100"
+              >
+                <CharacterAvatar name={character.name} avatar={character.avatar} className="w-9 h-9 rounded-full text-sm" />
+                <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{character.name}</span>
+                <Checkbox checked={ids.includes(character.id)} />
+              </button>
+            ))}
+        </div>
+        {/* 默认不勾：没勾的照旧在用到时逐位询问 */}
+        {prompt.offer.length > 0 && (
+          <div className="mt-3 border-t border-slate-100 pt-1">
+            {prompt.offer.map((item) => (
+              <Checkbox
+                key={item}
+                checked={extra.includes(item)}
+                onChange={() => setMany({ id: current.id, ids, extra: toggle(extra, item) })}
+                label={<span className="text-xs text-slate-600">同时允许读取{BUNDLE_TEXT[item]}</span>}
+                className="min-h-10 w-full"
+              />
+            ))}
+          </div>
+        )}
+      </>
+    );
+    actions = (
+      <>
+        <button onClick={() => answer(null)} className={secondary}>取消</button>
+        <button onClick={() => answer({ ids, extra })} disabled={ids.length === 0} className={`${primary} disabled:opacity-50`}>{ids.length > 0 ? `选择 ${ids.length} 位` : '选择'}</button>
+      </>
+    );
   } else if (prompt.kind === 'image') {
     const pending = current as PromptOf<'image'>;
     const onFile = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -160,11 +212,11 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     // 「写到哪、以谁的名义」由宿主按入口登记的目标拼，不用包里的文案；内容原样当文本显示，不渲染。
     // HTML 卡片另有一块不联网的预览，下面照常是消毒后的源码原文，和写进去的是同一份。
     const rule = WRITE_TARGET_RULES[prompt.purpose.target];
-    const { card } = prompt;
+    const many = prompt.items.length > 1;
     body = (
       <>
         <p className="text-base font-bold text-slate-800 break-words">{prompt.purpose.label}</p>
-        {rule && <p className="mt-1 text-xs text-slate-500 break-words">{rule.describe(prompt.purpose, prompt.characterId ? characterName(prompt.characterId) : '')}</p>}
+        {many && <p className="mt-1 text-xs text-slate-500">共 {prompt.items.length} 笔</p>}
         {judging && (
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
             <span className="w-3 h-3 shrink-0 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
@@ -180,23 +232,34 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
           </div>
         )}
         {current.judge?.state === 'failed' && <p className="mt-3 text-xs text-amber-700">{current.judge.truncated ? '判断失败：输出上限（max_tokens）太小' : ['判断失败', current.judge.failure?.title].filter(Boolean).join('：')}{current.judge.failure?.action && `。${current.judge.failure.action}`}</p>}
-        {card && <div className="mt-3"><CustomAppHtmlPreview html={prompt.text} /></div>}
-        <pre className={`mt-3 ${card ? 'max-h-[20vh] font-mono text-xs' : 'max-h-[40vh] font-sans text-sm'} overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-slate-700 select-text`}>{prompt.text}</pre>
-        {card && card.textPreview && (
-          <div className="mt-2 text-xs text-slate-500">
-            <p>角色读到的文字</p>
-            <pre className="mt-1 max-h-[14vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 font-sans text-xs text-slate-700 select-text">{card.textPreview}</pre>
+        {/* 一次写几笔时逐笔列全，按钮在最下面：要放行就得从每一笔旁边划过去 */}
+        {prompt.items.map(({ characterId, text, card }, index) => (
+          <div key={index} className={many ? 'mt-3 border-t border-slate-100 pt-3' : 'mt-1'}>
+            {rule && (
+              <p className="text-xs text-slate-500 break-words">
+                {many && <span className="font-bold text-slate-700">{index + 1}. </span>}
+                {rule.describe(prompt.purpose, characterId ? characterName(characterId) : '')}
+              </p>
+            )}
+            {card && <div className="mt-3"><CustomAppHtmlPreview html={text} /></div>}
+            <pre className={`${many ? 'mt-2' : 'mt-3'} ${card ? 'max-h-[20vh] font-mono text-xs' : `${many ? 'max-h-[24vh]' : 'max-h-[40vh]'} font-sans text-sm`} overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-slate-700 select-text`}>{text}</pre>
+            {card && card.textPreview && (
+              <div className="mt-2 text-xs text-slate-500">
+                <p>角色读到的文字</p>
+                <pre className="mt-1 max-h-[14vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 font-sans text-xs text-slate-700 select-text">{card.textPreview}</pre>
+              </div>
+            )}
+            {card && card.imageUrls.length > 0 && (
+              <div className="mt-2 text-xs text-slate-500">
+                <p>未加载的图片</p>
+                <ul className="mt-0.5 max-h-20 overflow-y-auto space-y-0.5">
+                  {card.imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-500">{url}</li>)}
+                </ul>
+              </div>
+            )}
+            {card && card.removed > 0 && <p className="mt-2 text-xs text-amber-700">已去掉 {card.removed} 处不允许的内容</p>}
           </div>
-        )}
-        {card && card.imageUrls.length > 0 && (
-          <div className="mt-2 text-xs text-slate-500">
-            <p>未加载的图片</p>
-            <ul className="mt-0.5 max-h-20 overflow-y-auto space-y-0.5">
-              {card.imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-500">{url}</li>)}
-            </ul>
-          </div>
-        )}
-        {card && card.removed > 0 && <p className="mt-2 text-xs text-amber-700">已去掉 {card.removed} 处不允许的内容</p>}
+        ))}
         {/* 只有过审的 App 才给这一项；没过审的每次都问 */}
         {prompt.canSkip && (
           <Checkbox
@@ -219,7 +282,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     actions = (
       <>
         <button onClick={() => answer('deny')} className={secondary}>拒绝</button>
-        <button onClick={() => answer(noAskChecked ? 'always' : 'allow')} className={primary}>允许</button>
+        <button onClick={() => answer(noAskChecked ? 'always' : 'allow')} className={primary}>{many ? `允许 ${prompt.items.length} 笔` : '允许'}</button>
       </>
     );
   } else if (prompt.kind === 'network-secret') {
@@ -314,7 +377,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
         <div className="mb-3 flex items-center gap-2">
           <CustomAppIcon name={app.name} icon={app.icon} className="w-7 h-7 rounded-lg text-sm" />
           <span className="min-w-0 truncate text-sm font-semibold text-slate-600">{app.name}</span>
-          {unreviewed && (prompt.kind === 'grant' || prompt.kind === 'write' || prompt.kind === 'image') && (
+          {unreviewed && (prompt.kind === 'grant' || prompt.kind === 'write' || prompt.kind === 'image' || (prompt.kind === 'pick-many' && prompt.offer.length > 0)) && (
             <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">未经审核</span>
           )}
           {/* 包里标成必需的：启动前问，拒绝或取消就退出 App */}

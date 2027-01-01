@@ -55,8 +55,12 @@ export type CustomAppLaunch =
   /**
    * 点聊天里角色发起的快捷方式卡片打开。args 是登记过的参数名 → 文字，角色没给的是空串；内容是角色写的，对 App 是不可信输入。
    * character 是发起的角色，只在它是挑给这个 App 的角色时给，否则（包括群友）是 null。
+   * initiatorName 是卡片旁边显示的发起者名字，没挑过的角色和群友也给。callId 是这张卡片的编号，反复打开都一样。
    */
-  | { source: 'shortcut'; shortcutId: string; args: Record<string, string>; scene: CustomAppShortcutScene; character: string | null };
+  | {
+      source: 'shortcut'; callId: string; shortcutId: string; args: Record<string, string>; scene: CustomAppShortcutScene;
+      character: string | null; initiatorName: string;
+    };
 
 /** 快捷方式能支持的场合，编号沿用世界书启用场景（utils/worldbookScenes.ts）。加场合要登记进接口版本。 */
 export const CUSTOM_APP_SHORTCUT_SCENES = ['chat.private', 'group.groupChat'] as const;

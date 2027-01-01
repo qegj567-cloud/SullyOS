@@ -159,7 +159,7 @@ describe('看不见的字不进提示词和卡片', () => {
       expect(view).toMatchObject({ appName: '小明的心情', shortcutLabel: '记录心情', args: [{ name: 'mood', value: '开心' }] });
       expect(JSON.stringify(view)).not.toMatch(HIDDEN);
     }
-    expect(customAppShortcutLaunch(data, [app], 'chat.private', 'c1')!.args).toEqual({ mood: '开心', note: '' });
+    expect(customAppShortcutLaunch(data, [app], 'chat.private', { id: 'c1', name: '林一' }, 1)!.args).toEqual({ mood: '开心', note: '' });
   });
 });
 
@@ -171,7 +171,7 @@ describe('核对一次发起', () => {
     const checked = checkCustomAppShortcutCall(call({ args }), [makeApp()], priv());
     expect(checked).toEqual({
       ok: true,
-      data: { appId: 'com.example.mood', shortcutId: 'log-mood', args: { mood: `开心${'😀'.repeat(198)}`, note: '' }, argLabels: { mood: '心情' }, appName: '小明的心情', shortcutLabel: '记录心情' },
+      data: { appId: 'com.example.mood', shortcutId: 'log-mood', args: { mood: `开心${'😀'.repeat(198)}`, note: '' }, argLabels: { mood: '心情' }, appName: '小明的心情', shortcutLabel: '记录心情', callId: expect.any(String) },
     });
   });
 
@@ -233,14 +233,14 @@ describe('卡片、占位文字和启动参数', () => {
     ];
     for (const [apps, view] of cases) {
       expect(customAppShortcutCardView(data, apps)).toMatchObject({ ...view, canOpen: false });
-      expect(customAppShortcutLaunch(data, apps, 'chat.private', 'c1')).toBeNull();
+      expect(customAppShortcutLaunch(data, apps, 'chat.private', { id: 'c1', name: '林一' }, 1)).toBeNull();
     }
   });
 
   it('消息上的数据形状不对：不画、不能打开；名字和值限长，名字压成一行', () => {
     for (const bad of [null, 'x', [], {}, { ...data, args: 'x' }, { ...data, args: [] }, { ...data, appId: 1 }, { ...data, shortcutId: '' }]) {
       expect(customAppShortcutCardView(bad, [makeApp()])).toBeNull();
-      expect(customAppShortcutLaunch(bad, [makeApp()], 'chat.private', 'c1')).toBeNull();
+      expect(customAppShortcutLaunch(bad, [makeApp()], 'chat.private', { id: 'c1', name: '林一' }, 1)).toBeNull();
       expect(customAppShortcutContextText(bad)).toBe('[发起了一个应用快捷方式]');
     }
     const view = customAppShortcutCardView({ ...data, appName: '一\n二', shortcutLabel: 7, args: { mood: {}, note: '字'.repeat(500) } }, [])!;
@@ -266,11 +266,28 @@ describe('卡片、占位文字和启动参数', () => {
       .toBe('[发起了应用「旧 名字」的快捷方式「旧 快捷方式」，mood：开心]');
   });
 
-  it('启动参数：角色是挑过的才给标识，没挑过的和群友是 null；参数按现在登记的给', () => {
-    const launch = (scene: CustomAppChat['scene'], initiator: string | null) => customAppShortcutLaunch({ ...data, args: { mood: '开心', stranger: 'x' } }, [makeApp()], scene, initiator);
-    expect(launch('chat.private', 'c1')).toEqual({ source: 'shortcut', shortcutId: 'log-mood', args: { mood: '开心', note: '' }, scene: 'chat.private', character: 'c1' });
-    expect(launch('group.groupChat', 'c9')).toMatchObject({ scene: 'group.groupChat', character: null });
-    expect(launch('group.groupChat', null)!.character).toBeNull();
+  it('启动参数：角色是挑过的才给标识，没挑过的和群友是 null、但名字都给；参数按现在登记的给', () => {
+    const launch = (scene: CustomAppChat['scene'], id: string | null, name: string) => customAppShortcutLaunch({ ...data, callId: 'card-1', args: { mood: '开心', stranger: 'x' } }, [makeApp()], scene, { id, name }, 7);
+    expect(launch('chat.private', 'c1', '林一')).toEqual({
+      source: 'shortcut', callId: 'card-1', shortcutId: 'log-mood', args: { mood: '开心', note: '' }, scene: 'chat.private', character: 'c1', initiatorName: '林一',
+    });
+    expect(launch('group.groupChat', 'c9', '没挑过的')).toMatchObject({ scene: 'group.groupChat', character: null, initiatorName: '没挑过的' });
+    expect(launch('group.groupChat', null, `路过的\n${hidden}猫`)).toMatchObject({ character: null, initiatorName: '路过的 猫' });
+  });
+
+  it('卡片编号：落卡片时各给一个，同一张反复打开都一样；没记下的、形状不对的用消息编号', () => {
+    const save = () => {
+      const checked = checkCustomAppShortcutCall({ appId: makeApp().id, shortcutId: 'log-mood', args: { mood: '开心' } }, [makeApp()], priv());
+      if (!checked.ok) throw new Error(checked.reason);
+      return checked.data;
+    };
+    const open = (card: unknown, messageId: number) => customAppShortcutLaunch(card, [makeApp()], 'chat.private', { id: 'c1', name: '林一' }, messageId)!.callId;
+    const [first, second] = [save(), save()];
+    expect(first.callId).toMatch(/^[\w-]{1,64}$/);
+    // 内容完全相同的两张分得开；消息重新编号（迁入为独立用户）也不变
+    expect(open(first, 1)).toBe(open(first, 99));
+    expect(open(first, 1)).not.toBe(open(second, 1));
+    for (const callId of [undefined, 1, '', 'a b', 'x'.repeat(65)]) expect([open({ ...data, callId }, 7), open({ ...data, callId }, 8)]).toEqual(['m7', 'm8']);
   });
 });
 
