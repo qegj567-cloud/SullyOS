@@ -45,10 +45,11 @@ it('imports files and a downloaded ZIP through the manager controls and only rep
                 { headers: { 'Content-Type': 'application/json' } }
             )
     );
-    // 导出 ZIP 时 zip.js 用 fetch 读自己内嵌的 data: 解压模块，不联网，照常放行；其余请求（识图、任何外部地址）都由 vision 计数。
-    const readInline = globalThis.fetch;
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
-        String(input).startsWith('data:application/wasm') ? readInline(input, init) : vision(input, init));
+    // ZIP 组件用 fetch 读取内嵌的 data: 地址来加载解压模块，不是模型请求，照常放行。
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: RequestInfo | URL, init?: RequestInit) =>
+        String(url).startsWith('data:') ? realFetch(url, init) : vision(url, init)
+    );
     const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
     let downloaded: File | undefined;
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
