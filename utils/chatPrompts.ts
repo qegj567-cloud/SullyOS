@@ -47,6 +47,7 @@ import { getScheduleKnownToChar } from './scheduleGenerating';
 import { formatRelativeAge } from './groupChat/relativeTime';
 import { isBlobRef } from './blobRef';
 import { voiceLanguagePromptLabel } from './voiceLanguage';
+import { voiceCueHint } from './speechCues';
 import { normalizeVoiceTags } from './sanitize';
 import { buildAppLockStatus } from './appLockPrompt';
 import { getAppLockPromptContext } from './appLockPromptContext';
@@ -1246,6 +1247,10 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         let lastInteractionTs: number | undefined;
         // 普通私聊以最后一条用户消息为本轮。借眼没有发言占位，最后一条原文仍是历史。
         const observation = !!options?.observation;
+        let pendingFrom = historySlice.length;
+        if (options?.protectPendingChatTurn && !observation) {
+            while (pendingFrom && historySlice[pendingFrom - 1].role !== 'assistant') pendingFrom--;
+        }
         const from = historySlice.length - (observation ? 1 : 2);
         if (timeAwarenessOn && from >= 0) {
             const currentMsg = historySlice[historySlice.length - 1];
@@ -1283,6 +1288,10 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                 }
                 // 历史里的坏语音格式按规范写法呈现：模型照着上文学格式，旧错不能一路示范下去
                 let content: any = m.role === 'assistant' && typeof m.content === 'string' ? normalizeVoiceTags(m.content) : m.content;
+                if (index >= pendingFrom && m.role === 'user' && m.metadata?.userVoice === 'recorded') {
+                    const cue = voiceCueHint(m.id, char.id, m.content);
+                    if (cue) content += '\n[' + cue + ']';
+                }
                 if (m.metadata?.source === 'date' && m.role === 'assistant') content = stripDateVoiceTranslations(content || '');
                 const timeStr = timeAwarenessOn && hasReliableMessageTimestamp(m) ? `[${ChatPrompts.formatDate(m.timestamp, charTz)}]` : '';
                 const sourceTag = (() => {

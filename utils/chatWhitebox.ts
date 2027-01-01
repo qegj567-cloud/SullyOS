@@ -40,12 +40,8 @@ export const CHAT_CARD_PARTS = {
   icon:'卡片图标', avatar:'卡片头像', cover:'卡片封面图片', note:'卡片补充说明', source:'卡片来源标记', action:'卡片按钮',
 } as const;
 
-/** 「＋」面板功能按钮上 data-chat-action 的取值与对应功能，私聊和群聊共用。源码里的取值由 chatWhitebox.test.ts 核对。 */
-export const CHAT_ACTIONS = {
-  collaboration:'协同工作', meetup:'见面', transfer:'转账', 'red-packet':'红包', poke:'戳一戳', image:'相册', games:'小游戏', settings:'设置', reroll:'重新生成',
-  schedule:'日程与情绪', 'away-message':'离开后消息', 'active-message':'主动消息', mcd:'麦当劳', luckin:'瑞一杯', html:'HTML 模式', thinking:'展示思考',
-  decoration:'聊天装扮', archive:'记忆归档', 'memory-link':'对话校准', favorites:'收藏', records:'聊天记录管理', voice:'发语音',
-} as const;
+import { CHAT_ACTIONS } from './chatActions';
+export { CHAT_ACTIONS };
 
 /**
  * 聊天里各种弹窗共用的内部部件，类名是 sully-chat-dialog-<部件>，靠弹窗整体与遮罩上的 data-chat-dialog 区分是哪个弹窗。部件本身不带样式。
@@ -248,7 +244,7 @@ export const WHITEBOX_LAYOUT_REFERENCE = `【布局说明与设计自由度】
 .sully-chat-header 是 position:relative，头像、名字、状态、闪电和 token 可在其中重新布局；顶栏头像 .sully-chat-avatar 是 img，不能在它上面做伪元素。顶栏挂饰需要溢出时设 overflow:visible。
 标准顶栏 .sully-chat-name 按聊天备注开关显示名字或备注。备注生效且与原名不同时可用 .sully-chat-original-name{display:block!important} 另显原名。用量在 .sully-chat-token，单位在 .sully-chat-token-unit。.sully-chat-trigger 的 data-icon 为 lightning 或 stop，换图须区分生成和停止。
 情绪签名可用 .sully-chat-buff-signature{display:inline-flex!important} 显示第一条，配合 .sully-chat-buffs:has(.sully-chat-buff-signature) .sully-chat-buff-chips{display:none!important} 收起胶囊。要在一行显示全部情绪，给 .sully-chat-buff-signature 设置 display:block!important;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis，配合 .sully-chat-buff-signature[data-labels]>span{display:none} 和 .sully-chat-buff-signature::before{content:attr(data-labels)} 读取以「 | 」分隔的情绪。签名点开 .sully-chat-buff-panel 全部情绪，详情用 .sully-chat-buff-detail。保留至少一种入口，用户关闭情绪栏时不补假内容。
-.sully-chat-buffs button 是情绪胶囊，带内联样式；覆盖时需要 !important。输入行使用 .sully-chat-composer，输入框用 .sully-chat-input-wrap / .sully-chat-textarea。输入框内有麦克风时保持横向排列，用 .sully-chat-voice-button 定位麦克风，.sully-chat-emoji-button 定位表情键。用户可把语音键只放在＋菜单；只在 .sully-chat-input-wrap:has(> .sully-chat-voice-button) 下为麦克风留位。＋菜单末页的「发语音」按钮使用独立的 .sully-chat-action-voice。＋菜单每个功能按钮为 .sully-chat-action，内含 .sully-chat-action-icon 与 .sully-chat-action-label；指定某个功能时写 .sully-chat-action[data-chat-action="transfer"]，可取 ${listIds(CHAT_ACTIONS)}。避免用 button:last-child 或 textarea 的父节点猜测按钮功能，保持麦克风可见可点。表情联想和自动回复倒计时是输入栏外的同级区域，不依赖元素序号定位。
+.sully-chat-buffs button 是情绪胶囊，带内联样式；覆盖时需要 !important。输入行使用 .sully-chat-composer，输入框用 .sully-chat-input-wrap / .sully-chat-textarea。输入框内有麦克风时保持横向排列，用 .sully-chat-voice-button 定位麦克风，.sully-chat-emoji-button 定位表情键。用户可把语音键只放在＋菜单；只在 .sully-chat-input-wrap:has(> .sully-chat-voice-button) 下为麦克风留位。＋菜单中的「发语音」按钮使用独立的 .sully-chat-action-voice。＋菜单每个功能按钮为 .sully-chat-action，内含 .sully-chat-action-icon 与 .sully-chat-action-label；指定某个功能时写 .sully-chat-action[data-chat-action="transfer"]，可取 ${listIds(CHAT_ACTIONS)}。用户可以跨页整理功能按钮，请按 data-chat-action 定位，勿依赖页码、位置或 nth-child。避免用 button:last-child 或 textarea 的父节点猜测按钮功能，保持麦克风可见可点。表情联想和自动回复倒计时是输入栏外的同级区域，不依赖元素序号定位。
 每轮头像在上方时，显示默认隐藏的 .sully-chat-turn-avatar-slot、隐藏 .sully-chat-message-avatar，给 .sully-chat-message-group-first 留出顶部空间，并清零 .sully-chat-message-content 的左右 margin。已有头像贴图 .sully-chat-avatar-frame 可隐藏以免重叠。
 云端即时对话那轮最后一条气泡下方的工具记录胶囊为 .sully-chat-tool-trace，位于气泡列内、时间之上；「布局 → 显示工具调用」可关掉。
 ${packageHas('customApps')?'应用写进私聊的消息下方的「打开」按钮为 .sully-chat-app-open，位于气泡列内、卡片之外。\n':''}「布局 → 时间位置」可以选择气泡下方、头像下方或上方居中。气泡下方挂载位为 .sully-chat-timestamp-slot，头像下方的 .sully-chat-avatar-timestamp 紧随可见头像，上方居中的整行容器为 .sully-chat-time-divider。三种模式的时间文字均为 .sully-chat-timestamp。

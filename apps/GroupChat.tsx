@@ -2587,6 +2587,7 @@ const GroupChat: React.FC = () => {
                 sendButtonStyle={osTheme.chatSendButtonStyle}
                 chromeStyle={osTheme.chatChromeStyle}
                 acnh={acnh}
+                onHtmlSettings={() => { setTempHtmlPrompt(activeGroup?.htmlModeCustomPrompt || ''); setModalType('html-prompt'); setShowPanel('none'); }}
                 actionsContent={
                     <div role="group" aria-label="群聊功能面板" className="p-4 short:py-3 grid grid-cols-4 gap-x-2 gap-y-5 short:gap-y-2">
                         <button data-chat-action="image" onClick={() => fileInputRef.current?.click()} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
@@ -2641,7 +2642,7 @@ const GroupChat: React.FC = () => {
                             <span className="sully-chat-action-label text-xs font-bold">聊天记录管理</span>
                         </button>
 
-                        {/* HTML 模式：tap 切换开关；右键/长按打开自定义提示词（交互对齐私聊） */}
+                        {/* HTML 模式：tap 切换开关；右键或整理模式打开自定义提示词（交互对齐私聊） */}
                         <button data-chat-action="html"
                             onClick={() => {
                                 if (!activeGroup) return;
@@ -3159,7 +3160,7 @@ const GroupChat: React.FC = () => {
                 </div>
             </Modal>
 
-            {/* HTML 模式自定义提示词 Modal（瓦片右键/长按进入） */}
+            {/* HTML 模式自定义提示词 Modal（瓦片右键或整理模式进入） */}
             <Modal
                 isOpen={modalType === 'html-prompt'} title="HTML 模式 · 自定义提示词" chatDialog="html-prompt" onClose={() => setModalType('none')}
                 footer={<button onClick={() => { if (activeGroup) { updateGroup(activeGroup.id, { htmlModeCustomPrompt: tempHtmlPrompt }); setActiveGroup({ ...activeGroup, htmlModeCustomPrompt: tempHtmlPrompt }); } setModalType('none'); addToast('已保存', 'success'); }} className="w-full py-3 bg-fuchsia-500 text-white font-bold rounded-2xl shadow-lg shadow-fuchsia-200 sully-chat-dialog-primary">保存</button>}

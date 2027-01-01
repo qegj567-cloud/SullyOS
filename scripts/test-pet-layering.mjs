@@ -172,7 +172,7 @@ try{
     // The list is front-to-back, opposite to SVG paint order.
     const layers=page.locator('#figurePanel .figure-layers');
     const listed=()=>layers.locator('[data-layer-part]').evaluateAll(nodes=>nodes.map(n=>n.dataset.layerPart));
-    const paintedOrder=()=>page.locator('#stage [data-figure-plane="clothes"] > [data-figure-part]').evaluateAll(nodes=>nodes.map(n=>n.dataset.figurePart));
+    const paintedOrder=()=>page.locator('#stage [data-figure-plane] > [data-figure-part]').evaluateAll(nodes=>nodes.map(n=>n.dataset.figurePart));
     await click(layers.locator('summary'));
     await click(layers.locator('[data-layer-part="cloth-12:whole"]'));
     const original=await listed(),raised=[...original],i=original.indexOf('cloth-12:whole');
@@ -191,6 +191,25 @@ try{
     await page.locator('#open').setInputFiles({name:'raised.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(reordered))});
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
     assert.deepEqual(await paintedOrder(),[...raised].reverse());
+    await slot('headwear');
+    await page.getByLabel('当前穿着',{exact:true}).selectOption('cloth-29');
+    await workspace('adjust');
+    if(!(await layers.evaluate(el=>el.open)))await click(layers.locator('summary'));
+    // Cross the body and hair, then reopen the actual saved project.
+    await click(layers.locator('[data-layer-part="cloth-29:whole"]'));
+    await click(layers.getByText('后发与头之间',{exact:true}));
+    const headLayer=()=>garment('29').evaluate(el=>el.parentElement.dataset.figurePlane);
+    assert.equal(await headLayer(),'clothesBackAccessory');
+    await click(layers.getByText('置底',{exact:true}));
+    assert.equal(await headLayer(),'clothesBack');
+    await click(layers.getByText('置顶',{exact:true}));
+    assert.equal(await headLayer(),'clothesFront');
+    await click(layers.getByText('后发与头之间',{exact:true}));
+    const behind=await save();
+    assert.equal(behind.figure.edits['cloth-29:whole'].plane,'behindHead');
+    await page.locator('#open').setInputFiles({name:'behind.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(behind))});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    assert.equal(await headLayer(),'clothesBackAccessory');
 
     await open('');
     await click(page.locator('#styles [data-style="fronthair_centerpart2"]'));

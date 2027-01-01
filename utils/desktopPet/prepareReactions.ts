@@ -80,6 +80,7 @@ export async function prepareReactions(project: Project, signal: AbortSignal) {
         if (skip.has(String(k))) continue;
         const img = images[k];
         if (!img) {
+          if (String(k).startsWith('clothes')) continue;
           drawPart(c, String(k));
           continue;
         }
@@ -88,7 +89,9 @@ export async function prepareReactions(project: Project, signal: AbortSignal) {
         // The two moving layers are consecutive. Paint each SVG just once,
         // then use the same bitmap for both the visible hair and its mask.
         if (captured && locks && combineHair && hair === undefined) hair = document.createElement('canvas').getContext('2d');
-        const combined = captured && hairPart && hair;
+        // A custom accessory between the locks and fringe must follow the
+        // locks in the combined layer, even while the eyes are showing through.
+        const combined = captured && (hairPart || k === 'clothesSide') && hair;
         if (combined) {
           if (locks) clearLayer(combined, c.canvas);
           combined.save();
@@ -96,7 +99,7 @@ export async function prepareReactions(project: Project, signal: AbortSignal) {
           if (locks) clipPortrait(combined);
           combined.drawImage(img, -60, -60, 520, 520);
           combined.restore();
-          if (locks) continue;
+          if (locks || k === 'clothesSide') continue;
         }
         c.save();
         if (combined) {

@@ -400,7 +400,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         void startStt('zh-CN', {
           ended: () => cancelled ? 'cancelled' : finishRequested ? 'finished' : undefined,
           onListening: () => { if (!cancelled) setMicStatus(''); },
-          onFinal: text => { if (!cancelled) { callbacks.speech(); callbacks.final(text); } },
+          onFinal: (text, tones) => { if (!cancelled) { callbacks.speech(); callbacks.final(text, tones); } },
           onTranscribing: active => { if (!cancelled) setMicStatus(active ? '正在转写' : ''); },
           onError: message => { if (!cancelled) callbacks.error(message, 'stt'); },
           onEnd: () => { if (!cancelled) { setListening(false); finishRecording.current = undefined; stopListening.current = undefined; } },

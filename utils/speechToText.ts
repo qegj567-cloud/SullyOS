@@ -1,3 +1,5 @@
+import { fishSpeech, scribeSpeech } from './speechCues';
+import { AsrTranscript, type AsrResult, shiftedTones, type SpeechTone } from './companion/doubaoProtocol';
 import { startDoubaoListening } from './companion/doubaoListening';
 /**
  * Unified speech-to-text (STT) — used by the Call app for voice input.
@@ -30,7 +32,7 @@ export interface SttCallbacks {
   onListening?: () => void;
   onPartial?: (text: string) => void;
   /** Fired once with the final transcript when recognition settles. */
-  onFinal?: (text: string) => void;
+  onFinal?: (text: string, tones?: SpeechTone[]) => void;
   /** Fired when an API provider starts/finishes uploading & transcribing recorded audio. */
   onTranscribing?: (transcribing: boolean) => void;
   /** Fired on any recognition error (already turned into a friendly message). */
@@ -59,7 +61,7 @@ export interface SttProviderOption {
 }
 
 export const STT_PROVIDER_OPTIONS: SttProviderOption[] = [
-  { id: 'doubao', label: '豆包流式语音识别 2.0', shortLabel: '豆包', desc: '实时转写', keyHint: '请先填写豆包语音 Key' },
+  { id: 'doubao', label: '豆包流式语音识别 2.0', shortLabel: '豆包', desc: '实时转写，支持分句语气参考', keyHint: '请先填写豆包语音 Key' },
   {
     id: 'minimax',
     label: 'MiniMax ASR',
@@ -71,14 +73,14 @@ export const STT_PROVIDER_OPTIONS: SttProviderOption[] = [
     id: 'fishaudio',
     label: '鱼声 Fish ASR',
     shortLabel: '鱼声 Fish',
-    desc: '官方 transcribe-1-pro · 口语与多语种转写准确',
+    desc: '官方 transcribe-1-pro · 多语种转写，可带语气和声音标签',
     keyHint: '需先填写鱼声 Fish Audio Key',
   },
   {
     id: 'elevenlabs',
     label: 'ElevenLabs Scribe',
     shortLabel: 'ElevenLabs',
-    desc: '官方 Scribe v2 · 90+ 语种高精度语音转写',
+    desc: '官方 Scribe v2 · 多语种转写，可标注笑声等声音事件',
     keyHint: '需先填写 ElevenLabs API Key',
   },
 ];
@@ -339,6 +341,7 @@ export async function transcribeAudioWithProvider(
   provider: 'minimax' | 'fishaudio' | 'elevenlabs',
   lang: string,
   apiConfig?: Partial<APIConfig> | null,
+  receiveTones?: (tones: SpeechTone[]) => void,
 ): Promise<string> {
   const normalizedLang = (lang || '').trim().toLowerCase();
 
@@ -402,7 +405,7 @@ export async function transcribeAudioWithProvider(
         const form = new FormData();
         form.append('audio', wavBlob, 'speech.wav');
         form.append('ignore_timestamps', 'true');
-        form.append('tag_audio_events', 'false');
+        form.append('tag_audio_events', receiveTones ? 'true' : 'false');
         if (normalizedLang === 'yue') {
           form.append('language', 'yue');
         }
@@ -425,7 +428,11 @@ export async function transcribeAudioWithProvider(
     } catch {
       throw new Error('鱼声 Fish ASR 返回格式异常');
     }
-    return cleanFishAsrText(String(data?.text || ''));
+    const text = cleanFishAsrText(String(data?.text || ''));
+    if (!receiveTones) return text;
+    const parsed = fishSpeech(text);
+    receiveTones(parsed.tones);
+    return parsed.text;
   }
 
   // provider === 'elevenlabs'
@@ -440,7 +447,7 @@ export async function transcribeAudioWithProvider(
     () => {
       const form = new FormData();
       form.append('model_id', 'scribe_v2');
-      form.append('tag_audio_events', 'false');
+      form.append('tag_audio_events', receiveTones ? 'true' : 'false');
       if (normalizedLang === 'yue') {
         form.append('language_code', 'yue');
       }
@@ -463,7 +470,11 @@ export async function transcribeAudioWithProvider(
   } catch {
     throw new Error('ElevenLabs Scribe 返回格式异常');
   }
-  return String(data?.text || '').trim();
+  const text = String(data?.text || '').trim();
+  if (!receiveTones) return text;
+  const parsed = scribeSpeech(text, data?.words);
+  receiveTones(parsed.tones);
+  return parsed.text;
 }
 
 const MAX_RECORDING_MS = 60_000;
@@ -654,10 +665,11 @@ const startApiStt = async (
     cb.onTranscribing?.(true);
     try {
       const wavBlob = encodeWavFromFloat32(merged, sampleRate, 16000);
-      const transcript = await transcribeAudioWithProvider(wavBlob, provider, lang, apiConfig);
+      let tones: SpeechTone[] | undefined;
+      const transcript = await transcribeAudioWithProvider(wavBlob, provider, lang, apiConfig, cues => { tones = cues; });
       if (transcript) {
         cb.onRecording?.(wavBlob);
-        cb.onFinal?.(transcript);
+        cb.onFinal?.(transcript, tones?.length ? tones : undefined);
       } else {
         cb.onError?.('未能识别语音，请靠近麦克风后重试');
       }
@@ -693,18 +705,32 @@ export const startStt = async (
     // The call microphone is push-to-talk. Keep confirmed segments plus the current
     // partial in one editable draft until the user stops, including between pauses.
     let confirmed = '';
+    const tones: SpeechTone[] = [];
     let partial = '';
     let ended = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const chunks: ArrayBuffer[] = [];
-    const complete = (snapshot?: string) => {
+    const complete = (snapshot?: string, packet?: AsrResult) => {
       if (ended) return;
       ended = true;
       clearTimeout(timer);
       const text = (snapshot || confirmed + partial).trim();
+      cb.onTranscribing?.(false);
       if (text && (!cb.onRecording || chunks.length)) {
         if (cb.onRecording) cb.onRecording(pcmWave(chunks, 16000));
-        cb.onFinal?.(text);
+        // A service can add labels to already committed sentences on release.
+        // Accept only exact text matches. Never reuse offsets after corrections.
+        const cues = text.startsWith(confirmed) ? tones.slice() : [];
+        const last = packet && new AsrTranscript().consume(packet);
+        if (last?.tones?.length && text === last.finals.join('')) {
+          for (const cue of last.tones) {
+            const i = cues.findIndex(t => t.start === cue.start && t.end === cue.end);
+            if (i >= 0) cues[i] = cue;
+            else cues.push(cue);
+          }
+          cues.sort((a,b) => a.start - b.start);
+        }
+        cb.onFinal?.(text, cues.length ? cues : undefined);
       } else if (cb.onRecording) cb.onError?.('未能识别语音，请重试');
       cb.onEnd?.();
     };
@@ -713,16 +739,22 @@ export const startStt = async (
       speech() {},
       state(label) { if (label === '豆包正在听') cb.onListening?.(); },
       partial(text) { if (!ended) { partial = text; publish(); } },
-      final(text) { if (!ended) { confirmed += text; publish(); } },
+      final(text, cues) {
+        if (ended) return;
+        tones.push(...shiftedTones(cues, confirmed.length));
+        confirmed += text;
+        partial = '';
+        publish();
+      },
       error(message) {
         if (ended) return;
-        ended = true; clearTimeout(timer); cb.onError?.(message); cb.onEnd?.();
+        ended = true; clearTimeout(timer); cb.onTranscribing?.(false); cb.onError?.(message); cb.onEnd?.();
       },
-    }, cb.onRecording ? { onPcm: bytes => chunks.push(bytes), onFinished: complete } : undefined);
+    }, { detectEmotion: true, onFinished: complete, onPcm: cb.onRecording ? bytes => chunks.push(bytes) : undefined });
     const stop = () => {
       if (ended) return;
-      if (cb.onRecording) { cb.onTranscribing?.(true); release.finish(); }
-      else { release(); complete(); }
+      cb.onTranscribing?.(true);
+      release.finish();
     };
     if (cb.onRecording) timer = setTimeout(stop, MAX_RECORDING_MS);
     return { stop, cancel() { ended = true; clearTimeout(timer); release(); } };

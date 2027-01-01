@@ -308,7 +308,7 @@ export function readFigure(value,{saved=false}={}){
     }
     if(edit.garmentArt && /^cloth-9\d{39}(?:-copy-\d+)?:whole$/.test(key))clean.garmentArt=readGarmentArt(edit.garmentArt);
     for(const [name,min,max] of [['trimDepth',.5,60],['trimCount',1,32],['trimBend',-100,100],['tailBend',-100,100],['layer',-layerLimit,layerLimit]])if(Number.isFinite(edit[name]))clean[name]=Math.max(min,Math.min(max,name==='trimCount'?Math.round(edit[name]):edit[name]));
-    if(['back','clothes','front'].includes(edit.plane))clean.plane=edit.plane;
+    if(typeof edit.plane==='string' && (edit.plane==='back' || Object.hasOwn(planeOrder,edit.plane)))clean.plane=edit.plane;
     if(typeof edit.trimInside==='boolean')clean.trimInside=edit.trimInside;
     if(/^#[\da-f]{6}$/i.test(edit.trimInsideColor))clean.trimInsideColor=edit.trimInsideColor;
     if(Number.isFinite(edit.trimStroke))clean.trimStroke=Math.max(.2,Math.min(4,edit.trimStroke));
@@ -973,7 +973,40 @@ export function figureLayout(state){
 }
 const clothingOrder={back:20,sock:50,shoe:60,bottom:70,sleeve:75,coat:80,collar:120,bow:130,bag:145,face:160,headwear:170};
 const slotPlanes={back:'back',face:'front',headwear:'front'};
-const planeOrder={back:0,clothes:1,front:2};
+// SVG paints from back to front. The fixed groups are landmarks, not
+// fences: each garment or trim can occupy any gap, even when hair is changed.
+export const figurePlanes=[
+  ['underHair','clothesBack','back2','发尾'],
+  ['afterTail','clothesTail','back1','头顶后发'],
+  ['afterCrown','clothesCrown','tuft','呆毛'],
+  ['behindHead','clothesBackAccessory','skin','头与身体'],
+  ['clothes','clothes','eyes','眼睛与眉毛'],
+  ['afterEyes','clothesEyes','nose','鼻子'],
+  ['afterNose','clothesNose','earhair','耳发'],
+  ['afterSide','clothesSide','fronthair','刘海'],
+  ['afterFringe','clothesFringe','mouth','嘴巴'],
+  ['front','clothesFront'],
+];
+const planeOrder=Object.fromEntries(figurePlanes.map(([key],i)=>[key,i]));
+
+// Older looks used one back plane split at the first wing. Compute that
+// split on the sorted legacy pieces only; never migrate a saved look on read.
+export function figureStack(data,state,parts){
+  const groups=new Map(figurePlanes.map(([key])=>[key,[]]));
+  const back=state.clothes?.back;
+  const previous=data.previousSlots?[back].flat().some(id=>state.edits[id+':whole']?.previousStyle):data.previousHair || data.legacyLook;
+  let aboveHair=false;
+  const clothes=parts.filter(p=>p.slot).sort((a,b)=>figureLayer(a,state,parts)-figureLayer(b,state,parts));
+  for(const p of clothes){
+    let key=figurePlane(p,state);
+    if(key==='back'){
+      if(back && !previous && (p.hostSlot || p.slot)==='back')aboveHair=true;
+      key=aboveHair?'behindHead':'underHair';
+    }
+    groups.get(key).push(p);
+  }
+  return groups;
+}
 export const layerLimit=10000;
 export function figureLayer(part,state,parts){
   const explicit=state.edits[part.id]?.layer;if(Number.isFinite(explicit))return explicit;
@@ -1042,7 +1075,7 @@ export function earLayer(part,style='round',skin=defaultStudioSkin){
   layer.append(svg('path',{d:part.ears[index] || part.ears[0],fill,'fill-rule':'evenodd'}));
   return layer;
 }
-export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true){
+export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true,ordered=false){
 
   const group=svg('g',{'data-figure':kind,transform:figureLayout(state).toString()});
   const parts=preparedParts?preparedParts.slice():figureParts(data,state);
@@ -1050,8 +1083,8 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
     const torso=parts.find(p=>!p.slot && p.key==='torso'),edit=state.edits[torso.id];
     group.append(drawSpecialBody(state,edit?.color || torso.color,figurePose(torso,edit)));
   }
-  if(kind==='clothes')parts.sort((a,b)=>{
-    const planes=plane?0:planeOrder[figurePlane(a,state)]-planeOrder[figurePlane(b,state)];
+  if(kind==='clothes' && !ordered)parts.sort((a,b)=>{
+    const planes=plane?0:(planeOrder[figurePlane(a,state)] ?? 0)-(planeOrder[figurePlane(b,state)] ?? 0);
     return planes || figureLayer(a,state,parts)-figureLayer(b,state,parts);
   });
   for(const part of parts){

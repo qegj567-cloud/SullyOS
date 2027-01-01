@@ -1,7 +1,7 @@
 import type { CompanionSttConfig } from '../../types';
 import { getProxyWorkerUrl } from '../proxyWorker';
 import { IS_PACKAGED_APP } from '../iosPackage';
-import { asrPacket, asrStartPacket, AsrTranscript, parseAsrPacket } from './doubaoProtocol';
+import { type AsrResult, asrPacket, asrStartPacket, AsrTranscript, parseAsrPacket } from './doubaoProtocol';
 import { MICROPHONE_DENIED, type ListeningCallbacks, type ListeningDiagnostics } from './listening';
 
 export function doubaoRelayUrl(location = window.location) {
@@ -22,7 +22,7 @@ export function canUseDoubaoListening() {
 export function startDoubaoListening(config: CompanionSttConfig, callbacks: ListeningCallbacks, { detectEmotion = false, onPcm, onFinished }: {
   detectEmotion?: boolean;
   onPcm?: (bytes: ArrayBuffer) => void;
-  onFinished?: (text?: string) => void;
+  onFinished?: (text?: string, snapshot?: AsrResult) => void;
 } = {}) {
   if (!config.apiKey.trim()) throw new Error('请先在「设置 → 其他 API」填写豆包语音 Key');
   if (!canUseDoubaoListening()) throw new Error(IS_PACKAGED_APP ? '当前设备不支持豆包连续收音，请使用文字输入' : '此浏览器不支持豆包连续收音，请使用新版浏览器或文字输入');
@@ -146,7 +146,7 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
           else if (!update.partial) callbacks.speechEnded?.();
           if (finishing && (new Uint8Array(event.data)[1] & 2)) {
             stop();
-            onFinished?.(result.result?.text);
+            onFinished?.(result.result?.text, result);
           }
         }).catch(error => fail(error instanceof Error ? error.message : '豆包识别响应未能解析'));
       };

@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useRef} from 'react';
+import {paintSnowBubbles} from './snowKnitBubbles';
 import {acquireChatCssImage} from './chatMedia';
 import {applyCssImageUrls, resolveCssImageUrls} from '../../utils/cssImageAssets';
 import {resolveAcidOrbitCss} from '../../utils/acidOrbitCompatibility';
@@ -50,14 +51,24 @@ export default React.memo(function BlobRefStyle({css, hasInlineVoice = false}: {
         }
     }, [usesHaloHeight]);
     useEffect(() => {
-        if (!css.includes('blobref:')) return;
+        const snow = css.includes('--knit-') && css.includes('sully-bubble-tail-visible');
+        if (!snow && !css.includes('blobref:')) return;
+        const loaded = new Map<string, Blob>();
         let alive = true; let dispose: (() => void) | undefined;
         const paper = css.includes('--halo-');
-        void resolveCssImageUrls(css, true, key => acquireChatCssImage(key, paper)).then(result => {
+        void resolveCssImageUrls(css, true, async key => {
+            const lease = await acquireChatCssImage(key, paper);
+            if (snow && lease.url && lease.svg) loaded.set(lease.url, lease.svg);
+            return lease;
+        }).then(result => {
             if (!alive) {result.dispose(); return;}
             dispose = result.dispose;
             try {
-                if (styleRef.current?.sheet) applyCssImageUrls(styleRef.current.sheet, result.replacements);
+                const sheet = styleRef.current?.sheet;
+                if (!sheet) return;
+                if (result.replacements.size) applyCssImageUrls(sheet, result.replacements);
+                if (snow) void paintSnowBubbles(sheet, loaded, () => alive && styleRef.current?.sheet === sheet)
+                    .catch(() => { /* Keep the original SVG when decoding or canvas is unavailable. */ });
             } catch { /* A stylesheet may have been detached during navigation. */ }
         }).catch(() => { /* Ordinary layout CSS remains usable if the asset store is unavailable. */ });
         return () => {alive = false; dispose?.();};

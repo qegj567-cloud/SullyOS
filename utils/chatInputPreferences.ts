@@ -1,5 +1,23 @@
+import { CHAT_ACTIONS } from './chatActions';
+
+export type ActionPanel = 'private' | 'group' | 'home';
+type ActionOrders = Partial<Record<ActionPanel, string[]>>;
+
+function readActionOrders(value: unknown): ActionOrders | undefined {
+    if (!value || typeof value !== 'object') return;
+    const orders: ActionOrders = {};
+    for (const key of ['private', 'group', 'home'] as const) {
+        const ids = (value as ActionOrders)[key];
+        if (!Array.isArray(ids)) continue;
+        const valid = [...new Set(ids.filter(id => typeof id === 'string' && Object.hasOwn(CHAT_ACTIONS, id)))];
+        if (valid.length) orders[key] = valid;
+    }
+    return Object.keys(orders).length ? orders : undefined;
+}
+
 /** 当前用户空间的输入习惯。语音入口和链接转卡片仅用于私聊。 */
 export interface ChatInputPreferences {
+    actionOrders?: ActionOrders;
     sendButtonGenerates: boolean;
     enterToSend: boolean;
     autoReply: boolean;
@@ -28,10 +46,12 @@ export const DEFAULT_CHAT_INPUT_PREFERENCES: ChatInputPreferences = {
     xhsCardNoticeSeen: false,
 };
 
-/** 导入与读取共用：只接收已知布尔字段；链接解析沿用旧行为，其余新功能对旧存档默认关闭。 */
+/** 导入与读取共用：只接收已知布尔字段和功能编号；链接解析沿用旧行为，其余新功能对旧存档默认关闭。 */
 export const normalizeChatInputPreferences = (value: unknown): ChatInputPreferences => {
     const saved = value && typeof value === 'object' ? value as Partial<ChatInputPreferences> : {};
+    const actionOrders = readActionOrders(saved.actionOrders);
     return {
+        ...(actionOrders ? { actionOrders } : {}),
         ...(saved.skipRerollConfirm === true ? { skipRerollConfirm: true } : {}),
         ...(saved.fuzzyHistorySearch === true ? { fuzzyHistorySearch: true } : {}),
         sendButtonGenerates: saved.sendButtonGenerates === true,
@@ -56,13 +76,29 @@ export const loadChatInputPreferences = (): ChatInputPreferences => {
     }
 };
 
-export const saveChatInputPreferences = (preferences: ChatInputPreferences): void => {
+export function saveChatInputPreferences(preferences: ChatInputPreferences) {
     try {
         localStorage.setItem(CHAT_INPUT_PREFERENCES_KEY, JSON.stringify(normalizeChatInputPreferences(preferences)));
+        return true;
     } catch {
-        // 存储不可用的 WebView 中仍允许在当前会话使用。
+        return false;
     }
 };
+
+/** Keep unavailable slots (e.g. voice) intact. New actions appear at the end. */
+export function panelOrder(available: string[], saved: string[] = []) {
+    const remaining = new Set(available);
+    return [...saved.filter(id => remaining.delete(id)), ...remaining];
+}
+
+export function savePanelOrder(panel: ActionPanel, order: string[]) {
+    const prefs = loadChatInputPreferences();
+    const saved = prefs.actionOrders?.[panel] ?? [];
+    let cursor = 0;
+    const merged = saved.map(id => order.includes(id) ? order[cursor++] : id);
+    const actionOrders = { ...prefs.actionOrders, [panel]: [...merged, ...order.slice(cursor)] };
+    return saveChatInputPreferences({ ...prefs, actionOrders });
+}
 
 /** 群聊只能改共用的四项，私聊偏好以保存时的值为准。 */
 export function saveGroupChatInputPreferences(draft: ChatInputPreferences): ChatInputPreferences {

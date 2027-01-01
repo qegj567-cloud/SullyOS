@@ -102,7 +102,7 @@ MP4 首选浏览器默认编码，不强制固定 H.264 profile；空输出或�
 
 1. 用户在[语音控制台](https://console.volcengine.com/speech/new/overview)开通「豆包流式语音识别模型 2.0」，在 [API Key 管理](https://console.volcengine.com/speech/new/setting/apikeys?projectName=default)创建 Key。同行默认小时版 `volc.seedasr.sauc.duration`；已有并发资源可选 `volc.seedasr.sauc.concurrent`。
 2. 点击连续听时申请麦克风，AudioWorklet 将音频转换为 16 kHz、单声道、PCM16 小端，每 200 ms 发一个分包。使用 `bigmodel_async` 双向流式接口，开启二遍识别与 `show_utterances`；句末静音阈值 800 ms 是请求参数，不是总响应时延承诺。
-   同行连续听和豆包语音测试同时请求 `enable_emotion_detection`。只读取已确认分句的 `additions.emotion`，按原句位置向即时接话和正式回复提供语气参考。排队时语气随对应分句移动，打断丢弃的输入一并丢弃标签。字幕、共享聊天记录和语音识别以外的平台沿用原文，下一轮不会继承语气。服务未返回已知标签时照常对话。[火山引擎流式语音识别协议](https://docs.volcengine.com/docs/doubao-voice/large-model-streaming-automatic-speech-recognition-api-1?lang=zh)
+   同行连续听和豆包语音测试同时请求 `enable_emotion_detection`。只读取已确认分句的 `additions.emotion`，按原句位置向即时接话和正式回复提供语气参考。排队时语气随对应分句移动，打断丢弃的输入一并丢弃标签。点按听写时，鱼声分离已知识别标签，ElevenLabs 只提供笑声等声音线索，MiniMax 只传文字。字幕和共享聊天记录保留原话，下一轮不会继承语气。服务未返回已知标签时照常对话。[火山引擎流式语音识别协议](https://docs.volcengine.com/docs/doubao-voice/large-model-streaming-automatic-speech-recognition-api-1?lang=zh)
 3. 开启「插话打断」时，非空临时识别立即走同行 `interrupt()`，停止正在播放的 a / a′ 并取消旧请求。`definite: true` 的句子才交给现有 `send()`；完整快照中的旧句去重。若同一快照含已确认的前半句和仍在说的后半句，合并等后半句确认后再提交。
 4. 例：开启「插话打断」，角色正在说 a′，用户插话“等一下，这件有点贵”。临时文字到达即停播；确认后作为新的用户 A，短回复请求与完整上下文准备仍并行。STT 不调用主模型、不召回记忆、不改角色音色，也不新增另一条发言管线。
 

@@ -3,6 +3,8 @@ import { buildChatRerollPrompt } from '../utils/chatRerollPrompt';
 import { findAppLock, readAppLocks } from '../utils/appLock';
 import { clearLocationPin } from '../utils/userLocation';
 import {avatarFrameLayer} from '../utils/avatarFrameTarget';
+import { rememberVoiceCues } from '../utils/speechCues';
+import type { SpeechTone } from '../utils/companion/doubaoProtocol';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { ChatSubtitleLayer } from '../components/chat/ChatSubtitleLayer';
 import { readChatTranslationStyle, readSubtitleSettings, saveSubtitleSettings, type ChatTranslationStyle } from '../utils/chatTranslationStyle';
@@ -1577,7 +1579,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- Actions ---
 
-    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
+    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob, tones?: SpeechTone[]) => {
         const input = draft.read();
         if (!char || (!input.trim() && !customContent)) return;
         // 输入框的字取自闭包里的 input，清空要等重渲染才生效：同一任务里连点两下会把同一段字存两遍。
@@ -1667,6 +1669,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         let savedUserMsgId: number;
         try {
             savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
+            if (recording && tones?.length) rememberVoiceCues(savedUserMsgId, char.id, text, tones);
         } catch (error) {
             // 输入框在写库前就清空了（防连点重复发送），没存进去要把字和引用还回去，不能让用户打的字凭空消失。
             console.warn('[Chat] 发送写库失败', error); // 下面已弹「发送失败」，不再用 console.error 点亮报错胶囊
@@ -1789,12 +1792,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return true;
     };
 
-    const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
+    const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob, tones?: SpeechTone[]) => {
         // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，原文和结果不进记录、不发给模型。
         if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined) void selfHarmNotice.check(draft.read());
         const finish = autoReply.beginSend(char?.id || null);
         try {
-            const sent = await sendText(customContent, customType, metadata, recording);
+            const sent = await sendText(customContent, customType, metadata, recording, tones);
+            if (recording && sent === false) throw new Error('语音条未能保存');
             finish(sent === true && (!customType || ['text', 'image', 'emoji'].includes(customType)));
         } catch (error) {
             finish(false);
@@ -2594,7 +2598,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         } as any);
         setInputPreferences(settingsInputPreferences);
         // 模糊匹配在查找页里改，设置面板的草稿可能是改之前的
-        saveChatInputPreferences({ ...settingsInputPreferences, fuzzyHistorySearch: loadChatInputPreferences().fuzzyHistorySearch });
+        const { fuzzyHistorySearch, actionOrders } = loadChatInputPreferences();
+        saveChatInputPreferences({ ...settingsInputPreferences, fuzzyHistorySearch, actionOrders });
         setModalType('none');
         addToast('设置已保存', 'success');
     };
@@ -3700,18 +3705,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // Memoize ChatInputArea callbacks
     const handleSendCallback = () => handleSendText();
     const toggleVoicePanel = useCallback(() => setShowPanel(panel => panel === 'voice' ? 'none' : 'voice'), []);
-    const sendVoiceRef = useRef<(text: string, blob?: Blob) => Promise<void>>(async () => {});
-    sendVoiceRef.current = async (text, blob) => {
+    const sendVoiceRef = useRef<(text: string, blob?: Blob, tones?: SpeechTone[]) => Promise<void>>(async () => {});
+    sendVoiceRef.current = async (text, blob, tones) => {
         if (!char || activeCharIdRef.current !== char.id) throw new Error('对话已切换');
         // 语音面板里不录音、直接打字发出的，也是亲手打的字；录音转写的文字不看，转写错了会误判
         if (IS_IOS_PACKAGE && !blob) void selfHarmNotice.check(text);
-        await handleSendText(text, 'text', { userVoice: blob ? 'recorded' : 'typed' }, blob);
+        await handleSendText(text, 'text', { userVoice: blob ? 'recorded' : 'typed' }, blob, tones);
         if (activeCharIdRef.current === char.id) setShowPanel('none');
     };
     const voiceCharId = char?.id;
-    const sendVoice = useCallback((text: string, blob?: Blob) => {
+    const sendVoice = useCallback((text: string, blob?: Blob, tones?: SpeechTone[]) => {
         if (activeCharIdRef.current !== voiceCharId) return Promise.reject(new Error('对话已切换'));
-        return sendVoiceRef.current(text, blob);
+        return sendVoiceRef.current(text, blob, tones);
     }, [voiceCharId]);
     const handleCharSelectCallback = useCallback((id: string) => { setActiveCharacterId(id); setShowPanel('none'); }, []);
     const autoReply = useChatAutoReply({

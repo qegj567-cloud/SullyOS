@@ -3530,6 +3530,17 @@ try {
   figures.previousClothes=revisions.previous.earlierClothes;
   studioAssets={catalog:data,figures:{...figures}};
   figureUI=figureEditor({
+    visibleLayer:key=>{
+      if(key==='skin')return true;
+      if(['eyes','mouth','nose'].includes(key)){
+        if(project.hideFace)return false;
+        const hidden=project.hiddenFeatures || {};
+        if(key==='eyes'?hidden.eyes && (hidden.brows || activeArt(key)):hidden[key])return false;
+        if(key==='nose')return project.nose && project.nose.style!=='none';
+        if(key==='mouth')return activeArt(key) || project.mouthStyle!=='none';
+      }
+      return project.selected[key] || activeArt(key);
+    },
     getLegacyFigure:()=>project.legacyStyle?.figure,
     headChoices:()=>{
       const old=project.legacyStyle;

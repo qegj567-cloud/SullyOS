@@ -72,7 +72,7 @@
 | 路由 | 客户端触发 | 带了什么 | 转给 | 留存 |
 |---|---|---|---|---|
 | `/elevenlabs/tts`、`/fishaudio/tts` | 官方网页版用语音合成；安卓或 iOS 包用 ElevenLabs 流式合成 | 要朗读的文本、voice_id、用户 Key | ElevenLabs、Fish Audio | 无 |
-| `/minimax/stt`、`/fishaudio/stt`、`/elevenlabs/stt` | 通话里选付费识别（安卓或 iOS 包与官方网页版都走这里） | 录音、用户 Key | 对应服务商 | 无 |
+| `/minimax/stt`、`/fishaudio/stt`、`/elevenlabs/stt` | 私聊、通话和同行选付费识别 | 录音、用户 Key、鱼声和 ElevenLabs 的声音事件选项 | 对应服务商 | 无 |
 | `/replicate/*` | 作曲 App 里用户点生成 | 歌词、风格、用户的 Replicate token | Replicate | 无 |
 | `/search`、`/news` | 开启联网搜索或新闻后 | 搜索词、用户的 Brave Key | Brave Search | 无 |
 | `/notion/*` | 开启 Notion 后 | 用户的 Notion token、数据库 id、日记和笔记内容 | Notion | 无 |
@@ -87,6 +87,8 @@
 | `/cf-api` | 一键部署主动消息后端（没开中转或中转失败时） | 用户的 Cloudflare API Token；上传的 Worker 里带新生成的主密钥、VAPID 私钥、服务端令牌 | Cloudflare API | 无 |
 | `/cf-api` | 网页版一键部署自定义 App 的联网代理（不走大陆中转） | 用户的 Cloudflare API Token；上传的脚本里带新生成的代理密钥 | Cloudflare API | 无 |
 | `/amsg-bundle` | 一键部署 | 不带用户数据 | GitHub raw | 120 秒缓存 |
+
+私聊、电话和同行沿用现有录音转写路径。豆包流式经 /doubao/asr 请求分句情绪，鱼声和 ElevenLabs 可返回声音事件。客户端将已知线索转为估计提示，随当前轮发给用户选择的对话模型，适用该请求原有的调试与调用记录规则。提示不写入聊天消息、备份或使用统计。没有新增音频接收方。
 
 代码位置：路由在 `worker/index.js:164-277`（微博）、`:365-582` 与 `:3209-3314`（网易云）、`:593-2098` 与 `:2199-2234`（小红书）、`:2237-2311`（WebDAV）、`:2321-2449`（一键部署）、`:2454-2584`（链接）、`:2589-2657`（GitHub）、`:2660-2861`（Notion、飞书）、`:2869-3125`（作曲与语音）、`:3131-3204`（点单）、`:3316-3354`（搜索）。客户端调用处在 `utils/elevenLabsTts.ts:304-326`、`utils/elevenLabsStream.ts:85-88`、`utils/fishAudioTts.ts:322`、`utils/speechToText.ts:279-310`、`utils/aceStepApi.ts:26`、`utils/realtimeFetchCore.ts:80-89`、`:149-155`、`:405-410`、`utils/mcdMcpClient.ts:20`、`utils/luckinMcpClient.ts:25`、`context/MusicContext.tsx:108`、`:243-246`、`utils/friendFeedWeibo.ts:95-119`、`utils/realtimeContext.ts:115-125`、`utils/xhsMcpClient.ts:153-158`、`apps/Chat.tsx:285-292`、`utils/webpageExtractor.ts:80`、`utils/webdavClient.ts:46-47`、`utils/githubClient.ts:114-118`、`utils/cfProvision.ts:426-439`。
 
