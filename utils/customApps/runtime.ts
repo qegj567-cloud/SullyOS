@@ -519,7 +519,8 @@ const sully = Object.freeze({
     usage: () => callHost('storage.usage', []),
   }),
   characters: Object.freeze({
-    pick: () => callHost('characters.pick', []),
+    // 只认 multiple: true，别的参数照旧不带：直接拿 pick 当事件处理函数的写法会收到一个传不出去的事件对象
+    pick: (options?: { multiple?: unknown }) => callHost('characters.pick', options?.multiple === true ? [{ multiple: true }] : []),
     list: () => callHost('characters.list', []),
     impression: (characterId: string) => callHost('characters.impression', [characterId]),
   }),
@@ -541,7 +542,7 @@ const sully = Object.freeze({
   calendar: Object.freeze({
     anniversaries: (characterId: string) => callHost('calendar.anniversaries', [characterId]),
   }),
-  model: Object.freeze({ generate }),
+  model: Object.freeze({ generate, confirm: (request: unknown) => callHost('model.confirm', [request]) }),
   write: (purposeId: string, data: unknown) => callHost('write', [purposeId, data]),
   launch: () => callHost('launch', []),
   navigate: Object.freeze({

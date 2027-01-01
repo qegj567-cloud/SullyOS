@@ -108,7 +108,7 @@ describe('落卡片', () => {
     it('落一张算这个角色发的卡片，正文不留标签，带上继承的标记和这一轮的编号', async () => {
         const rows = await run(`记下了\n${TAG}\n晚点看`, { mcdInheritMeta: { source: 'x' }, replyRun: createReplyRun(CHAR_ID) });
         expect(rows).toEqual([
-            { role: 'assistant', type: 'app_shortcut_card', content: CONTEXT_TEXT, metadata: { source: 'x', chatTurnId: expect.any(String), appShortcut: DATA } },
+            { role: 'assistant', type: 'app_shortcut_card', content: CONTEXT_TEXT, metadata: { source: 'x', chatTurnId: expect.any(String), appShortcut: { ...DATA, callId: expect.any(String) } } },
             ...['记下了', '晚点看'].map(content => ({ role: 'assistant', type: 'text', content, metadata: { source: 'x', chatTurnId: rows[0].metadata!.chatTurnId } })),
         ]);
     });

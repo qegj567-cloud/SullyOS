@@ -48,11 +48,12 @@ describe('自定义 App 的确认', () => {
     const answers = [
       ui.pickCharacter(pick), ui.confirmGrant({ permission: 'user.profile' }, true), ui.confirmModel({ purpose }), ui.confirmWrite(write), ui.confirmOverLimit('rate', 'chat'), ui.pickImage(),
       ui.askNetworkSecret({ id: 'key', label: 'Key', host: 'a.example.com' }), ui.confirmNetworkHost('a.example.com'), ui.confirmNetworkRequest({ label: '发一条', preview: { method: 'GET', url: 'https://a.example.com/', headers: [] } }),
+      ui.pickCharacters({ bundle: [], offer: [] }),
     ];
     const stale = pending()[0];
     ui.dispose();
     // 写入和联网单记成 dismissed：宿主照拒绝处理，只在统计上和用户点的拒绝分开；选图弹窗按取消，给 null
-    await expect(Promise.all(answers)).resolves.toEqual([null, false, 'deny', 'dismissed', false, null, null, 'dismissed', 'dismissed']);
+    await expect(Promise.all(answers)).resolves.toEqual([null, false, 'deny', 'dismissed', false, null, null, 'dismissed', 'dismissed', null]);
     expect(pending()).toEqual([]);
     await expect(ui.confirmModel({ purpose })).resolves.toBe('deny');
     // 关掉之后界面上残留的点击不起作用
@@ -121,6 +122,9 @@ describe('自定义 App 的确认', () => {
     expect(pending()).toMatchObject([{ prompt: { kind: 'image' } }]);
     backCustomAppPrompt(pending()[0]);
     await expect(picked).resolves.toBeNull();
+    const many = ui.pickCharacters({ bundle: [], offer: ['chat.read'] });
+    backCustomAppPrompt(pending()[0]);
+    await expect(many).resolves.toBeNull();
     ui.dispose();
   });
 });

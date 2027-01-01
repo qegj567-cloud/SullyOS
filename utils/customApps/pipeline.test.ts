@@ -651,6 +651,9 @@ describe('宿主接口', () => {
   it('读取和调模型的接口按名单里的 method 发出 call，失败时 App 拿到短码', async () => {
     const app = launch(`
       sully.characters.pick();
+      sully.characters.pick({ multiple: true });
+      sully.characters.pick(new Event('click'));
+      sully.model.confirm({ purpose: 'ask', characters: ['c1', 'c2'] });
       sully.user.profile();
       sully.chat.recent('c1', { limit: 5 });
       sully.memory.recall('c1', '问题');
@@ -660,6 +663,9 @@ describe('宿主接口', () => {
     const calls = app.side.filter((message) => message.t === 'call');
     expect(calls.map((call) => [call.method, call.args])).toEqual([
       ['characters.pick', []],
+      ['characters.pick', [{ multiple: true }]],
+      ['characters.pick', []],
+      ['model.confirm', [{ purpose: 'ask', characters: ['c1', 'c2'] }]],
       ['user.profile', []],
       ['chat.recent', ['c1', { limit: 5 }]],
       ['memory.recall', ['c1', '问题']],
@@ -667,7 +673,7 @@ describe('宿主接口', () => {
     ]);
     for (const call of calls) expect(HOST_METHODS).toContain(call.method);
 
-    app.reply({ t: 'ret', n: calls[4].n, ok: false, error: 'not_user_triggered' });
+    app.reply({ t: 'ret', n: calls.at(-1)!.n, ok: false, error: 'not_user_triggered' });
     await app.settle();
     expect(app.root.textContent).toBe('not_user_triggered');
   });

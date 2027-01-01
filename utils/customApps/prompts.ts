@@ -5,7 +5,7 @@
 // 这里只是一份模块级的待答列表。界面（调模型的胶囊画在 PhoneShell，其余几种盖在运行页上）订阅它来画，
 // 用户点了以后调 answerCustomAppPrompt。全部画在宿主这一层，App 够不着，也点不了。
 import { useSyncExternalStore } from 'react';
-import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppWriteConfirm, RESTORE_HELD_GRANTS } from './hostApi';
+import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppPickManyOptions, CustomAppWriteConfirm, RESTORE_HELD_GRANTS } from './hostApi';
 import { PROMPT_TIMEOUT_MS } from './limits';
 import type { CustomAppNetworkPreview } from './network';
 import { HostApiError, ModelOutputTruncatedError } from './protocol';
@@ -18,9 +18,11 @@ import type { CustomAppModelKind, CustomAppModelPurpose, CustomAppNetworkSecret,
 export type CustomAppPrompt =
   /** bundle：挑了就一起授权的按角色权限。required：启动前的必需项，不给就不启动。restorable：弹窗里另有「沿用上次的授权」。 */
   | { kind: 'pick'; bundle: CustomAppCharacterPermission[]; required: boolean; restorable?: boolean }
+  /** 一次挑几个。offer：用户可以另外勾上、对这几位一起授权的项。 */
+  | ({ kind: 'pick-many' } & CustomAppPickManyOptions)
   | { kind: 'grant'; request: CustomAppGrantRequest; required: boolean; restorable?: boolean }
-  /** canSkip：识图、语音合成的胶囊上有没有「不再提醒」，只有过审的 App 有。对话不带这一项。 */
-  | { kind: 'model'; purpose: CustomAppModelPurpose; characterId?: string; canSkip?: boolean }
+  /** batch：一次问好几位角色，每位一次，这时没有 characterId。canSkip：识图、语音合成的胶囊上有没有「不再提醒」，只有过审的 App 有。对话不带这一项。 */
+  | { kind: 'model'; purpose: CustomAppModelPurpose; characterId?: string; batch?: string[]; canSkip?: boolean }
   /** sully.images.pick() 的选图弹窗：用户在这里点「选择图片」才拉起系统的文件选择器。 */
   | { kind: 'image' }
   | ({ kind: 'write' } & CustomAppWriteConfirm)
@@ -37,6 +39,7 @@ interface PromptAnswers {
   pick: string | null | typeof RESTORE_HELD_GRANTS;
   image: CustomAppPickedImage | null;
   grant: boolean | typeof RESTORE_HELD_GRANTS;
+  'pick-many': { ids: string[]; extra: CustomAppCharacterPermission[] } | null;
   model: 'once' | 'session' | 'always' | 'deny' | 'timeout';
   write: 'allow' | 'always' | 'deny' | 'dismissed';
   'network-secret': string | null;
@@ -44,7 +47,7 @@ interface PromptAnswers {
   'network-request': 'once' | 'session' | 'deny' | 'dismissed';
   'over-limit': boolean;
 }
-const DISMISSED: PromptAnswers = { pick: null, image: null, grant: false, model: 'deny', write: 'dismissed', 'network-secret': null, 'network-host': 'dismissed', 'network-request': 'dismissed', 'over-limit': false };
+const DISMISSED: PromptAnswers = { pick: null, 'pick-many': null, image: null, grant: false, model: 'deny', write: 'dismissed', 'network-secret': null, 'network-host': 'dismissed', 'network-request': 'dismissed', 'over-limit': false };
 
 /** 发起确认的 App。名字和图标来自不可信的包，界面上只当文本显示、图标只进 <img src>。 */
 export interface CustomAppPromptOwner {
@@ -253,7 +256,7 @@ export function setCustomAppWriteJudgeExpanded(pending: PendingCustomAppPrompt, 
 }
 
 /** 返回键在盖住 App 的确认框上的答复：取消 / 拒绝。 */
-const BACK_ANSWERS = { pick: null, image: null, grant: false, write: 'deny', 'network-secret': null, 'network-host': 'deny', 'network-request': 'deny', 'over-limit': false } as const;
+const BACK_ANSWERS = { pick: null, 'pick-many': null, image: null, grant: false, write: 'deny', 'network-secret': null, 'network-host': 'deny', 'network-request': 'deny', 'over-limit': false } as const;
 
 /** 确认框上按了返回键：判断中（这时确认框是展开着的）是收起、判断照常跑，其余等于取消 / 拒绝。 */
 export function backCustomAppPrompt(pending: PendingCustomAppPrompt): void {
@@ -316,6 +319,7 @@ export function createCustomAppPromptUi(
 
   return {
     pickCharacter: (options) => ask({ kind: 'pick', ...options }),
+    pickCharacters: (options) => ask({ kind: 'pick-many', ...options }),
     pickImage: () => ask({ kind: 'image' }),
     confirmGrant: (request, required, restorable) => ask({ kind: 'grant', request, required, ...(restorable ? { restorable } : {}) }),
     confirmModel: (request) => ask({ kind: 'model', ...request }),

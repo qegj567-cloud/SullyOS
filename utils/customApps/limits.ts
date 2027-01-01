@@ -12,7 +12,7 @@ const MB = 1024 * 1024;
  * 移动本文件，或改这个常量的名字、写法时，要同步改 infra/amsg-relay/relay.py 的 STABLE_API_URL、STABLE_API_RE 并更新中转机，
  * 否则机器人读不到，标注会停在旧版本。
  */
-export const CUSTOM_APP_API_VERSION = 4;
+export const CUSTOM_APP_API_VERSION = 5;
 
 // ---- 包 ----
 /** zip 文件上限，与美化包一致。 */
@@ -79,6 +79,8 @@ export const MEMORY_RECALL_PER_MINUTE = 60;
 /** 单次输入（system 加全部消息）的总字数上限。 */
 export const MODEL_INPUT_MAX_LENGTH = 30_000;
 export const MODEL_MAX_MESSAGES = 60;
+/** sully.model.confirm 一批最多几位角色。胶囊上要把名字全列出来，再多就看不过来；不超过默认的每分钟次数，一分钟里只请一批时不会碰到频率提示。 */
+export const MODEL_BATCH_MAX = 10;
 
 // ---- 识图与语音合成 ----
 // 两种各有自己的三个次数上限，不和对话混算，用户同样可以按 App 调。

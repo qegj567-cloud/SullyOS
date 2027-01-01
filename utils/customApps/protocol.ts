@@ -88,7 +88,7 @@ export const HOST_METHODS = [
   'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'storage.clear', 'storage.usage',
   'characters.pick', 'characters.list', 'characters.impression', 'user.profile', 'chat.recent',
   'memory.recall', 'memory.daily', 'memory.monthly', 'worldbook.list', 'worldbook.mine', 'calendar.anniversaries',
-  'model.generate', 'write', 'launch', 'navigate.chat',
+  'model.generate', 'model.confirm', 'write', 'launch', 'navigate.chat',
   'images.pick', 'vision.describe', 'speech.speak', 'speech.stop', 'audio.play', 'audio.stop',
   'widget.set', 'widget.get', 'network.request', 'status.set',
 ] as const;
@@ -98,7 +98,7 @@ export type HostMethod = (typeof HOST_METHODS)[number];
  * 区分「用户触发」的接口，渲染器只为它们消耗点按，一次点按只抵其中一次调用。
  * 调模型、识图、语音合成要分手动和自动；跳到私聊必须是用户点出来的，App 不能自己把用户带走。
  */
-export const TAP_GATED_METHODS: readonly HostMethod[] = ['model.generate', 'vision.describe', 'speech.speak', 'navigate.chat'];
+export const TAP_GATED_METHODS: readonly HostMethod[] = ['model.generate', 'model.confirm', 'vision.describe', 'speech.speak', 'navigate.chat'];
 
 /** 写入：渲染器给它带上点按总数，名额由宿主按入口的 trigger 消耗。 */
 export const WRITE_METHOD: HostMethod = 'write';

@@ -314,13 +314,13 @@ describe('渲染与打开', () => {
         const markup = render(charId, true);
         for (const text of ['记录心情', '心情日记', '开心', `>${nameOf(charId)}<`, `${charId}.png`]) expect(markup).toContain(text);
         expect(markup.slice(markup.indexOf('<button'), markup.indexOf('</button>'))).toContain('disabled=""');
-        expect(vi.mocked(AppShortcutCard).mock.lastCall![0]).toMatchObject({ scene: 'group.groupChat', initiatorId: charId, selectionMode: true });
+        expect(vi.mocked(AppShortcutCard).mock.lastCall![0]).toMatchObject({ scene: 'group.groupChat', initiatorId: charId, initiatorName: nameOf(charId), selectionMode: true });
     });
 
     it('character 只在发起者是挑给这个 App 的角色时给，没挑过的成员和群友是 null', () => {
         const { apps } = installed.getInstalledCustomAppsSnapshot();
-        const launch = (id: string) => customAppShortcutLaunch(DATA, apps, 'group.groupChat', id);
+        const launch = (id: string) => customAppShortcutLaunch(DATA, apps, 'group.groupChat', { id, name: nameOf(id) }, 1);
         expect(launch('a')).toMatchObject({ source: 'shortcut', scene: 'group.groupChat', args: { mood: '开心' }, character: 'a' });
-        expect([launch('b')!.character, launch('npc_x')!.character]).toEqual([null, null]);
+        for (const id of ['b', 'npc_x']) expect(launch(id)).toMatchObject({ character: null, initiatorName: nameOf(id) });
     });
 });

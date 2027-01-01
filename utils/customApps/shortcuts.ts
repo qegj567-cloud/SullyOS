@@ -24,6 +24,11 @@ export interface CustomAppShortcutCardData extends CustomAppShortcutCall {
   shortcutLabel: string;
   /** 参数名 → 显示名，只有给了值的参数。 */
   argLabels?: Record<string, string>;
+  /**
+   * 这张卡片的编号，App 靠它认出同一张卡片被反复打开。落卡片时随机生成，不用消息编号：
+   * 迁入为独立用户后消息会重新编号，可能撞上 App 记过的旧号，新卡片就被当成处理过的。早先落下的卡片没有。
+   */
+  callId?: string;
 }
 
 /** 这个 App 在这个聊天里打开着：打得开，并且用户开了开关。私聊的开关只认还挑给它的角色。 */
@@ -122,7 +127,7 @@ export function checkCustomAppShortcutCall(
   if (!isOnInChat(app, chat)) return fail('switched-off', '这个聊天没有打开开关');
   const args = cleanArgs(shortcut, call.args);
   const argLabels = Object.fromEntries((shortcut.params ?? []).filter(({ name }) => args[name]).map(({ name, label }) => [name, cleanLine(label)]));
-  return { ok: true, data: { appId: app.id, shortcutId: shortcut.id, args, argLabels, appName: cleanLine(app.name), shortcutLabel: cleanLine(shortcut.label) } };
+  return { ok: true, data: { appId: app.id, shortcutId: shortcut.id, args, argLabels, appName: cleanLine(app.name), shortcutLabel: cleanLine(shortcut.label), callId: crypto.randomUUID() } };
 }
 
 /** 卡片消息里由这次发起决定的部分。content 是一行占位文字，没认得这个类型的地方也显示得了。 */
@@ -187,7 +192,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** 读消息上存着的数据。可能来自别人的备份，形状不对返回 null，文字压成一行、限长。 */
 function readCardData(value: unknown): CustomAppShortcutCardData | null {
   if (!isRecord(value)) return null;
-  const { appId, shortcutId, args, appName, shortcutLabel, argLabels } = value;
+  const { appId, shortcutId, args, appName, shortcutLabel, argLabels, callId } = value;
   if (typeof appId !== 'string' || !appId || typeof shortcutId !== 'string' || !shortcutId || !isRecord(args)) return null;
   const entries = Object.entries(args).slice(0, SHORTCUT_PARAMS_MAX);
   const labelOf = (name: string) => isRecord(argLabels) && Object.hasOwn(argLabels, name) ? cleanLine(argLabels[name], SHORTCUT_PARAM_LABEL_MAX_LENGTH) : '';
@@ -198,6 +203,7 @@ function readCardData(value: unknown): CustomAppShortcutCardData | null {
     argLabels: Object.fromEntries(entries.map(([name]) => [cleanLine(name), labelOf(name) || cleanLine(name)])),
     appName: cleanLine(appName) || cleanLine(appId),
     shortcutLabel: cleanLine(shortcutLabel) || cleanLine(shortcutId),
+    ...(typeof callId === 'string' && /^[\w-]{1,64}$/.test(callId) ? { callId } : {}),
   };
 }
 
@@ -253,18 +259,21 @@ export function customAppShortcutContextText(raw: unknown): string {
 }
 
 /**
- * 点「打开」时的启动参数。initiatorId 是发起的角色，群友（NPC）传 null；只有挑给这个 App 的角色才把标识给它。
+ * 点「打开」时的启动参数。只有挑给这个 App 的角色才把标识给它；名字谁都给：用户亲手点开了这张卡片，发起者的名字就写在旁边，
+ * 不给的话 App 没法署名，也说不清是谁发起的。
+ * messageId 是卡片所在的消息，只给没记下编号的旧卡片当编号用。
  * App 或快捷方式不在了、打不开时返回 null。
  */
 export function customAppShortcutLaunch(
-  raw: unknown, apps: readonly CustomAppSummary[], scene: CustomAppChat['scene'], initiatorId: string | null,
+  raw: unknown, apps: readonly CustomAppSummary[], scene: CustomAppChat['scene'], initiator: { id: string | null; name: string }, messageId: number,
 ): Extract<CustomAppLaunch, { source: 'shortcut' }> | null {
   const data = readCardData(raw);
   if (!data) return null;
   const { app, shortcut } = findTarget(data, apps);
   if (!app || !shortcut || !canOpenCustomApp(app)) return null;
   return {
-    source: 'shortcut', shortcutId: shortcut.id, args: cleanArgs(shortcut, data.args), scene,
-    character: initiatorId !== null && app.grants.characters?.includes(initiatorId) ? initiatorId : null,
+    source: 'shortcut', callId: data.callId ?? `m${messageId}`, shortcutId: shortcut.id, args: cleanArgs(shortcut, data.args), scene,
+    character: initiator.id !== null && app.grants.characters?.includes(initiator.id) ? initiator.id : null,
+    initiatorName: cleanLine(initiator.name),
   };
 }

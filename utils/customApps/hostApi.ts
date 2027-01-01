@@ -11,6 +11,7 @@ import {
   MEMORY_QUERY_MAX_LENGTH,
   MEMORY_RECALL_PER_DAY_DEFAULT,
   MEMORY_RECALL_PER_MINUTE,
+  MODEL_BATCH_MAX,
   MODEL_INPUT_MAX_LENGTH,
   MODEL_KIND_LIMITS,
   MODEL_MAX_MESSAGES,
@@ -187,6 +188,12 @@ export interface CustomAppPickOptions {
   restorable?: boolean;
 }
 
+/** 一次挑几个角色。offer：包里申请了、没标成必需的按角色权限，选择器上各给一个默认不勾的选项。 */
+export interface CustomAppPickManyOptions {
+  bundle: CustomAppCharacterPermission[];
+  offer: CustomAppCharacterPermission[];
+}
+
 /** 用户在启动前的弹窗里点了「沿用上次的授权」。用独有的值，和角色标识、同意与否都不会混。 */
 export const RESTORE_HELD_GRANTS = Symbol('restore-held-grants');
 
@@ -194,13 +201,16 @@ export const RESTORE_HELD_GRANTS = Symbol('restore-held-grants');
 export interface CustomAppHostUi {
   /** 用户取消时返回 null。 */
   pickCharacter(options: CustomAppPickOptions): Promise<string | null | typeof RESTORE_HELD_GRANTS>;
+  /** 一次挑几个，按勾选的先后排；extra 是用户另外勾上、对这几位一起授权的项。取消时返回 null。 */
+  pickCharacters(options: CustomAppPickManyOptions): Promise<{ ids: string[]; extra: CustomAppCharacterPermission[] } | null>;
   /** required：启动前的必需项，拒绝就不启动。restorable 同 CustomAppPickOptions。 */
   confirmGrant(request: CustomAppGrantRequest, required: boolean, restorable?: boolean): Promise<boolean | typeof RESTORE_HELD_GRANTS>;
   /**
    * timeout：胶囊一直没人点。和拒绝同样处理，只在统计上分开。
    * 三种胶囊上都有「这次打开期间都同意」（session）；识图和语音合成带了 canSkip（过审的 App）时另有「不再提醒」（always）。
+   * batch：sully.model.confirm 的一批角色，每位一次，合成一颗胶囊问；这时不带 characterId。
    */
-  confirmModel(request: { purpose: CustomAppModelPurpose; characterId?: string; canSkip?: boolean }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'>;
+  confirmModel(request: { purpose: CustomAppModelPurpose; characterId?: string; batch?: string[]; canSkip?: boolean }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'>;
   /** sully.images.pick()：宿主的选图弹窗，用户取消返回 null。 */
   pickImage(): Promise<CustomAppPickedImage | null>;
   /**
@@ -246,11 +256,12 @@ const USAGE_KEYS: Record<CustomAppModelKind, { auto: CustomAppUsageKey; user: Cu
 
 /** 给使用统计看的经过。只有固定的类别，不带 App、角色、用途和任何内容。 */
 export type CustomAppHostEvent =
-  | { type: 'pick'; picked: boolean }
+  /** many：一次挑几个的那种。offered：选择器上有没有可以顺带授权的选项，extra：用户勾了没有。 */
+  | { type: 'pick'; picked: boolean; many?: { offered: boolean; extra: boolean } }
   /** 启动前问必需的权限，问了才有这一条。 */
   | { type: 'launch-gate'; passed: boolean }
   | { type: 'grant'; permission: CustomAppGrantRequest['permission']; allowed: boolean }
-  | { type: 'model-confirm'; answer: 'once' | 'session' | 'always' | 'deny' | 'timeout'; modelKind: CustomAppModelKind }
+  | { type: 'model-confirm'; answer: 'once' | 'session' | 'always' | 'deny' | 'timeout'; modelKind: CustomAppModelKind; batch?: true }
   /** 请求没发出去就被拦下。 */
   | { type: 'model-blocked'; code: HostErrorCode; modelKind: CustomAppModelKind }
   | { type: 'model-done'; kind: 'auto' | 'user'; ok: boolean; modelKind: CustomAppModelKind }
@@ -331,6 +342,9 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   const deniedThisRun = new Set<string>();
   // 「这次打开期间都同意」，按用途加角色记。
   const modelApprovedThisRun = new Set<string>();
+  // sully.model.confirm 问过、还没用掉的调用，键同上，每个键一次。值是那次确认算用户触发还是自动触发，用掉时按它计数。
+  // 最多留一批：再问一批（不管哪个用途、用户同不同意）就全部作废，免得一下点按换来的次数越攒越多、之后没人点也能用
+  const confirmedCalls = new Map<string, 'auto' | 'user'>();
   // 用户刚在宿主的选择器或授权弹窗里点过同意：这也是一次真实的点按，而且渲染器看不到（弹窗画在宿主这一层）。
   // 「点按钮 → 挑角色 → 调模型」这种流程里，挑完时渲染器记的那次点按多半已经过期，靠这一笔接上。同样一次只抵一次。
   let hostTapAt = Number.NEGATIVE_INFINITY;
@@ -409,6 +423,16 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   const bundle = (Object.keys(CHARACTER_GRANT_FIELDS) as CustomAppCharacterPermission[]).filter((permission) => required.includes(permission));
   const hasBundle = (current: CustomAppGrants, id: string) => bundle.every((permission) => !!current[CHARACTER_GRANT_FIELDS[permission]]?.includes(id));
 
+  /** 把挑中的角色记进授权，连同这几项按角色权限。 */
+  const grantPicked = (ids: string[], permissions: CustomAppCharacterPermission[]) => updateGrants((current) => {
+    const next = { ...current, characters: ids.reduce(withItem, current.characters ?? []) };
+    for (const permission of permissions) {
+      const field = CHARACTER_GRANT_FIELDS[permission];
+      next[field] = ids.reduce(withItem, current[field] ?? []);
+    }
+    return next;
+  });
+
   /** 让用户挑一个角色并记进授权；包里标成必需的按角色权限连着一起给。取消或角色已经不在了返回 null。 */
   const pickAndGrant = async (requiredPick: boolean, restorable = false) => {
     const id = await ui.pickCharacter({ bundle, required: requiredPick, ...(restorable ? { restorable } : {}) });
@@ -418,15 +442,25 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     if (!character) return null;
     // 启动前问必需权限的那一下不算点按：App 的代码还没启动，用户不是在回应它的请求，算了的话 App 一启动就握着一次调模型的资格和一次写入名额
     if (!requiredPick) noteHostTap();
-    await updateGrants((current) => {
-      const next = { ...current, characters: withItem(current.characters, character.id) };
-      for (const permission of bundle) {
-        const field = CHARACTER_GRANT_FIELDS[permission];
-        next[field] = withItem(current[field], character.id);
-      }
-      return next;
-    });
+    await grantPicked([character.id], bundle);
     return character;
+  };
+
+  /**
+   * 一次挑几个。聊天、记忆、纪念日这几项按角色的授权逐个弹的话，挑四位就要再点八九次，所以放在同一个选择器里给用户勾；
+   * 默认不勾，没勾的照旧用到时再问。
+   */
+  const pickManyAndGrant = async () => {
+    const offer = (Object.keys(CHARACTER_GRANT_FIELDS) as CustomAppCharacterPermission[]).filter((permission) => manifest.permissions.includes(permission) && !bundle.includes(permission));
+    const answer = await ui.pickCharacters({ bundle, offer });
+    const extra = offer.filter((permission) => answer?.extra.includes(permission));
+    const characters = (await Promise.all((answer?.ids ?? []).map((id) => data.character(id)))).flatMap((character) => (character ? [character] : []));
+    const picked = characters.length > 0;
+    track({ type: 'pick', picked, many: { offered: offer.length > 0, extra: picked && extra.length > 0 } });
+    if (!picked) return null;
+    noteHostTap();
+    await grantPicked(characters.map(({ id }) => id), [...bundle, ...extra]);
+    return characters;
   };
 
   /** 已经给过的角色里还在的那些。 */
@@ -556,13 +590,17 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     if (recentRecalls.length >= MEMORY_RECALL_PER_MINUTE || (usage.get().recall ?? 0) >= perDay) throw new HostApiError('limit_reached');
   };
 
-  /** 次数上限，按调用类型各算各的。自动触发的到顶直接拒；用户触发的碰到保险上限，问用户要不要继续。 */
-  const checkModelLimits = async (modelKind: CustomAppModelKind, kind: 'auto' | 'user') => {
+  /**
+   * 次数上限，按调用类型各算各的。自动触发的到顶直接拒；用户触发的碰到保险上限，问用户要不要继续。
+   * count：接下来要调几次，一批按人数一次查完。确认过、还没用掉的那些也占着每日的次数。
+   */
+  const checkModelLimits = async (modelKind: CustomAppModelKind, kind: 'auto' | 'user', count = 1) => {
     const limits = MODEL_KIND_LIMITS[modelKind];
     const limit = (item: typeof limits.auto) => options.modelLimits?.[item.field] ?? item.fallback;
-    const used = usage.get()[USAGE_KEYS[modelKind][kind]] ?? 0;
+    const held = modelKind === 'chat' ? [...confirmedCalls.values()].filter((value) => value === kind).length : 0;
+    const needed = (usage.get()[USAGE_KEYS[modelKind][kind]] ?? 0) + held + count;
     if (kind === 'auto') {
-      if (used < limit(limits.auto)) return;
+      if (needed <= limit(limits.auto)) return;
       if (!autoLimitNotified.has(modelKind)) {
         autoLimitNotified.add(modelKind);
         ui.notifyAutoLimit(modelKind);
@@ -570,23 +608,76 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       throw blocked('limit_reached', modelKind);
     }
     const dailyLimit = limit(limits.userDaily);
-    if (used >= dailyLimit + userDailyExtra[modelKind]) {
+    if (needed > dailyLimit + userDailyExtra[modelKind]) {
       if (!(await ui.confirmOverLimit('daily', modelKind))) throw blocked('limit_reached', modelKind);
       userDailyExtra[modelKind] += dailyLimit;
     }
     recentUserCalls[modelKind] = recentUserCalls[modelKind].filter((time) => time > now() - 60_000);
-    if (recentUserCalls[modelKind].length >= limit(limits.userMinute)) {
+    if (recentUserCalls[modelKind].length + count > limit(limits.userMinute)) {
       if (!(await ui.confirmOverLimit('rate', modelKind))) throw blocked('limit_reached', modelKind);
       recentUserCalls[modelKind] = [];
     }
   };
 
+  /** 确认记在「用途 + 角色」上：识图不带角色，就是按用途记；对话和语音合成按用途加角色记。 */
+  const approvalKeyOf = (purpose: CustomAppModelPurpose, characterId?: string) => `${purpose.id}|${characterId ?? ''}`;
+
   /**
-   * 对话、识图、语音合成共用的一条路：用户触发的认定、声明和实际对不上就拒、没有可用的服务就拒、同一时间一个请求、
-   * 次数上限、确认、发出去就计数、App 关掉时中止。send 是真正发请求的那一步，拿到中止信号。
+   * 单次调用和一批的确认共用的开头：用户触发的认定、声明和实际对不上就拒、没有可用的服务就拒、同一时间一个。
    * ready：用户这边有没有可用的服务，没有就报 unavailableCode，排在查次数和弹确认之前，不计数。
+   * confirmed：sully.model.confirm 已经问过的一次。点按在那时认过了，这里不再要，触发方式照那时的算。
    */
-  const runModelCall = async <T>(call: {
+  const withModelSlot = async <T>(
+    call: { modelKind: CustomAppModelKind; purpose: CustomAppModelPurpose; rendererTap: boolean; confirmed?: 'auto' | 'user'; ready: () => boolean; unavailableCode: HostErrorCode },
+    run: (kind: 'auto' | 'user') => Promise<T>,
+  ): Promise<T> => {
+    const { modelKind, purpose, confirmed } = call;
+    const tap = call.rendererTap || hasHostTap();
+    // 声明成用户触发却没有对应的点按：直接拒，不占自动触发的名额，安装页上写的和实际做的才对得上。
+    if (!confirmed && purpose.trigger === 'user' && !tap) throw blocked('not_user_triggered', modelKind);
+    const kind = confirmed ?? (tap ? 'user' : 'auto');
+    // 发不出去的请求不该弹确认、占次数
+    if (!call.ready()) throw blocked(call.unavailableCode, modelKind);
+    // 从这里到请求结束算「在跑」，等用户确认的这段也算，确认胶囊不会叠起来。
+    if (modelBusy) throw blocked('busy', modelKind);
+    // 宿主弹窗那次点按到这里才用掉：上面两项被拒时留着给下一次。中间没有 await，不会被别的调用抢走
+    if (!confirmed && !call.rendererTap) takeHostTap();
+    modelBusy = true;
+    try {
+      return await run(kind);
+    } finally {
+      modelBusy = false;
+    }
+  };
+
+  /** 弹胶囊问用户，已经同意过的不问。batch 是 sully.model.confirm 的一批角色，合成一颗问。 */
+  const approveModel = async (
+    modelKind: CustomAppModelKind, kind: 'auto' | 'user', request: { purpose: CustomAppModelPurpose; characterId?: string; batch?: string[] },
+  ) => {
+    const { purpose, characterId, batch } = request;
+    const keys = batch ? batch.map((id) => approvalKeyOf(purpose, id)) : [approvalKeyOf(purpose, characterId)];
+    // 三种都认「这次打开期间都同意」。另外，对话认应用管理里关掉的「每次都先问我」；
+    // 识图、语音合成认过审 App 在胶囊上点的「不再提醒」（「每次都先问我」管不到它们）。
+    const canSkip = modelKind !== 'chat' && options.source === 'reviewed';
+    const noAskKey = modelKind === 'speech' ? keys[0] : purpose.id;
+    const skip = keys.every((key) => modelApprovedThisRun.has(key)) || (modelKind === 'chat'
+      ? !!grants.modelNoAsk
+      : canSkip && !!grants.mediaNoAsk?.includes(noAskKey));
+    if (skip) return;
+    // 拒绝过的自动调用这次运行里不再问；用户亲手点的每次都可以重新决定。
+    if (kind === 'auto' && keys.some((key) => deniedThisRun.has(`model|${key}`))) throw blocked('denied', modelKind);
+    const answer = await ui.confirmModel({ purpose, characterId, ...(batch ? { batch } : {}), ...(modelKind === 'chat' ? {} : { canSkip }) });
+    track({ type: 'model-confirm', answer, modelKind, ...(batch ? { batch: true as const } : {}) });
+    if (answer === 'deny' || answer === 'timeout') {
+      for (const key of keys) deniedThisRun.add(`model|${key}`);
+      throw new HostApiError('denied');
+    }
+    if (answer === 'session') for (const key of keys) modelApprovedThisRun.add(key);
+    if (answer === 'always' && canSkip) await updateGrants((current) => ({ ...current, mediaNoAsk: withItem(current.mediaNoAsk, noAskKey) }));
+  };
+
+  /** 对话、识图、语音合成共用的一条路：发出去就计数、App 关掉时中止。send 是真正发请求的那一步，拿到中止信号。 */
+  const runModelCall = <T>(call: {
     modelKind: CustomAppModelKind;
     purpose: CustomAppModelPurpose;
     characterId?: string;
@@ -596,40 +687,15 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     send: (signal: AbortSignal) => Promise<T>;
   }): Promise<T> => {
     const { modelKind, purpose, characterId } = call;
-    const tap = call.rendererTap || hasHostTap();
-    // 声明成用户触发却没有对应的点按：直接拒，不占自动触发的名额，安装页上写的和实际做的才对得上。
-    if (purpose.trigger === 'user' && !tap) throw blocked('not_user_triggered', modelKind);
-    const kind = tap ? 'user' : 'auto';
-    // 发不出去的请求不该弹确认、占次数
-    if (!call.ready()) throw blocked(call.unavailableCode, modelKind);
-    // 从这里到请求结束算「在跑」，等用户确认的这段也算，确认胶囊不会叠起来。
-    if (modelBusy) throw blocked('busy', modelKind);
-    // 宿主弹窗那次点按到这里才用掉：上面两项被拒时留着给下一次。中间没有 await，不会被别的调用抢走
-    if (!call.rendererTap) takeHostTap();
-    modelBusy = true;
-    try {
-      await checkModelLimits(modelKind, kind);
-      // 按「用途 + 角色」记：识图不带角色，就是按用途记；对话和语音合成按用途加角色记
-      const approvalKey = `${purpose.id}|${characterId ?? ''}`;
-      // 三种都认「这次打开期间都同意」。另外，对话认应用管理里关掉的「每次都先问我」；
-      // 识图、语音合成认过审 App 在胶囊上点的「不再提醒」（「每次都先问我」管不到它们）。
-      const canSkip = modelKind !== 'chat' && options.source === 'reviewed';
-      const noAskKey = modelKind === 'speech' ? approvalKey : purpose.id;
-      const skip = modelApprovedThisRun.has(approvalKey) || (modelKind === 'chat'
-        ? !!grants.modelNoAsk
-        : canSkip && !!grants.mediaNoAsk?.includes(noAskKey));
-      if (!skip) {
-        // 拒绝过的自动调用这次运行里不再问；用户亲手点的每次都可以重新决定。
-        if (kind === 'auto' && deniedThisRun.has(`model|${approvalKey}`)) throw blocked('denied', modelKind);
-        const answer = await ui.confirmModel({ purpose, characterId, ...(modelKind === 'chat' ? {} : { canSkip }) });
-        track({ type: 'model-confirm', answer, modelKind });
-        if (answer === 'deny' || answer === 'timeout') {
-          deniedThisRun.add(`model|${approvalKey}`);
-          throw new HostApiError('denied');
-        }
-        if (answer === 'session') modelApprovedThisRun.add(approvalKey);
-        if (answer === 'always' && canSkip) await updateGrants((current) => ({ ...current, mediaNoAsk: withItem(current.mediaNoAsk, noAskKey) }));
+    const key = approvalKeyOf(purpose, characterId);
+    const confirmed = confirmedCalls.get(key);
+    return withModelSlot({ ...call, confirmed }, async (kind) => {
+      // 确认过的一次，次数上限在那时已经按整批查过。这里再查的话，没有新的点按 App 也能反复弹「是否继续」
+      if (!confirmed) {
+        await checkModelLimits(modelKind, kind);
+        await approveModel(modelKind, kind, { purpose, characterId });
       }
+      confirmedCalls.delete(key);
       // 发出去就计数，失败的也算：额度多半已经花了，也免得 App 靠反复失败绕开上限。
       usage.add(USAGE_KEYS[modelKind][kind]);
       if (kind === 'user') recentUserCalls[modelKind].push(now());
@@ -649,9 +715,30 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         abortModel = undefined;
         ui.setModelBusy(false);
       }
-    } finally {
-      modelBusy = false;
-    }
+    });
+  };
+
+  /**
+   * sully.model.confirm：接下来要以这几位的身份各调一次对话，一颗胶囊问完。同意后每位有一次不再弹胶囊、也不再要点按的调用，
+   * 发出去就用掉。再问一批时上一批剩下的先作废，用户拒绝了新的一批也不会接着用旧的。
+   */
+  const confirmBatch = async (raw: unknown, rendererTap: boolean) => {
+    requirePermission('model');
+    if (!isRecord(raw)) throw invalid();
+    const purpose = findPurpose(raw.purpose, 'chat');
+    if (!Array.isArray(raw.characters) || raw.characters.length === 0 || raw.characters.length > MODEL_BATCH_MAX) throw invalid();
+    // 不用 map：它跳过数组里的空位，胶囊上会少一位、次数却多一次
+    const batch = Array.from(raw.characters, (id) => requirePickedCharacter(id));
+    if (new Set(batch).size !== batch.length) throw invalid();
+    if ((await Promise.all(batch.map((id) => data.character(id)))).includes(null)) throw new HostApiError('character_not_granted');
+    return withModelSlot({
+      modelKind: 'chat', purpose, rendererTap, ready: () => batch.every((id) => data.hasModelApi(id)), unavailableCode: 'no_api',
+    }, async (kind) => {
+      confirmedCalls.clear();
+      await checkModelLimits('chat', kind, batch.length);
+      await approveModel('chat', kind, { purpose, batch });
+      for (const id of batch) confirmedCalls.set(approvalKeyOf(purpose, id), kind);
+    });
   };
 
   const generate = (raw: unknown, rendererTap: boolean, onText: ((delta: string) => void) | undefined) => {
@@ -954,7 +1041,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         if (picking) throw new HostApiError('busy');
         picking = true;
         try {
-          return await pickAndGrant(false);
+          return isRecord(args[0]) && args[0].multiple === true ? await pickManyAndGrant() : await pickAndGrant(false);
         } finally {
           picking = false;
         }
@@ -1032,6 +1119,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       // 第二个参数是运行库加的流式标记（App 传了 onText）。中间结果只经 part 送回这一次调用
       case 'model.generate':
         return generate(args[0], tap, isRecord(args[1]) && args[1].stream === true ? part : undefined);
+      case 'model.confirm':
+        return confirmBatch(args[0], tap);
       case 'write':
         return write(args[0], args[1], taps);
       // 启动参数只由宿主填，不需要权限

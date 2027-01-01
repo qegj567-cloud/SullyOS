@@ -15,6 +15,7 @@ import {
   MEMORY_RECALL_PER_DAY_DEFAULT,
   MEMORY_RECALL_PER_MINUTE,
   MODEL_AUTO_PER_DAY_DEFAULT,
+  MODEL_BATCH_MAX,
   MODEL_INPUT_MAX_LENGTH,
   MODEL_MAX_MESSAGES,
   MODEL_USER_PER_DAY_DEFAULT,
@@ -697,6 +698,8 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 
 版本 4：permissions 里的 status，manifest 的 shortcuts，接口 sully.status，launch() 的 shortcut 来源
 
+版本 5：characters.pick 的 multiple，接口 sully.model.confirm，shortcut 来源里的 callId、initiatorName
+
 ### 5.3 联网请求
 
 只有过审的 App 能联网。刚做好、还没送审的装上后调用一律抛 not_reviewed，这不是代码写错了；把这一点告诉用户，并让 App 在联不上时仍然能用。
@@ -717,7 +720,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 
 ### 5.4 供角色使用
 
-登记快捷方式后，用户在官方聊天里打开开关，角色就能发起它：聊天里出现一张卡片，写着 App 名、快捷方式名和参数，用户点「打开」才启动 App，launch() 给 { source: 'shortcut', … }（见第 6 节）。用户不点什么都不发生，App 的代码也不会运行。没过审的 App 也能用。
+登记快捷方式后，用户在官方聊天里打开开关，角色就能发起它：聊天里出现一张卡片，写着 App 名、快捷方式名和参数，用户点「打开」才启动 App，launch() 给 { source: 'shortcut', … }（见第 6 节）。用户不点什么都不发生，App 的代码也不会运行。没过审的 App 也能用。卡片可以反复点开，只该处理一次的按 callId 去重。
 
 - shortcuts：最多 ${SHORTCUTS_MAX} 个，每个 { "id", "label", "description", "scenes", "params" }。id、label 的写法同 modelPurposes；description 是给角色看的一句说明，写清什么时候该用，单行，最多 ${SHORTCUT_DESCRIPTION_MAX_LENGTH} 字。
   - scenes：支持的场合，至少一项，只能是 ${shortcutScenes}。有 chat.private 就必须申请 characters。
@@ -744,6 +747,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 
 挑角色（characters）：
 - sully.characters.pick() → 弹出宿主的角色选择器 → { id, name, avatar, persona, timeZone }；用户取消返回 null。avatar 是 data:image 内嵌图片，没头像时是空串（用名字首字兜底）；persona 是角色设定；timeZone 是角色所在的 IANA 时区名，null 表示和设备一致，用 Intl.DateTimeFormat 的 timeZone 选项算角色那边几点。选择器已开着时抛 busy。
+- sully.characters.pick({ multiple: true }) → 一次挑几位，返回数组，每项同上，取消返回 null。申请了的 chat.read、memory.recall、calendar.read，用户可以在选择器上勾选、对这几位一起授权；没勾的用到时再问。
 - sully.characters.list() → 以前挑给本 App、现在还在的角色数组，每项的形状和 pick 的返回值相同，不弹窗；刚用 pick 挑的角色也在里面。打开 App 时先用它找回上次的角色，没有再让用户点按钮挑。
 - sully.worldbook.list(characterId) → [{ book, title, keywords, constant, content }]，角色挂载的、以它的身份调模型时可能带上的世界书条目。book 是书名；constant 为 true 是常驻，否则对话里出现 keywords 之一才带上。不弹窗。
 - 下面几个接口的角色参数只认用户挑过的角色 id，别的一律抛 character_not_granted。
@@ -783,6 +787,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed、output_limit
 - 流式：sully.model.generate(request, { onText(delta) { … } })。delta 是正文新增的片段，拼起来等于最后的 text，不含思考；用户的接口没开流式时最后一次给完。onText 抛错只记日志；失败照样抛错，已收到的片段作废。
 - 聊天记录不会自动带，要用就先调 chat.recent，把结果写进 messages。写了 character 时，已授权的自动带上，别再拼一遍：user.profile 带用户的名字和人设，memory.recall 带这个角色的月度总结、详细记忆，以及按最后一条用户消息召回的记忆；两项都授权时还带印象和当天日程。generate 不会为它们弹授权，没授权就不带；需要时先调一次对应的接口，或标成必需。没写 character 时只有你给的 system 和消息。
+- sully.model.confirm({ purpose, characters: [角色 id] }) → 无返回值。请几位角色各调一次时先调它，用户只确认一次，用法见第 8 节。最多 ${MODEL_BATCH_MAX} 位，不能重复。会抛的同 generate。
 - 请求不带工具，模型也不能联网搜索。
 
 选图片（images.pick）：
@@ -815,7 +820,7 @@ ${CUSTOM_APP_SHRINK_IMAGE_EXAMPLE}
 - 会抛：not_reviewed、unknown_purpose、invalid_argument、denied、limit_reached、network_failed
 
 启动与跳转：
-- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文；点桌面组件打开是 { source: 'widget', widgetId }；点角色发起的快捷方式卡片（5.4）打开是 { source: 'shortcut', shortcutId, args, scene, character }：args 是 { 参数名: 文字 }，登记过的参数都在，角色没给的是空串；scene 是发起的场合，写法同 scenes；character 是发起的角色 id，只有用户挑给本 App 的才给，别的（包括群友）是 null。
+- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文；点桌面组件打开是 { source: 'widget', widgetId }；点角色发起的快捷方式卡片（5.4）打开是 { source: 'shortcut', callId, shortcutId, args, scene, character, initiatorName }：callId 是这张卡片的编号，反复打开都一样；args 是 { 参数名: 文字 }，登记过的参数都在，角色没给的是空串；scene 是发起的场合，写法同 scenes；character 是发起的角色 id，只有用户挑给本 App 的才给，别的（包括群友）是 null；initiatorName 是发起者的名字，谁发起都有，只当文字显示。
 - sully.navigate.chat(characterId) → 跳到这个角色的私聊，App 随之关闭。要申请 characters，角色必须挑过；只能在点按的处理函数里调（同第 8 节），否则抛 not_user_triggered。
 
 桌面组件（不用申请权限，不弹确认）：
@@ -847,11 +852,17 @@ ${permissionList}
 
 - 每个用途都在 modelPurposes 登记。label 是用户确认时看到的固定说明；trigger 写 user（用户点了才调）或 auto（App 自己调，例如打开时生成一次）。
 - 本节对识图（vision.describe）和语音合成（speech.speak）同样适用，不同处另外写明。
-- 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate、describe、speak 或 navigate.chat 算用户触发。一次点按只抵其中一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
+- 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate、confirm、describe、speak 或 navigate.chat 算用户触发。一次点按只抵其中一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
   - 在 click 处理函数里尽快调用 generate；之前可以先 await 别的 sully 接口（它们不消耗点按），但别超过时限。
   - 用户在宿主的挑角色、授权弹窗里点了同意，或在选图弹窗里选好图，从那一下起也算一次点按。打开前问必需权限的那一次不算。
   - trigger 为 user 的用途没有点按就调用，抛 not_user_triggered。trigger 为 auto 的在点按之后调用，照用户触发算。
-  - 一次点按要调多次的，把后几次登记成 auto 用途，或者合并成一次请求。
+  - 一次点按要请几位角色各调一次的，先 sully.model.confirm，再逐位 await generate：
+    await sully.model.confirm({ purpose: 'reply', characters: ids });
+    for (const id of ids) {
+      try { const { text } = await sully.model.generate({ purpose: 'reply', character: id, prompt }); show(id, text); } catch (error) { showError(id, error.message); }
+    }
+    同意后每位有一次 generate 不弹确认、不要点按，中间可以先读聊天和记忆；失败也算用掉。再 confirm 时上一批没用掉的作废，等整批跑完再重试失败的。选择器不限人数，超过 ${MODEL_BATCH_MAX} 位要分批，每批点一次。
+  - 别的一次点按要调多次的，把后几次登记成 auto 用途，或者合并成一次请求。
 - 确认：默认每次调用都要用户在屏幕顶部的确认胶囊上点同意，用户也可以选「这次打开期间都同意」（同一用途、同一角色这次打开期间不再问）；识图和语音合成过审的 App 胶囊上还多一个「不再提醒」。${seconds(PROMPT_TIMEOUT_MS)}没人点算拒绝，抛 denied。自动触发被拒绝后，这次打开期间同一用途不再问、直接 denied。App 分不清是在等用户确认还是已经在生成，调用后显示一个统一的等待状态即可。
 - 同一时间只能有一个请求，等确认也算，三种共用；朗读只算合成那一段。再调抛 busy。请求进行中把触发按钮设成 disabled。
 - 次数上限（用户可以在应用管理里调）：自动触发默认每天 ${MODEL_AUTO_PER_DAY_DEFAULT} 次，到了抛 limit_reached。用户触发不占这个数，另有每分钟 ${MODEL_USER_PER_MINUTE_DEFAULT} 次、每天 ${MODEL_USER_PER_DAY_DEFAULT} 次两道保险，碰到时宿主问用户要不要继续，不继续就抛 limit_reached。请求一发出就计数，失败的也算。
@@ -951,7 +962,7 @@ ${errorTable}
 - 没有 import / export / 顶层 await，没有 fetch、localStorage、alert、confirm、prompt。
 - 用到的标签、属性、事件、input type 都在第 3 节名单里；没有 form、a 的 href、外链图片和字体。
 - 用到的每个 sully 接口都在 permissions 里申请了；每次 generate 的 purpose 都登记过，trigger 和实际调用方式一致。
-- trigger 为 user 的 generate 都在点按的处理函数里直接调，一次点按只调一次。
+- trigger 为 user 的 generate 都在点按的处理函数里直接调，一次点按只调一次；confirm 过的那批除外。
 - 写入：每个 write 的入口都登记在 writePurposes 里；按角色的目标先拿到挑过的角色；trigger 为 user 的一次点按只写一笔；调用后有等待状态；内容对照第 9 节的字段表。
 - 卡片：用到的标签、样式写法、图片地址对照 9.6；外部图片都登记在 imageUrls 里，地址逐字一致；拼进卡片的文字先转义。
 - 联网：每条请求登记在 requests 里，地址是最终地址；没有写死的密钥；not_reviewed、denied、network_failed 有给用户看的说明，联不上时 App 仍能用。

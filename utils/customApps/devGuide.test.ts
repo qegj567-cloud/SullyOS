@@ -32,6 +32,7 @@ import {
   CUSTOM_APP_API_VERSION,
   HEARTBEAT_TIMEOUT_MS,
   MODEL_AUTO_PER_DAY_DEFAULT,
+  MODEL_BATCH_MAX,
   MODEL_INPUT_MAX_LENGTH,
   MODEL_USER_PER_DAY_DEFAULT,
   MODEL_USER_PER_MINUTE_DEFAULT,
@@ -135,16 +136,17 @@ describe('开发文档覆盖全部接口和名单', () => {
       `单行，最多 ${SHORTCUT_DESCRIPTION_MAX_LENGTH} 字`,
       `params：可选，最多 ${SHORTCUT_PARAMS_MAX} 个`,
       `每个最多 ${SHORTCUT_ARG_MAX_LENGTH} 字，超出的截掉`,
-      `{ source: 'shortcut', shortcutId, args, scene, character }`,
+      `{ source: 'shortcut', callId, shortcutId, args, scene, character, initiatorName }`,
+      `最多 ${MODEL_BATCH_MAX} 位，不能重复`,
       ...CUSTOM_APP_SHORTCUT_SCENES,
     ]) {
       expect(doc).toContain(text);
     }
   });
 
-  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件、自绘菜单入口、联网、快捷方式和给角色看的状态、缩图示例，上限随之放宽；再涨就该考虑把示例挪出提示词
-  it('正文不超过 10900 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(10900);
+  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件、自绘菜单入口、联网、快捷方式和给角色看的状态、缩图示例、一次请几位角色，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 11150 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(11150);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
   });
