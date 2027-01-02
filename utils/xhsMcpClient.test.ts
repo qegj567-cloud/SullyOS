@@ -235,7 +235,6 @@ describe('Spider v3 hidden client patch', () => {
             note: { note_id: 'a'.repeat(24), title: 'test' },
             comments: { list: [] },
             comments_status: 'unavailable',
-            comments_error: { code: 'COMMENT_PROVIDER_NOT_CONFIGURED' },
         },
     });
 

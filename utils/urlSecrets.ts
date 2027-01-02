@@ -42,7 +42,7 @@ const isAddressField = (name: string) => /url$/i.test(name);
 /**
  * 一个对象里，名叫 secret 的密钥会发到哪些地址。apiKey、password、token、cookie 这类通用名字对应对象里的地址；
  * MCP 的令牌和请求头经代理转发时代理也看得到，所以代理地址同样算。带服务名的只对应同名的地址（supabaseAnonKey 对 supabaseUrl、proxyKey 对 proxyUrl），没有同名地址的发往固定的官方地址（minimaxApiKey、githubToken）。
- * 小红书那两个例外：带着服务名，但经同一个接口地址发出。
+ * 小红书的 userXsecToken 和旧备份里的弃用密钥仍要和原服务器地址一起处理，避免恢复时串用。
  */
 export function secretAddresses(holder: Record<string, unknown>, secret: string): Record<string, string> {
     const service = secret.replace(/(?:api|anon|private)?(?:key|token|secret|password|cookie|value)$/i, '').toLowerCase();

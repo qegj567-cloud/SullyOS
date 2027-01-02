@@ -76,13 +76,13 @@ Safety rules:
   `browser-hints` and `legacy-transport` are explicit one-shot A/B controls only.
 - Responses use `Cache-Control: no-store`. Use a disposable test account first.
 
-When a Lite detail response would have no comments, the Worker first asks a managed provider if
-`RNOTE_API_KEY` is configured: it sends the note id to the third-party service `rnote.dev` and
-caches a successful result for 300 seconds.
+The detail request returns only comments included in the note itself. The Worker does not cache
+comments or query a separate provider. Missing comments are marked as unavailable when requested,
+so readers can distinguish a missing list from an empty one.
 
-If the detail response still has no comments, the client enables the Spider v3 path by default.
-It skips this path for RedNote notes, and for a Cookie whose circuit breaker was opened by an HTTP 406.
-Opening a note automatically patches its comment section; callers do not need a per-note `load_all_comments` flag or a separate API key.
+When available, the browser uses the Spider v3 path to fetch missing comments from Xiaohongshu.
+It skips the extra request for the Settings note test, for RedNote notes and after HTTP 406
+has opened the circuit breaker for the current Cookie.
 
 Optional A/B strategy:
 

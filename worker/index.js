@@ -1623,107 +1623,6 @@ const XHSLite = (() => {
     return null;
   }
 
-  async function getRnoteComments(feedId, env) {
-    const apiKey = env && env.RNOTE_API_KEY;
-    if (!apiKey) return null;
-
-    const providerUrl = new URL('https://rnote.dev/api/v2/crawler/note/comments');
-    providerUrl.searchParams.set('note_id', feedId);
-    providerUrl.searchParams.set('index', '0');
-    providerUrl.searchParams.set('pageArea', 'UNFOLDED');
-    providerUrl.searchParams.set('sort_strategy', 'like_count');
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    try {
-      const resp = await fetch(providerUrl.toString(), {
-        method: 'GET',
-        headers: {
-          accept: 'application/json',
-          'X-API-Key': apiKey,
-        },
-        signal: controller.signal,
-      });
-      const body = await readJsonResponse(resp);
-      if (!resp.ok || body?.success === false) {
-        return {
-          success: false,
-          error: {
-            status: resp.status,
-            code: body?.debug_id || 'COMMENT_PROVIDER_REJECTED',
-            message: body?.error || body?.message || `真实评论服务 HTTP ${resp.status}`,
-          },
-        };
-      }
-      const rawComments = findCommentArray(body?.data ?? body) || [];
-      return {
-        success: true,
-        comments: rawComments.map(normComment).filter((comment) => comment.content),
-        provider: 'rnote',
-      };
-    } catch (e) {
-      return {
-        success: false,
-        error: {
-          code: e?.name === 'AbortError' ? 'COMMENT_PROVIDER_TIMEOUT' : 'COMMENT_PROVIDER_FAILED',
-          message: e instanceof Error ? e.message : String(e),
-        },
-      };
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  async function getManagedComments(feedId, env) {
-    const rnoteConfigured = !!env?.RNOTE_API_KEY;
-    if (!rnoteConfigured) {
-      return {
-        success: false,
-        error: {
-          code: 'COMMENT_PROVIDER_NOT_CONFIGURED',
-          message: '真实评论服务尚未配置',
-        },
-      };
-    }
-
-    const cacheKey = new Request(`https://sullyos.invalid/_xhs-comments/${encodeURIComponent(feedId)}`);
-    const cache = globalThis.caches && globalThis.caches.default;
-    if (cache) {
-      const cached = await cache.match(cacheKey);
-      if (cached) {
-        const data = await cached.json();
-        return {
-          success: true,
-          comments: data.comments || [],
-          provider: data.provider || 'managed-cache',
-          cached: true,
-        };
-      }
-    }
-
-    const result = await getRnoteComments(feedId, env);
-    if (result?.success) {
-      const comments = result.comments || [];
-      if (cache) {
-        const cacheResponse = new Response(JSON.stringify({
-          comments,
-          provider: result.provider,
-        }), {
-          headers: {
-            'content-type': 'application/json; charset=utf-8',
-            'cache-control': 'public, max-age=300',
-          },
-        });
-        await cache.put(cacheKey, cacheResponse);
-      }
-      return { ...result, comments, cached: false };
-    }
-    return result || {
-      success: false,
-      error: { code: 'COMMENT_PROVIDER_NOT_CONFIGURED', message: '真实评论服务尚未配置' },
-    };
-  }
-
   async function checkLoginOnPlatform(cookieStr, platform) {
     const config = platformConfig(platform);
     const ck = parseCookies(cookieStr);
@@ -1823,7 +1722,6 @@ const XHSLite = (() => {
   async function getFeedDetail(cookieStr, feedId, xsecToken, {
     xsecSource = 'pc_feed',
     loadComments = true,
-    env,
     platform = 'xhs',
   } = {}) {
     const { apiBase } = platformConfig(platform);
@@ -1838,28 +1736,14 @@ const XHSLite = (() => {
         raw_error: r?.success ? undefined : r };
     }
     const embeddedComments = findCommentArray(nc?.comments) || [];
-    let comments = embeddedComments.map(normComment).filter((comment) => comment.content);
-    let commentsStatus = comments.length ? 'loaded' : 'not_requested';
-    let commentsError;
-    let commentsProvider;
-    if (loadComments && comments.length === 0) {
-      const managed = await getManagedComments(feedId, env);
-      if (managed.success) {
-        comments = managed.comments;
-        commentsProvider = managed.provider;
-        commentsStatus = comments.length ? 'loaded' : 'empty';
-      } else {
-        commentsStatus = 'unavailable';
-        commentsError = managed.error;
-      }
-    }
+    const comments = embeddedComments.map(normComment).filter((comment) => comment.content);
+    // 详情未附评论时不能断言笔记没有评论。国内 Lite 客户端可再向小红书单独读取。
+    const commentsStatus = comments.length ? 'loaded' : loadComments ? 'unavailable' : 'not_requested';
     return {
       data: {
         note,
         comments: { list: comments },
         comments_status: commentsStatus,
-        comments_provider: commentsProvider,
-        comments_error: commentsError,
       },
       success: !!r?.success,
       msg: r?.msg,
@@ -2033,7 +1917,7 @@ const XHSLite = (() => {
     return { success: true, note_id: noteId, noteId, msg: '发布成功', raw: r };
   }
 
-  async function handle(command, body, cookie, env, requestContext = {}) {
+  async function handle(command, body, cookie, requestContext = {}) {
     const requestedPlatform = requestContext.platform || 'auto';
     if (command === 'check-login') return checkLogin(cookie, requestedPlatform);
 
@@ -2052,7 +1936,6 @@ const XHSLite = (() => {
       case 'get-feed-detail': result = await getFeedDetail(cookie, body.feed_id, body.xsec_token, {
         xsecSource: body.xsec_source,
         loadComments: body.load_all_comments !== false,
-        env,
         platform,
       }); break;
       case 'xhs-experimental-comments':
@@ -2248,7 +2131,7 @@ export default {
       if (!cookie) return jsonResponse({ error: '未配置 cookie。请在 SullyOS 设置里粘贴小红书 cookie。' }, { status: 401, origin });
       if (!cookie.includes('a1=')) return jsonResponse({ error: 'cookie 缺少 a1 字段，请复制完整的小红书 cookie。' }, { status: 400, origin });
       try {
-        const result = await XHSLite.handle(command, body, cookie, env, {
+        const result = await XHSLite.handle(command, body, cookie, {
           platform: request.headers.get('x-xhs-platform') || 'auto',
         });
         if (result === null) return jsonResponse({ error: `Unknown command: ${command}` }, { status: 404, origin });

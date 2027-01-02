@@ -77,7 +77,6 @@ export interface RealtimeConfig {
         serverUrl: string;
         cookie?: string;        // Lite 模式：登录后的完整小红书 cookie
         platform?: 'xhs' | 'rednote'; // Lite 自动识别出的国内 / 全球后端
-        rnoteApiKey?: string;   // 旧设置里可能存有的 Rnote Key，不再使用
         loggedInNickname?: string;
         loggedInUserId?: string;
         userXsecToken?: string; // 从 feed 列表自动获取，用于 getUserProfile 等
@@ -104,7 +103,6 @@ export const defaultRealtimeConfig: RealtimeConfig = {
         serverUrl: `${getProxyWorkerUrl()}/api`,
         cookie: undefined,
         platform: undefined,
-        rnoteApiKey: undefined,
         loggedInNickname: undefined,
         loggedInUserId: undefined,
         userXsecToken: undefined,

@@ -304,7 +304,7 @@ VITE_HIDE_BUILD_BADGE=1 pnpm build
 **① 主代理 Worker**（默认作者公共实例 `proxy.friedsully.com`，源码入口 [`worker/index.js`](./worker/index.js)）
 旧公共域名 `sullymeow.ccwu.cc` 保留兼容；更新后，中心代理、音乐和小红书保存的旧公共地址会自动迁移，用户自建地址不变。这次只调整后端代理入口，不搬前端网站或浏览器本地数据。详见 [代理域名迁移](docs/proxy-domain-migration.md)。
 覆盖：联网搜索 / 热榜（Brave）、WebDAV 云备份、GitHub 云备份、Notion、飞书多维表格、麦当劳 / 瑞幸点单 MCP、聊天链接展开与网页抓取、Fish Audio / ElevenLabs TTS、付费语音识别（MiniMax / Fish Audio / ElevenLabs）、音乐生成、网易云音乐（默认）、小红书 Lite（`/api/*`）、哔哔微博扫码与主页/关注流读取和微博图片、主动消息 2.0 一键部署（Cloudflare API 转发 `/cf-api`、代码包代拉 `/amsg-bundle`）。
-👉 自用只要在 **「设置 → 自定义网络代理 (Worker)」**（默认折叠，点「自定义网络代理」展开）填上你自己部署的地址，以上能力在当前设备**一键全切走，不用改代码**。这个地址只对当前设备生效，要把二改版本提供给他人使用，请改 `utils/proxyWorker.ts` 的 `DEFAULT_PROXY_WORKER`，别人打开你的版本时用的是这个默认值。自己部署的 `worker/index.js` 默认把网易云请求转给官方的音乐接口实例，要换成你自己的，改其中的 `NETEASE_UPSTREAMS`。可直接复制完整的 `worker/index.js` 到 CF 的 ES Module Worker，也可用 Wrangler 部署；它是无外部模块依赖的单文件。微博与网易云一样由用户各自扫码、凭据保存在浏览器，公共 Worker 仅随请求转发，不需要会话 Secret 或额外存储服务。代码会读三个可选的环境变量 `XHS_COOKIE`、`RNOTE_API_KEY`、`JINA_API_KEY`，作为运营方凭据兜底，不配也能跑。普通用户使用公共代理无需部署。详见 [哔哔微博与隐私、部署说明](docs/friend-feed-weibo.md)。
+👉 自用只要在 **「设置 → 自定义网络代理 (Worker)」**（默认折叠，点「自定义网络代理」展开）填上你自己部署的地址，以上能力在当前设备**一键全切走，不用改代码**。这个地址只对当前设备生效，要把二改版本提供给他人使用，请改 `utils/proxyWorker.ts` 的 `DEFAULT_PROXY_WORKER`，别人打开你的版本时用的是这个默认值。自己部署的 `worker/index.js` 默认把网易云请求转给官方的音乐接口实例，要换成你自己的，改其中的 `NETEASE_UPSTREAMS`。可直接复制完整的 `worker/index.js` 到 CF 的 ES Module Worker，也可用 Wrangler 部署；它是无外部模块依赖的单文件。微博与网易云一样由用户各自扫码、凭据保存在浏览器，公共 Worker 仅随请求转发，不需要会话 Secret 或额外存储服务。代码会读两个可选的环境变量 `XHS_COOKIE`、`JINA_API_KEY`，作为运营方凭据兜底，不配也能跑。普通用户使用公共代理无需部署。详见 [哔哔微博与隐私、部署说明](docs/friend-feed-weibo.md)。
 
 **② 还是独立、要各自部署 / 配置的 Worker**：
 

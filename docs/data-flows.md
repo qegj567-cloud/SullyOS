@@ -68,7 +68,7 @@
 - 不鉴权、不限速。CORS 把请求的 Origin 原样回写，没有 Origin 时给 `*`（`worker/index.js`）。
 - 没有绑定 KV、D1、R2。用到的存储只有边缘缓存和 isolate 内存。
 - console 输出都不打凭据、请求体和目标地址。`/webdav`、`/github`、`/cf-api`、`/fetch-webpage` 只记路由、方法、上游状态码和正文长度；其余几处记的是回退原因和上游报错的文字。
-- 读三个可选环境变量作为运营方凭据兜底：`XHS_COOKIE`、`RNOTE_API_KEY`、`JINA_API_KEY`。线上配没配，代码看不出。
+- 运营方可选配 `XHS_COOKIE` 和 `JINA_API_KEY` 作为备用凭据。线上配没配，代码看不出。
 
 各路由（客户端什么时候调、带了什么、Worker 转给谁）：
 
@@ -84,7 +84,7 @@
 | `/mcp/mcd`、`/mcp/luckin` | 开启麦当劳、瑞幸点单后 | 用户的 MCP token、点单请求；瑞幸查门店和下单带所选位置的经纬度，用户选「使用我的定位」时是设备坐标 | 两家品牌的官方 MCP 服务器 | 无 |
 | `/netease/*` | 用户在音乐 App 搜歌、播放、登录 | 请求头里的网易云登录 Cookie、搜索词、歌曲 id；验证码登录时的手机号和验证码 | 网易云上游，见下一节 | 边缘缓存，见下 |
 | `/weibo`、`/weibo-image` | 用户扫码绑定微博后 | 每次请求的 body 里带整个微博 Cookie 和 UID | 微博，只读 | 无 |
-| `/api/*` | 开启小红书后（默认地址就是这里），含设置中手动测试笔记和私聊手动补卡 | 请求头里的小红书 Cookie、笔记编号和分享参数、搜索词、评论、发帖内容和图片地址 | 小红书各接口；评论不全时把笔记 id 发给 rnote.dev，测试笔记不取评论 | 评论边缘缓存 300 秒 |
+| `/api/*` | 开启小红书后（默认地址就是这里），含设置中手动测试笔记和私聊手动补卡 | 请求头里的小红书 Cookie、笔记编号和分享参数、搜索词、评论、发帖内容和图片地址 | 小红书或 RedNote 的对应接口。详情未附评论时，国内版客户端可通过 `/api/xhs-experimental-comments` 向小红书补取。设置里的测试笔记不补取 | 代理不缓存评论 |
 | `/expand-url`、`/fetch-webpage` | 聊天里发出带链接的消息（默认开，首次询问） | 用户分享的链接 | 链接本身；`/fetch-webpage` 先把完整链接发给 `r.jina.ai` | 无 |
 | `/webdav` | 网页版做 WebDAV 云备份或恢复 | 整份备份文件、WebDAV 用户名和密码 | 用户的 WebDAV 服务器 | 无 |
 | `/github` | 用户在风险提示后开启 GitHub 备份代理 | GitHub token、备份文件 | GitHub API | 无 |
@@ -429,9 +429,9 @@ iOS 包和安卓包：不用代理，没有入口。
 
 ### 经官方主代理转发的上游
 
-ElevenLabs、Fish Audio、MiniMax（识别）、火山引擎（豆包识别）、Replicate、Brave Search、Notion、飞书开放平台、麦当劳与瑞幸的 MCP 服务器、微博、小红书、网易云上游、`r.jina.ai`、`rnote.dev`、用户的 WebDAV 服务器、GitHub API、Cloudflare API。这些上游收到的是用户自己的凭据和对应内容，经由官方主代理发出，所以上游看到的来源 IP 是 Cloudflare 的，不是用户的。细节见「主代理」一节。
+ElevenLabs、Fish Audio、MiniMax（识别）、火山引擎（豆包识别）、Replicate、Brave Search、Notion、飞书开放平台、麦当劳与瑞幸的 MCP 服务器、微博、小红书、网易云上游、`r.jina.ai`、用户的 WebDAV 服务器、GitHub API、Cloudflare API。这些上游收到的是用户自己的凭据和对应内容，经由官方主代理发出，所以上游看到的来源 IP 是 Cloudflare 的，不是用户的。细节见「主代理」一节。
 
-运营方凭据兜底：没带 Cookie 的小红书请求以 `XHS_COOKIE` 发出；rnote.dev 在线上配了 Key 时一律用运营方的 Key；`/fetch-webpage` 配了 `JINA_API_KEY` 就带上。
+运营方凭据兜底：没带 Cookie 的小红书请求以 `XHS_COOKIE` 发出；`/fetch-webpage` 配了 `JINA_API_KEY` 就带上。
 
 ### 客户端直连的服务
 
@@ -540,7 +540,7 @@ Service Worker 刷新缓存时会重新请求上面白名单里的字体和素�
 
 ## 没能从代码确认的
 
-- 官方主代理 `sully-n` 线上跑的是不是当前代码；配没配 `XHS_COOKIE`、`RNOTE_API_KEY`、`JINA_API_KEY`；Workers Logs、Tail Worker、Logpush 实际开没开、日志保留多久。部署脚本沿用面板设置，仓库里的配置不能作证。
+- 官方主代理 `sully-n` 线上跑的是不是当前代码；配没配 `XHS_COOKIE`、`JINA_API_KEY`；Workers Logs、Tail Worker、Logpush 实际开没开、日志保留多久。部署脚本沿用面板设置，仓库里的配置不能作证。
 - 美化分享、彼方的日志与 Logpush 是否确实关闭；这两个 Worker 没有部署流水线，线上代码是否与仓库一致。
 - Cloudflare 平台自身对官方 Worker 和静态站请求的元数据（IP、UA、URL）记录与保留期。
 - 登记为官方的 Vercel 站上，`api/*` 函数日志由谁保管、保留多久。
@@ -554,5 +554,5 @@ Service Worker 刷新缓存时会重新请求上面白名单里的字体和素�
 - `beauty-library.friedsully.com` 的 CDN 缓存实际时长。
 - `report.atsully.to0v0.com` 线上代码与日志设置是否与仓库一致（没有部署流水线）；Discord 对 webhook 消息和附件的保存期限。
 - `sullyos.app` 域名的归属（推送服务会看到这个占位联系地址）。
-- 第三方服务各自的日志与留存：apizero、jina、rnote、Firecrawl、wttr.in、Open-Meteo、`news.orz.ai`、`date.nager.at`、jsDelivr、Bark、WxPusher、MeoW、各推送服务、各地图与语音服务商。
+- 第三方服务各自的日志与留存：apizero、jina、Firecrawl、wttr.in、Open-Meteo、`news.orz.ai`、`date.nager.at`、jsDelivr、Bark、WxPusher、MeoW、各推送服务、各地图与语音服务商。
 - iOS 真机上推送能力检测的实际结果，以及各模型服务商在 WKWebView 里会不会因跨域限制连不上。

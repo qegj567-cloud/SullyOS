@@ -210,7 +210,7 @@ describe('XHS Lite session-risk headers', () => {
     expect(await response.json()).toMatchObject({ error: '评论失败: risk control' });
   });
 
-  it('does not call the protected XHS comment endpoint when no managed provider is configured', async () => {
+  it('only requests the note even if a self-hosted Worker still has a legacy comment key', async () => {
     const upstream = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes('/api/sns/web/v1/feed')) {
@@ -227,7 +227,7 @@ describe('XHS Lite session-risk headers', () => {
       xsec_token: 'token',
       xsec_source: 'pc_share',
       load_all_comments: true,
-    });
+    }, { RNOTE_API_KEY: 'ignored-old-secret' });
 
     expect(response.status).toBe(200);
     expect(upstream).toHaveBeenCalledTimes(1);
@@ -240,66 +240,31 @@ describe('XHS Lite session-risk headers', () => {
     const body = await response.json();
     expect(body.data.comments.list).toEqual([]);
     expect(body.data.comments_status).toBe('unavailable');
-    expect(body.data.comments_error.code).toBe('COMMENT_PROVIDER_NOT_CONFIGURED');
+    expect(body.data).not.toHaveProperty('comments_provider');
+    expect(body.data).not.toHaveProperty('comments_error');
   });
 
-  it('loads real comments through the managed provider without forwarding the user cookie', async () => {
-    const upstream = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.includes('/api/sns/web/v1/feed')) {
-        return new Response(JSON.stringify({
-          success: true,
-          data: {
-            items: [{
-              note_card: {
-                title: 'test',
-                desc: 'body',
-                interact_info: { comment_count: '1' },
-              },
-            }],
-          },
-        }));
-      }
-      if (url.startsWith('https://rnote.dev/api/v2/crawler/note/comments')) {
-        const headers = new Headers(init?.headers);
-        expect(headers.get('X-API-Key')).toBe('provider-key');
-        expect(headers.has('cookie')).toBe(false);
-        expect(headers.has('x-xhs-cookie')).toBe(false);
-        expect(headers.has('x-s')).toBe(false);
-        return new Response(JSON.stringify({
-          success: true,
-          data: {
-            data: {
-              comments: [{
-                comment_id: 'comment-1',
-                content: '真实评论',
-                like_count: '12',
-                user_info: { user_id: 'user-1', nickname: '甲' },
-              }],
-            },
-          },
-        }), { headers: { 'content-type': 'application/json' } });
-      }
-      throw new Error(`unexpected request: ${url}`);
+  it('keeps embedded comments and replies without a second request', async () => {
+    const upstream = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+      success: true, data: { items: [{ note_card: { title: 'test', desc: 'body',
+        comments: [{ id: 'one', content: 'inline', sub_comments: [{ id: 'two', content: 'reply' }] }],
+      } }] },
+    }));
+    const response = await callLite('get-feed-detail', { feed_id: 'note-id', load_all_comments: true });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect((await response.json()).data).toMatchObject({
+      comments_status: 'loaded',
+      comments: { list: [{ comment_id: 'one', content: 'inline', sub_comments: [{ comment_id: 'two', content: 'reply' }] }] },
     });
+  });
 
-    const response = await callLite('get-feed-detail', {
-      feed_id: 'note-id',
-      xsec_token: 'token',
-      xsec_source: 'pc_share',
-      load_all_comments: true,
-    }, { RNOTE_API_KEY: 'provider-key' });
-
-    expect(response.status).toBe(200);
-    expect(upstream).toHaveBeenCalledTimes(2);
-    const body = await response.json();
-    expect(body.data.comments_status).toBe('loaded');
-    expect(body.data.comments_provider).toBe('rnote');
-    expect(body.data.comments.list).toEqual([expect.objectContaining({
-      comment_id: 'comment-1',
-      content: '真实评论',
-      nickname: '甲',
-    })]);
+  it('distinguishes a test without comment loading from an unavailable comment list', async () => {
+    const upstream = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+      success: true, data: { items: [{ note_card: { desc: 'body' } }] },
+    }));
+    const response = await callLite('get-feed-detail', { feed_id: 'note-id', load_all_comments: false });
+    expect((await response.json()).data.comments_status).toBe('not_requested');
+    expect(upstream).toHaveBeenCalledTimes(1);
   });
 });
 describe('XHS Spider session v3 isolated experiment', () => {
