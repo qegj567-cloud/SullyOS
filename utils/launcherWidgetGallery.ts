@@ -139,8 +139,8 @@ const ROOMY_BAND_MIN = 98;
 const ROOMY_BAND_GAP = 32;
 const ICON_PX = APP_ICON_SIZE_REM.md * ROOT_FONT_PX;
 
-/** 2×1 比图标高一点，画到图标名字的下沿；下面要写 App 名字的不加高。 */
-export const isLowWidget = ({ w, h }: WidgetSize, caption: boolean): boolean => w === 2 && h === 1 && !caption;
+/** 一行高、两格以上的组件（2×1、4×1）比图标高一点，画到图标名字的下沿；下面要写 App 名字的不加高。 */
+export const isLowWidget = ({ w, h }: WidgetSize, caption: boolean): boolean => w > 1 && h === 1 && !caption;
 
 /**
  * 一个 w×h 的组件在桌面上卡面的像素宽高，和 Launcher.tsx 样式表里 --launcher-band 那一段同一个算法

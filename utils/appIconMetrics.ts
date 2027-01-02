@@ -6,7 +6,7 @@
 export const APP_ICON_SIZE_REM = { sm: 2.75, md: 3.5 } as const;
 export const APP_ICON_LABEL_GAP_REM = 0.375;
 /**
- * 手机上 2×1 组件的高：从图标上沿到图标名字的下沿。只有图标那么高（3.5rem）时，两行字上下太挤、左右又显得空。
+ * 手机上一行高、两格以上的组件（2×1、4×1）的高：从图标上沿到图标名字的下沿。只有图标那么高（3.5rem）时，两行字上下太挤、左右又显得空。
  * iOS 没有这个规格，这一条是自己定的。
  */
 export const LOW_WIDGET_HEIGHT_REM = 4.625;

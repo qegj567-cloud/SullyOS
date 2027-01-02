@@ -51,10 +51,10 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                         )}
                     </div>
                     {/* AC 对话气泡 */}
-                    <div className="relative flex-1 min-w-0 mb-1">
+                    <div className="relative flex-1 min-w-0 mb-0.5">
                         <div className="absolute -left-1.5 bottom-3 w-3 h-3 rotate-45"
                             style={{ background: '#FFFBF2', borderLeft: '2px solid #ece0c8', borderBottom: '2px solid #ece0c8' }} />
-                        <div className="relative rounded-2xl px-3.5 py-2.5"
+                        <div className="relative rounded-2xl px-3.5 py-1.5"
                             style={{ background: '#FFFBF2', border: '2px solid #ece0c8', boxShadow: '0 4px 12px -5px rgba(120,90,40,0.25)' }}>
                             <div className="flex items-center gap-1.5 mb-0.5">
                                 <span className="text-[13px] font-extrabold truncate" style={{ color: '#725d42' }}>{char?.name || '暂无角色'}</span>
@@ -101,7 +101,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
 
                 <div className={`relative flex items-center ${board ? 'p-3' : 'p-2'} gap-3 h-full`}>
                     {/* 头像 */}
-                    <div className={`board-portrait h-full max-h-[68px] aspect-square shrink-0 ${board ? 'rounded-2xl' : 'rounded-xl'} overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
+                    <div className={`board-portrait h-full max-h-[68px] aspect-square shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
                         style={board ? undefined : {
                             border: paper ? '1px solid rgba(91,72,51,0.14)' : '1.5px solid rgba(255,255,255,0.25)',
                             boxShadow: paper ? '0 5px 14px rgba(91,72,51,0.13)' : '0 4px 14px rgba(0,0,0,0.25)',
@@ -119,7 +119,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                     </div>
 
                     {/* 文本 */}
-                    <div className={`flex-1 min-w-0 flex flex-col justify-center ${board ? 'gap-1' : ''}`} style={{ color: contentColor }}>
+                    <div className="flex-1 min-w-0 flex flex-col justify-center gap-0.5" style={{ color: contentColor }}>
                         <div className="flex items-center gap-1.5">
                             <h3 className={`text-[15px] font-bold tracking-wide truncate ${paper ? '' : 'drop-shadow-md'}`}>
                                 {char?.name || '暂无角色'}
@@ -132,13 +132,13 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                                     style={paper ? { background: 'rgba(120,131,105,0.16)', color: '#68725b' } : { background: 'rgba(255,255,255,0.18)' }}>在线</div>
                             )}
                         </div>
-                        {lastMessage && <div className="text-xs font-medium leading-relaxed opacity-85 flex items-start gap-1.5">
+                        {lastMessage && <div className="text-xs font-medium leading-snug opacity-85 flex items-start gap-1.5">
                             <span
                                 aria-hidden="true"
                                 className="shrink-0 mt-[0.42em] opacity-45"
                                 style={{ width: 0, height: 0, borderTop: '3px solid transparent', borderBottom: '3px solid transparent', borderLeft: '4px solid currentColor' }}
                             />
-                            <span className={board ? 'line-clamp-2' : 'line-clamp-1'}>{lastMessage}</span>
+                            <span className="line-clamp-2">{lastMessage}</span>
                         </div>}
                     </div>
                     {board && <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" className="board-next">

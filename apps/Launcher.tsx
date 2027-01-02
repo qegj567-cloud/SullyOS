@@ -199,7 +199,7 @@ type DropTarget = { id: string; page: number; col: number; row: number; w: numbe
 type WorkingLayout = { orientation: LauncherOrientation; layout: LauncherLayout; dirty: boolean };
 
 
-/** 占格里有两种形状不按通用规则收：一格宽的取正方形；2×1 加高一点（下面要写 App 名字的除外，那一行要留给名字）。 */
+/** 占格里有两种形状不按通用规则收：一格宽的取正方形；一行高的 2×1、4×1 加高一点（下面要写 App 名字的除外，那一行要留给名字）。 */
 const widgetShape = (kind: string, w: number, h: number): 'narrow' | 'low' | undefined =>
     w === 1 ? 'narrow' : isLowWidget({ w, h }, widgetReservesCaption(kind)) ? 'low' : undefined;
 
@@ -1222,7 +1222,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
         /* 一格宽的组件取正方形：手机上就和图标一样大。
            属性值不加引号：美化分享的预览把这段样式转成静态 HTML，引号会被转义，带引号的选择器在那里不生效 */
         .launcher-widget-slot[data-widget-shape=narrow] { padding-inline: calc((var(--launcher-cell-w) - min(var(--launcher-cell-w), var(--launcher-band))) / 2); }
-        /* 2×1 在手机上画到图标名字的下沿，平板上带已经够高 */
+        /* 一行高的 2×1、4×1 在手机上画到图标名字的下沿，平板上带已经够高 */
         .launcher-widget-slot[data-widget-shape=low] { padding-bottom: calc(var(--launcher-cell-h) - min(var(--launcher-cell-h), max(var(--launcher-band), ${LOW_WIDGET_HEIGHT_REM}rem))); }
         .launcher-widget-face { position: relative; width: 100%; height: 100%; }
         .launcher-widget-placeholder {

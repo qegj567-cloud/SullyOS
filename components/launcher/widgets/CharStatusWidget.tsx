@@ -57,12 +57,12 @@ const CharStatusWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
             <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={onClick}
                 className="flex items-center gap-3 px-3.5">
                 <span className="relative shrink-0">
-                    <WidgetAvatar char={char} className="w-10 h-10 text-base" rounded="rounded-2xl" />
+                    <WidgetAvatar char={char} className="w-12 h-12 text-lg" rounded="rounded-2xl" />
                     {current?.emoji && (
                         <span className="sully-widget-emoji absolute -bottom-1 -right-1 text-[18px] leading-none" aria-hidden="true">{current.emoji}</span>
                     )}
                 </span>
-                <span className="flex-1 min-w-0 flex flex-col text-[13px] leading-tight">
+                <span className="flex-1 min-w-0 flex flex-col gap-0.5 text-[13px] leading-tight">
                     <span className="sully-widget-title block text-[10.5px] font-semibold opacity-65 truncate">{char ? `${char.name} 此刻` : '角色此刻'}</span>
                     {activity}
                 </span>

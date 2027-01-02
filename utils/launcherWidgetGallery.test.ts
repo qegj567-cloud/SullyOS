@@ -120,14 +120,14 @@ describe('组件卡面和图标对齐', () => {
     const pitch = (m: typeof phone) => ({ x: m.cellW + m.colGap, y: m.cellH + m.rowGap });
 
     it('手机：上沿和首行图标齐平，下沿和末行图标的底边齐平，不压到名字', () => {
-        for (const h of [1, 2, 4, 6]) expect(widgetFaceBox({ w: 4, h }, phone).height).toBe((h - 1) * pitch(phone).y + 56);
+        for (const h of [2, 4, 6]) expect(widgetFaceBox({ w: 4, h }, phone).height).toBe((h - 1) * pitch(phone).y + 56);
         expect(widgetFaceBox({ w: 1, h: 1 }, phone)).toEqual({ width: 56, height: 56 });
     });
-    it('2×1 在手机上画到图标名字的下沿，下面要写名字的仍和图标一样高；平板上和别的一行高组件一样', () => {
-        expect(widgetFaceBox({ w: 2, h: 1 }, phone).height).toBe(74);
+    it('一行高的 2×1、4×1 在手机上画到图标名字的下沿，下面要写名字的仍和图标一样高；平板上画满图标带', () => {
+        for (const w of [2, 4]) expect(widgetFaceBox({ w, h: 1 }, phone).height).toBe(74);
         expect(widgetFaceBox({ w: 2, h: 1 }, phone, true).height).toBe(56);
         expect(widgetFaceBox({ w: 2, h: 1 }, { ...phone, cellH: 70 }).height).toBe(70);
-        expect(widgetFaceBox({ w: 2, h: 1 }, tablet).height).toBe(widgetFaceBox({ w: 4, h: 1 }, tablet).height);
+        for (const w of [2, 4]) expect(widgetFaceBox({ w, h: 1 }, tablet).height).toBe(widgetFaceBox({ w, h: 1 }, tablet, true).height);
     });
     it('2×2 是正方形，左右比图标多出来的宽度各种宽度都一样', () => {
         for (const m of [phone, tablet]) {
