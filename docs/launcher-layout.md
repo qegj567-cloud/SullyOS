@@ -66,6 +66,8 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 
 删除角标跟着卡面右上角，拖动和碰撞仍按完整占格计算，落点虚线显示放下后的卡面大小。自定义 App 自带的组件在卡面下面写一行 App 的名字，手机上和同一行图标的名字在一条线上；内置组件和自制模板不写名字，那一行空着。
 
+用户可以在组件的设置面板里把「显示大小」换成「铺满格子」：卡面按所选宽高比取占格里放得下的最大尺寸，靠上居中，下沿落在图标和名字之间。规则见 [`launcher-widgets.md`](./launcher-widgets.md#显示大小)。图标的位置不随它变。
+
 特殊皮肤的组件页没有图标可对齐，卡面铺满占格，只有写名字的组件让出那一行（`components/os/specialHomePages.css`）。
 
 这套尺寸写在两处，要一起改：`apps/Launcher.tsx` 样式表里 `--launcher-band` 那一段，和给组件库预览用的 `widgetFaceBox`（`utils/launcherWidgetGallery.ts`，测试也在那边）。图标边长和 2×1、4×1 的高在 `utils/appIconMetrics.ts`；列数、行数和间距都从 `.launcher-grid` 上的变量读，改间距要改变量，不能只改 `column-gap`、`row-gap`。

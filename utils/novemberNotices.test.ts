@@ -22,6 +22,7 @@ beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     localStorage.clear();
     // 更新的版本公告排在这几条前面，另有 gameNightUpdatePopup.test.ts 覆盖。
+    localStorage.setItem('sullyos_update_20270102_widget_face_seen', '1'); // 组件大小公告另有测试（utils/widgetFace.test.ts）
     localStorage.setItem(GAME_NIGHT_UPDATE_KEY, '1');
     localStorage.setItem(WINTER_LETTER_KEY, '1');
     localStorage.setItem(PET_UPDATE_KEY, '1');
@@ -102,7 +103,7 @@ it('keeps older announcements in order after the report has been read', async ()
     for (const key of [AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY]) {
         expect(createSpaceStorage(localStorage, 'u_other').getItem(key)).toBe('1');
     }
-    expect(localStorage.length).toBe(9);
+    expect(localStorage.length).toBe(10);
 });
 
 it.each([['查看感谢名单', 'report'], ['我要打赏', 'payment']])('opens %s first on launch, leaving older notices unread', async (label, target) => {

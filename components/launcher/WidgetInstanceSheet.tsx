@@ -8,6 +8,7 @@ import { usePhotoPicker } from './widgets/PhotoWidget';
 import { WidgetSizeButton } from './WidgetSizeButton';
 import { useWidgetAnniversaryList } from './widgetData';
 import type { WidgetField, WidgetSize } from '../../utils/launcherWidgetKinds';
+import type { WidgetFace } from '../../utils/launcherLayout';
 import { SparkRefreshFieldEditor } from './widgetFields/sparkRefresh';
 
 type WidgetConfig = Readonly<Record<string, string>>;
@@ -143,7 +144,7 @@ const FIELD_EDITORS: Record<WidgetField, { label: string; Editor: React.Componen
 };
 
 /** 一个组件实例的设置面板：尺寸、设置项和移除。整理模式里点组件打开；放了图的照片组件平时点一下也打开。 */
-export function WidgetInstanceSheet({ name, sizes, size, fields, config, removable, onResize, onConfigChange, onRemove, onClose }: {
+export function WidgetInstanceSheet({ name, sizes, size, fields, config, removable, face, onFaceChange, onFaceApplyAll, onResize, onConfigChange, onRemove, onClose }: {
     name: string;
     /** 这个方向的可选尺寸 */
     sizes: WidgetSize[];
@@ -152,6 +153,11 @@ export function WidgetInstanceSheet({ name, sizes, size, fields, config, removab
     fields: readonly WidgetField[];
     config: WidgetConfig;
     removable: boolean;
+    /** 当前的「显示大小」；这个组件没得选时不传 */
+    face?: WidgetFace;
+    onFaceChange: (face: WidgetFace) => void;
+    /** 把当前的「显示大小」用到桌面上的全部组件；已经都一样时不传 */
+    onFaceApplyAll?: () => void;
     onResize: (size: WidgetSize) => void;
     onConfigChange: (config: Record<string, string>) => void;
     onRemove: () => void;
@@ -186,6 +192,19 @@ export function WidgetInstanceSheet({ name, sizes, size, fields, config, removab
                                 );
                             })}
                         </div>
+                    </section>
+                )}
+                {face && (
+                    <section>
+                        <h4 className={sectionTitle}>显示大小</h4>
+                        <div className="space-y-1.5">
+                            <PickOption label="对齐图标" active={face === 'align'} onPick={() => onFaceChange('align')} />
+                            <PickOption label="铺满格子" active={face === 'fill'} onPick={() => onFaceChange('fill')} />
+                        </div>
+                        {onFaceApplyAll && (
+                            <button type="button" onClick={onFaceApplyAll}
+                                className="mt-1.5 w-full min-h-[44px] rounded-2xl text-sm font-semibold text-[#4b4136] underline underline-offset-4 decoration-[#4b4136]/30 active:scale-95 transition-transform">应用到全部组件</button>
+                        )}
                     </section>
                 )}
                 {fields.map(field => {

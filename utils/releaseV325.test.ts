@@ -28,6 +28,7 @@ beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     vi.useFakeTimers({ now: new Date(2026, 11, 27, 9), toFake: ['Date'] });
     localStorage.clear(); openApp.mockClear();
+    localStorage.setItem('sullyos_update_20270102_widget_face_seen', '1'); // 组件大小公告另有测试（utils/widgetFace.test.ts）
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
     host = document.createElement('div'); document.body.append(host);

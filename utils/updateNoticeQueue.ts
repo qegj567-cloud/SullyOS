@@ -1,7 +1,8 @@
 import { isChristmasMomentLaunchWindow, isKanataChristmas } from './vrWorld/christmasCalendar';
 import { packageHas } from './iosPackage';
 import { RELEASE_CHANNEL } from './releaseChannel';
-import { WINTER_LETTER_KEY, CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V325_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
+import { isSpecialHome } from './homeWidgetPage';
+import { WIDGET_FACE_UPDATE_KEY, WINTER_LETTER_KEY, CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V325_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 
 /**
  * 启动公告队列的顺序和已读判断。启动时要同步判断有没有公告，弹窗本身
@@ -13,6 +14,8 @@ export const UPDATE_QUEUE_KEYS: readonly string[] = [
     CHRISTMAS_MOMENT_LAUNCH_KEY,
     // 圣诞预热季只占一轮启动，未读月度信和常规公告留到下一次。
     CHRISTMAS_UPDATE_KEY,
+    // 桌面组件改了大小、怎么换回去。canary 也弹：那边的用户已经看到变化了，更新日志里的一行容易错过。
+    WIDGET_FACE_UPDATE_KEY,
     // 版本公告排在圣诞两条后面：前面的公告关掉就结束本轮，它下次启动再弹。canary 用户已在 canary 更新日志里看过，不弹。
     ...(RELEASE_CHANNEL === 'stable' ? [RELEASE_V325_UPDATE_KEY, WINTER_LETTER_KEY] : []),
     ...(packageHas('tipping') ? [SULLY_SUPPORT_NOTICE_KEY] : []),
@@ -31,9 +34,15 @@ export const isUpdateSeen = (key: string): boolean => {
     }
 };
 
+/** 当前用户用的是不是图标和组件排在一起的桌面。居家、手游这几套皮肤的桌面没有变化，换回来以后再提醒。 */
+const usesIconDesktop = (): boolean => {
+    try { return !isSpecialHome(JSON.parse(localStorage.getItem('os_theme') || '{}')?.skin); } catch { return true; /* 读不出主题时按默认桌面算 */ }
+};
+
 const eligible = (key: string) => {
     if (key === CHRISTMAS_MOMENT_LAUNCH_KEY) return isChristmasMomentLaunchWindow();
     if (key === CHRISTMAS_UPDATE_KEY) return isKanataChristmas();
+    if (key === WIDGET_FACE_UPDATE_KEY) return usesIconDesktop();
     return true;
 };
 export const isNoticePending = (key: string) => !isUpdateSeen(key) && eligible(key);

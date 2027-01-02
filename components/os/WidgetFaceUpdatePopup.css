@@ -1,0 +1,6 @@
+.widget-face-examples { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+.widget-face-examples figure { margin: 0; padding: 12px 12px 9px; border-radius: 16px; background: #efede7; text-align: center; }
+.widget-face-examples svg { display: block; width: 100%; height: auto; }
+.widget-face-examples figcaption { margin-top: 4px; color: #5d5a54; font-size: 12px; font-weight: 700; }
+.widget-face-card { fill: #a9c6d6; }
+.widget-face-icon { fill: #cfcbc1; }

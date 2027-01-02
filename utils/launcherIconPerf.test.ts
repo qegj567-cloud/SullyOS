@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppID } from '../types';
+import { appShortcutLaunch } from './appShortcutLaunch';
 import Launcher from '../apps/Launcher';
 import * as os from '../context/OSContext';
 import { setReducedBlurPreference } from './blurPolicy';
@@ -388,4 +389,22 @@ it('触屏保留分页位置，只挂当前和相邻页，键盘遍历能进入�
     pages.scrollLeft = 0;
     fire(pages, 'scroll');
     width.mockRestore();
+});
+
+it('组件选了「铺满格子」时换成按宽高比铺满的形状；一格宽的和自定义 App 的组件不受影响', async () => {
+    const fill = { config: { face: 'fill' } };
+    await render({ theme: { launcherWidgetInstances: { 'widget:clock': fill, 'widget:chatShortcut#a': fill } } });
+    const shape = (id: string) => host.querySelector(`[data-launcher-item="${id}"]`)?.getAttribute('data-widget-shape');
+    expect(shape('widget:clock')).toBe('fill');
+    expect(shape('widget:character')).toBe('low');
+    expect(shape('widget:chatShortcut#a')).toBe('narrow');
+});
+
+it('公告里点「去整理桌面」后，桌面挂载时直接进入整理模式，只进一次', async () => {
+    appShortcutLaunch.request({ appId: AppID.Launcher, entryId: 'edit' });
+    await render();
+    expect(host.querySelector('.launcher-editing')).toBeTruthy();
+    act(() => [...host.querySelectorAll('button')].find(item => item.textContent === '完成')!.click());
+    await render({ customIcons: {} });
+    expect(host.querySelector('.launcher-editing')).toBeNull();
 });

@@ -28,6 +28,10 @@ import {
     addLayoutItem,
     addWidgetPatch,
     availableLauncherWidgets,
+    hasWidgetFaceOption,
+    setWidgetFacePatch,
+    widgetFaceOf,
+    type WidgetFace,
     emptyLauncherEditTally,
     finalizeLayoutForSave,
     gridCellFromPoint,
@@ -61,6 +65,7 @@ import { EMPTY_WIDGET_CONFIG } from '../components/launcher/widgetTypes';
 import { launcherWidgetComponent } from '../components/launcher/widgetRegistry';
 import { LauncherOverlayContext, isEventFromPortal } from '../components/launcher/builtin/overlayHost';
 import { WidgetGallery } from '../components/launcher/WidgetGallery';
+import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import { createDragGhost, prefersReducedMotion, rectOffset, type DragGhost } from '../components/launcher/dragGhost';
 import { isLowWidget, launcherCellMetrics, widgetReservesCaption } from '../utils/launcherWidgetGallery';
@@ -111,8 +116,8 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
             data-launcher-item={id}
             data-launcher-kind={Widget ? 'widget' : 'app'}
             className={`launcher-cell ${Widget ? 'launcher-widget-slot' : 'launcher-cell-app'} ${editing ? 'launcher-edit-item' : ''}`}
-            data-widget-shape={Widget ? widgetShape(widgetKind ?? '', w, h) : undefined}
-            style={{ gridColumn: `${col + 1} / span ${w}`, gridRow: `${row + 1} / span ${h}` }}
+            data-widget-shape={Widget ? widgetShape(widgetKind ?? '', w, h, config) : undefined}
+            style={{ gridColumn: `${col + 1} / span ${w}`, gridRow: `${row + 1} / span ${h}`, '--launcher-widget-ratio': w / h } as React.CSSProperties}
         >
             {Widget ? (
               <div className="launcher-widget-face sully-widget" data-widget-kind={widgetKind} data-widget-size={`${w}x${h}`}>
@@ -137,8 +142,8 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
 });
 
 /** 这个组件在这个方向上有没有可设置的东西：不止一种尺寸，或者有设置项。 */
-const isConfigurableWidget = (def: ReturnType<typeof widgetKindDef>, orientation: LauncherOrientation): boolean =>
-    !!def && (widgetSizesFor(def, orientation).length > 1 || !!def.fields?.length);
+const isConfigurableWidget = (def: ReturnType<typeof widgetKindDef>, orientation: LauncherOrientation, board: boolean): boolean =>
+    !!def && (widgetSizesFor(def, orientation).length > 1 || !!def.fields?.length || (!board && hasWidgetFaceOption(def)));
 
 // 翻页位置跨重新挂载保留（比如从 App 回到桌面）
 let _lastPageIndex = 0;
@@ -199,9 +204,9 @@ type DropTarget = { id: string; page: number; col: number; row: number; w: numbe
 type WorkingLayout = { orientation: LauncherOrientation; layout: LauncherLayout; dirty: boolean };
 
 
-/** 占格里有两种形状不按通用规则收：一格宽的取正方形；一行高的 2×1、4×1 加高一点（下面要写 App 名字的除外，那一行要留给名字）。 */
-const widgetShape = (kind: string, w: number, h: number): 'narrow' | 'low' | undefined =>
-    w === 1 ? 'narrow' : isLowWidget({ w, h }, widgetReservesCaption(kind)) ? 'low' : undefined;
+/** 占格里有几种形状不按通用规则收：「显示大小」选了铺满格子的；一格宽的取正方形；一行高的 2×1、4×1 加高一点（下面要写 App 名字的除外，那一行要留给名字）。 */
+const widgetShape = (kind: string, w: number, h: number, config?: Readonly<Record<string, string>>): 'narrow' | 'low' | 'fill' | undefined =>
+    w === 1 ? 'narrow' : widgetFaceOf(config) === 'fill' && !widgetReservesCaption(kind) ? 'fill' : isLowWidget({ w, h }, widgetReservesCaption(kind)) ? 'low' : undefined;
 
 const gridArea = (item: { col: number; row: number; w?: number; h?: number }): React.CSSProperties => {
     const { w, h } = itemSize(item);
@@ -848,6 +853,14 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   // 「选择元素」从组件样式出发，选完回来重新进整理模式并打开组件库。要等自定义 App 的列表读出来：
   // 工作布局按当时看得见的条目取，早了的话它们不在里面，这次整理一保存位置就丢了
   const pickRound = usePickReopen(AppID.Launcher, () => !staticPreview && customAppsLoaded, () => openGallery(true), 'widgets');
+  // 从公告来的「去整理桌面」：同样等自定义 App 的列表读出来再进整理模式
+  const [editRequested, setEditRequested] = useState(false);
+  useAppShortcut(staticPreview || board ? null : AppID.Launcher, intent => { if (intent.entryId === 'edit') setEditRequested(true); });
+  useEffect(() => {
+      if (!editRequested || !customAppsLoaded) return;
+      setEditRequested(false);
+      if (!layoutEditing) beginEditing();
+  }, [editRequested, customAppsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const handleLayoutPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       // 已经有一根手指在拖时忽略别的手指：覆盖掉 layoutPointer 会让前一个幽灵元素留在 body 上、原条目一直点不动
       if (layoutPointer.current?.active) return;
@@ -992,7 +1005,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       // 整理中在组件上轻点一下（没拖开）：打开它的设置。没有可设置项的组件点了不做事。
       // 手指没按到拿起就松开的也算；还没拿起时被浏览器接走去翻页（pointercancel）的不算
       if (pointer?.tappable && !pointer.moved && (pointer.active || e?.type === 'pointerup')
-          && pointer.kind === 'widget' && isConfigurableWidget(widgetKindDef(widgetKinds, pointer.key), orientation)) {
+          && pointer.kind === 'widget' && isConfigurableWidget(widgetKindDef(widgetKinds, pointer.key), orientation, board)) {
           // 副本在最上层，会盖住设置面板
           pointer.ghost?.remove();
           setSettingsId(pointer.key);
@@ -1081,6 +1094,22 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       void updateThemeRef.current(setWidgetConfigPatch(current, id, config));
       layoutEditTally.current.configuredWidget = true;
   },[]);
+
+  // 「显示大小」：特殊皮肤的组件页没有图标可对齐，本来就铺满，不给选
+  const settingsFace = settingsItem && settingsDef && !board && itemSize(settingsItem).w > 1 && hasWidgetFaceOption(settingsDef)
+      ? widgetFaceOf(theme.launcherWidgetInstances?.[settingsItem.id]?.config) : undefined;
+  /** 当前桌面上能选「显示大小」的全部组件，横竖屏共用同一份设置，所以不分方向。 */
+  const faceWidgetIds = (source: typeof theme) => availableLauncherWidgets(source, appWidgetKinds).filter(id => {
+      const def = widgetKindDef(widgetKinds, id);
+      return !!def && hasWidgetFaceOption(def);
+  });
+  const changeWidgetFace = (ids: (source: typeof theme) => readonly string[], face: WidgetFace) => {
+      const current = themeRef.current;
+      const patch = setWidgetFacePatch(current, ids(current), face);
+      if (!patch) return;
+      void updateThemeRef.current(patch);
+      layoutEditTally.current.face = face;
+  };
 
   useLocalBackHandler(()=>{
       if(layoutEditing)finishLayoutEditing();
@@ -1225,6 +1254,15 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
         /* 一行高的 2×1、4×1 在手机上画到图标名字的下沿，平板上带已经够高 */
         .launcher-widget-slot[data-widget-shape=low] { padding-bottom: calc(var(--launcher-cell-h) - min(var(--launcher-cell-h), max(var(--launcher-band), ${LOW_WIDGET_HEIGHT_REM}rem))); }
         .launcher-widget-face { position: relative; width: 100%; height: 100%; }
+        /* 「显示大小」选了铺满格子：按所选宽高比取占格里放得下的最大尺寸，靠上居中 */
+        .launcher-widget-slot[data-widget-shape=fill] {
+          padding: 0; display: grid; place-items: start center;
+          grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+        }
+        .launcher-widget-slot[data-widget-shape=fill] .launcher-widget-face {
+          width: min(100cqw, calc(100cqh * var(--launcher-widget-ratio)));
+          height: min(100cqh, calc(100cqw / var(--launcher-widget-ratio)));
+        }
         .launcher-widget-placeholder {
           width: 100%; height: 100%;
           display: flex; align-items: center; justify-content: center;
@@ -1356,7 +1394,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                                   widgetName={def?.name}
                                   config={theme.launcherWidgetInstances?.[item.id]?.config ?? EMPTY_WIDGET_CONFIG}
                                   removable={!!def && def.removable !== false}
-                                  configurable={isConfigurableWidget(def, orientation)}
+                                  configurable={isConfigurableWidget(def, orientation, board)}
                                   onRemove={stableRemoveWidget}
                                   onSettings={setSettingsId}
                                   onConfigChange={updateWidgetConfig}
@@ -1367,8 +1405,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                           <div
                               aria-hidden="true"
                               className={`launcher-drop-slot ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-slot' : ''}`}
-                              data-widget-shape={isLauncherWidgetId(dropTarget.id) ? widgetShape(widgetKindOf(dropTarget.id) ?? '', dropTarget.w, dropTarget.h) : undefined}
-                              style={{ ...gridArea(dropTarget), color: contentColor }}
+                              data-widget-shape={isLauncherWidgetId(dropTarget.id) ? widgetShape(widgetKindOf(dropTarget.id) ?? '', dropTarget.w, dropTarget.h, theme.launcherWidgetInstances?.[dropTarget.id]?.config) : undefined}
+                              style={{ ...gridArea(dropTarget), color: contentColor, '--launcher-widget-ratio': dropTarget.w / dropTarget.h } as React.CSSProperties}
                           >
                               {/* 带上种类：特殊皮肤组件页上，自定义 App 组件的落点框要和它的本体一样让出名字那一行 */}
                               <div className={`launcher-drop-preview ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-face' : 'w-full h-full'} ${dropTarget.ok ? '' : 'is-blocked'}`}
@@ -1482,6 +1520,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                       fields={settingsDef.fields || []}
                       config={theme.launcherWidgetInstances?.[settingsItem.id]?.config ?? EMPTY_WIDGET_CONFIG}
                       removable={settingsDef.removable !== false}
+                      face={settingsFace}
+                      onFaceChange={face => changeWidgetFace(() => [settingsItem.id], face)}
+                      onFaceApplyAll={settingsFace && setWidgetFacePatch(theme, faceWidgetIds(theme), settingsFace) ? () => {
+                          changeWidgetFace(faceWidgetIds, settingsFace);
+                          addToast('已应用到全部组件', 'success');
+                      } : undefined}
                       onResize={size => resizeWidget(settingsItem.id, size)}
                       onConfigChange={config => updateWidgetConfig(settingsItem.id, config)}
                       onRemove={() => stableRemoveWidget(settingsItem.id)}

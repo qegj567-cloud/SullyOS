@@ -14,7 +14,8 @@ import { trackEvent } from '../utils/analytics';
 import { ChristmasMomentPopup } from './os/ChristmasMomentPopup';
 import { ChristmasUpdatePopup } from './os/ChristmasUpdatePopup';
 import { WinterLetter } from './os/WinterLetter';
-import { WINTER_LETTER_KEY, WINTER_CHANGELOG } from '../utils/novemberNotices';
+import { WidgetFaceUpdatePopup } from './os/WidgetFaceUpdatePopup';
+import { WIDGET_FACE_UPDATE_KEY, WINTER_LETTER_KEY, WINTER_CHANGELOG } from '../utils/novemberNotices';
 import { UpdateDialogExit } from './os/useUpdateDialog';
 import { UPDATE_QUEUE_KEYS, isNoticePending, supportsDialog } from '../utils/updateNoticeQueue';
 
@@ -33,6 +34,9 @@ export const CHANGELOG_2026_08_03 = 'changelog-2026-08-03';
 export const CHANGELOG_2026_08_10 = 'changelog-2026-08-10';
 export const CHANGELOG_2026_08_30 = 'changelog-2026-08-30';
 
+/** 关掉公告之后用户接着要做的事。desktop-edit = 去整理桌面：这次启动别再弹开场页，会盖住正在整理的桌面。 */
+export type NoticeNext = 'desktop-edit';
+
 interface UpdatePopupProps {
     /** 这条用户自己关掉了 —— 接着弹队列里的下一条。 */
     onDone: () => void;
@@ -40,7 +44,7 @@ interface UpdatePopupProps {
      * 用户点了「立刻体验」这类按钮、已经被带去别的 App 了 —— 整串提醒收起来。
      * 后面那几条不标已读，下次启动照弹，免得刚跳过去就被新弹窗盖住。
      */
-    onExit: () => void;
+    onExit: (next?: NoticeNext) => void;
 }
 
 const HelpStickersAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
@@ -90,6 +94,14 @@ const ChristmasAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     return <ChristmasUpdatePopup onDone={onExit} onVisit={visit} />;
 };
 
+const WidgetFaceAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => (
+    // 公告弹出时桌面还没挂上，关掉后桌面挂载时取走这条请求，直接进整理模式
+    <WidgetFaceUpdatePopup onDone={onDone} onVisit={() => {
+        appShortcutLaunch.request({ appId: AppID.Launcher, entryId: 'edit' });
+        onExit('desktop-edit');
+    }} />
+);
+
 const ReleaseV325Announcement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
     const { openApp } = useOS();
     return <ReleaseV325Popup onDone={onDone} onVisit={() => {
@@ -130,6 +142,7 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
 const RENDERERS: Record<string, React.FC<UpdatePopupProps>> = {
     [CHRISTMAS_MOMENT_LAUNCH_KEY]: ChristmasMomentAnnouncement,
     [CHRISTMAS_UPDATE_KEY]: ChristmasAnnouncement,
+    [WIDGET_FACE_UPDATE_KEY]: WidgetFaceAnnouncement,
     [RELEASE_V325_UPDATE_KEY]: ReleaseV325Announcement,
     [WINTER_LETTER_KEY]: WinterAnnouncement,
     [SULLY_SUPPORT_NOTICE_KEY]: SullySupportAnnouncement,
@@ -155,7 +168,7 @@ function clearPopupProgress(key: string) {
 }
 
 interface UpdateNotificationControllerProps {
-    onClose: () => void;
+    onClose: (next?: NoticeNext) => void;
 }
 
 // The launcher defers mounting behind this notice. A broken notice must not
@@ -182,11 +195,11 @@ export const UpdateNotificationController: React.FC<UpdateNotificationController
     });
     const current = pending[0];
     const exited = React.useRef(false);
-    const exit = React.useCallback(() => {
+    const exit = React.useCallback((next?: NoticeNext) => {
         if (exited.current) return;
         exited.current = true;
         if (current) clearPopupProgress(current.key);
-        onClose();
+        onClose(next);
     }, [current, onClose]);
 
     React.useLayoutEffect(() => {

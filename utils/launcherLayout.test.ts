@@ -730,8 +730,13 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
     it('什么都没动：没挪，方向报当前方向', () => {
         expect(launcherEditAnalytics(emptyLauncherEditTally(), 'landscape')).toEqual({
             结果: '没挪', 内容: '无', 底栏: '没动', 方向: '横屏', 弹回: '无',
-            加组件: '没加', 移除组件: '没移除', 换尺寸: '没换', 改设置: '没改',
+            加组件: '没加', 移除组件: '没移除', 换尺寸: '没换', 改设置: '没改', 显示大小: '没改',
         });
+    });
+
+    it('换过「显示大小」时报最后换成的那种', () => {
+        expect(launcherEditAnalytics(tally({ face: 'fill' }), 'portrait').显示大小).toBe('铺满格子');
+        expect(launcherEditAnalytics(tally({ face: 'align' }), 'portrait').显示大小).toBe('对齐图标');
     });
 
     it('挪过图标和组件、动过底栏：内容合并成一格，方向按放下时的方向', () => {
@@ -773,11 +778,13 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
             移除组件: ['移除过', '没移除'],
             换尺寸: ['换过', '放不下', '没换'],
             改设置: ['改过', '没改'],
+            显示大小: ['铺满格子', '对齐图标', '没改'],
         };
         const poison = 'PRIVATE_APP_ID' as unknown as boolean;
         const dirty = {
             movedApp: poison, movedWidget: poison, movedDock: poison, crossedDock: poison, movedPortrait: false, movedLandscape: false, blocked: poison, outside: poison,
             addedWidget: poison, removedWidget: poison, resizedWidget: poison, resizeBlocked: poison, configuredWidget: poison,
+            face: 'PRIVATE_FACE' as 'fill',
         };
         for (const props of [
             launcherEditAnalytics(dirty, 'PRIVATE_ORIENTATION' as LauncherOrientation),

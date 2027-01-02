@@ -19,6 +19,7 @@ beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     localStorage.clear();
     localStorage.setItem(CHRISTMAS_MOMENT_LAUNCH_KEY, '1');
+    localStorage.setItem('sullyos_update_20270102_widget_face_seen', '1'); // 组件大小公告另有测试（utils/widgetFace.test.ts）
     localStorage.setItem(CHRISTMAS_UPDATE_KEY, '1');
     localStorage.setItem(SULLY_SUPPORT_NOTICE_KEY, '1');
     localStorage.setItem(RELEASE_V325_UPDATE_KEY, '1');

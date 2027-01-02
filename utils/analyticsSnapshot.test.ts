@@ -649,6 +649,10 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
             expectNoLeak(withSystem);
         }
         expect(collectAppearance({ systemCustomCss: 42 } as unknown as OSTheme, undefined).桌面组件样式).toBe('没用');
+        // 有组件选了「铺满格子」时同样只加固定后缀
+        const filled = { 'widget:clock': { config: { face: 'fill' } }, 'widget:music': { config: { face: POISON.url } } };
+        expect(collectAppearance({ launcherWidgetInstances: filled } as unknown as OSTheme, undefined).桌面组件样式).toBe('没用·铺满格子');
+        expect(collectAppearance({ launcherWidgetInstances: { 'widget:music': filled['widget:music'] } } as unknown as OSTheme, undefined).桌面组件样式).toBe('没用');
     });
 
     it('没设过的项报默认值，不缺席也不报 undefined', () => {

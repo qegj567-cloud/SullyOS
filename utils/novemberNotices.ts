@@ -10,3 +10,4 @@ export const RELEASE_V325_UPDATE_KEY = 'sullyos_update_20261227_v325_seen';
 export const CHRISTMAS_MOMENT_LAUNCH_KEY = 'sullyos_update_20261224_christmas_moment_seen';
 export const WINTER_LETTER_KEY = 'sullyos_update_20261227_winter_seen';
 export const WINTER_CHANGELOG = 'changelog-2026-12-27-winter';
+export const WIDGET_FACE_UPDATE_KEY = 'sullyos_update_20270102_widget_face_seen';

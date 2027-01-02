@@ -92,6 +92,7 @@ it('只挂载一个静态页，翻页不计阅读或触发下载，确认后结�
     expect(vi.mocked(analytics.trackEvent).mock.calls).toEqual([['弹出版本更新提醒',version],['查看更新说明',version]]);
     act(() => root.render(null));
     localStorage.setItem(WINTER_LETTER_KEY, '1');
+    localStorage.setItem('sullyos_update_20270102_widget_face_seen', '1'); // 组件大小公告另有测试（utils/widgetFace.test.ts）
     await mount();
     expect(host.textContent).toContain('v3.25');
 });

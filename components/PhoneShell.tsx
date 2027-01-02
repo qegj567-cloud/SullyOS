@@ -129,6 +129,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
 // AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
 setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
 
+import type { NoticeNext } from './UpdateNotificationEvent';
 import { shouldShowUpdateNotification, markUpdateNotificationsSeen } from '../utils/updateNoticeQueue';
 import type { CanaryChangelogDay } from '../utils/canaryChangelog';
 import { RELEASE_CHANNEL } from '../utils/releaseChannel';
@@ -637,7 +638,11 @@ const PhoneShell: React.FC = () => {
 
   // 本次版本首映：数据就绪且解锁后出现一次，避免按钮打开的 App 被锁屏挡在背后。
   const [showUpdateNotification, setShowUpdateNotification] = useState(false);
-  const closeUpdateNotification = React.useCallback(() => setShowUpdateNotification(false), []);
+  const [editingFromNotice, setEditingFromNotice] = useState(false);
+  const closeUpdateNotification = React.useCallback((next?: NoticeNext) => {
+    if (next === 'desktop-edit') setEditingFromNotice(true);
+    setShowUpdateNotification(false);
+  }, []);
   // Recheck on startup transitions, not on every shell render. A day change
   // must not hide a mounted launcher without also scheduling the notice.
   const pendingUpdate = useMemo(() => !beforeUpdateBlocked && !showUpdateNotification &&
@@ -662,11 +667,12 @@ const PhoneShell: React.FC = () => {
   const pendingYearReviewIntro = useMemo(() => yearReviewAvailable && !showYearReviewIntro && shouldShowYearReviewIntro(),
     [yearReviewAvailable, showYearReviewIntro, beforeYearReviewBlocked, isDataLoaded, isLocked, activeApp]);
   useEffect(() => {
-    if (beforeYearReviewBlocked || !pendingYearReviewIntro) return;
+    // 从公告去整理桌面的，这次启动不出，留到下次
+    if (beforeYearReviewBlocked || !pendingYearReviewIntro || editingFromNotice) return;
     // 从公告、通知或安装链接直接进了某个 App 时先不盖住它，回到桌面再出
     if (!isDataLoaded || isLocked || activeApp !== AppID.Launcher || nativeInstallLink || hasCustomAppInstallParam()) return;
     setShowYearReviewIntro(true);
-  }, [beforeYearReviewBlocked, pendingYearReviewIntro, isDataLoaded, isLocked, activeApp, nativeInstallLink]);
+  }, [beforeYearReviewBlocked, pendingYearReviewIntro, editingFromNotice, isDataLoaded, isLocked, activeApp, nativeInstallLink]);
   const closeYearReviewIntro = (go: boolean) => {
     markYearReviewIntroSeen();
     setShowYearReviewIntro(false);

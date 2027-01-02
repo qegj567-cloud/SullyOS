@@ -24,7 +24,7 @@ import {
     type WidgetSize,
 } from './launcherWidgetKinds';
 import { parseCustomAppWidgetKind } from './customApps/widgets';
-import { isInWidgetGallery } from './launcherWidgetGallery';
+import { isInWidgetGallery, widgetReservesCaption } from './launcherWidgetGallery';
 
 export type { LauncherLayout, LauncherLayoutItem, LauncherOrientation };
 export { LAUNCHER_GRID };
@@ -864,6 +864,29 @@ export function setWidgetConfigPatch(
     return { launcherWidgetInstances: { ...instances, [id]: { ...base, config: { ...config } } } };
 }
 
+/**
+ * 组件的「显示大小」：align = 与图标对齐（默认），fill = 按所选宽高比铺满占格。存在 config.face，默认值不写。
+ * 只换外框，里面的排版是同一套（docs/launcher-widgets.md「显示大小」）。
+ */
+export type WidgetFace = 'align' | 'fill';
+export const widgetFaceOf = (config: Readonly<Record<string, string>> | undefined): WidgetFace => (config?.face === 'fill' ? 'fill' : 'align');
+
+/** 这种组件有没有「显示大小」可选。自定义 App 自带的要在下面写名字，只有 1×1 的两种画法没有区别，都不给。 */
+export const hasWidgetFaceOption = (def: LauncherWidgetKind): boolean =>
+    !widgetReservesCaption(def.kind) && [...def.sizes, ...(def.landscapeSizes ?? [])].some(size => size.w > 1);
+
+/** 把 ids 里这些组件的「显示大小」都换成 face，别的设置不动。没有要改的返回 null。 */
+export function setWidgetFacePatch(theme: Pick<OSTheme, 'launcherWidgetInstances'>, ids: readonly string[], face: WidgetFace): Partial<OSTheme> | null {
+    let next = theme;
+    for (const id of ids) {
+        const config = instancesOf(next.launcherWidgetInstances)[id]?.config;
+        if (widgetFaceOf(config) === face) continue;
+        const { face: _drop, ...rest } = config ?? {};
+        next = setWidgetConfigPatch(next, id, face === 'fill' ? { ...rest, face } : rest);
+    }
+    return next === theme ? null : next;
+}
+
 /** 删一个自带模板，连同它的所有实例（实例表 + 两个方向的存储布局）。 */
 export function removeCustomWidgetPatch(
     theme: Pick<OSTheme, 'launcherCustomWidgets' | 'launcherWidgetInstances' | 'launcherLayouts' | 'homeWidgetPage'>,
@@ -912,12 +935,14 @@ export interface LauncherEditTally {
     resizeBlocked: boolean;
     /** 在设置面板里改过指定角色或图片 */
     configuredWidget: boolean;
+    /** 在设置面板里换过「显示大小」，记最后一次换成的 */
+    face: WidgetFace | null;
 }
 
 export const emptyLauncherEditTally = (): LauncherEditTally => ({
     movedApp: false, movedWidget: false, movedDock: false, crossedDock: false,
     movedPortrait: false, movedLandscape: false, blocked: false, outside: false,
-    addedWidget: false, removedWidget: false, resizedWidget: false, resizeBlocked: false, configuredWidget: false,
+    addedWidget: false, removedWidget: false, resizedWidget: false, resizeBlocked: false, configuredWidget: false, face: null,
 });
 
 /** 「完成桌面整理」的属性：每个值都是这里写死的字面量。 */
@@ -942,6 +967,7 @@ export function launcherEditAnalytics(tally: LauncherEditTally, orientation: Lau
         // 遇到过放不下就报「放不下」，哪怕后来换成了：要看的是尺寸选项会不会让人碰壁
         换尺寸: tally.resizeBlocked ? '放不下' : tally.resizedWidget ? '换过' : '没换',
         改设置: tally.configuredWidget ? '改过' : '没改',
+        显示大小: tally.face === 'fill' ? '铺满格子' : tally.face === 'align' ? '对齐图标' : '没改',
     };
 }
 

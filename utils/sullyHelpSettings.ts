@@ -90,6 +90,7 @@ function launcherWidgetSummary(source: OSTheme) {
         置顶纪念日的分册数: Object.keys(theme.timeContractPinnedCovers || {}).length,
         经典半透明纪念日小卡数: instances.filter(id=>id.split('#')[0] === 'widget:anniversary' && theme.launcherWidgetInstances?.[id]?.config?.style === 'classic').length,
         已限制范围的月历数: instances.filter(id=>id.split('#')[0] === 'widget:calendar' && theme.launcherWidgetInstances?.[id]?.config?.scope).length,
+        ...(special ? {} : { 显示大小为铺满格子的组件数: instances.filter(id => theme.launcherWidgetInstances?.[id]?.config?.face === 'fill').length }),
         自制模板数: Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0,
         写了组件样式: typeof theme.launcherWidgetCss === 'string' && !!theme.launcherWidgetCss.trim(),
         移除了的默认组件: removed.length ? removed : '无',
