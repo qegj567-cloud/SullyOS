@@ -2,7 +2,9 @@ import { isChristmasMomentLaunchWindow, isKanataChristmas } from './vrWorld/chri
 import { packageHas } from './iosPackage';
 import { RELEASE_CHANNEL } from './releaseChannel';
 import { isSpecialHome } from './homeWidgetPage';
-import { WIDGET_FACE_UPDATE_KEY, WINTER_LETTER_KEY, CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V325_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
+import { getProxyWorkerUrl, rewriteStaleWorkerUrl } from './proxyWorker';
+import { isXhsLocalNoticeWindow, resolveXhsDeploymentMode } from './xhsMcpConfig';
+import { XHS_LOCAL_NOTICE_KEY, WIDGET_FACE_UPDATE_KEY, WINTER_LETTER_KEY, CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V325_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 
 /**
  * 启动公告队列的顺序和已读判断。启动时要同步判断有没有公告，弹窗本身
@@ -14,6 +16,8 @@ export const UPDATE_QUEUE_KEYS: readonly string[] = [
     CHRISTMAS_MOMENT_LAUNCH_KEY,
     // 圣诞预热季只占一轮启动，未读月度信和常规公告留到下一次。
     CHRISTMAS_UPDATE_KEY,
+    // 过渡期只提醒正在用小红书旧版接入的用户。
+    ...(packageHas('xiaohongshu') ? [XHS_LOCAL_NOTICE_KEY] : []),
     // 桌面组件改了大小、怎么换回去。canary 也弹：那边的用户已经看到变化了，更新日志里的一行容易错过。
     WIDGET_FACE_UPDATE_KEY,
     // 版本公告排在圣诞两条后面：前面的公告关掉就结束本轮，它下次启动再弹。canary 用户已在 canary 更新日志里看过，不弹。
@@ -39,7 +43,19 @@ const usesIconDesktop = (): boolean => {
     try { return !isSpecialHome(JSON.parse(localStorage.getItem('os_theme') || '{}')?.skin); } catch { return true; /* 读不出主题时按默认桌面算 */ }
 };
 
+function usesLegacyXhs() {
+    if (!packageHas('xiaohongshu') || !isXhsLocalNoticeWindow()) return false;
+    try {
+        const config = JSON.parse(localStorage.getItem('os_realtime_config') || 'null')?.xhsMcpConfig;
+        if (!config?.enabled || typeof config.serverUrl !== 'string' || !config.serverUrl.trim()) return false;
+        // 和设置页一样，先认出历史公共代理，再判断没有 mode 的旧配置。
+        const serverUrl = rewriteStaleWorkerUrl(config.serverUrl);
+        return resolveXhsDeploymentMode({ ...config, serverUrl }, getProxyWorkerUrl() + '/api') === 'local';
+    } catch { return false; /* 不能确认用户在用旧入口时不打扰。 */ }
+}
+
 const eligible = (key: string) => {
+    if (key === XHS_LOCAL_NOTICE_KEY) return usesLegacyXhs();
     if (key === CHRISTMAS_MOMENT_LAUNCH_KEY) return isChristmasMomentLaunchWindow();
     if (key === CHRISTMAS_UPDATE_KEY) return isKanataChristmas();
     if (key === WIDGET_FACE_UPDATE_KEY) return usesIconDesktop();

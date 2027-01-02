@@ -582,18 +582,17 @@ export const XhsFreeRoamEngine = {
         if (!apiConfig.baseUrl) throw new Error('尚未配置 API。请在设置中填写后重试。');
 
         const mcpUrl = realtimeConfig.xhsMcpConfig?.serverUrl;
-        if (!mcpUrl) throw new Error('尚未配置小红书服务地址。请在设置中填写后重试。');
+        if (!mcpUrl) throw new Error('请在设置中配置小红书 Lite 后重试。');
         XhsMcpClient.setCookie(realtimeConfig.xhsMcpConfig?.cookie); // lite Worker auth (no-op for local backends)
 
         // 0. Reset & initialize MCP session (fresh handshake each run)
-        callbacks.onStatus('连接小红书 MCP Server...');
+        callbacks.onStatus('正在准备小红书连接…');
         XhsMcpClient.resetSession();
         try {
             await XhsMcpClient.ensureInitialized(mcpUrl);
         } catch (error) {
             throw new Error('无法连接小红书服务。请检查设置中的服务地址与登录状态。', { cause: error });
         }
-        callbacks.onStatus('MCP 已连接');
 
         // 1. Build context
         callbacks.onStatus(`${char.name}正在思考...`);

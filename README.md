@@ -349,7 +349,10 @@ VITE_HIDE_BUILD_BADGE=1 pnpm build
 **Instant 消息 + 社区 & UI 维护 + 各种 Bug 修复**
 Instant Push（发完消息就能锁屏走人、角色回复好了自己以推送的形式回到你手机上）**整套都出自 TO 佬**之手。而且不止于此——现在 **Instant 消息全线、社区维护、UI 维护、以及日常各种 Bug 的修复**都是 TO 在扛，事情做得又多又细。项目能一天天往前走、体验越来越顺手，真的多亏有他。**认认真真、好好感谢 TO 佬。** 🙏
 
-**小红书 Skill**  
+**小红书旧版本地接入（MCP / Skills）**
+
+计划于 2027 年 1 月 9 日移除此专用入口。请提前在「设置 → 扩展连接 → 实时感知 → 配置实时感知 → 资讯动态 → 小红书」切换到 Lite。自行部署的标准 MCP 服务器可通过[通用 MCP](docs/mcp-user-guide.md)接入。过渡期内仍可使用原有配置。
+
 对接了 [xiaohongshu-skills](https://github.com/autoclaw-cc/xiaohongshu-skills)，让角色能真·发小红书。  
 本地部署教程看这里：[真实小红书本地部署指南](https://www.kdocs.cn/l/chctbSTPfm4L)
 

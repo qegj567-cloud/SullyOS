@@ -64,7 +64,7 @@ import WeatherSourceSettings from '../components/settings/WeatherSourceSettings'
 import { XhsMcpClient } from '../utils/xhsMcpClient';
 import { describeLiteTest, reportXhsFailure } from '../utils/xhsShareRead';
 import { classifyXhsFailure } from '../utils/xhsDiagnostics';
-import { resolveXhsDeploymentMode } from '../utils/xhsMcpConfig';
+import { isXhsLocalNoticeWindow, resolveXhsDeploymentMode } from '../utils/xhsMcpConfig';
 import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
 import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled as saveMcdEnabled, testMcdConnection, resetMcdSession } from '../utils/mcdMcpClient';
 import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, setLuckinEnabled as saveLuckinEnabled, testLuckinConnection, resetLuckinSession } from '../utils/luckinMcpClient';
@@ -553,6 +553,11 @@ const Settings: React.FC = () => {
   const [rtUserLocationBusy, setRtUserLocationBusy] = useState(false);
   useSettingsFocus('location', () => {
       setRtUserLocationPage('location');
+      setShowRealtimeModal(true);
+  });
+  useSettingsFocus(packageHas('xiaohongshu') ? 'xhs' : undefined, () => {
+      trackEvent('打开实时感知配置');
+      setRtUserLocationPage('xhs');
       setShowRealtimeModal(true);
   });
   const primaryAwarenessPage = rtUserLocationPage === 'location' || rtUserLocationPage in awarenessSections;
@@ -1724,7 +1729,7 @@ const Settings: React.FC = () => {
               platform: rtXhsMode === 'lite' ? rtXhsPlatform : undefined,
               loggedInNickname: rtXhsNickname || undefined,
               loggedInUserId: rtXhsUserId || undefined,
-              userXsecToken: realtimeConfig.xhsMcpConfig?.userXsecToken,
+              userXsecToken: _xhsStoredMode === rtXhsMode ? realtimeConfig.xhsMcpConfig?.userXsecToken : undefined,
           }
           } : {}),
       };
@@ -3625,6 +3630,13 @@ const Settings: React.FC = () => {
                                   variant: 'warning',
                               });
                               if (!ok) return;
+                              if (rtXhsMode === 'local') {
+                                  // 本地服务的账号不一定是 Lite 登录的账号，等测试连接重新填入。
+                                  setRtXhsNickname('');
+                                  setRtXhsUserId('');
+                                  setRtXhsCookie('');
+                                  setRtXhsPlatform(undefined);
+                              }
                               setRtXhsMcpEnabled(true); setRtXhsEnabled(true); setRtXhsMode('lite');
                           } else {
                               setRtXhsMcpEnabled(false); setRtXhsEnabled(false);
@@ -3717,6 +3729,11 @@ const Settings: React.FC = () => {
                       </div>
                       <Switch aria-label="启用旧版本地服务" checked={rtXhsMcpEnabled && rtXhsMode === 'local'} onChange={next => { if (next) { setRtXhsMcpEnabled(true); setRtXhsEnabled(true); setRtXhsMode('local'); } else { setRtXhsMcpEnabled(false); setRtXhsEnabled(false); } }} />
                   </div>
+                  {isXhsLocalNoticeWindow() && (
+                      <p className="text-xs leading-relaxed text-slate-600">
+                          计划于 1 月 9 日移除此入口。要继续使用内置功能，请提前切换到上方的「小红书 Lite」。如需保留原服务器地址，请先自行复制。通用 MCP 仍可接入自建的 MCP 服务器。
+                      </p>
+                  )}
                   {rtXhsMcpEnabled && rtXhsMode === 'local' && (
                       <div className="space-y-2">
                           <p className="text-xs text-slate-500 leading-relaxed">

@@ -7,7 +7,7 @@ export const FloatingSettingsContext = createContext<{
   open: (entry: SettingsShortcutId) => void;
 } | null>(null);
 
-export type SettingsFocusTarget = 'api' | 'vision' | 'voice' | 'video' | 'stt' | 'navigation' | 'location' | 'amsg2' | 'support' | 'backup' | 'usage';
+export type SettingsFocusTarget = 'api' | 'vision' | 'voice' | 'video' | 'stt' | 'navigation' | 'location' | 'xhs' | 'amsg2' | 'support' | 'backup' | 'usage';
 let pending: {target: SettingsFocusTarget; detail?: string} | null = null;
 const listeners = new Map<SettingsFocusTarget, (detail?: string) => void>();
 

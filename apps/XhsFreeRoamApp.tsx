@@ -699,7 +699,7 @@ const XhsFreeRoamApp: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                     {/* MCP status indicator */}
-                    <div className={`w-2 h-2 rounded-full ${mcpStatus === 'connected' ? 'bg-emerald-400' : mcpStatus === 'error' ? 'bg-red-400' : 'bg-slate-300'}`} title={mcpStatus === 'connected' ? 'MCP已连接' : mcpStatus === 'error' ? 'MCP未连接' : '未检测'} />
+                    <div className={`w-2 h-2 rounded-full ${mcpStatus === 'connected' ? 'bg-emerald-400' : mcpStatus === 'error' ? 'bg-red-400' : 'bg-slate-300'}`} title={mcpStatus === 'connected' ? '小红书已连接' : mcpStatus === 'error' ? '小红书未连接' : '未检测'} />
 
                     {activities.length > 0 && !isRunning && viewMode === 'activity' && (
                         <button onClick={handleClearHistory} className="relative before:absolute before:content-[''] before:-inset-3 text-xs text-slate-500 active:text-red-400">
@@ -712,9 +712,9 @@ const XhsFreeRoamApp: React.FC = () => {
             {/* MCP not configured warning */}
             {!mcpEnabled && (
                 <div className="mx-4 mt-3 short:mt-2 short:flex short:items-center short:gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3 short:py-1.5">
-                    <p className="short:shrink-0 text-xs text-amber-700 font-medium">小红书 MCP 未开启</p>
+                    <p className="short:shrink-0 text-xs text-amber-700 font-medium">尚未开启小红书接入</p>
                     <p className="text-xs text-amber-700 mt-1 short:mt-0">
-                        请前往 设置 → 扩展连接 → 实时感知 → 小红书 MCP，开启并配置 Server URL。
+                        请在「设置 → 扩展连接 → 实时感知 → 配置实时感知 → 资讯动态 → 小红书」开启小红书 Lite，测试连接并保存配置。
                     </p>
                 </div>
             )}

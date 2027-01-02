@@ -123,6 +123,7 @@ export const MIRRORED_KEYS: readonly string[] = [
     'sullyos_update_20261115_amsg2_seen',
     'sullyos_update_20261201_receipts_seen',
     'sullyos_update_20270101_receipts_seen',
+    'sullyos_update_20270102_xhs_local_seen',
     'sullyos_update_20261216_desktop_pet_seen',
     'sullyos_update_20261221_christmas_seen',
     'sullyos_update_20261224_christmas_moment_seen',

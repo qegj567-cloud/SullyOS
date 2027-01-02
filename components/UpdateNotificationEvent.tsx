@@ -5,7 +5,7 @@ import { requestSettingsFocus } from '../utils/settingsNavigation';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
 import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V325_UPDATE_KEY } from '../utils/novemberNotices';
-import { AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
+import { NovemberNotice, AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
 import { ReleaseV325Popup } from './os/ReleaseV325Popup';
 import { packageHas } from '../utils/iosPackage';
 import { GameNightUpdatePopup } from './os/GameNightUpdatePopup';
@@ -15,7 +15,7 @@ import { ChristmasMomentPopup } from './os/ChristmasMomentPopup';
 import { ChristmasUpdatePopup } from './os/ChristmasUpdatePopup';
 import { WinterLetter } from './os/WinterLetter';
 import { WidgetFaceUpdatePopup } from './os/WidgetFaceUpdatePopup';
-import { WIDGET_FACE_UPDATE_KEY, WINTER_LETTER_KEY, WINTER_CHANGELOG } from '../utils/novemberNotices';
+import { XHS_LOCAL_NOTICE_KEY, WIDGET_FACE_UPDATE_KEY, WINTER_LETTER_KEY, WINTER_CHANGELOG } from '../utils/novemberNotices';
 import { UpdateDialogExit } from './os/useUpdateDialog';
 import { UPDATE_QUEUE_KEYS, isNoticePending, supportsDialog } from '../utils/updateNoticeQueue';
 
@@ -94,6 +94,26 @@ const ChristmasAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     return <ChristmasUpdatePopup onDone={onExit} onVisit={visit} />;
 };
 
+const XhsLocalAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
+    const { openApp } = useOS();
+    const version = { 版本: 'changelog-2027-01-02-xhs-local' };
+    return <NovemberNotice noticeKey={XHS_LOCAL_NOTICE_KEY} eyebrow="小红书 · 接入调整预告"
+        title="1 月 9 日将移除旧版本地入口" visitLabel="去小红书设置"
+        onShown={() => trackEvent('弹出版本更新提醒', version)}
+        secondary={{ label: '知道了', action: () => { trackEvent('查看更新说明', version); onDone(); } }}
+        onDone={() => { trackEvent('跳过本次更新说明', version); onDone(); }}
+        onVisit={() => {
+            trackEvent('点立刻体验', version);
+            requestSettingsFocus('xhs');
+            openApp(AppID.Settings);
+            onExit();
+        }}>
+        <p>你正在使用「旧版本地接入 · MCP / Skills」。上游更新频繁，我们难以持续适配和测试，计划于 1 月 9 日移除这个入口。</p>
+        <p>要继续使用内置的小红书功能，请提前开启「小红书 Lite」，填写 Cookie，测试连接并保存配置。我们不会自动切换。</p>
+        <p>你也可以自行部署兼容的 MCP 服务器，在「设置 → 扩展连接 → MCP」中接入。</p>
+    </NovemberNotice>;
+};
+
 const WidgetFaceAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => (
     // 公告弹出时桌面还没挂上，关掉后桌面挂载时取走这条请求，直接进整理模式
     <WidgetFaceUpdatePopup onDone={onDone} onVisit={() => {
@@ -142,6 +162,7 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
 const RENDERERS: Record<string, React.FC<UpdatePopupProps>> = {
     [CHRISTMAS_MOMENT_LAUNCH_KEY]: ChristmasMomentAnnouncement,
     [CHRISTMAS_UPDATE_KEY]: ChristmasAnnouncement,
+    [XHS_LOCAL_NOTICE_KEY]: XhsLocalAnnouncement,
     [WIDGET_FACE_UPDATE_KEY]: WidgetFaceAnnouncement,
     [RELEASE_V325_UPDATE_KEY]: ReleaseV325Announcement,
     [WINTER_LETTER_KEY]: WinterAnnouncement,

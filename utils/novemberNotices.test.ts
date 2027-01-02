@@ -4,8 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AmsgRecentUpdatePopup, SullySupportNotice } from '../components/os/NovemberUpdatePopups';
 import { UpdateNotificationController } from '../components/UpdateNotificationEvent';
-import { shouldShowUpdateNotification } from './updateNoticeQueue';
-import { WINTER_LETTER_KEY, CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V325_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
+import { isNoticePending, shouldShowUpdateNotification } from './updateNoticeQueue';
+import { XHS_LOCAL_NOTICE_KEY, WINTER_LETTER_KEY, CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V325_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from './sullyIdentity';
 import * as analytics from './analytics';
@@ -40,6 +40,63 @@ const renderQueue = async (onClose = vi.fn()) => {
     await act(async () => root.render(React.createElement(StrictMode, {}, React.createElement(UpdateNotificationController, { onClose }))));
     return onClose;
 };
+
+it.each(['http://localhost:18060/mcp', 'http://localhost:18061/api'])('小红书旧版 %s 只提醒一次，直达设置，不传用户数据或改动配置', async serverUrl => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-03T12:00:00+08:00'));
+    const saved = JSON.stringify({ xhsMcpConfig: { enabled: true, serverUrl, loggedInUserId: 'private-id' } });
+    localStorage.setItem('os_realtime_config', saved);
+    const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
+    const close = await renderQueue();
+    expect(host.querySelector('h2')?.textContent).toContain('1 月 9 日');
+    expect(host.textContent).toContain('小红书 Lite');
+    expect(host.textContent).not.toContain(serverUrl);
+    act(() => button('去小红书设置').click());
+    expect(requestSettingsFocus).toHaveBeenCalledWith('xhs');
+    expect(openApp).toHaveBeenCalledWith(AppID.Settings);
+    expect(close).toHaveBeenCalledOnce();
+    expect(localStorage.getItem('os_realtime_config')).toBe(saved);
+    expect(isNoticePending(XHS_LOCAL_NOTICE_KEY)).toBe(false);
+    expect(createSpaceStorage(localStorage, 'u_other').getItem(XHS_LOCAL_NOTICE_KEY)).toBe('1');
+    expect(track.mock.calls).toEqual([
+        ['弹出版本更新提醒', { 版本: 'changelog-2027-01-02-xhs-local' }],
+        ['点立刻体验', { 版本: 'changelog-2027-01-02-xhs-local' }],
+    ]);
+});
+
+it('小红书预告跳过关闭、Lite、历史公共地址和无法读取的配置，到期不再提醒', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-08T23:59:59+08:00'));
+    const pending = () => isNoticePending(XHS_LOCAL_NOTICE_KEY);
+    expect(pending()).toBe(false);
+    localStorage.setItem('os_realtime_config', '{');
+    expect(pending()).toBe(false);
+    for (const config of [
+        { enabled: false, mode: 'local' },
+        { mode: 'lite' },
+        { cookie: 'private-cookie' },
+        { serverUrl: 'https://proxy.friedsully.com/api' },
+        { serverUrl: 'https://sullymeow.ccwu.cc/api' },
+    ]) {
+        localStorage.setItem('os_realtime_config', JSON.stringify({ xhsMcpConfig: { enabled: true, serverUrl: 'https://custom.example/api', ...config } }));
+        expect(pending()).toBe(false);
+    }
+    localStorage.setItem('os_realtime_config', JSON.stringify({ xhsMcpConfig: { enabled: true, mode: 'local', serverUrl: 'https://custom.example/api' } }));
+    expect(pending()).toBe(true);
+    now.mockReturnValue(Date.parse('2027-01-09T00:00:00+08:00'));
+    expect(pending()).toBe(false);
+});
+
+it.each([['知道了', '查看更新说明'], ['返回', '跳过本次更新说明']])('小红书预告点%s不切换接入方式', async (label, event) => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-05T12:00:00+08:00'));
+    const saved = JSON.stringify({ xhsMcpConfig: { enabled: true, mode: 'local', serverUrl: 'http://localhost:18060/mcp' } });
+    localStorage.setItem('os_realtime_config', saved);
+    const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
+    await renderQueue();
+    act(() => { if (label === '返回') expect(handleLocalBack()).toBe(true); else button(label).click(); });
+    expect(track.mock.calls[1]).toEqual([event, { 版本: 'changelog-2027-01-02-xhs-local' }]);
+    expect(openApp).not.toHaveBeenCalled();
+    expect(localStorage.getItem('os_realtime_config')).toBe(saved);
+    expect(isNoticePending(XHS_LOCAL_NOTICE_KEY)).toBe(false);
+});
 
 it('shows both features once, opens the help desk, and respects existing support acknowledgements', async () => {
     localStorage.setItem(SULLY_SUPPORT_NOTICE_KEY, '1');

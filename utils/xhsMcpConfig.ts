@@ -3,6 +3,10 @@ import { packageHas } from './iosPackage';
 
 export type XhsDeploymentMode = 'local' | 'lite';
 
+// 只限定发布预告的时间。过渡期结束后也不能靠设备时钟修改用户的连接设置。
+export const isXhsLocalNoticeWindow = (now = Date.now()) =>
+    now >= Date.parse('2027-01-02T00:00:00+08:00') && now < Date.parse('2027-01-09T00:00:00+08:00');
+
 /**
  * 小红书在这份构建里实际生效的实时感知配置。
  *
